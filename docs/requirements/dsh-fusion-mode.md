@@ -52,7 +52,7 @@
 | :--- | :--- |
 | 最低目标兼容版本 | DSH `0.2.2-rc.1`（含） |
 | 开发 Pin | DSH `0.2.2-rc.5` |
-| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
+| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
 | 运行环境 | Node.js `>=24.9.0`；Cordis `4.1.0` |
 | 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
 
@@ -297,6 +297,7 @@
 - **目标**：防止交接、重试、重启或并发操作导致状态损坏或越权访问。
 - **范围**：严格遵循 DSH 原生 Sandbox、审批与 Provider 抽象；插件业务状态采用事务化持久化与幂等校验，记录完整审计事件。
 - **规则与约束**：权限不可由模型自授，不可通过切换 Agent 绕过审批；沟通池与证据严格按 Lead Session 永久隔离；故障恢复采取保守策略（状态不确定时暂停并交由用户核验，不盲目重放）。
+- **M2 实施状态**：正式业务状态由插件私有 SQLite 权威管理，作用域 Repository、单域串行命令队列、Handoff/Effect Journal、幂等 Operation Key、Stop Latch 与保守恢复已落地；迁移、故障注入、Fail Closed 与跨进程正/负例已实测。完整审批产品化、用户恢复确认与 Runtime 兜底仍属 M6。
 
 #### REQ-016 — 用户可见角色视图、独立审批与原生集成
 - **目标**：在不增加用户心智负担与 Lead 额外推理的前提下，保持协作过程透明可控。

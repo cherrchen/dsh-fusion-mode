@@ -5,7 +5,7 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | TRC-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-28 |
+| 更新日期 | 2026-11-28（M2 完成后更新） |
 | 文档状态 | 追踪基线（随需求、决策与里程碑变更同步） |
 | 需求基线 | [dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
@@ -13,6 +13,8 @@
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 
 本文档提供端到端的追踪视图，用于快速核对每项需求（REQ）、设计决策（DEC）、开放问题（OQ）在当前工程架构与实施里程碑（M1～M9）中的落地位置与当前状态。
+
+> **M2 进度说明（2026-11-28）**：REQ-003/REQ-010/REQ-015 的持久化状态基础已由 M2 落地：Lead Session 作用域、可信 Actor/Binding、事务状态与命令队列、Handoff/Effect Journal、幂等与保守恢复。M3～M6 在此基础上补齐业务编排、通信池/证据查询、Plan/Batch 工作流与用户控制；验收证据见 [M2 验证报告](./m2-verification-report.md)。
 
 - 需求、业务规则、开放问题与技术假设的正文见[需求基线](../requirements/dsh-fusion-mode.md)。
 - 决策（DEC）正文与效力状态见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
@@ -142,4 +144,4 @@
 | **OQ-027** | 角色分离视图具体布局、展示粒度与交互细节 | 延后决策 | M7 UI 设计评审 |
 | **OQ-028** | Sidekick 独立审批的原生调用链、跨会话审批面板聚合 | 已验证（M1 接口） | M1-A：`setApprovalPolicy` 恢复 `ask`；面板聚合留 M6/M7 |
 | **OQ-029** | 整体 Stop 接线、Client 投影扩展点与正式 Fusion UI 布局 | 已验证（M1 接口）/ 延后（UI） | M1-B 取消传播已验证；out-of-tree 客户端无新增 Remote endpoint，UI 留 M7 |
-| **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 关系及 M2 领域 Schema 迁移路径 | 待决定 | M2 决定；M1 已验证 `node:sqlite` 与迁移机制 |
+| **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 关系及 M2 领域 Schema 迁移路径 | **已关闭（M2）** | 定向调查确认 storage-domain 只有 JSON backend、无跨表事务；M2 保留直接 `node:sqlite`，新增 v2 领域 Schema 与单调迁移（ADR-0007/0008）。 |

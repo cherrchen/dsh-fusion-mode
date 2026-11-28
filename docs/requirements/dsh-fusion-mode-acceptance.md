@@ -6,13 +6,15 @@
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-28 |
-| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（证据见 [M1 验证报告](../reference/m1-verification-report.md)）；其余条目仍待实现与实测 |
+| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（证据见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 已提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)），但 AC/S 的最终判定仍在各自里程碑 |
 | 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 追踪矩阵 | [../reference/dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md) |
 
 本文档定义功能验收标准（AC-01～24）与安全验收硬门槛（S-01～10），与需求基线、架构设计和实施路线图配合使用。执行完成不等于验收通过；未验证或延期项一律不得标记为通过。AC-19～24 与 S-09～10 由 M1 引入并在 M1 退出验收中实测，其余条目按里程碑实现后验证。
+
+> **M2 证据映射（不是最终验收）**：S-01（会话域永久隔离，状态层）、S-04（交接事务与幂等的状态层）、S-06（保守故障恢复的状态层）与 AC-05/AC-12 的持久化基础已由 M2 的 G2 矩阵提供证据；真实模型、完整审批/恢复交互与正式 UI 仍分别由 M6/M7/M9 验证。映射与限制见 [M2 验证报告](../reference/m2-verification-report.md)。
 
 ---
 

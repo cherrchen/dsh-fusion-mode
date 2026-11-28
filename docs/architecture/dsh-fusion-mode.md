@@ -11,7 +11,7 @@
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低 `0.2.2-rc.1`）与前期原生接口调研结果 |
-| 文档状态 | 工程架构设计稿 + M1 实测合同；M1 已完成部分以 [M1 验证报告](../reference/m1-verification-report.md) 为准，未验证项仍是设计目标 |
+| 文档状态 | 工程架构设计稿 + M1 实测合同 + M2 已实现的状态/持久化合同；已实现部分以 [M1 验证报告](../reference/m1-verification-report.md) 与 [M2 验证报告](../reference/m2-verification-report.md) 为准，未验证项仍是设计目标 |
 
 ---
 
@@ -50,9 +50,9 @@
 | **Mode 注册** | 原生 agent preset：`@deepseek-ai/dsh-agent-preset-registry` + 程序化 `ctx.agentPresets.register()` | M1 已验证；preset 子行按 profile 目录解析；无 registry 的 profile（headless）保持 pending 降级 |
 | **工具调用呈现** | 原生 PTC executor（`@deepseek-ai/dsh-tool-executor-ptc`）+ 根层 `dsh-ptc-runtime-node`；协作工具以生成 SDK 绑定暴露 | M1 已验证：只直调 `run_code`，内部调用走原生 pipeline/审批/Sandbox，产生 `tool/ptc-dispatch*` 证据事件 |
 | **原生审批 / Stop** | `setApprovalPolicy` 恢复 `ask`；`agent.cancel({kind:'user'})`、`subagents.interrupt(child,{kind:'user'})` | M1 已验证策略恢复与取消传播；浏览器内跨会话审批聚合留待 M6/M7 |
-| **证据与私有存储** | 原生 `session/event` 配对；`node:sqlite` 私有库（v1 迁移、fail-closed） | M1 已验证配对、迁移、重启；完整证据索引留待 M4，领域 Schema 留待 M2 |
+| **证据与私有存储** | 原生 `session/event` 配对；`node:sqlite` 私有库（v2 领域 Schema、单调迁移、fail-closed） | M1 已验证配对、迁移、重启；M2 已把领域 Schema 与事务权威落地（见 §5.2、[M2 状态参考](../reference/m2-state-schema.md)）；完整证据查询/留存留待 M4 |
 | **客户端** | React + TypeScript、DSH 原生 `ui-primitives`、CSS Modules、host locale | 遵循 DSH 原生客户端组合模式（参考 `ui-agent-team`），不另建独立 Web App、iframe 或 DOM hack |
-| **状态持久化** | 单 Host 内的按 Lead Session 串行命令队列 + SQLite 事务数据库 | 保证跨实体原子更新、唯一约束与可靠查询；不以异步内存对象或 JSONL 双写作为权威 |
+| **状态持久化** | 单 Host 内的按 Lead Session 串行命令队列 + SQLite 事务数据库（M2 已实现） | 保证跨实体原子更新、唯一约束与可靠查询；不以异步内存对象或 JSONL 双写作为权威；数据库不可用时 Fusion fail closed |
 | **SQLite 驱动** | 首选目标 Node 内置 `node:sqlite`（仅 Host 侧），封装于 `StoragePort` | 须在 M1 验证打包、运行与平台可用性；若不支持则评审兼容驱动，严禁静默降级为 JSONL |
 | **检索能力** | SQL 索引、关键词过滤、游标分页（keyset pagination）；按需可选 FTS5 | 不做 embedding、语义排序与自动摘要；FTS5 不可用时回退至有界普通查询 |
 | **测试体系** | Vitest、DSH 原生 testkit、wire mock、真实 Web/Headless 浏览器自动化 | 沿用分层验证（E0 静态、E1 单元、E2 原生 testkit、E3 真实 Host + mock、E4 真实模型） |
@@ -137,7 +137,7 @@ flowchart TB
 
 ### 5.1 领域合同（TypeScript 类型定义）
 
-> 以下为候选领域合同，使用 Branded ID 防止混用；时间统一采用 UTC ISO 8601；事件顺序严格依赖域内单调递增的 `seq`；`stateVersion`（聚合 CAS）、`planRevision`（计划版本）、`batchRevision`（批次内容版本）与 `epoch`（执行/取消代际）各司其职，互不混用。
+> 以下为领域合同，使用 Branded ID 防止混用；时间统一采用 UTC ISO 8601；事件顺序严格依赖域内单调递增的 `seq`；`stateVersion`（聚合 CAS）、`planRevision`（计划版本）、`batchRevision`（批次内容版本）与 `epoch`（执行/取消代际）各司其职，互不混用。M2 已在 `packages/contracts/src/{ids,domain}.ts` 落地实际类型（表结构、键与约束见 [M2 状态参考](../reference/m2-state-schema.md)）；GlobalPlan/PlanTask/Batch/Continuation/Acceptance/Approval 在 M2 只建立数据合同与持久化结构，业务工作流属于 M4/M5/M6。
 
 ```ts
 type Id<K extends string> = string & { readonly __brand: K }
@@ -352,8 +352,8 @@ interface ApprovalRequest extends Scope {
 
 ### 5.2 物理存储与预算参数
 
-- **存储位置**：建议存于 DSH 插件私有数据目录（如 `collaboration/state.sqlite` 及可选 `artifacts/`），严禁写入用户工作区，也禁止将 SQLite 放在网络共享文件系统上。DSH 原生 Session 日志仍是消息与工具事件的权威来源；SQLite 是插件业务状态的唯一权威；`appendPluginRecord` 与客户端投影仅作派生镜像。
-- **单写者与防并发**：采用单 Host 写者模式，通过原生 profile 锁与数据库 Schema 版本校验防止多进程同时接管活动任务（不支持未知新版 Schema，遇未知版本 fail closed）。
+- **存储位置（M2 已实现）**：插件私有数据目录中的 `$DSH_HOME/fusion-mode/<profile-scope>/state.sqlite`（`DSH_HOME` 空时为 `~/.dsh`；profile scope 由加载器 baseUrl 推导，部署可用 `databasePath` 覆盖）；目录 0700、数据库/WAL/SHM 0600，不写用户工作区、不依赖 cwd。DSH 原生 Session 日志仍是消息与工具事件的权威来源；SQLite 是插件业务状态的唯一权威；客户端投影仅作派生镜像。
+- **单写者与防并发（M2 已实现）**：私有 `<db>.lock` pid 文件 + 存活探测保证单 Host 写者；陈旧锁可接管。Schema 版本单调，未知更高版本在写入前 fail closed。SQLite 写锁只保证事务原子性，不被解释为协作执行资格。
 
 | 数据表 | 主键与关键唯一约束 | 核心用途 |
 | :--- | :--- | :--- |
@@ -419,6 +419,8 @@ stateDiagram-v2
 7. **生命周期解耦**：Native Turn 结束不等于逻辑 Sidekick 生命周期结束。
 8. **权限不提升**：`owner` 身份仅代表协作控制权，不代表授予额外权限；DSH 原生权限层始终生效。
 
+> **M2 落地状态**：不变量 1～6 已由持久化状态核心与真实 SQLite 事务验证（owner/epoch/Stop/handoff 原子提交、单域串行、可信 Actor、终态 Batch、域内隔离）；不变量 7～8 继续由 DSH 原生生命周期与权限层承担。逐条与验收证据见 [M2 验证报告](../reference/m2-verification-report.md)。
+
 ### 6.3 工具准入控制
 
 工具准入由 `tools/pre-execute` 钩子结合可信运行时上下文强制校验：非协作域的普通 DSH 会话不受干扰；协作域内默认仅当前 `owner` 可执行业务工具（如 `collab_communicate` 与普通工具可在合法 owner 下同批执行），控制类操作须额外校验状态许可。Lead 休眠期间若被原生机制因用户纠正唤醒，仅可进行受限分析与发起中断控制，在旧 owner 收敛前不得执行业务写入工具。
@@ -443,6 +445,8 @@ stateDiagram-v2
 3. 目标激活只在**外层 root call 的权威 `tools/result`** 到达后才启动（PTC 下以 `rootCallId` 关联），保证目标在源安全边界之后才开始业务执行；若外层程序失败，host 取消源 turn，避免额外模型请求。
 4. 子 Agent 创建时 `agent/created`（串行、首个 prompt 组装之前）按预留 Session id 注入 activation system prompt 段并恢复审批策略；不 await 自身 turn 结束，避免死锁。
 5. 完成 handoff（Sidekick→Lead）不依赖上游自动通知：以 `delivery: 'caller'` 启动子 Activation，由 host 在“未 Stop”时投递 `fusion-handoff` 来源消息唤醒 Lead，保证 Stop 后无人被唤醒。
+
+**M2 已落地的持久化协议**：工具回调只写 `prepared` 并持久冻结源执行资格（owner=NULL、phase=`handoff-pending`）；外层 root `tools/result` 成功后在同一事务写 `committed`、Owner、Epoch+1、Batch 状态、Effect Intent 与 Audit，事务外才发起原生 Activation；Effect 采用写前日志（intended → sent → confirmed），回执以新命令重新进入域内队列并复核 Epoch/Stop。外层失败时拒绝 Intent、不启动目标、不产生额外源请求。完整状态机、幂等键与恢复矩阵见 [ADR-0009](../decisions/ADR-0009-handoff-effect-journal-and-recovery.md) 与 [M2 状态参考](../reference/m2-state-schema.md)。
 
 后续里程碑在此基础上强化为完整五步协议（持久化事务、effect 幂等、回执核验）：
 
@@ -477,7 +481,7 @@ sequenceDiagram
 
 - **中途纠正**：用户纠正进入同一 `UserTaskId` 时，立即通过可信 Host 控制事件与 `epoch` 递增限制旧工作继续推进，等待或取消当前操作至安全边界后，由 Lead 处理新约束（修订同 Batch 或废弃旧 Batch 并新建替代 Batch），撤销旧审批与过期交接。
 - **整体 Stop（DEC-042）**：Stop 是用户最高控制动作，不经模型许可。Coordinator 优先持久化 `stopRequested` 标记、递增 `epoch`、冻结 `owner`，再取消原生 Turn、子激活与待审批请求。产品 UI 必须提供直接连接可信 Host 命令的协作 Stop 控件（不依赖存在传播问题的原生快捷键并明确告知语义）。
-- **保守异常恢复（DEC-045）**：Host 重启后读取插件事务与原生 Session 状态；仅当协作域处于干净空闲态时才可正常恢复；若存在未完成 effect、未知审批或潜在外部副作用，一律冻结为 `uncertain`，必须由用户在客户端明确核验并触发恢复操作，严禁模型通过工具自行解除暂停。
+- **保守异常恢复（DEC-045，M2 已实现持久化基础）**：Host 重启后读取插件事务与原生 Session 状态；仅当协作域处于干净 `idle/lead-active/paused` 且无未决 effect 时才恢复持久化视图（不等于唤醒模型）；若存在未完成 effect、未知审批或潜在外部副作用，一律冻结为 `uncertain`，必须由用户在客户端明确核验并触发恢复操作，严禁模型通过工具自行解除暂停。恢复不枚举/自动恢复 Native Agent；该判断留待 M3/M6。M2 实测结果见 [M2 验证报告](../reference/m2-verification-report.md)。
 
 ---
 
@@ -713,11 +717,12 @@ interface CollaborationRemote {
 - 证据：外层 `tool/call`/`tool/result`；内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch`（`rootCallId`、`parentCallId`、`subCallId`=`<parent>:ptc:<n>`），见 §8.1。
 - Handoff 终止：见 §7.2 “M1 已实现并冻结的最小合同”。
 
-**插件私有存储合同（M1 占位）**
+**插件私有存储合同（M2 正式）**
 
-- 路径由部署提供（默认从 `dshHomePath()` 派生）；目录 0700、数据库文件 0600；`PRAGMA journal_mode=WAL`、`BEGIN IMMEDIATE` 单事务。
-- `schema_migrations(version, applied_at)` 单调递增；未知更高版本 fail-closed（拒绝修改）；M2 用领域 Schema 替换占位表但保留迁移机制。
-- `node:sqlite` 在目标 Node 上可用（M1 实测）；不可用/打开失败时 host 记录警告并降级内存索引，不阻断会话。
+- 路径：`$DSH_HOME/fusion-mode/<profile-scope>/state.sqlite`（部署可用 `databasePath` 覆盖）；目录 0700、数据库与 WAL/SHM 0600；`journal_mode=WAL`、`synchronous=FULL`、`foreign_keys=ON`、`BEGIN IMMEDIATE` 短事务。
+- `schema_migrations(version, applied_at)` 单调递增；v1 = M1 PTC 证据表（保留），v2 = 正式领域 Schema；未知更高版本、损坏、异种数据库、迁移失败一律 fail closed 并关闭句柄。
+- 生产装配**不再降级为内存**：数据库不可用时拒绝新的 Fusion 业务操作，非 Fusion 模式继续运行；不存在“打开失败就换空库”的路径。
+- 单写者由私有 pid 锁文件保证；关闭通过 Cordis `ctx.effect` disposer（WAL checkpoint + 释放锁）。详细合同与 Schema 见 [M2 状态参考](../reference/m2-state-schema.md)。
 
 ## 11. 客户端工程设计（具体布局待评审）
 
@@ -762,8 +767,19 @@ Runtime 仅监听客观原生事件（子 Agent 结束原因、工具调用/结�
 | `setApprovalPolicy`、`approval/request`、`approval/asked|decided` | 已验证（原生 answerer 替身） | E2：归属、allow/deny、等待期零请求、取消 |
 | `subagents.startActivation/interrupt`、`agent.cancel` | 已验证 | E2/E3：Sidekick 启停、Stop 取消传播 |
 | `tool/ptc-dispatch-start|dispatch` 会话事件 | 已验证 | E2/E3：配对、root 关联、参数/结果/错误 |
-| `node:sqlite` | 已验证 | 单元测试 + E2 跨重启读 |
+| `node:sqlite` | 已验证 | M1 单元测试 + E2 跨重启读；M2 扩展为领域权威（迁移/事务/锁/fail-closed） |
 | client module 扫描 + `ctx.locale` | 已验证 | E3 浏览器 console + 截图 |
+
+**M2 新增验证（DSH pin 不变，详见 [M2 验证报告](../reference/m2-verification-report.md)）**
+
+| 原生接口 / 行为 | M2 判定 | 证据 |
+| :--- | :--- | :--- |
+| `DatabaseSync` 迁移 v1→v2、WAL + `BEGIN IMMEDIATE` 短事务、`PRAGMA application_id/quick_check` | 已验证 | E1 `tests/unit/sqlite.spec.ts`（10 用例） |
+| Cordis `ctx.effect` 作为数据库关闭钩子；`ctx.baseUrl` 用于 profile scope | 已验证 | 服务装配、fail-closed 用例、E3 真实 Host |
+| `tools/result` 安全边界提交 + `agent/created` 身份认领 + `subagents.startActivation` 回执 | 已验证 | E2 `tests/native/handoff.spec.ts`；M1 机制未变 |
+| `approval/asked`/`approval/decided` 会话事件驱动 waiting-approval 相位 | 已验证 | E2 `tests/native/approval.spec.ts` |
+| 跨进程 SQLite 恢复（同一文件、先后两个真实进程） | 已验证（进程级，不恢复 Native Agent） | `pnpm e2e:m2`，16/16 |
+| 生产数据库不可用时 fail closed、非 Fusion 模式不受影响 | 已验证 | E1 `tests/unit/fail-closed.spec.ts`、E2 `tests/native/fail-closed.spec.ts` |
 | out-of-tree 新增 Remote endpoint / forwarded 事件 | **不可用（上游限制）** | ADR-0006；M7 复用原生通道 |
 
 ### 12.3 可观测性与指标计量

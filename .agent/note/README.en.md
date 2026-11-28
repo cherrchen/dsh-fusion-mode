@@ -26,6 +26,7 @@ The core test:
 
 - [doc-system-boundaries.md](./doc-system-boundaries.md) — documentation system boundaries & Single Source of Truth: the distinct ownership and update lifecycle of Roadmap, Plan, ADR, and CHANGELOG.
 - [dsh-compat-contract.md](./dsh-compat-contract.md) — the DSH compatibility contract: the allowlist's single source of truth, how the `dshFusionModeCompat` gate affects tests, the `packages/host/src/compat/` adapter-layer rules, the upgrade lane, and the quiet pitfalls.
+- [m2-durable-state-contracts.md](./m2-durable-state-contracts.md) — the invariants of the M2 durable state core: scope, transaction boundaries, the write-ahead effect journal, idempotency keys, Stop/recovery semantics, and the common verification entries.
 
 ## What Does Not Belong Here
 

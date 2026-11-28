@@ -28,7 +28,10 @@ Architecture Decision Records (ADRs), capturing important architecture and engin
 - [ADR-0004-sidekick-independent-approval.md](./ADR-0004-sidekick-independent-approval.md) — Sidekick approval restores the native `ask` policy and uses the native UI; no auto-approval and no forwarding to the Lead (frozen in M1; productization in M6).
 - [ADR-0005-ptc-evidence-and-sqlite.md](./ADR-0005-ptc-evidence-and-sqlite.md) — PTC raw evidence pairs the durable dispatch events, and the plugin-private SQLite store runs on `node:sqlite` (frozen in M1; full index in M4).
 - [ADR-0006-client-extension-surface.md](./ADR-0006-client-extension-surface.md) — M1 ships only the client-module skeleton; the existing "no new Remote endpoints from an out-of-tree client" limit and the M7 prerequisites are recorded (frozen in M1).
-- The remaining implementation-phase architecture decisions (transactional state, communication pool, continuation, runtime fallback, packaging and release) are not frozen yet; the plan and numbering mapping are in the [roadmap](../roadmap/README.md). Later freezes continue with `ADR-0007–0011`.
+- [ADR-0007-durable-session-scoped-state.md](./ADR-0007-durable-session-scoped-state.md) — a durable, Lead-Session-scoped transactional state service: SQLite is the sole business-state authority, production fails closed, and process-local handles never become business state (frozen in M2).
+- [ADR-0008-storage-migration-and-lifecycle.md](./ADR-0008-storage-migration-and-lifecycle.md) — monotonic schema migrations, retained-but-unattributed M1 evidence, the private path/permissions/single-writer lock, and the close lifecycle (frozen in M2).
+- [ADR-0009-handoff-effect-journal-and-recovery.md](./ADR-0009-handoff-effect-journal-and-recovery.md) — two-phase durable handoffs, write-ahead effect journal, operation-key idempotency, and conservative recovery/uncertainty (frozen in M2).
+- The remaining implementation-phase architecture decisions (communication pool, continuation assembly, runtime fallback, packaging and release) are not frozen yet; the plan and numbering mapping are in the [roadmap](../roadmap/README.md).
 
 Do not create empty ADR files in advance; add one only when a real decision is made.
 

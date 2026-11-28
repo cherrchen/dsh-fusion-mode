@@ -82,6 +82,19 @@ DSH_CLI=/path/to/rc1/node_modules/@deepseek-ai/dsh/lib/bin.js pnpm smoke:packed
 
 相关的 bundle peer 新增：`@deepseek-ai/dsh-agent-preset-registry`、`@deepseek-ai/dsh-subagent`、`@deepseek-ai/dsh-system-prompt`、`@deepseek-ai/dsh-user-approval`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-tool-executor-ptc`，均为 optional peer（按需动态加载/仅类型/由组合提供），并由门禁按 allowlist 校验。
 
+## M2 领域状态与持久化（同一 pin，未改变 allowlist）
+
+| 原生接口 / 行为 | M2 判定 | 证据 |
+| :--- | :--- | :--- |
+| `node:sqlite` `DatabaseSync` + WAL + `BEGIN IMMEDIATE` 短事务 + `PRAGMA journal_mode/synchronous/foreign_keys/application_id/quick_check` | 已验证 | E1 迁移/事务/锁/损坏用例；跨进程真实 SQLite 文件 |
+| Cordis `ctx.effect` disposer 作为数据库关闭钩子 | 已验证 | 服务装配与卸载路径；无独立 shutdown 事件（源码调查） |
+| `ctx.baseUrl` 用于推导 profile scope | 已验证 | 真实 Web Host E3 装配；E1 路径解析 |
+| `tools/result` 安全边界提交、`agent/created` 身份认领、`subagents.startActivation` 回执、`approval/asked|decided` 会话事件 | 已验证（与 M1 同一批接口） | E2 handoff/approval/stop；行为与 M1 合同一致 |
+| 跨进程 SQLite 恢复（两个真实进程共享同一数据目录） | 已验证（进程级；不恢复 Native Agent） | `pnpm e2e:m2` 16/16 |
+| 生产数据库不可用 → Fusion fail closed，非 Fusion 不受影响 | 已验证 | E1/E2 fail-closed 用例 |
+
+版本基线未改变：仍为 `0.2.2-rc.1`（最低）与 `0.2.2-rc.5`（开发 Pin）；M2 未新增 DSH peer 依赖，也未修改 allowlist。
+
 ## 尚未验证
 
 - Windows、Linux、SSH/WSL、multi-root 等工作区/平台差异。

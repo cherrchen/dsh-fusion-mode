@@ -17,13 +17,14 @@ Core design principles:
 - **Deterministic runtime fallback.** No third monitoring/summarizing model and no forced pipeline. The runtime only owns role binding, state consistency, permission isolation, reliable handoff, and failure fallback.
 - **Native capability first.** Reuse DSH agents, tools, permissions, Compaction, and persistence; never modify any upstream package.
 
-> **Current status: project initialization (`v0.0.0`, unreleased).** The documentation system, the pnpm-workspace layout, and the DSH `0.2.2` baseline are in place; collaboration behavior is not implemented yet, and `packages/host` / `packages/client` are still a runnable plugin skeleton (compatibility gate, host service, browser client anchor). M1 has not started. See the [roadmap](./docs/roadmap/README.en.md) for implementation order and stage gates.
+> **Current status: M1 and M2 are complete (`v0.0.0`, unreleased).** The documentation system, the pnpm-workspace layout, and the DSH `0.2.2` baseline are in place; M1 landed the independent `Fusion` mode (native agent preset), native PTC integration, Sidekick approval, overall Stop, and two-phase handoff; M2 moved collaboration-domain state onto a Lead-Session-scoped private SQLite authority (v2 domain schema, transactional command queue, handoff/effect journal, idempotency, and conservative recovery). Full collaboration behavior (dual-agent lifecycle, communication pool, Plan/Batch, approval productization, formal UI) remains in M3–M7; see the [roadmap](./docs/roadmap/README.en.md) for implementation order and stage gates.
 
 ## Current Boundaries
 
 - **Engineering layout**: a small pnpm workspace split into `packages/contracts`, `packages/host`, `packages/client`, and `packages/bundle`; exactly one package is published, `dsh-fusion-mode` (`packages/bundle`).
 - **DSH baseline**: the minimum target is `0.2.2-rc.1` (inclusive) and the development pin is `0.2.2-rc.5`. Both are declared as **exact releases**. `0.2.2-rc.5` has been through the full build/test/composition/pack chain; `0.2.2-rc.1` has been through install, load, disable, and uninstall of the packed artifact. See the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md).
 - **Historical evidence**: the earlier P0 research and spikes against `0.2.3-alpha.2` remain historical technical evidence. They do not describe verification on the current baseline and do not change this repository's DSH support list.
+- **M1/M2 verified state**: the independent Fusion preset, native PTC-only tool surface, Sidekick approval via native `ask`, overall Stop, activation prebinding, and two-phase handoff termination are verified; M2 added the private SQLite domain authority, v1→v2 migration, scoped transactions, trusted actors, handoff/effect journal, idempotency, fail-closed behavior, and cross-process recovery. Evidence: [M2 verification report](./docs/reference/m2-verification-report.md).
 - **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-mode.md).
 
 ## Requirements
@@ -67,7 +68,7 @@ Expected output:
   name: 'dsh-fusion-mode'
 ```
 
-Each row has one job: `-compat` is the startup gate (if the host release is not on the allowlist, or the installation is judged mixed, the following rows do not start); `-service` is the host half (currently a placeholder service injecting `dshFusionModeCompat`); `-client` mounts at the **bare package name**, the only anchor from which the web client-module scan reads this package's `dsh.client` declaration.
+Each row has one job: `-compat` is the startup gate (if the host release is not on the allowlist, or the installation is judged mixed, the following rows do not start); `-service` is the host half (durable collaboration domain, effect journal, and native seams; it injects `dshFusionModeCompat`); `-mode` registers the `fusion` / `fusion-sidekick` native agent presets; `-client` mounts at the **bare package name**, the only anchor from which the web client-module scan reads this package's `dsh.client` declaration.
 
 The composition smoke also verifies lifecycle: removing this package from the profile's `dsh.profile.bundles` makes all plugin rows disappear (disable), and `dsh plugin remove dsh-fusion-mode` removes the dependency, the bundle registration, and every plugin row (uninstall).
 
@@ -81,7 +82,7 @@ The composition smoke also verifies lifecycle: removing this package from the pr
 | npm package | `dsh-fusion-mode` |
 | publish directory | [`packages/bundle`](./packages/bundle) |
 | bundle patch | [`packages/bundle/cordis.patch.yml`](./packages/bundle/cordis.patch.yml) |
-| patch row ids | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-client` |
+| patch row ids | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-mode` / `dsh-fusion-mode-client` |
 | compatibility gate service | `dshFusionModeCompat` |
 | host service | `dshFusionMode` |
 | upgrade-lane switch | `DSH_FUSION_MODE_COMPAT=warn` (upgrade lane only) |
@@ -138,15 +139,18 @@ pnpm --filter dsh-fusion-mode run build
 - [DSH compatibility matrix](./docs/reference/dsh-compatibility-matrix.md) — verified releases, evidence, and limits
 - [Traceability matrix](./docs/reference/dsh-fusion-mode-traceability.md)
 - [Implementation and verification workflow](./docs/development/implementation-workflow.md)
+- [M2 verification report](./docs/reference/m2-verification-report.md) — G2 acceptance for domain state and transactional persistence, cross-process recovery, and limitations
+- [M2 state and schema reference](./docs/reference/m2-state-schema.md) — SQLite v2 schema, identity/authorization, state machines, and the recovery matrix
 
 Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 
 ## Known Limitations
 
-- **Collaboration behavior is not implemented**: `packages/host` only provides the placeholder `dshFusionMode` service and the compatibility verdict, and the `packages/client` `apply` is empty.
-- **Limited verification platform**: only macOS arm64 has been verified; Windows/Linux, a real Web boot, real models, and native Agent behavior are unverified.
+- **Collaboration behavior is not complete**: M2 delivers only the durable domain state core; dual-agent lifecycle orchestration, communication-pool retrieval, Global Plan/Batch, approval productization, user recovery interaction, and the formal UI belong to M3–M7.
+- **Limited verification platform**: only macOS arm64 has been verified; Windows/Linux, real models, and remote/multi-root workspaces are unverified. The M1 limitations (PTC workspace-write enforcement under nested seatbelt, cross-session approval UI, no new Remote endpoints from an out-of-tree client) remain open.
+- **Cross-process recovery evidence level**: `pnpm e2e:m2` verifies recovery and uncertainty freezing of the production persistence core across two real OS processes, but it does not restore the native Agent lifecycle (M2 deliberately never wakes a model during recovery).
 - **`0.2.2-rc.1` evidence scope**: only install, load, disable, and uninstall of the packed artifact; the full unit/native matrix was not run there.
-- **Unreleased**: the npm package is not published and no GitHub Release exists; the first usable version number awaits M1 project confirmation.
+- **Unreleased**: the npm package is not published and no GitHub Release exists; the version stays `v0.0.0`.
 - **Source installs must build first**: `packages/bundle` has no `prepare` script, so `pnpm build` must run before `dsh plugin add`; installing raw source from GitHub is not supported yet.
 
 ## Contributing

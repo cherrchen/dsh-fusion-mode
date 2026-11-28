@@ -30,6 +30,8 @@
 - [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — DSH `0.2.2-rc.1` / `0.2.2-rc.5` 的实际验证结果、环境基线与未验证范围。
 - [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — 需求（REQ）、决策（DEC）、开放问题（OQ）、里程碑（M1～M9）与验收（AC / S）的端到端追踪矩阵；条目正文分散在需求基线、决策基线与验收标准中。
 - [m1-verification-report.md](./m1-verification-report.md) — M1 原生集成与独立 Fusion Mode 的验证报告：M1-A～D 判定、门禁结果、证据与已知限制；[证据索引](./m1-evidence-index.md) 为其可复现命令与原始断言目录。
+- [m2-state-schema.md](./m2-state-schema.md) — M2 领域状态、SQLite v2 Schema、身份/授权合同、执行与 Handoff 状态机、事务边界与恢复矩阵。
+- [m2-verification-report.md](./m2-verification-report.md) — M2 领域状态与事务持久化的验证报告：G2-01～11 验收矩阵、数据库迁移与故障注入、跨进程恢复正/负例、门禁与已知限制；[证据索引](./m2-evidence-index.md) 为其复现命令与原始断言目录。
 
 ## 推荐命名
 

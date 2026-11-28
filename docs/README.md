@@ -6,7 +6,7 @@
 
 </div>
 
-该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线与工程初始化已完成（四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线），**M1 尚未启动**：插件尚未实现，架构、接口与数据模型均为目标设计，须在锁定的 DSH 源码上验证。
+该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化、**M1** 与 **M2** 已完成：M1 验证了独立 Fusion preset 与原生 PTC 集成；M2 落地了以 Lead Session 为作用域的私有 SQLite 领域状态、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复。M3～M9 的架构、接口与业务规则仍是目标设计，须在锁定的 DSH 源码上继续验证。
 
 ## 文档地图
 
@@ -31,6 +31,8 @@
 | 验收标准（AC-01～18、S-01～08） | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
 | 系统架构与接口设计（ADD） | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
 | 立项决策基线（DEC-001～048） | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
+| M2 状态、SQLite Schema 与事务合同 | [`reference/m2-state-schema.md`](./reference/m2-state-schema.md) |
+| M2 验证报告与证据索引 | [`reference/m2-verification-report.md`](./reference/m2-verification-report.md) / [`reference/m2-evidence-index.md`](./reference/m2-evidence-index.md) |
 | DSH 版本兼容矩阵 | [`reference/dsh-compatibility-matrix.md`](./reference/dsh-compatibility-matrix.md) |
 | 需求、决策与里程碑追踪矩阵 | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | 实施与验证工作流 | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
@@ -43,7 +45,7 @@
 ## 当前边界与状态
 
 - **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`；工程结构为 `contracts` / `host` / `client` / `bundle` 四包 pnpm workspace，对外只发布 `dsh-fusion-mode`。已验证范围、证据与限制见[版本兼容矩阵](./reference/dsh-compatibility-matrix.md)。文档中的插件工具名、TypeScript 类型与数据库表结构是工程设计合同，并非 DSH 官方内置 API 签名，实现前须在锁定源码上验证。
-- **尚未验证的关键风险**：Sidekick 独立审批的原生权限调用链、整体 Stop 信号传播、新 Sidekick 首次激活的预绑定与上下文注入时机、客户端双角色输出流与面板扩展能力，以及真实模型下的成本与延迟表现。这些风险已纳入 M1 前置 Spike 与 M6/M7/M9 阶段门槛。
+- **已验证与未验证边界**：M1 已实测独立 Fusion preset、原生 PTC 工具面、Sidekick 审批（原生 `ask` 恢复）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止；M2 已实测领域事务权威、迁移/故障注入、Session 隔离、幂等与跨进程恢复。仍未验证/未实现：双 Agent 生命周期业务编排、通信池检索、Plan/Batch、审批产品化与用户恢复交互、正式 UI、真实模型行为（M3～M7、M9）。
 - **待立项确认事项**：仓库实际可用性、各模块负责人、UI 最终布局与只读计划展示策略、历史数据留存期限、真实模型测试预算与发布支持矩阵。
 - **不修改上游**：本项目的全部产物为外部 DSH 插件/bundle，不得修改 `deepseek-harness` 仓库中的任何包。
 

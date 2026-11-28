@@ -6,7 +6,7 @@
 
 </div>
 
-This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The documentation baseline and engineering initialization are complete (four-package pnpm workspace, single published bundle, DSH `0.2.2` baseline), and **M1 has not started**: the plugin is not implemented yet, and every architecture, interface, and data model described here is a target design that still has to be verified against the pinned DSH source.
+This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The documentation baseline, engineering initialization, **M1**, and **M2** are complete: M1 verified the independent Fusion preset and native PTC integration; M2 delivered a Lead-Session-scoped private SQLite domain authority with transactions/command queue, handoff/effect journal, idempotency, and conservative recovery. The M3–M9 architecture, interfaces, and business rules remain target designs that still have to be verified against the pinned DSH source.
 
 ## Documentation Map
 
@@ -31,6 +31,8 @@ This directory holds the long-term documentation and engineering knowledge for `
 | Acceptance criteria (AC-01–18, S-01–08) | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
 | System architecture and interface design (ADD) | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
 | Project decision baseline (DEC-001–048) | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
+| M2 state, SQLite schema, and transaction contract | [`reference/m2-state-schema.md`](./reference/m2-state-schema.md) |
+| M2 verification report and evidence index | [`reference/m2-verification-report.md`](./reference/m2-verification-report.md) / [`reference/m2-evidence-index.md`](./reference/m2-evidence-index.md) |
 | DSH compatibility matrix | [`reference/dsh-compatibility-matrix.md`](./reference/dsh-compatibility-matrix.md) |
 | Requirement, decision, and milestone traceability matrix | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | Implementation and verification workflow | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
@@ -43,7 +45,7 @@ For a first pass, read **requirements baseline → traceability matrix → syste
 ## Current Boundaries and Status
 
 - **Technical baseline**: minimum DSH `0.2.2-rc.1`, development pin `0.2.2-rc.5`; the engineering layout is a four-package pnpm workspace (`contracts` / `host` / `client` / `bundle`) publishing only `dsh-fusion-mode`. Verified scope, evidence, and limits are in the [compatibility matrix](./reference/dsh-compatibility-matrix.md). The plugin tool names, TypeScript types, and database tables in these documents are engineering design contracts, not official built-in DSH API signatures; verify them against the pinned source before implementing.
-- **Unverified key risks**: the native permission call chain for independent Sidekick approval, propagation of the overall Stop signal, the pre-binding and context-injection timing for a newly activated Sidekick, the browser client's dual-role output streams and panel extension points, and real-model cost/latency behavior. These risks are covered by the M1 spikes and the M6/M7/M9 gates.
+- **Verified vs. unverified boundary**: M1 measured the independent Fusion preset, the native PTC tool surface, Sidekick approval (native `ask` restoration), overall Stop, activation prebinding, and two-phase handoff termination; M2 measured the transactional domain authority, migrations/fault injection, Session isolation, idempotency, and cross-process recovery. Still unverified/unimplemented: dual-agent lifecycle orchestration, communication-pool retrieval, Plan/Batch, approval productization and user recovery interaction, the formal UI, and real-model behavior (M3–M7, M9).
 - **Open project decisions**: actual repository availability, module owners, final UI layout and whether to show a read-only plan, history retention periods, real-model test budget, and the published support matrix.
 - **No upstream changes**: all deliverables are external DSH plugins/bundles; no package in the `deepseek-harness` repository may be modified.
 

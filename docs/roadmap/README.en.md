@@ -14,7 +14,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 
 ## Current Status
 
-- **Current stage**: the documentation baseline, engineering initialization, and **M1 completed on 2026-11-28**: the four-package pnpm workspace, the single published bundle, the DSH `0.2.2` baseline, and the lifecycle smoke are in place; the independent `Fusion` mode (native agent preset) and the native PTC integration landed, and the M1-A–D interface contracts are verified (G1 passed with explicit limitations). Full collaboration behavior remains in M2–M9; the repository version remains `v0.0.0` (unreleased).
+- **Current stage**: the documentation baseline, engineering initialization, **M1 (2026-11-28)**, and **M2 (2026-11-28)** are complete: the four-package pnpm workspace, the single published bundle, the DSH `0.2.2` baseline, and the lifecycle smoke are in place; the independent `Fusion` mode (native agent preset) and the native PTC integration landed; M2 moved collaboration-domain state onto a Lead-Session-scoped private SQLite authority (v2 domain schema, transactions/command queue, handoff/effect journal, idempotency and conservative recovery), and G2 passed with explicit limitations. Full collaboration behavior remains in M3–M9; the repository version remains `v0.0.0` (unreleased).
 - **Technical baseline**: minimum DSH `0.2.2-rc.1`, development pin `0.2.2-rc.5` (Node `>=24.9.0`, Cordis `4.1.0`). The native interfaces verified in M1 (agent-preset registration, PTC executor/SDK, approval-policy restoration, subagent interrupt, PTC dispatch events, client module, `node:sqlite`) are recorded in the [DSH compatibility matrix](../reference/dsh-compatibility-matrix.md) and the [M1 verification report](../reference/m1-verification-report.md); unverified items remain design targets.
 - **First release number**: to be decided during M1 project confirmation; no `v0.x` number is assumed before then.
 
@@ -25,7 +25,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 | Documentation baseline | Requirements, architecture, acceptance, decision, and traceability documents migrated into the nine-part documentation system | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Migration record](../plans/completed/2026-11-28-docs-migration.md) |
 | Engineering initialization | Four-package pnpm workspace, single published bundle, DSH `0.2.2` baseline (rc.5 dev pin / rc.1 floor), and lifecycle smoke | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Initialization plan](../plans/completed/2026-11-28-monorepo-and-dsh-baseline.md) |
 | M1 | Native interface contracts, independent Fusion mode, PTC integration, and the M1-A–D risk spikes | Completed (2026-11-28; G1 passed with limitations) | Unreleased (`v0.0.0`) | [M1 verification report](../reference/m1-verification-report.md); [evidence index](../reference/m1-evidence-index.md); [plan](../plans/completed/2026-11-28-m1-native-integration.md) |
-| M2 | Domain state and transactional persistence | Not started | Unreleased (`v0.0.0`) | G2 |
+| M2 | Domain state and transactional persistence | Completed (2026-11-28; G2 passed with limitations) | Unreleased (`v0.0.0`) | [M2 verification report](../reference/m2-verification-report.md); [evidence index](../reference/m2-evidence-index.md); [plan](../plans/completed/2026-11-28-m2-domain-state-and-persistence.md) |
 | M3 | Native dual-agent main path and control-handoff protocol | Not started | Unreleased (`v0.0.0`) | G3 |
 | M4 | Communication pool, tool evidence, and continuation assembly | Not started | Unreleased (`v0.0.0`) | G4 |
 | M5 | Global Plan, batches, and overall acceptance | Not started | Unreleased (`v0.0.0`) | G5 |
@@ -37,7 +37,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 ## Version, Milestone, and Release Discipline
 
 - **Version rules**: milestone and release state are updated only here; `v0.0.0` means nothing has been released. The first usable version number is decided at M1 project confirmation; afterwards releases are tag-triggered (`pnpm release <kind> --tag`).
-- **Sequencing**: milestones advance serially by dependency by default; M1 must complete the four high-risk spikes first; M9 requires separate budget and provider authorization and may run in parallel with M7/M8, but no performance benefit or full release readiness may be claimed before the real-model smoke test passes.
+- **Sequencing**: milestones advance serially by dependency by default; M1 and M2 are complete, and M2's durable state core (scoped transactions, trusted identity, handoff/effect journal, idempotency and recovery) is the direct prerequisite of M3; M9 requires separate budget and provider authorization and may run in parallel with M7/M8, but no performance benefit or full release readiness may be claimed before the real-model smoke test passes.
 - **Release synchronization**: before tagging, change the release state in this table from "Unreleased" to "Released in `vX.Y.Z`", update `CHANGELOG.md` / `CHANGELOG.en.md`, and re-check the AC and S gates in the [acceptance criteria](../requirements/dsh-fusion-mode-acceptance.md).
 - **Plan boundary**: per-task construction and verification evidence belongs to `docs/plans/`; this table records milestone-level state only.
 

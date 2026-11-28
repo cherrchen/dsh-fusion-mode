@@ -49,6 +49,7 @@ completed:
 - [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — renamed the project: package name, repository URL, patch rows, service keys, environment variable, and channel now use `dsh-fusion-mode`; rewrote the root README and CHANGELOG (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-docs-migration.md](./completed/2026-11-28-docs-migration.md) — migrated the four `dsh-fusion-mode` volumes into the nine-part documentation system, removed the scaffold documents, and repaired broken links (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-m1-native-integration.md](./completed/2026-11-28-m1-native-integration.md) — M1: native interface contracts, the independent Fusion mode (agent preset), native PTC integration, the M1-A–D verification, and the G1 evidence (completed; milestone and release state live in the [roadmap](../roadmap/README.md)).
+- [2026-11-28-m2-domain-state-and-persistence.md](./completed/2026-11-28-m2-domain-state-and-persistence.md) — M2: domain contracts, the SQLite v2 migration, session isolation and trusted actors, transactional state and the command queue, the handoff/effect journal, idempotency, cross-process recovery, and the G2 acceptance (completed; milestone and release state live in the [roadmap](../roadmap/README.md)).
 
 ## Naming Convention
 

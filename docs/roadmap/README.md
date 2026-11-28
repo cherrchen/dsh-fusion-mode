@@ -14,7 +14,7 @@
 
 ## 项目状态
 
-- **当前阶段**：文档基线、工程初始化与 **M1 已完成（2026-11-28）**：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地，M1-A～D 接口合同已验证（G1 通过，含明示限制）；完整协作行为仍在 M2～M9；仓库版本仍为 `v0.0.0`（未发版）。
+- **当前阶段**：文档基线、工程初始化、**M1（2026-11-28）** 与 **M2（2026-11-28）** 已完成：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复），G2 通过（含明示限制）；完整协作行为仍在 M3～M9；仓库版本仍为 `v0.0.0`（未发版）。
 - **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
@@ -25,7 +25,7 @@
 | 文档基线 | 需求、架构、验收、决策与追踪文档迁入九分区文档系统 | 完成（2026-11-28） | 未发版（`v0.0.0`） | [迁移记录](../plans/completed/2026-11-28-docs-migration.md) |
 | 工程初始化 | pnpm workspace 四包、单一发布包、DSH `0.2.2` 基线（rc.5 开发 Pin / rc.1 最低目标）与生命周期冒烟 | 完成（2026-11-28） | 未发版（`v0.0.0`） | [初始化计划](../plans/completed/2026-11-28-monorepo-and-dsh-baseline.md) |
 | M1 | 原生接口合同、独立 Fusion Mode、PTC 集成与 M1-A～D 风险 Spike | 完成（2026-11-28，G1 通过含限制） | 未发版（`v0.0.0`） | [M1 验证报告](../reference/m1-verification-report.md)；[证据索引](../reference/m1-evidence-index.md)；[计划](../plans/completed/2026-11-28-m1-native-integration.md) |
-| M2 | 领域状态与事务持久化 | 未开始 | 未发版（`v0.0.0`） | G2 |
+| M2 | 领域状态与事务持久化 | 完成（2026-11-28，G2 通过含限制） | 未发版（`v0.0.0`） | [M2 验证报告](../reference/m2-verification-report.md)；[证据索引](../reference/m2-evidence-index.md)；[计划](../plans/completed/2026-11-28-m2-domain-state-and-persistence.md) |
 | M3 | 原生双 Agent 主链与控制权协议 | 未开始 | 未发版（`v0.0.0`） | G3 |
 | M4 | 通信池、工具证据与续接组装 | 未开始 | 未发版（`v0.0.0`） | G4 |
 | M5 | Global Plan、批次与整体验收 | 未开始 | 未发版（`v0.0.0`） | G5 |
@@ -37,7 +37,7 @@
 ## 版本编号、里程碑与发布纪律
 
 - **版本口径**：里程碑状态与发布状态只在本文更新；`v0.0.0` 表示尚未发布。首轮可用版本在 M1 立项时确定编号，之后按 tag 发布（`pnpm release <kind> --tag`）。
-- **推进策略**：默认按依赖顺序串行；M1 已完成，其基础工程任务（独立 Fusion Mode 注册 + 原生 PTC 集成）与 M1-A～D 接口合同共同构成后续里程碑的基线；M9 需独立预算与 Provider 授权，可与 M7/M8 并行，但未完成真实模型烟雾测试前不得宣称性能收益或满足完整发布条件。
+- **推进策略**：默认按依赖顺序串行；M1 与 M2 已完成，M2 的持久化状态核心（作用域事务、可信身份、Handoff/Effect Journal、幂等与恢复）是 M3 的直接前置；M9 需独立预算与 Provider 授权，可与 M7/M8 并行，但未完成真实模型烟雾测试前不得宣称性能收益或满足完整发布条件。
 - **发版同步**：打 tag 前必须把本表的发布状态从“未发版”更新为“随 `vX.Y.Z` 发版”，并同步更新 `CHANGELOG.md` / `CHANGELOG.en.md`，再核对[验收标准](../requirements/dsh-fusion-mode-acceptance.md)中的 AC 与 S 门槛。
 - **计划边界**：单次任务的施工与验证证据写在本仓库 `docs/plans/`，不写进本表；本表只记录里程碑级状态。
 
@@ -125,6 +125,8 @@ flowchart TD
 ## 架构决策（ADR）计划与立项确认
 
 ### ADR 计划
+
+> **实施说明**：下表的“实施期 ADR-0002～0011”是按冻结顺序预留的计划编号；实际建档使用四位编号，M1 已冻结 ADR-0002～0006，M2 已冻结 ADR-0007～0009（分别对应本表 ADR-002/003/004/006/007/008 的部分主题）。后续冻结继续使用下一个合法编号。
 
 | ADR 编号 | 决策主题 | 冻结门槛 |
 | :--- | :--- | :--- |

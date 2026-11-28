@@ -17,7 +17,7 @@
 - **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
 - **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
 
-> **当前状态：项目初始化（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；协作行为尚未实现，`packages/host` 与 `packages/client` 仍是可运行的插件骨架（兼容门禁、宿主服务、浏览器 client 锚点）。M1 尚未启动，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
+> **当前状态：M1 与 M2 已完成（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；M1 落地独立 `Fusion` 模式（原生 agent preset）、原生 PTC 集成、Sidekick 独立审批、整体 Stop 与两阶段 Handoff；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务命令队列、Handoff/Effect Journal、幂等与保守恢复）。完整协作业务（双 Agent 生命周期、通信池、Plan/Batch、审批产品化、正式 UI）仍属 M3～M7，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
 
 ## 当前边界
 
@@ -67,7 +67,7 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
   name: 'dsh-fusion-mode'
 ```
 
-三行各司其职：`-compat` 是启动门禁（宿主版本不在 allowlist 或被判定为混装时，后续行不启动）；`-service` 是宿主服务半部（当前为占位服务，inject `dshFusionModeCompat`）；`-client` 挂在**裸包名**上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
+四行各司其职：`-compat` 是启动门禁（宿主版本不在 allowlist 或被判定为混装时，后续行不启动）；`-service` 是宿主服务半部（持久化协作域、Effect Journal 与原生接线，inject `dshFusionModeCompat`）；`-mode` 注册 `fusion` / `fusion-sidekick` 两个原生 agent preset；`-client` 挂在**裸包名**上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
 
 组合冒烟还会验证：从 profile 的 `dsh.profile.bundles` 移除本包后不再出现插件行（禁用），`dsh plugin remove dsh-fusion-mode` 后依赖、bundle 注册与插件行全部消失（卸载）。
 
@@ -81,7 +81,7 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 | npm 包名 | `dsh-fusion-mode` |
 | 发布目录 | [`packages/bundle`](./packages/bundle) |
 | bundle patch | [`packages/bundle/cordis.patch.yml`](./packages/bundle/cordis.patch.yml) |
-| patch 行 id | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-client` |
+| patch 行 id | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-mode` / `dsh-fusion-mode-client` |
 | 兼容性门禁服务 | `dshFusionModeCompat` |
 | 宿主服务 | `dshFusionMode` |
 | 升级车道开关 | `DSH_FUSION_MODE_COMPAT=warn`（仅升级车道使用） |
@@ -115,6 +115,8 @@ pnpm smoke              # smoke:compose，真实 dsh plugin add + 禁用/卸载 
 pnpm pack:check         # 仅对 packages/bundle 打包，检查成员、exports 与 patch 引用
 pnpm smoke:packed       # 对打包产物复跑组合/生命周期冒烟
 pnpm docs:check         # 文档结构检查
+pnpm e2e:m1             # 真实 Web Host + headless Chrome（M1/M2 回归，无需模型 key）
+pnpm e2e:m2             # 跨进程持久化恢复正例 + Uncertain/Stop 负例
 pnpm verify:all         # 上面除 compat:check 外的完整链
 ```
 
@@ -135,6 +137,8 @@ pnpm --filter dsh-fusion-mode run build
 - [验收标准](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01～18、S-01～08
 - [系统架构与接口设计](./docs/architecture/dsh-fusion-mode.md)
 - [决策记录（ADR）](./docs/decisions/README.md)
+- [M2 验证报告](./docs/reference/m2-verification-report.md) — 领域状态与事务持久化的 G2 验收、跨进程恢复与限制
+- [M2 状态与 Schema 参考](./docs/reference/m2-state-schema.md) — SQLite v2 Schema、身份/授权、状态机与恢复矩阵
 - [DSH 版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) — 已验证版本、证据与限制
 - [追踪矩阵](./docs/reference/dsh-fusion-mode-traceability.md)
 - [实施与验证工作流](./docs/development/implementation-workflow.md)
@@ -143,10 +147,11 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 ## 已知限制
 
-- **协作功能尚未实现**：`packages/host` 只提供 `dshFusionMode` 占位服务与兼容性裁决，`packages/client` 的 `apply` 为空。
-- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux、真实 Web 启动、真实模型与原生 Agent 行为尚未验证。
+- **协作业务尚未完成**：M2 只交付领域状态与事务持久化核心；双 Agent 生命周期业务编排、通信池检索、Global Plan/Batch、审批产品化、用户恢复交互与正式 UI 分别属于 M3～M7。
+- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux、真实模型与远端/多根工作区尚未验证。M1 继承限制（嵌套 seatbelt 下 PTC workspace-write 强制路径、跨会话审批 UI、out-of-tree 客户端无新增 Remote endpoint）保持开放。
+- **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
 - **`0.2.2-rc.1` 证据范围**：仅完成打包产物的安装、加载、禁用与卸载冒烟，未跑完整单测/原生行为矩阵。
-- **尚未发布**：npm 包未发布，未创建 GitHub Release；首个可用版本号待 M1 立项确认。
+- **尚未发布**：npm 包未发布，未创建 GitHub Release；版本保持 `v0.0.0`。
 - **源码安装需要先构建**：`packages/bundle` 没有 `prepare` 脚本，`dsh plugin add` 前必须先在仓库执行 `pnpm build`；从 GitHub 直接安装源码的路径尚未支持。
 
 ## 贡献指南
