@@ -24,12 +24,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packTarball } from './check-pack.mjs'
+import { BUNDLE_DIR } from './lib/dsh-runtime.mjs'
 import { removeScratchTree } from './lib/smoke-cleanup.mjs'
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const keep = process.env.DSH_SMOKE_KEEP === '1'
 
-if (!existsSync(join(REPO_ROOT, 'lib', 'index.js'))) {
+if (!existsSync(join(BUNDLE_DIR, 'lib', 'index.js'))) {
   console.error('[smoke:packed] lib/ is missing — run `pnpm build` before the smoke')
   process.exit(1)
 }

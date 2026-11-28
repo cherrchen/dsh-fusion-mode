@@ -17,11 +17,11 @@
  * @module scripts/smoke-compose
  */
 
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import { createChecker } from './lib/check.mjs'
-import { assertIsolatedHome, captureDsh, ensureProfileCopyImport, installPluginProfile, REPO_ROOT, resolveScratchHome, runDsh } from './lib/dsh-runtime.mjs'
+import { assertIsolatedHome, BUNDLE_DIR, captureDsh, ensureProfileCopyImport, installPluginProfile, resolveScratchHome, runDsh } from './lib/dsh-runtime.mjs'
 
 const PLUGIN_NAME = 'dsh-fusion-mode'
 const INSERTED = [
@@ -61,7 +61,7 @@ async function dump(profile) {
 }
 
 try {
-  if (!existsSync(join(REPO_ROOT, 'lib', 'index.js'))) throw new Error('lib/ is missing — run `pnpm build` before the smoke')
+  if (!existsSync(join(BUNDLE_DIR, 'lib', 'index.js'))) throw new Error('packages/bundle/lib/ is missing — run `pnpm build` before the smoke')
 
   rmSync(home, { recursive: true, force: true })
   mkdirSync(home, { recursive: true })
@@ -119,6 +119,44 @@ try {
     if (JSON.stringify(before) !== JSON.stringify(after)) changed.push(after?.id)
   }
   check.equal(changed, [], 'no upstream row differs')
+
+  // 4. Disable at the profile level: the profile's `dsh.profile.bundles` list is
+  //    the enable switch. A disabled bundle must contribute no rows at all.
+  const profileManifestPath = join(home, 'profiles', pluginProfile, 'package.json')
+  const profileManifest = JSON.parse(readFileSync(profileManifestPath, 'utf8'))
+  const enabledBundles = profileManifest.dsh?.profile?.bundles ?? []
+  check.ok(enabledBundles.includes(PLUGIN_NAME), 'the profile records the bundle as enabled')
+  profileManifest.dsh = { ...profileManifest.dsh, profile: { ...profileManifest.dsh?.profile, bundles: enabledBundles.filter(name => name !== PLUGIN_NAME) } }
+  writeFileSync(profileManifestPath, `${JSON.stringify(profileManifest, null, 2)}\n`)
+  const disabled = await dump(pluginProfile)
+  check.equal(
+    disabled.rows.filter(row => INSERTED.includes(row?.id)).map(row => row.id),
+    [],
+    'a disabled bundle contributes no plugin rows',
+  )
+
+  // Re-enable, then uninstall. Removing the dependency must also remove the
+  // bundle registration and all of its rows.
+  profileManifest.dsh.profile.bundles = enabledBundles
+  writeFileSync(profileManifestPath, `${JSON.stringify(profileManifest, null, 2)}\n`)
+  const reenabled = await dump(pluginProfile)
+  check.equal(
+    reenabled.rows.filter(row => INSERTED.includes(row?.id)).map(row => row.id),
+    INSERTED,
+    're-enabling the bundle restores the plugin rows',
+  )
+
+  const removeCode = await runDsh(['plugin', '--profile', pluginProfile, 'remove', PLUGIN_NAME], { DSH_HOME: home })
+  check.ok(removeCode === 0, 'plugin uninstalls through `dsh plugin remove`', `exit ${removeCode}`)
+  const uninstalled = await dump(pluginProfile)
+  check.equal(
+    uninstalled.rows.filter(row => INSERTED.includes(row?.id)).map(row => row.id),
+    [],
+    'an uninstalled plugin contributes no rows',
+  )
+  const afterRemoval = JSON.parse(readFileSync(profileManifestPath, 'utf8'))
+  check.ok(!(afterRemoval.dependencies?.[PLUGIN_NAME]), 'the package is gone from profile dependencies')
+  check.ok(!((afterRemoval.dsh?.profile?.bundles ?? []).includes(PLUGIN_NAME)), 'the bundle is gone from profile bundles')
 
   check.finish()
 } finally {

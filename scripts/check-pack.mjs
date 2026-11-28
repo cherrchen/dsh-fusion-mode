@@ -29,6 +29,7 @@ import { parse } from 'yaml'
 
 /** Repository root (this file lives in `scripts/`). */
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const BUNDLE_DIR = join(REPO_ROOT, 'packages', 'bundle')
 const PACKAGE_NAME = 'dsh-fusion-mode'
 
 /** Members every bundle must ship — the contract a smoke asserts indirectly. */
@@ -48,7 +49,7 @@ const REQUIRED = [
  * Run `pnpm pack` into `dir` and return the generated tarball's path.
  * The tarball name comes from the directory listing, not stdout parsing.
  */
-export function packTarball(dir = mkdtempSync(join(tmpdir(), 'dsh-pack-')), packageDir = REPO_ROOT) {
+export function packTarball(dir = mkdtempSync(join(tmpdir(), 'dsh-pack-')), packageDir = BUNDLE_DIR) {
   // Node refuses to spawn Windows `.cmd` shims without a shell, so prefer the
   // package manager entry pnpm itself exported to this script run.
   const execPath = process.env.npm_execpath ?? ''
@@ -139,8 +140,8 @@ function moduleTarget(name, pkg) {
 /** Every specifier a packed ESM file references. */
 function importSpecifiers(source) {
   const found = []
-  for (const match of source.matchAll(/(?:import|export)[^'"]*?\bfrom\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-    const specifier = match[1] ?? match[2] ?? match[3]
+  for (const match of source.matchAll(/(?:import|export)[^'"]*?\bfrom\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    const specifier = match[1] ?? match[2] ?? match[3] ?? match[4]
     if (specifier !== undefined) found.push(specifier)
   }
   return found
@@ -195,6 +196,16 @@ function main() {
           continue
         }
         assert(members.has(target), `cordis.patch.yml row ${row.id ?? row.name} resolves to missing ${target}`)
+      }
+    }
+
+    // The published package must not depend on any private workspace package:
+    // they are build inputs that tsdown inlines, not runtime dependencies.
+    for (const name of names.filter(entry => /^package\/lib\/[^/]+\.js$/.test(entry))) {
+      for (const specifier of importSpecifiers(members.get(name).toString('utf8'))) {
+        if (specifier.startsWith('@dsh-fusion-mode/')) {
+          failures.push(`${name} imports private workspace package ${specifier}`)
+        }
       }
     }
 

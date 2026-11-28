@@ -24,7 +24,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 
-export { CHANNEL } from '../contract.ts'
+export { CHANNEL, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
 
 /**
  * The client-side services the browser half consumes: `slots` to contribute

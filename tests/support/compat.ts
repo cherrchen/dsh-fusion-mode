@@ -15,7 +15,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import * as Compat from '../../src/compat.ts'
+import * as Compat from '../../packages/host/src/compat.ts'
 
 /**
  * Mount `ctx.dshFusionModeCompat` for the installation under test.

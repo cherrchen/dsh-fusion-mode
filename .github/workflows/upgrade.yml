@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'dsh version to test (e.g. 0.2.1-rc.3). Empty resolves the newest published pre-release.'
+        description: 'dsh version to test (e.g. 0.2.2-rc.5). Empty resolves the newest published pre-release.'
         required: false
         default: ''
 
@@ -53,7 +53,7 @@ jobs:
           version: 11.25.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.19.0
+          node-version: 24.9.0
           cache: pnpm
 
       - name: Resolve the candidate release
@@ -120,7 +120,7 @@ jobs:
             echo
             echo "This does NOT make it a supported release. To promote it:"
             echo
-            echo '1. add it to `SUPPORTED_DSH_RELEASES` in `src/compat/dsh-version.ts`;'
+            echo '1. add it to `SUPPORTED_DSH_RELEASES` in `packages/host/src/compat/dsh-version.ts`;'
             echo '2. widen every dsh `peerDependencies` range to the new allowlist;'
             echo '3. run `pnpm compat:check` and land it as a reviewed change.'
           } >> "$GITHUB_STEP_SUMMARY"

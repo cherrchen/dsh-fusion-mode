@@ -8,14 +8,14 @@
 
 This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-version roadmap, milestone status, version numbering rules, and release state.
 
-- Requirements live in the [requirements baseline](../requirements/dsh-fusion-mode.md), functional and security acceptance in the [acceptance criteria](../requirements/dsh-fusion-mode-acceptance.md), the system design in [system architecture and interface design](../architecture/dsh-fusion-mode.md), decisions in [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md), and the end-to-end mapping in the [traceability matrix](../reference/dsh-fusion-mode-traceability.md).
+- Requirements live in the [requirements baseline](../requirements/dsh-fusion-mode.md), functional and security acceptance in the [acceptance criteria](../requirements/dsh-fusion-mode-acceptance.md), the system design in [system architecture and interface design](../architecture/dsh-fusion-mode.md), decisions in [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md), the end-to-end mapping in the [traceability matrix](../reference/dsh-fusion-mode-traceability.md), and release evidence in the [DSH compatibility matrix](../reference/dsh-compatibility-matrix.md).
 - Implementation plans for individual tasks live in [`docs/plans/`](../plans/README.md) (`active/` while in progress → moved to `completed/` once finished); never maintain a cross-version roadmap or progress ledger there.
 - User-visible changes for each released version live in [`CHANGELOG.md`](../../CHANGELOG.md) (English counterpart: [`CHANGELOG.en.md`](../../CHANGELOG.en.md)).
 
 ## Current Status
 
-- **Current stage**: the requirements, architecture, acceptance, and decision documentation baselines were established on 2026-11-28; implementation has not started. The repository version remains `v0.0.0` (unreleased).
-- **Technical baseline**: DSH `0.2.3-alpha.2` (commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`). Tool names, TypeScript types, and database tables in these documents are engineering design contracts; verify them against the pinned source before treating them as facts.
+- **Current stage**: the documentation baseline and engineering initialization completed on 2026-11-28: the four-package pnpm workspace, the single published `dsh-fusion-mode` bundle, the DSH `0.2.2` baseline, and the lifecycle smoke are in place. M1 has not started, collaboration behavior is not implemented, and the repository version remains `v0.0.0` (unreleased).
+- **Technical baseline**: minimum DSH `0.2.2-rc.1`, development pin `0.2.2-rc.5` (Node `>=24.9.0`, Cordis `4.1.0`). Verified scope is in the [DSH compatibility matrix](../reference/dsh-compatibility-matrix.md); tool names, TypeScript types, and database tables in these documents are engineering design contracts and must be verified against the pinned source before treating them as facts.
 - **First release number**: to be decided during M1 project confirmation; no `v0.x` number is assumed before then.
 
 ## Progress Ledger
@@ -23,6 +23,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 | Stage | Goal | Status | Release | Exit evidence |
 | --- | --- | --- | --- | --- |
 | Documentation baseline | Requirements, architecture, acceptance, decision, and traceability documents migrated into the nine-part documentation system | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Migration record](../plans/completed/2026-11-28-docs-migration.md) |
+| Engineering initialization | Four-package pnpm workspace, single published bundle, DSH `0.2.2` baseline (rc.5 dev pin / rc.1 floor), and lifecycle smoke | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Initialization plan](../plans/completed/2026-11-28-monorepo-and-dsh-baseline.md) |
 | M1 | Native interface contracts, project skeleton, and four risk spikes | Not started | Unreleased (`v0.0.0`) | G1; M1-A–D below |
 | M2 | Domain state and transactional persistence | Not started | Unreleased (`v0.0.0`) | G2 |
 | M3 | Native dual-agent main path and control-handoff protocol | Not started | Unreleased (`v0.0.0`) | G3 |
@@ -62,7 +63,7 @@ flowchart TD
 > **Sequencing strategy**: the main line advances serially by dependency so the interface contracts stay clear and stable. **M1 must first prove the four high-risk technical spikes (M1-A–D)** to avoid discovering late that a native interface is unusable. **M9 (real-model benchmark)** may start after M6 satisfies the applicable safety gates and separate budget authorization is granted, in parallel with M7/M8. Do not block independent engineering modules that send no billed requests while waiting for a real-model budget; but no performance benefit and no full release readiness may be claimed before the real-model smoke test and authorization are complete.
 
 ### M1 — Native interface contracts, project skeleton, and risk spikes
-- **Entry conditions**: architecture review completed; target DSH source baseline (`4b399c39...`) and repository location confirmed.
+- **Entry conditions**: architecture review completed; the DSH `0.2.2-rc.5` development baseline (floor `0.2.2-rc.1`) and repository location confirmed.
 - **Core tasks**: lock Node/pnpm, peer dependencies, and licenses; set up the `contracts`/`host`/`client`/`bundle` workspaces and the test runner; prioritize four minimal experiments (each must include source references, real assertions, and reproducible results):
 
 | Spike | Goal | Exit evidence |
@@ -72,7 +73,7 @@ flowchart TD
 | **M1-C** | **First-activation pre-binding and System Prompt assembly**: deterministic identity binding and context injection before a new Sidekick's first request | Each domain injects its own distinct identifier (canary) without crossing domains; `Continue` + delta appears in the real `source.sections`, while `Fresh` carries no old material; the target starts only after the source turn ends safely |
 | **M1-D** | **Client integration and SQLite packaging**: a minimal `dsh.client` dual-sided module, Projection/Remote, and the `node:sqlite` driver | Role-state refresh issues no model request; the private DB opens, migrates, and survives restart; the packed artifact installs in a clean profile |
 
-- **Exit gate (G1)**: target interface capabilities and limitations are explicit; the build and smoke tests pass; native permissions are not downgraded. If a spike is blocked upstream, record it honestly and evaluate a separate ADR; never mark it passed.
+- **Exit gate (G1)**: target interface capabilities and limitations are explicit; the build and smoke tests pass; native permissions are not downgraded. `0.2.2-rc.1` keeps at least the composition/lifecycle smoke green, while the full native behavior matrix is measured on `0.2.2-rc.5`. If a spike is blocked upstream, record it honestly and evaluate a separate ADR; never mark it passed.
 
 ### M2 — Domain state and transactional persistence
 - **Entry conditions**: `contracts` and the storage-driver approach passed G1.

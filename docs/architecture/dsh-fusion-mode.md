@@ -10,7 +10,7 @@
 | 验收标准 | [../requirements/dsh-fusion-mode-acceptance.md](../requirements/dsh-fusion-mode-acceptance.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
-| 技术基线 | DSH `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`）与前期原生接口调研结果 |
+| 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低 `0.2.2-rc.1`）与前期原生接口调研结果 |
 | 文档状态 | 工程架构设计稿（待评审；不代表代码已实现或所有接口已实测） |
 
 ---
@@ -703,8 +703,10 @@ Telemetry 需基于原生请求头与 Adapter Usage 区分角色（Lead / Sideki
 
 ## 13. 工程目录结构
 
+> **落地状态（2026-11-28）**：`packages/{contracts,host,client,bundle}` 四包、pnpm workspace、构建/测试/打包/组合冒烟链已建立；`tsconfig.base.json`、`packages/bundle/tsdown.config.ts` 与根 `scripts/` 已落地。下面树中的 `domain/application/ports/infrastructure/tools/projections` 等业务目录尚未创建，属于 M1 及后续里程碑的目标结构。
+
 ```text
-dsh-fusion-mode/                      # 项目根目录（仓库地址待定）
+dsh-fusion-mode/                      # 项目根目录（packages/* workspace）
   package.json                        # workspace 脚本、engines 与包管理器约束
   pnpm-workspace.yaml
   pnpm-lock.yaml
@@ -735,7 +737,9 @@ dsh-fusion-mode/                      # 项目根目录（仓库地址待定）
         locales/
     bundle/                           # 单一用户安装入口与 Cordis 配置
       package.json
+      tsdown.config.ts
       cordis.patch.yml
+      src/{index,compat,service,client/index}.ts
   tests/
     unit/                             # 领域状态转移、不变量与 Schema 单测
     storage/                          # SQLite 事务、迁移与故障注入测试

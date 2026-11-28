@@ -27,6 +27,7 @@
 
 ## 当前状态
 
+- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — DSH `0.2.2-rc.1` / `0.2.2-rc.5` 的实际验证结果、环境基线与未验证范围。
 - [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — 需求（REQ）、决策（DEC）、开放问题（OQ）、里程碑（M1～M9）与验收（AC / S）的端到端追踪矩阵；条目正文分散在需求基线、决策基线与验收标准中。
 
 ## 推荐命名

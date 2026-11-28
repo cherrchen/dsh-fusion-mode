@@ -68,4 +68,6 @@
 
 ## 后续
 
+- 2026-11-28：工程结构与 DSH 基线由[项目初始化计划](./2026-11-28-monorepo-and-dsh-baseline.md)调整。
+
 根 README、AGENTS.md、CHANGELOG 当时仍描述脚手架身份，且 `src/` 尚未按 `dsh-fusion-mode` 实现；项目身份与包名的统一由后续的[项目更名计划](./2026-11-28-project-rename.md)完成。协作行为本身仍待 M1 立项后的实施计划推进。

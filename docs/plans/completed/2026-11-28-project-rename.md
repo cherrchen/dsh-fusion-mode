@@ -59,4 +59,5 @@
 
 ## 后续
 
+- 2026-11-28：DSH 基线、Monorepo 结构与发布包形态由[项目初始化计划](./2026-11-28-monorepo-and-dsh-baseline.md)继续调整；本记录中的旧基线与单包结构仅代表当时的中间状态。
 - 2026-11-28：查询 npm registry（`https://registry.npmjs.org/dsh-fusion-mode` 返回 404），确认无同名包；OQ-020 已关闭，负责人与阶段启动授权继续保留在 DEP-005。

@@ -8,14 +8,14 @@
 
 本目录是 `dsh-fusion-mode` 跨版本路线图、里程碑状态、版本编号口径与发布状态的**唯一真源**。
 
-- 需求见[需求基线](../requirements/dsh-fusion-mode.md)，功能与安全验收见[验收标准](../requirements/dsh-fusion-mode-acceptance.md)，系统设计见[系统架构与接口设计](../architecture/dsh-fusion-mode.md)，决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)，端到端映射见[追踪矩阵](../reference/dsh-fusion-mode-traceability.md)。
+- 需求见[需求基线](../requirements/dsh-fusion-mode.md)，功能与安全验收见[验收标准](../requirements/dsh-fusion-mode-acceptance.md)，系统设计见[系统架构与接口设计](../architecture/dsh-fusion-mode.md)，决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)，端到端映射见[追踪矩阵](../reference/dsh-fusion-mode-traceability.md)，版本证据见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)。
 - 单次具体任务的实施计划存放于 [`docs/plans/`](../plans/README.md)（`active/` 进行中 → 完成后迁入 `completed/`）；严禁在该目录维护跨版本路线图或进度总账。
 - 每个已发布版本对使用者可见的变更内容存放于 [`CHANGELOG.md`](../../CHANGELOG.md)（英文版 [`CHANGELOG.en.md`](../../CHANGELOG.en.md)）。
 
 ## 项目状态
 
-- **当前阶段**：需求、架构、验收与决策文档基线已建立（2026-11-28），尚未开始实现；仓库版本仍为 `v0.0.0`（未发版）。
-- **技术基线**：DSH `0.2.3-alpha.2`（commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`）。文档中的工具名、TypeScript 类型与数据库表结构是工程设计合同，须在锁定源码上验证后才能视为事实。
+- **当前阶段**：文档基线与工程初始化已完成（2026-11-28）：四包 pnpm workspace、单一发布包 `dsh-fusion-mode`、DSH `0.2.2` 基线与生命周期冒烟均就绪；M1 尚未启动，协作行为尚未实现；仓库版本仍为 `v0.0.0`（未发版）。
+- **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。已验证范围见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)；文档中的工具名、TypeScript 类型与数据库表结构是工程设计合同，须在锁定源码上验证后才能视为事实。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
 ## 进度总账
@@ -23,6 +23,7 @@
 | 阶段 | 目标 | 状态 | 发布 | 退出证据 |
 | --- | --- | --- | --- | --- |
 | 文档基线 | 需求、架构、验收、决策与追踪文档迁入九分区文档系统 | 完成（2026-11-28） | 未发版（`v0.0.0`） | [迁移记录](../plans/completed/2026-11-28-docs-migration.md) |
+| 工程初始化 | pnpm workspace 四包、单一发布包、DSH `0.2.2` 基线（rc.5 开发 Pin / rc.1 最低目标）与生命周期冒烟 | 完成（2026-11-28） | 未发版（`v0.0.0`） | [初始化计划](../plans/completed/2026-11-28-monorepo-and-dsh-baseline.md) |
 | M1 | 原生接口合同、工程骨架与四项风险 Spike | 未开始 | 未发版（`v0.0.0`） | G1；M1-A～D 见下节 |
 | M2 | 领域状态与事务持久化 | 未开始 | 未发版（`v0.0.0`） | G2 |
 | M3 | 原生双 Agent 主链与控制权协议 | 未开始 | 未发版（`v0.0.0`） | G3 |
@@ -62,7 +63,7 @@ flowchart TD
 > **推进策略**：主线推荐按依赖顺序串行推进，确保接口合同清晰稳定。**M1 阶段必须优先跑通四个高风险技术验证（Spike）**，避免开发到中后期才发现原生接口不可用。**M9（真实模型基准测试）** 可在 M6 完成适用安全门槛并获得独立预算授权后，与 M7/M8 并行开展；不得因等待真实模型预算而阻塞不涉及收费请求的独立工程模块，但未完成真实模型烟雾测试与授权前，不宣称任何性能收益或满足完整发布条件。
 
 ### M1 — 原生接口合同、工程骨架与风险 Spike
-- **进入条件**：完成架构评审，确认目标 DSH 源码基线（`4b399c39...`）与代码仓库位置。
+- **进入条件**：完成架构评审，确认 DSH `0.2.2-rc.5` 开发基线（最低 `0.2.2-rc.1`）与代码仓库位置。
 - **核心任务**：锁定 Node/pnpm、peer 依赖与许可证；搭建 `contracts`/`host`/`client`/`bundle` 工作区与测试运行器；优先完成以下四个最小验证实验（每个实验须附源码引用、真实断言与可复现结果）：
 
 | 实验编号 | 验证目标 | 退出证据要求 |
@@ -72,7 +73,7 @@ flowchart TD
 | **M1-C** | **首次激活预绑定与 System Prompt 装配**：新 Sidekick 首次请求前的确定性身份绑定与上下文注入 | 双域各自注入不同标识（canary）且不串域；`Continue`+delta 出现在真实 `source.sections`，`Fresh` 不含旧材料；源 Turn 安全结束后目标才启动 |
 | **M1-D** | **客户端集成与 SQLite 打包**：最小 `dsh.client` 双端模块、Projection/Remote 及 `node:sqlite` 驱动验证 | 角色状态刷新不触发模型请求；私有 DB 可正常打开、迁移与重启；打包后在干净 profile 下完成安装测试 |
 
-- **退出门槛（G1）**：目标接口能力与限制明确，工程构建与冒烟测试通过，原生权限不降级；若某项存在上游阻塞，如实记录并评估独立 ADR，不将该项标为通过。
+- **退出门槛（G1）**：目标接口能力与限制明确，工程构建与冒烟测试通过，原生权限不降级；`0.2.2-rc.1` 至少保持组合/生命周期冒烟通过，完整原生行为矩阵以 `0.2.2-rc.5` 为准；若某项存在上游阻塞，如实记录并评估独立 ADR，不将该项标为通过。
 
 ### M2 — 领域状态与事务持久化
 - **进入条件**：`contracts` 与存储驱动方案通过 G1 验证。

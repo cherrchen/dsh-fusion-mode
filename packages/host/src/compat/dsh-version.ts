@@ -35,7 +35,15 @@ import { fileURLToPath } from 'node:url'
  * the upgrade smoke passed on that exact version — a green CI run on an
  * unlisted release is evidence, not authorization.
  */
-export const SUPPORTED_DSH_RELEASES = ['0.2.1-rc.2'] as const
+/**
+ * Lowest DSH release this plugin targets. It is ON the allowlist only when it
+ * has actually been through the verification lane; the floor is recorded
+ * separately so documentation never implies a range.
+ */
+export const MINIMUM_COMPATIBLE_DSH_RELEASE = '0.2.2-rc.1'
+
+/** Releases this repository has actually verified, never a range. */
+export const SUPPORTED_DSH_RELEASES = ['0.2.2-rc.1', '0.2.2-rc.5'] as const
 
 /** One release this plugin claims to support. */
 export type SupportedDshRelease = typeof SUPPORTED_DSH_RELEASES[number]
@@ -199,12 +207,44 @@ function hostAnchorRequire(require: NodeRequire): NodeRequire | undefined {
  * @returns the package root, or `undefined` when neither anchor works.
  */
 function pluginPackageRoot(require: NodeRequire): string | undefined {
+  // In this repository's pnpm workspace, host-service packages are installed at
+  // the workspace root. That root is the plugin's private build tree for this
+  // purpose: counting its dev copies would report a mixed installation from a
+  // linked checkout alone. Detect that layout before falling back to the
+  // installed bundle root, which has no workspace marker.
+  const moduleDir = dirname(fileURLToPath(import.meta.url))
+  let dir = moduleDir
+  while (true) {
+    if (existsSync(join(dir, 'pnpm-workspace.yaml'))) {
+      const bundleManifest = join(dir, 'packages', 'bundle', 'package.json')
+      if (existsSync(bundleManifest)) {
+        try {
+          const name = (JSON.parse(readFileSync(bundleManifest, 'utf8')) as { name?: unknown }).name
+          if (name === 'dsh-fusion-mode') return dir
+        } catch {
+          // A malformed workspace manifest is not an install root; keep looking.
+        }
+      }
+    }
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+
   try {
     return dirname(require.resolve('dsh-fusion-mode/package.json'))
   } catch {
-    let dir = dirname(fileURLToPath(import.meta.url))
+    dir = moduleDir
     while (true) {
-      if (existsSync(join(dir, 'package.json'))) return dir
+      const manifestPath = join(dir, 'package.json')
+      if (existsSync(manifestPath)) {
+        try {
+          const name = (JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: unknown }).name
+          if (name === 'dsh-fusion-mode') return dir
+        } catch {
+          // Keep walking; a broken manifest is not a usable root.
+        }
+      }
       const parent = dirname(dir)
       if (parent === dir) return undefined
       dir = parent

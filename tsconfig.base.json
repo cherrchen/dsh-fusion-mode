@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2024"
+    ],
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@dsh-fusion-mode/contracts": [
+        "./packages/contracts/src/index.ts"
+      ],
+      "@dsh-fusion-mode/host": [
+        "./packages/host/src/index.ts"
+      ],
+      "@dsh-fusion-mode/host/compat": [
+        "./packages/host/src/compat.ts"
+      ],
+      "@dsh-fusion-mode/host/service": [
+        "./packages/host/src/service.ts"
+      ],
+      "@dsh-fusion-mode/client": [
+        "./packages/client/src/index.ts"
+      ]
+    }
+  }
+}

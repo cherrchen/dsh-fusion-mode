@@ -31,7 +31,9 @@ import { dirname, join } from 'node:path'
 
 const require = createRequire(import.meta.url)
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const CONTRACT = join(REPO_ROOT, 'src', 'compat', 'dsh-version.ts')
+const CONTRACT = join(REPO_ROOT, 'packages', 'host', 'src', 'compat', 'dsh-version.ts')
+const BUNDLE_MANIFEST = join(REPO_ROOT, 'packages', 'bundle', 'package.json')
+const ROOT_MANIFEST = join(REPO_ROOT, 'package.json')
 
 const failures = []
 const notes = []
@@ -52,6 +54,12 @@ function fail(message) {
  * @param name - the exported binding to read.
  * @returns the string entries, in order.
  */
+function readStringLiteral(source, name) {
+  const match = new RegExp(String.raw`export const ${name} = '([^']+)'`, 'u').exec(source)
+  if (match === null) throw new Error(`${name} is not declared as a string literal in packages/host/src/compat/dsh-version.ts`)
+  return match[1]
+}
+
 function readStringArray(source, name) {
   const match = new RegExp(String.raw`export const ${name} = \[([^\]]*)\]`, 'u').exec(source)
   if (match === null) throw new Error(`${name} is not declared as an array literal in src/compat/dsh-version.ts`)
@@ -62,16 +70,29 @@ function readStringArray(source, name) {
 
 const contractSource = readFileSync(CONTRACT, 'utf8')
 const supported = readStringArray(contractSource, 'SUPPORTED_DSH_RELEASES')
+const minimum = readStringLiteral(contractSource, 'MINIMUM_COMPATIBLE_DSH_RELEASE')
 const required = readStringArray(contractSource, 'REQUIRED_CORE_PACKAGES')
 const optional = readStringArray(contractSource, 'OPTIONAL_CORE_PACKAGES')
 const hostService = readStringArray(contractSource, 'HOST_SERVICE_PACKAGES')
 const core = [...required, ...optional]
 
-const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
-const peers = manifest.peerDependencies ?? {}
-const devs = manifest.devDependencies ?? {}
+const bundle = JSON.parse(readFileSync(BUNDLE_MANIFEST, 'utf8'))
+const root = JSON.parse(readFileSync(ROOT_MANIFEST, 'utf8'))
+const peers = bundle.peerDependencies ?? {}
+const devs = root.devDependencies ?? {}
 
 console.log(`[compat] allowlist: ${supported.join(', ')}`)
+console.log(`[compat] minimum compatible release: ${minimum}`)
+
+// 0. The published package is the bundle; the workspace root is private. The
+//    floor is the first verified release, and no private workspace package may
+//    become a runtime dependency of the published tarball.
+if (minimum !== supported[0]) fail(`MINIMUM_COMPATIBLE_DSH_RELEASE is ${minimum} but the first allowlisted release is ${supported[0]}`)
+if (bundle.private === true) fail('the published bundle (packages/bundle/package.json) must not be private')
+if (root.private !== true) fail('the workspace root (package.json) must be private')
+for (const name of Object.keys(bundle.dependencies ?? {})) {
+  if (name.startsWith('@dsh-fusion-mode/')) fail(`${name} is a private workspace package and must not be a runtime dependency of the published bundle`)
+}
 
 // 1. Every dsh peer promises exactly the allowlist — no ranges, no extra
 //    versions, nothing the code has not been run against.

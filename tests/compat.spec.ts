@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { assertSupportedInstallation, DshCompatUnsupportedError } from '../src/compat.ts'
+import { assertSupportedInstallation, DshCompatUnsupportedError } from '../packages/host/src/compat.ts'
 import {
   classifyInstallation,
   compatEnforcement,
@@ -27,9 +27,10 @@ import {
   readInstalledVersion,
   REQUIRED_CORE_PACKAGES,
   RUNTIME_OPTIONAL_PACKAGES,
+  MINIMUM_COMPATIBLE_DSH_RELEASE,
   SUPPORTED_DSH_RELEASES,
   type VersionReader,
-} from '../src/compat/dsh-version.ts'
+} from '../packages/host/src/compat/dsh-version.ts'
 import { REPO_ROOT } from './support/repo-root.ts'
 
 /** A reader that reports one version for everything, then applies overrides. */
@@ -37,8 +38,12 @@ function reader(base: string | undefined, overrides: Record<string, string | und
   return name => (name in overrides ? overrides[name] : base)
 }
 
-const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+const BUNDLE_DIR = join(REPO_ROOT, 'packages', 'bundle')
+const bundleManifest = JSON.parse(readFileSync(join(BUNDLE_DIR, 'package.json'), 'utf8')) as {
+  name: string
   peerDependencies: Record<string, string>
+}
+const rootManifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
   devDependencies: Record<string, string>
 }
 
@@ -52,6 +57,11 @@ describe('the supported release list', () => {
 
   it('has no duplicate entries', () => {
     expect([...new Set(SUPPORTED_DSH_RELEASES)]).toEqual([...SUPPORTED_DSH_RELEASES])
+  })
+
+  it('records the minimum compatible release as the first allowlisted release', () => {
+    expect(MINIMUM_COMPATIBLE_DSH_RELEASE).toBe(SUPPORTED_DSH_RELEASES[0])
+    expect(MINIMUM_COMPATIBLE_DSH_RELEASE).toMatch(/^\d+\.\d+\.\d+(?:-[\w.]+)?$/)
   })
 
   it('inspects every package this plugin couples to, required before optional', () => {
@@ -100,7 +110,7 @@ describe('the release this suite runs against', () => {
 
   it('is the version the manifest pins for development', () => {
     const report = classifyInstallation()
-    expect(report.release ?? manifest.devDependencies['@deepseek-ai/dsh']).toBe(manifest.devDependencies['@deepseek-ai/dsh'])
+    expect(report.release ?? rootManifest.devDependencies['@deepseek-ai/dsh']).toBe(rootManifest.devDependencies['@deepseek-ai/dsh'])
   })
 
   it('resolves through the same peer copy the plugin will call at runtime', () => {
@@ -130,7 +140,7 @@ describe('host-service package inspection', () => {
 describe('peerDependencies and the allowlist agree', () => {
   it('declares exactly the allowlisted releases for every dsh peer', () => {
     const expected = SUPPORTED_DSH_RELEASES.join(' || ')
-    for (const [name, range] of Object.entries(manifest.peerDependencies)) {
+    for (const [name, range] of Object.entries(bundleManifest.peerDependencies)) {
       if (name !== '@deepseek-ai/dsh' && !name.startsWith('@deepseek-ai/dsh-')) continue
       expect(range, `peerDependencies["${name}"]`).toBe(expected)
     }
@@ -138,14 +148,14 @@ describe('peerDependencies and the allowlist agree', () => {
 
   it('declares every required core package as a peer', () => {
     for (const name of REQUIRED_CORE_PACKAGES) {
-      expect(manifest.peerDependencies, `${name} must be a peer`).toHaveProperty(name)
+      expect(bundleManifest.peerDependencies, `${name} must be a peer`).toHaveProperty(name)
     }
   })
 })
 
 describe('an installation that cannot be judged', () => {
   it('is incomplete when a required package is absent, and names it', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-tools': undefined }))
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': undefined }))
     expect(report.verdict).toBe('incomplete')
     expect(report.message).toContain('@deepseek-ai/dsh-tools')
   })
@@ -160,20 +170,20 @@ describe('an installation that cannot be judged', () => {
 
 describe('a mixed installation', () => {
   it('is refused when two required packages disagree, and both releases are named', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-tools': '0.2.1-rc.1' }))
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(report.verdict).toBe('mixed')
-    expect(report.message).toContain('0.2.1-rc.2')
-    expect(report.message).toContain('0.2.1-rc.1')
+    expect(report.message).toContain('0.2.2-rc.5')
+    expect(report.message).toContain('0.2.2-rc.1')
   })
 
   it('is refused when an OPTIONAL package disagrees, not just a required one', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-agent-instructions': '0.2.1-rc.1' }))
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-agent-instructions': '0.2.2-rc.1' }))
     expect(report.verdict).toBe('mixed')
   })
 
   it('reports the inspected inventory so the odd package out is visible', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-tools': '0.2.1-rc.1' }))
-    expect(report.message).toContain('@deepseek-ai/dsh-tools 0.2.1-rc.1')
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
+    expect(report.message).toContain('@deepseek-ai/dsh-tools 0.2.2-rc.1')
   })
 })
 
@@ -187,12 +197,12 @@ describe('an unsupported release', () => {
   it('names the installed release, the allowlist, and where to recover', () => {
     const report = classifyInstallation(reader('0.9.9'))
     expect(report.message).toContain('0.9.9')
-    expect(report.message).toContain('0.2.1-rc.2')
+    expect(report.message).toContain(SUPPORTED_DSH_RELEASES[0])
     expect(report.message).toContain('support matrix')
   })
 
   it('is refused for a release BELOW the allowlist too, not just above it', () => {
-    expect(classifyInstallation(reader('0.2.1-alpha.5')).verdict).toBe('unsupported')
+    expect(classifyInstallation(reader('0.2.2-alpha.1')).verdict).toBe('unsupported')
   })
 })
 
@@ -215,17 +225,17 @@ describe('the gate policy', () => {
   })
 
   it('refuses a mixed installation under enforce', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-tools': '0.2.1-rc.1' }))
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(() => assertSupportedInstallation(report, 'enforce')).toThrow(DshCompatUnsupportedError)
   })
 
   it('still refuses a mixed installation under warn', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-tools': '0.2.1-rc.1' }))
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(() => assertSupportedInstallation(report, 'warn')).toThrow(DshCompatUnsupportedError)
   })
 
   it('still refuses an incomplete installation under warn', () => {
-    const report = classifyInstallation(reader('0.2.1-rc.2', { '@deepseek-ai/dsh-tools': undefined }))
+    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': undefined }))
     expect(() => assertSupportedInstallation(report, 'warn')).toThrow(DshCompatUnsupportedError)
   })
 
@@ -233,6 +243,6 @@ describe('the gate policy', () => {
     const report = classifyInstallation(reader('0.9.9'))
     const warning = assertSupportedInstallation(report, 'warn')
     expect(warning).toContain(`${COMPAT_ENFORCEMENT_ENV}=warn`)
-    expect(warning).toContain('0.2.1-rc.2')
+    expect(warning).toContain(SUPPORTED_DSH_RELEASES[0])
   })
 })

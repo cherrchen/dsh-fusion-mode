@@ -30,9 +30,9 @@ function previousTag(tag) {
 }
 
 function repositoryUrl() {
-  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const manifest = JSON.parse(readFileSync(new URL('../packages/bundle/package.json', import.meta.url), 'utf8'))
   const url = manifest.repository?.url ?? ''
-  if (!url.includes('github.com')) throw new Error('package.json repository.url must point at GitHub for release note links')
+  if (!url.includes('github.com')) throw new Error('packages/bundle/package.json repository.url must point at GitHub for release note links')
   return url.replace(/^git\+/, '').replace(/\.git$/, '')
 }
 

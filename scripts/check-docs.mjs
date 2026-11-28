@@ -49,6 +49,7 @@ const ALLOWED_DOCS_DIRS = new Set([
 // substrings against the full relative file path.
 const ABSOLUTE_PATH_ALLOWLIST = [];
 
+
 const ADR_NAME_PATTERN = /^ADR-\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const SCRATCHPAD_NOTE_NAME =
   /^(temp|tmp|draft\d*|test\d*|new|final\d*|notes\d+|scratch|scratchpad)\.md$/i;

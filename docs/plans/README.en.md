@@ -45,6 +45,7 @@ active: none.
 
 completed:
 
+- [2026-11-28-monorepo-and-dsh-baseline.md](./completed/2026-11-28-monorepo-and-dsh-baseline.md) — project initialization: four-package pnpm workspace, single published `dsh-fusion-mode` bundle, DSH `0.2.2-rc.1`/`0.2.2-rc.5` baseline, and the lifecycle smoke (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — renamed the project: package name, repository URL, patch rows, service keys, environment variable, and channel now use `dsh-fusion-mode`; rewrote the root README and CHANGELOG (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-docs-migration.md](./completed/2026-11-28-docs-migration.md) — migrated the four `dsh-fusion-mode` volumes into the nine-part documentation system, removed the scaffold documents, and repaired broken links (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 

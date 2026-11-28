@@ -6,7 +6,7 @@
 
 </div>
 
-This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The project is currently at the **documentation baseline and project-approval stage**: the plugin is not implemented yet, and every architecture, interface, and data model described here is a target design that still has to be verified against the pinned DSH source.
+This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The documentation baseline and engineering initialization are complete (four-package pnpm workspace, single published bundle, DSH `0.2.2` baseline), and **M1 has not started**: the plugin is not implemented yet, and every architecture, interface, and data model described here is a target design that still has to be verified against the pinned DSH source.
 
 ## Documentation Map
 
@@ -19,7 +19,7 @@ This directory holds the long-term documentation and engineering knowledge for `
 | [`plans/`](./plans/README.md) | Active and completed single-task implementation plans |
 | [`development/`](./development/README.md) | Development and implementation workflow, verification levels, and engineering practices |
 | [`guide/`](./guide/README.md) | User guide: operational detail and semantics the top-level README omits |
-| [`reference/`](./reference/README.md) | Stable technical reference (currently the requirement/decision/acceptance traceability matrix) |
+| [`reference/`](./reference/README.md) | Stable technical reference (currently the compatibility matrix and the requirement/decision/acceptance traceability matrix) |
 | [`troubleshooting/`](./troubleshooting/README.md) | Known issues, diagnostics, and solutions |
 
 ## Current Documents
@@ -31,6 +31,7 @@ This directory holds the long-term documentation and engineering knowledge for `
 | Acceptance criteria (AC-01–18, S-01–08) | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
 | System architecture and interface design (ADD) | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
 | Project decision baseline (DEC-001–048) | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
+| DSH compatibility matrix | [`reference/dsh-compatibility-matrix.md`](./reference/dsh-compatibility-matrix.md) |
 | Requirement, decision, and milestone traceability matrix | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | Implementation and verification workflow | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | Documentation migration record | [`plans/completed/2026-11-28-docs-migration.md`](./plans/completed/2026-11-28-docs-migration.md) |
@@ -41,7 +42,7 @@ For a first pass, read **requirements baseline → traceability matrix → syste
 
 ## Current Boundaries and Status
 
-- **Technical baseline**: DSH `0.2.3-alpha.2` (commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`) plus earlier native-interface research. The plugin tool names, TypeScript types, and database tables in these documents are engineering design contracts, not official built-in DSH API signatures; verify them against the pinned source before implementing.
+- **Technical baseline**: minimum DSH `0.2.2-rc.1`, development pin `0.2.2-rc.5`; the engineering layout is a four-package pnpm workspace (`contracts` / `host` / `client` / `bundle`) publishing only `dsh-fusion-mode`. Verified scope, evidence, and limits are in the [compatibility matrix](./reference/dsh-compatibility-matrix.md). The plugin tool names, TypeScript types, and database tables in these documents are engineering design contracts, not official built-in DSH API signatures; verify them against the pinned source before implementing.
 - **Unverified key risks**: the native permission call chain for independent Sidekick approval, propagation of the overall Stop signal, the pre-binding and context-injection timing for a newly activated Sidekick, the browser client's dual-role output streams and panel extension points, and real-model cost/latency behavior. These risks are covered by the M1 spikes and the M6/M7/M9 gates.
 - **Open project decisions**: actual repository availability, module owners, final UI layout and whether to show a read-only plan, history retention periods, real-model test budget, and the published support matrix.
 - **No upstream changes**: all deliverables are external DSH plugins/bundles; no package in the `deepseek-harness` repository may be modified.

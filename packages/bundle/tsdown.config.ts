@@ -1,34 +1,35 @@
 /**
- * Two build faces, one package:
+ * Build faces of the single published `dsh-fusion-mode` package:
  *
- * - the **host** face (ESM, `platform: 'node'`) with every production package
+ * - the **host** face (ESM, `platform: 'node'`) with upstream DSH and Cordis
  *   left external, because the host provides exactly one instance of each
- *   service-definition package and of cordis;
- * - the **browser** face (CJS, `platform: 'browser'`) emitted as the module
- *   loader's closure factory — the only artifact shape the Web client accepts.
+ *   service-definition package and of Cordis;
+ * - the **browser** face (CJS, `platform: 'browser'`) emitted as the client
+ *   module loader's closure factory — the only artifact shape the Web client
+ *   accepts.
  *
- * The browser face's externals are exactly the module-table words the runtime
- * seeds. Everything else is inlined, so the plugin owns no runtime identity it
- * would have to share.
+ * The workspace packages (`@dsh-fusion-mode/{contracts,host,client}`) are
+ * private build inputs and are INLINED into these artifacts. The published
+ * tarball therefore has no runtime dependency on them.
  *
- * @module tsdown.config
+ * @module packages/bundle/tsdown.config
  */
 
 import { readFileSync } from 'node:fs'
 import { defineConfig, type UserConfig } from 'tsdown'
 
-const PACKAGE_NAME = 'dsh-fusion-mode'
-
 interface Manifest {
+  name: string
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
 }
 
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as Manifest
+const PACKAGE_NAME = manifest.name
 
 // Production packages stay external: the host provides exactly one instance of
-// each service-definition package and of cordis, so bundling our own copy would
+// each service-definition package and of Cordis, so bundling our own copy would
 // fork the Service identity.
 const productionPackages = new Set([
   ...Object.keys(manifest.dependencies ?? {}),
@@ -36,9 +37,12 @@ const productionPackages = new Set([
   ...Object.keys(manifest.optionalDependencies ?? {}),
 ])
 
+/** Private workspace packages are build inputs and are always inlined. */
+const WORKSPACE_PACKAGE = /^@dsh-fusion-mode\//
+
 /**
  * Module-table specifiers the browser bundle may import at runtime. React and
- * cordis are shared identities the shell seeds; the client packages below are
+ * Cordis are shared identities the shell seeds; the client packages below are
  * provided by the composed client graph. Anything else — including this
  * package's own modules — is inlined.
  */
@@ -49,34 +53,35 @@ const CLIENT_EXTERNALS = new Set([
   'react-dom/client',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-store',
-  '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-slots',
 ])
 
 const hostConfig: UserConfig = {
   name: PACKAGE_NAME,
   entry: {
-    'index': 'src/index.ts',
-    'compat': 'src/compat.ts',
-    'service': 'src/service.ts',
+    index: 'src/index.ts',
+    compat: 'src/compat.ts',
+    service: 'src/service.ts',
   },
-  tsconfig: 'tsconfig.host.json',
+  tsconfig: 'tsconfig.build.json',
   outDir: 'lib',
   format: 'esm',
   platform: 'node',
   target: 'es2024',
   fixedExtension: false,
-  dts: false,
+  dts: true,
   clean: false,
   deps: {
     neverBundle: (specifier: string) => productionPackages.has(packageName(specifier)),
+    alwaysBundle: (specifier: string) => WORKSPACE_PACKAGE.test(specifier),
   },
 }
 
 const clientConfig: UserConfig = {
   name: `${PACKAGE_NAME}/client`,
   entry: { client: 'src/client/index.ts' },
-  tsconfig: 'tsconfig.client.json',
+  tsconfig: 'tsconfig.build.json',
   outDir: 'lib',
   format: 'cjs',
   platform: 'browser',
@@ -107,7 +112,23 @@ const clientConfig: UserConfig = {
   },
 }
 
-export default defineConfig([hostConfig, clientConfig])
+const clientTypesConfig: UserConfig = {
+  name: `${PACKAGE_NAME}/client-types`,
+  entry: { client: 'src/client/index.ts' },
+  tsconfig: 'tsconfig.build.json',
+  outDir: 'lib',
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2024',
+  fixedExtension: false,
+  dts: { emitDtsOnly: true },
+  clean: false,
+  deps: {
+    alwaysBundle: (specifier: string) => !CLIENT_EXTERNALS.has(specifier),
+  },
+}
+
+export default defineConfig([hostConfig, clientConfig, clientTypesConfig])
 
 function packageName(specifier: string): string {
   if (!specifier.startsWith('@')) return specifier.split('/')[0] ?? specifier

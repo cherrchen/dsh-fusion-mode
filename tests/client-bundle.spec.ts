@@ -12,12 +12,12 @@
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { REPO_ROOT } from './support/repo-root.ts'
+import { BUNDLE_DIR } from './support/repo-root.ts'
 
 const PACKAGE_NAME = 'dsh-fusion-mode'
-const clientPath = join(REPO_ROOT, 'lib', 'client.js')
+const clientPath = join(BUNDLE_DIR, 'lib', 'client.js')
 
-const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+const manifest = JSON.parse(readFileSync(join(BUNDLE_DIR, 'package.json'), 'utf8')) as {
   exports: Record<string, unknown>
   files: string[]
   dsh?: { client?: { platform?: string; inject?: string[]; external?: string[] } }

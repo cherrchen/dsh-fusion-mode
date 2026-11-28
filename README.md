@@ -17,20 +17,21 @@
 - **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
 - **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
 
-> **当前状态：设计基线与立项评审阶段（`v0.0.0`，未发布）。** 协作行为尚未实现；`src/` 目前是可运行的插件骨架——兼容性门禁、宿主服务行、浏览器 client 图锚点，客户端 `apply` 为空。实现顺序、进入条件与阶段门槛见[路线图](./docs/roadmap/README.md)。
+> **当前状态：项目初始化（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；协作行为尚未实现，`packages/host` 与 `packages/client` 仍是可运行的插件骨架（兼容门禁、宿主服务、浏览器 client 锚点）。M1 尚未启动，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
 
 ## 当前边界
 
-- **文档基线**：需求、架构、验收标准、决策基线与追踪矩阵已整理进 [`docs/`](./docs/README.md)（2026-11-28）。
-- **技术基线**：文档以 DSH `0.2.3-alpha.2`（commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`）为目标；**当前代码与兼容性 allowlist 仍是 `0.2.1-rc.2`**。M1 负责切换并在锁定源码上逐项验证（OQ-001）；在此之前，文档中的工具名、TypeScript 类型与数据库表结构只是工程设计合同，不是已实现或已实测的 API。
-- **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整排除清单见[需求基线](./docs/requirements/dsh-fusion-mode.md)。
+- **工程结构**：小型 pnpm workspace，分为 `packages/contracts`、`packages/host`、`packages/client` 与 `packages/bundle`；对外只发布一个包 `dsh-fusion-mode`（`packages/bundle`）。
+- **DSH 基线**：最低目标兼容版本为 `0.2.2-rc.1`（含），开发 Pin 为 `0.2.2-rc.5`。两者都只按**精确版本**声明；`0.2.2-rc.5` 已跑完整构建/测试/组合/打包链，`0.2.2-rc.1` 已完成打包产物的安装、加载、禁用与卸载冒烟。详见[版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md)。
+- **历史证据**：此前基于 `0.2.3-alpha.2` 的 P0 调研与 Spike 结论保留为历史技术证据，不代表当前基线上的验证结果，也不改变本仓库的 DSH 支持清单。
+- **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整清单见[需求基线](./docs/requirements/dsh-fusion-mode.md)。
 
 ## 环境要求
 
 | 场景 | 要求 |
 | --- | --- |
-| 作为插件使用者 | 当前 allowlist 仅支持 DSH `0.2.1-rc.2`（精确匹配，不是范围）；由 `dsh plugin` 安装，无需本地 Node 工具链 |
-| 从源码开发 | Node.js `^22.19.0 || >=24`；pnpm `11.25.0`（建议经 corepack 启用）；开发 pin 的 DSH 为 `0.2.1-rc.2` |
+| 作为插件使用者 | DSH `0.2.2-rc.1` 或 `0.2.2-rc.5`（精确匹配，不是范围）；由 `dsh plugin` 安装，无需本地 Node 工具链 |
+| 从源码开发 | Node.js `>=24.9.0`（DSH `0.2.2` 的 engines 下限）；pnpm `11.25.0`（建议经 corepack 启用） |
 
 ## 快速开始
 
@@ -42,12 +43,15 @@ pnpm install
 pnpm verify:all
 ```
 
-`pnpm verify:all` 依次运行 lint、typecheck、build、test、组合冒烟、打包门禁与打包冒烟；首次运行需要访问 npm registry。它验证的是**插件骨架与组合**，不是尚未实现的协作功能。
+`pnpm verify:all` 依次运行 lint、workspace typecheck、构建四个包、单测、组合/生命周期冒烟、打包门禁与打包冒烟；首次运行需要访问 npm registry。它验证的是**插件骨架与工程链**，不是尚未实现的协作功能。
 
 ## 安装与验证组合
 
+先构建，再把**发布包目录**（不是仓库根）装进 DSH：
+
 ```sh
-dsh plugin --profile web add /path/to/repo
+pnpm build
+dsh plugin --profile web add /path/to/repo/packages/bundle
 dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 ```
 
@@ -65,6 +69,8 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 
 三行各司其职：`-compat` 是启动门禁（宿主版本不在 allowlist 或被判定为混装时，后续行不启动）；`-service` 是宿主服务半部（当前为占位服务，inject `dshFusionModeCompat`）；`-client` 挂在**裸包名**上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
 
+组合冒烟还会验证：从 profile 的 `dsh.profile.bundles` 移除本包后不再出现插件行（禁用），`dsh plugin remove dsh-fusion-mode` 后依赖、bundle 注册与插件行全部消失（卸载）。
+
 > [!TIP]
 > `dsh` 不在 PATH 里时（例如用源码仓库跑 DSH），把命令里的 `dsh` 换成 `pnpm dsh`。
 
@@ -73,53 +79,63 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 | 项目 | 值 |
 | --- | --- |
 | npm 包名 | `dsh-fusion-mode` |
-| bundle patch | [`cordis.patch.yml`](./cordis.patch.yml) |
+| 发布目录 | [`packages/bundle`](./packages/bundle) |
+| bundle patch | [`packages/bundle/cordis.patch.yml`](./packages/bundle/cordis.patch.yml) |
 | patch 行 id | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-client` |
 | 兼容性门禁服务 | `dshFusionModeCompat` |
 | 宿主服务 | `dshFusionMode` |
 | 升级车道开关 | `DSH_FUSION_MODE_COMPAT=warn`（仅升级车道使用） |
 | Connection 通道 | `/dsh-fusion-mode` |
 
+## 工程结构
+
+```text
+.
+├── packages/
+│   ├── contracts/               共享类型、Connection 通道与公共数据结构（零运行时依赖）
+│   ├── host/                    兼容门禁、宿主服务与 DSH 集成 seam
+│   ├── client/                  浏览器模块与 UI 扩展 seam
+│   └── bundle/                 唯一发布包：装配入口、patch、lib/ 构建产物
+├── tests/                      兼容性、patch 不变量、client 制品、workspace 边界
+├── scripts/                    构建、兼容检查、打包门禁、组合/生命周期冒烟、升级流程
+└── docs/                       需求、架构、路线图、决策、计划、开发流程、指南、参考与排障
+```
+
+依赖方向固定为 `contracts ← host ← bundle`、`contracts ← client ← bundle`；`host` 与 `client` 互不依赖。私有 workspace 包只在构建期存在，tsdown 会把它们内联进 `packages/bundle/lib/`，发布的 tarball 不包含对私有包的运行时依赖。
+
 ## 开发命令
 
 ```sh
 pnpm compat:check       # allowlist / peers / 开发 pin / 已安装树四者一致
 pnpm lint               # oxlint
-pnpm typecheck          # host + client 两面，noEmit
-pnpm build              # 声明 + tsdown bundle（host ESM + browser client）
-pnpm test               # vitest；断言 BUILT lib/ 产物，所以要先 build
-pnpm smoke              # smoke:compose，真实 dsh plugin add + --dump-config
-pnpm pack:check         # tarball 成员、exports 目标、patch 引用模块
-pnpm smoke:packed       # 对打包产物复跑组合冒烟
+pnpm typecheck          # 四个包分别做 tsc --noEmit
+pnpm build              # 生成 bundle 元数据 + 依次构建 contracts/host/client/bundle
+pnpm test               # vitest；断言 BUILT bundle 产物，所以要先 build
+pnpm smoke              # smoke:compose，真实 dsh plugin add + 禁用/卸载 + --dump-config
+pnpm pack:check         # 仅对 packages/bundle 打包，检查成员、exports 与 patch 引用
+pnpm smoke:packed       # 对打包产物复跑组合/生命周期冒烟
 pnpm docs:check         # 文档结构检查
 pnpm verify:all         # 上面除 compat:check 外的完整链
 ```
 
-## 项目结构
+单独验证某个包：
 
-```text
-.
-├── src/
-│   ├── compat.ts                    启动门禁（版本 allowlist 与混装判定）
-│   ├── compat/dsh-version.ts        兼容性契约本体：SUPPORTED_DSH_RELEASES、包清单、分类
-│   ├── service.ts                   宿主服务半部（占位服务，协作行为待实现）
-│   ├── client/                      浏览器半部（空 apply，角色视图待实现）
-│   ├── contract.ts                  host/client 共用的 Connection 通道名
-│   └── index.ts                     公共面 barrel；空 apply 同时承载裸包名 client 锚点行
-├── tests/                           兼容性判定、patch 不变量、client 制品形态
-├── scripts/                         冒烟、兼容性检查、打包门禁、升级流程、lefthook 安装器
-└── docs/                            需求、架构、路线图、决策、计划、开发流程、指南、参考与排障
+```sh
+pnpm --filter @dsh-fusion-mode/contracts run typecheck
+pnpm --filter @dsh-fusion-mode/host run build
+pnpm --filter dsh-fusion-mode run build
 ```
 
 ## 文档
 
 - [版本变更记录（CHANGELOG）](./CHANGELOG.md)
 - [项目文档总览](./docs/README.md)
-- [路线图与进度总账](./docs/roadmap/README.md) — M1～M9、G1～G9、当前发布状态
+- [路线图与进度总账](./docs/roadmap/README.md) — M1～M9、G1～G9、当前阶段
 - [需求基线](./docs/requirements/dsh-fusion-mode.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
 - [验收标准](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01～18、S-01～08
 - [系统架构与接口设计](./docs/architecture/dsh-fusion-mode.md)
 - [决策记录（ADR）](./docs/decisions/README.md)
+- [DSH 版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) — 已验证版本、证据与限制
 - [追踪矩阵](./docs/reference/dsh-fusion-mode-traceability.md)
 - [实施与验证工作流](./docs/development/implementation-workflow.md)
 
@@ -127,10 +143,11 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 ## 已知限制
 
-- **协作功能尚未实现**：`service.ts` 只提供 `dshFusionMode` 占位服务与兼容性裁决，客户端 `apply` 为空。
-- **代码与文档的 DSH 基线不一致**：代码验证的是 `0.2.1-rc.2`，文档目标为 `0.2.3-alpha.2`；M1 完成切换与验证前，不应基于文档假设原生接口可用。
-- **精确版本 allowlist**：宿主版本不在清单上或核心包混装时，被门禁的服务行不启动，组合退化为“未安装本插件”。
-- **尚未发布**：没有用户指南与故障排查条目；首个可用版本号待 M1 立项确认。
+- **协作功能尚未实现**：`packages/host` 只提供 `dshFusionMode` 占位服务与兼容性裁决，`packages/client` 的 `apply` 为空。
+- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux、真实 Web 启动、真实模型与原生 Agent 行为尚未验证。
+- **`0.2.2-rc.1` 证据范围**：仅完成打包产物的安装、加载、禁用与卸载冒烟，未跑完整单测/原生行为矩阵。
+- **尚未发布**：npm 包未发布，未创建 GitHub Release；首个可用版本号待 M1 立项确认。
+- **源码安装需要先构建**：`packages/bundle` 没有 `prepare` 脚本，`dsh plugin add` 前必须先在仓库执行 `pnpm build`；从 GitHub 直接安装源码的路径尚未支持。
 
 ## 贡献指南
 

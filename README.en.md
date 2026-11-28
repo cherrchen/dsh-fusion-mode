@@ -17,20 +17,21 @@ Core design principles:
 - **Deterministic runtime fallback.** No third monitoring/summarizing model and no forced pipeline. The runtime only owns role binding, state consistency, permission isolation, reliable handoff, and failure fallback.
 - **Native capability first.** Reuse DSH agents, tools, permissions, Compaction, and persistence; never modify any upstream package.
 
-> **Current status: design baseline and project-approval stage (`v0.0.0`, unreleased).** Collaboration behavior is not implemented yet. `src/` is currently a runnable plugin skeleton: a compatibility gate, a host service row, and a browser client-graph anchor with an empty client `apply`. See the [roadmap](./docs/roadmap/README.en.md) for implementation order, entry conditions, and stage gates.
+> **Current status: project initialization (`v0.0.0`, unreleased).** The documentation system, the pnpm-workspace layout, and the DSH `0.2.2` baseline are in place; collaboration behavior is not implemented yet, and `packages/host` / `packages/client` are still a runnable plugin skeleton (compatibility gate, host service, browser client anchor). M1 has not started. See the [roadmap](./docs/roadmap/README.en.md) for implementation order and stage gates.
 
 ## Current Boundaries
 
-- **Documentation baseline**: requirements, architecture, acceptance criteria, the decision baseline, and the traceability matrix are organized under [`docs/`](./docs/README.en.md) (2026-11-28).
-- **Technical baseline**: the documents target DSH `0.2.3-alpha.2` (commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`); **the current code and compatibility allowlist still verify `0.2.1-rc.2`**. M1 switches and verifies the baseline against the pinned source (OQ-001). Until then, the tool names, TypeScript types, and database tables in the documents are engineering design contracts, not implemented or verified APIs.
+- **Engineering layout**: a small pnpm workspace split into `packages/contracts`, `packages/host`, `packages/client`, and `packages/bundle`; exactly one package is published, `dsh-fusion-mode` (`packages/bundle`).
+- **DSH baseline**: the minimum target is `0.2.2-rc.1` (inclusive) and the development pin is `0.2.2-rc.5`. Both are declared as **exact releases**. `0.2.2-rc.5` has been through the full build/test/composition/pack chain; `0.2.2-rc.1` has been through install, load, disable, and uninstall of the packed artifact. See the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md).
+- **Historical evidence**: the earlier P0 research and spikes against `0.2.3-alpha.2` remain historical technical evidence. They do not describe verification on the current baseline and do not change this repository's DSH support list.
 - **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-mode.md).
 
 ## Requirements
 
 | Scenario | Requirement |
 | --- | --- |
-| As a plugin user | The current allowlist supports only DSH `0.2.1-rc.2` (exact match, not a range); install via `dsh plugin`, with no local Node toolchain |
-| From source | Node.js `^22.19.0 || >=24`; pnpm `11.25.0` (corepack recommended); the development DSH pin is `0.2.1-rc.2` |
+| As a plugin user | DSH `0.2.2-rc.1` or `0.2.2-rc.5` (exact match, not a range); install via `dsh plugin`, with no local Node toolchain |
+| From source | Node.js `>=24.9.0` (the DSH `0.2.2` engines floor); pnpm `11.25.0` (corepack recommended) |
 
 ## Quick Start
 
@@ -42,12 +43,15 @@ pnpm install
 pnpm verify:all
 ```
 
-`pnpm verify:all` runs lint, typecheck, build, test, the composition smoke, the pack gate, and the packed smoke in order; the first run needs npm registry access. It verifies the **plugin skeleton and composition**, not the collaboration behavior that does not exist yet.
+`pnpm verify:all` runs lint, workspace typecheck, all four package builds, unit tests, the composition/lifecycle smoke, the pack gate, and the packed smoke in order; the first run needs npm registry access. It verifies the **plugin skeleton and engineering chain**, not the collaboration behavior that does not exist yet.
 
 ## Install and Verify the Composition
 
+Build first, then install the **published package directory** (not the repository root) into DSH:
+
 ```sh
-dsh plugin --profile web add /path/to/repo
+pnpm build
+dsh plugin --profile web add /path/to/repo/packages/bundle
 dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 ```
 
@@ -65,6 +69,8 @@ Expected output:
 
 Each row has one job: `-compat` is the startup gate (if the host release is not on the allowlist, or the installation is judged mixed, the following rows do not start); `-service` is the host half (currently a placeholder service injecting `dshFusionModeCompat`); `-client` mounts at the **bare package name**, the only anchor from which the web client-module scan reads this package's `dsh.client` declaration.
 
+The composition smoke also verifies lifecycle: removing this package from the profile's `dsh.profile.bundles` makes all plugin rows disappear (disable), and `dsh plugin remove dsh-fusion-mode` removes the dependency, the bundle registration, and every plugin row (uninstall).
+
 > [!TIP]
 > When `dsh` is not on PATH (for example, running DSH from a source checkout), replace `dsh` with `pnpm dsh`.
 
@@ -73,53 +79,63 @@ Each row has one job: `-compat` is the startup gate (if the host release is not 
 | Item | Value |
 | --- | --- |
 | npm package | `dsh-fusion-mode` |
-| bundle patch | [`cordis.patch.yml`](./cordis.patch.yml) |
+| publish directory | [`packages/bundle`](./packages/bundle) |
+| bundle patch | [`packages/bundle/cordis.patch.yml`](./packages/bundle/cordis.patch.yml) |
 | patch row ids | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-client` |
 | compatibility gate service | `dshFusionModeCompat` |
 | host service | `dshFusionMode` |
 | upgrade-lane switch | `DSH_FUSION_MODE_COMPAT=warn` (upgrade lane only) |
 | Connection channel | `/dsh-fusion-mode` |
 
+## Project Layout
+
+```text
+.
+├── packages/
+│   ├── contracts/               shared types, Connection channel, public data structures (no runtime deps)
+│   ├── host/                    compatibility gate, host service, and DSH integration seam
+│   ├── client/                  browser module and UI extension seam
+│   └── bundle/                  the single published package: assembly entries, patch, lib/ artifacts
+├── tests/                       compatibility, patch invariants, client artifact, workspace boundaries
+├── scripts/                     build, compatibility check, pack gate, composition/lifecycle smokes, upgrade flow
+└── docs/                        requirements, architecture, roadmap, decisions, plans, development, guide, reference, troubleshooting
+```
+
+Dependency direction is fixed: `contracts ← host ← bundle` and `contracts ← client ← bundle`; `host` and `client` never depend on each other. Private workspace packages exist only at build time: tsdown inlines them into `packages/bundle/lib/`, so the published tarball has no runtime dependency on them.
+
 ## Development Commands
 
 ```sh
 pnpm compat:check       # allowlist / peers / dev pin / installed tree agree
 pnpm lint               # oxlint
-pnpm typecheck          # host + client faces, noEmit
-pnpm build              # declarations + tsdown bundle (host ESM + browser client)
-pnpm test               # vitest; asserts the BUILT lib/ artifacts, so build first
-pnpm smoke              # smoke:compose, real `dsh plugin add` + --dump-config
-pnpm pack:check         # tarball members, exports targets, patch-referenced modules
-pnpm smoke:packed       # composition smoke against the packed tarball
+pnpm typecheck          # tsc --noEmit for each of the four packages
+pnpm build              # bundle metadata + contracts/host/client/bundle in order
+pnpm test               # vitest; asserts the BUILT bundle artifacts, so build first
+pnpm smoke              # smoke:compose, real dsh plugin add + disable/uninstall + --dump-config
+pnpm pack:check         # packs only packages/bundle; members, exports, patch references
+pnpm smoke:packed       # composition/lifecycle smoke against the packed artifact
 pnpm docs:check         # documentation structure check
 pnpm verify:all         # the full chain above minus compat:check
 ```
 
-## Project Structure
+Verify one package on its own:
 
-```text
-.
-├── src/
-│   ├── compat.ts                    startup gate (release allowlist and mixed-install verdicts)
-│   ├── compat/dsh-version.ts        the compatibility contract: SUPPORTED_DSH_RELEASES, package lists, classification
-│   ├── service.ts                   host service half (placeholder; collaboration behavior pending)
-│   ├── client/                      browser half (empty apply; role views pending)
-│   ├── contract.ts                  Connection channel shared by host and client
-│   └── index.ts                     public-surface barrel; its no-op apply also backs the bare-name client anchor row
-├── tests/                           compatibility verdicts, patch invariants, client-artifact shape
-├── scripts/                         smokes, compatibility check, pack gate, upgrade flow, lefthook installer
-└── docs/                            requirements, architecture, roadmap, decisions, plans, development, guide, reference, troubleshooting
+```sh
+pnpm --filter @dsh-fusion-mode/contracts run typecheck
+pnpm --filter @dsh-fusion-mode/host run build
+pnpm --filter dsh-fusion-mode run build
 ```
 
 ## Documentation
 
 - [CHANGELOG](./CHANGELOG.en.md)
 - [Documentation overview](./docs/README.en.md)
-- [Roadmap and progress ledger](./docs/roadmap/README.en.md) — M1–M9, G1–G9, current release state
+- [Roadmap and progress ledger](./docs/roadmap/README.en.md) — M1–M9, G1–G9, current stage
 - [Requirements baseline](./docs/requirements/dsh-fusion-mode.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
 - [Acceptance criteria](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01–18, S-01–08
 - [System architecture and interface design](./docs/architecture/dsh-fusion-mode.md)
 - [Architecture Decision Records](./docs/decisions/README.en.md)
+- [DSH compatibility matrix](./docs/reference/dsh-compatibility-matrix.md) — verified releases, evidence, and limits
 - [Traceability matrix](./docs/reference/dsh-fusion-mode-traceability.md)
 - [Implementation and verification workflow](./docs/development/implementation-workflow.md)
 
@@ -127,10 +143,11 @@ Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 
 ## Known Limitations
 
-- **Collaboration behavior is not implemented**: `service.ts` only provides the placeholder `dshFusionMode` service and the compatibility verdict, and the client `apply` is empty.
-- **Code and documentation disagree on the DSH baseline**: the code verifies `0.2.1-rc.2`, while the documents target `0.2.3-alpha.2`. Do not assume the documented native interfaces work until M1 completes the switch and verification.
-- **Exact-version allowlist**: when the host release is unlisted, or core packages mix releases, the gated service row does not start and the composition degrades to "plugin not installed".
-- **Unreleased**: there is no user guide or troubleshooting entry yet; the first usable version number awaits M1 project confirmation.
+- **Collaboration behavior is not implemented**: `packages/host` only provides the placeholder `dshFusionMode` service and the compatibility verdict, and the `packages/client` `apply` is empty.
+- **Limited verification platform**: only macOS arm64 has been verified; Windows/Linux, a real Web boot, real models, and native Agent behavior are unverified.
+- **`0.2.2-rc.1` evidence scope**: only install, load, disable, and uninstall of the packed artifact; the full unit/native matrix was not run there.
+- **Unreleased**: the npm package is not published and no GitHub Release exists; the first usable version number awaits M1 project confirmation.
+- **Source installs must build first**: `packages/bundle` has no `prepare` script, so `pnpm build` must run before `dsh plugin add`; installing raw source from GitHub is not supported yet.
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 /** Bump package.json version: `pnpm release <patch|minor|major|prerelease|<version>> [--pre <id>] [--tag]`. */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
 const USAGE = `Usage:
@@ -78,15 +78,24 @@ function nextVersion(current, bump, pre) {
   return bump
 }
 
-const RELEASE_MANIFESTS = ['package.json']
+// Every workspace manifest carries the same version; the bundle's copy is the
+// published one. Bumping only the bundle would make the workspace test lie
+// about alignment after the first release.
+const RELEASE_MANIFESTS = [
+  'package.json',
+  ...readdirSync(new URL('../packages/', import.meta.url), { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => `packages/${entry.name}/package.json`),
+]
 
 function rewriteVersion(newVersion) {
-  const manifestPath = new URL('../package.json', import.meta.url)
-  const text = readFileSync(manifestPath, 'utf8')
-  const replaced = text.replace(/^(  "version": ")[^"]*(",?)$/m, `$1${newVersion}$2`)
-  if (replaced === text) throw new Error('Could not find the "version" field in package.json')
-  writeFileSync(manifestPath, replaced)
-
+  for (const manifest of RELEASE_MANIFESTS) {
+    const manifestPath = new URL(`../${manifest}`, import.meta.url)
+    const text = readFileSync(manifestPath, 'utf8')
+    const replaced = text.replace(/^(  "version": ")[^"]*(",?)$/m, `$1${newVersion}$2`)
+    if (replaced === text) throw new Error(`Could not find the "version" field in ${manifest}`)
+    writeFileSync(manifestPath, replaced)
+  }
 }
 
 function commitAndTag(version) {
@@ -114,7 +123,7 @@ function main() {
   let bump, pre, tag
   try {
     ;({ bump, pre, tag } = parseArgs(process.argv.slice(2)))
-    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    const manifest = JSON.parse(readFileSync(new URL('../packages/bundle/package.json', import.meta.url), 'utf8'))
     const updated = nextVersion(manifest.version, bump, pre)
     if (tag) {
       // Fail before touching the file if the tag is taken.
@@ -126,7 +135,7 @@ function main() {
     rewriteVersion(updated)
     console.log(`${manifest.version} -> ${updated}`)
     if (tag) commitAndTag(updated)
-    else console.log('package.json updated (not committed). Next: commit, then tag v' + updated + ' or rerun with --tag.')
+    else console.log('packages/bundle/package.json updated (not committed). Next: commit, then tag v' + updated + ' or rerun with --tag.')
   } catch (error) {
     console.error(String(error instanceof Error ? error.message : error))
     process.exitCode = 1

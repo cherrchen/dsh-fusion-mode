@@ -1,7 +1,7 @@
 /** Emit the CI version axis from the canonical contract, without a build. */
 import { readFileSync } from 'node:fs'
 
-const source = readFileSync(new URL('../src/compat/dsh-version.ts', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../packages/host/src/compat/dsh-version.ts', import.meta.url), 'utf8')
 const array = /export const SUPPORTED_DSH_RELEASES = \[([^\]]*)\]/u.exec(source)
 if (array === null) throw new Error('SUPPORTED_DSH_RELEASES must remain an array literal')
 const releases = [...array[1].matchAll(/'([^']+)'/gu)].map(match => match[1])

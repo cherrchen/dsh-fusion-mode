@@ -15,7 +15,7 @@
  */
 
 export { DshCompatUnsupportedError, DshFusionModeCompatService, assertSupportedInstallation } from './compat.ts'
-export { CHANNEL } from './contract.ts'
+export { CHANNEL, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
 export {
   classifyInstallation,
   compatEnforcement,
@@ -25,6 +25,7 @@ export {
   readInstalledVersion,
   REQUIRED_CORE_PACKAGES,
   RUNTIME_OPTIONAL_PACKAGES,
+  MINIMUM_COMPATIBLE_DSH_RELEASE,
   SUPPORTED_DSH_RELEASES,
 } from './compat/dsh-version.ts'
 export type {

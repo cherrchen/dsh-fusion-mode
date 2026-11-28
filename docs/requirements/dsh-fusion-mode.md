@@ -35,7 +35,7 @@
 | 编号 | 资源 | 用途与证据边界 |
 | :--- | :--- | :--- |
 | **SRC-01** | 前期需求与架构连续讨论记录（见第 14 节索引） | 主要需求与决策来源 |
-| **SRC-02** | [DSH 官方源码](https://github.com/deepseek-ai/deepseek-harness) | 原生 Agent、Session、工具、权限及事件机制参考；目标版本锁定为 `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`） |
+| **SRC-02** | [DSH 官方源码](https://github.com/deepseek-ai/deepseek-harness) | 原生 Agent、Session、工具、权限及事件机制参考；当前工程基线为 DSH `0.2.2-rc.5`（最低 `0.2.2-rc.1`）。早期 P0 调研锁定 `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`），其结论仅作历史证据 |
 | **SRC-03** | [dsh-model-fusion](https://github.com/aa2246740/dsh-model-fusion) | 独立子 Agent、模型路由、持久化与原生测试基础设施参考，不整体照搬 |
 | **SRC-04** | [Fusion 静态审查快照](https://github.com/aa2246740/dsh-model-fusion/tree/e4f02836d7392dbeb063ac4e10f35be53809eba4) | 静态参考快照（当时依赖 DSH 0.2.2-rc.5，与目标版本存在 peer 差异） |
 | **SRC-05** | [实验性动态标题 bundle](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/experimental/session-titles-bundle) | Profile 装配与默认 Provider 替换机制参考 |
@@ -45,6 +45,18 @@
 | **SRC-09** | [Google Antigravity](https://antigravity.google/)；[Devin](https://devin.ai/) | 产品交互形态与实际使用体验参考；不推断其私有运行时实现 |
 | **SRC-10** | [Fusion native-selection](https://github.com/aa2246740/dsh-model-fusion/blob/e4f02836d7392dbeb063ac4e10f35be53809eba4/src/host/native-selection.ts)；[native-tests](https://github.com/aa2246740/dsh-model-fusion/tree/e4f02836d7392dbeb063ac4e10f35be53809eba4/native-tests) | 模型转发与原生测试写法参考 |
 | **SRC-11** | 讨论中的概念图与协议示例 | 概念设计依据 |
+
+### 1.3 版本基线
+
+| 项 | 值 |
+| :--- | :--- |
+| 最低目标兼容版本 | DSH `0.2.2-rc.1`（含） |
+| 开发 Pin | DSH `0.2.2-rc.5` |
+| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
+| 运行环境 | Node.js `>=24.9.0`；Cordis `4.1.0` |
+| 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
+
+版本支持采用精确 allowlist（`0.2.2-rc.1 \|\| 0.2.2-rc.5`），不因为版本号高于下限就推断兼容。验证证据与限制见[DSH 版本兼容矩阵](../reference/dsh-compatibility-matrix.md)。
 
 ---
 
@@ -421,7 +433,7 @@ flowchart TD
 
 | 问题编号 | 描述 | 影响 | 当前状态 |
 | :--- | :--- | :--- | :--- |
-| **OQ-001** | 锁定目标 DSH 版本（`0.2.3-alpha.2`）、原生子 Agent 生命周期及逻辑 Lead 绑定机制的完整验证 | 架构可行性、恢复 | 待验证 |
+| **OQ-001** | 在 DSH `0.2.2-rc.5` 基线上验证原生子 Agent 生命周期与逻辑 Lead 绑定；`0.2.2-rc.1` 目前仅完成打包产物的组合/生命周期冒烟 | 架构可行性、恢复 | 待验证 |
 | **OQ-002** | 跨 Provider 路由、推理强度、同响应多工具调用能力及 `communicate` 实际轮次成本 | 通信成本、兼容性 | 待验证 |
 | **OQ-003** | `concludeTurn`/`exclusive` 行为、同批未完成工具处理及源 Turn 安全结束边界 | 交接关键路径 | 待验证 |
 | **OQ-004** | `collab_*` 工具最小命名与 Schema、同批调用与失败重试语义 | 接口复杂度、容错 | 待讨论 |
@@ -475,7 +487,7 @@ flowchart TD
 
 ### 12.2 前期调研边界说明
 
-- **版本兼容差异**：此前静态审查的 `dsh-model-fusion` 快照（v0.2.12）依赖 DSH `0.2.2-rc.5`（peer 约束 `<0.2.3-0`），与本项目锁定的 DSH `0.2.3-alpha.2` 不直接兼容，因此不能将 Fusion 作为运行时依赖，仅作架构与测试模式参考；若复用代码须严格核对 Apache-2.0 许可与 NOTICE。
+- **版本兼容差异**：此前静态审查的 `dsh-model-fusion` 快照（v0.2.12）依赖 DSH `0.2.2-rc.5`（peer 约束 `<0.2.3-0`），与当前开发 Pin 相同；但本项目仍不将 Fusion 作为运行时依赖，仅作架构与测试模式参考。P0 阶段曾以 `0.2.3-alpha.2` 为基线，其结论不直接迁移到当前基线；若复用代码须严格核对 Apache-2.0 许可与 NOTICE。
 - **历史基线数据说明**：Fusion 自报实验中出现过“低价模型组合总延迟反而显著高于高价单模型”的现象（如 Astra + GLM5.3Flash 耗时 8.3h vs 单 Astra 1.6h），这仅说明“便宜模型不保证整体更快”，不能作为本项目实测指标。
 - **动态标题插件核对结论**：DSH 实验性 `session-titles-bundle` 是通过独立辅助请求生成单行标题，并非在主响应中附加 JSON 字段；本插件的 `communicate` 原生工具为独立设计，不依赖该机制。
 

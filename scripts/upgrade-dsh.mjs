@@ -16,7 +16,7 @@
  * over-promise this contract was written to remove.
  *
  * ```bash
- * node scripts/upgrade-dsh.mjs 0.1.6-alpha.1   # pin an exact release
+ * node scripts/upgrade-dsh.mjs 0.2.2-rc.5   # pin an exact release
  * node scripts/upgrade-dsh.mjs --latest-prerelease   # pin the newest published
  * node scripts/upgrade-dsh.mjs --print-latest-prerelease   # just report it
  * node scripts/upgrade-dsh.mjs --print-installed   # report the resolved tree

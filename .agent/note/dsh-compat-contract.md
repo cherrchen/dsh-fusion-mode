@@ -10,15 +10,17 @@
 
 ## 唯一真源
 
-`src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES`。它、每个 `@deepseek-ai/dsh*` 的 `peerDependencies`（`a || b` 精确或）、`devDependencies` 的开发 pin、以及 `node_modules` 实际安装的树，**四处必须一致**；`pnpm compat:check`（`scripts/check-dsh-compat.mjs`）在漂移时失败，CI 把它放在 lint 之前。
+`packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES`。它、每个 `@deepseek-ai/dsh*` 的 `peerDependencies`（`a || b` 精确或）、`devDependencies` 的开发 pin、以及 `node_modules` 实际安装的树，**四处必须一致**；`pnpm compat:check`（`scripts/check-dsh-compat.mjs`）在漂移时失败，CI 把它放在 lint 之前。
+
+当前 allowlist 为 `['0.2.2-rc.1', '0.2.2-rc.5']`：`0.2.2-rc.1` 是最低目标（仅打包产物的安装/加载/禁用/卸载冒烟），`0.2.2-rc.5` 是开发 Pin（完整矩阵）。Node 下限 `>=24.9.0`，Cordis `4.1.0`。证据与限制见 [`docs/reference/dsh-compatibility-matrix.md`](../../docs/reference/dsh-compatibility-matrix.md)。
 
 ## 门禁对测试的影响
 
-`dsh-fusion-mode-compat` 行在 `cordis.patch.yml` 中排第一；`dsh-fusion-mode-service` 行 `inject: ['dshFusionModeCompat']`。cordis 不启动 injected service 缺失的行——所以判定失败时服务行不存在，组合退化为“未安装本插件”。在测试里 mount 被门禁的行之前，必须先 `await mountCompat(ctx)`（`tests/support/compat.ts`），否则会得到 `ctx.get('…')` 为 `undefined` 的误导性报错——那是门禁在工作，不是 bug。
+`dsh-fusion-mode-compat` 行在 `packages/bundle/cordis.patch.yml` 中排第一；`dsh-fusion-mode-service` 行 `inject: ['dshFusionModeCompat']`。cordis 不启动 injected service 缺失的行——所以判定失败时服务行不存在，组合退化为“未安装本插件”。在测试里 mount 被门禁的行之前，必须先 `await mountCompat(ctx)`（`tests/support/compat.ts`），否则会得到 `ctx.get('…')` 为 `undefined` 的误导性报错——那是门禁在工作，不是 bug。
 
 ## 适配层规则
 
-- 版本差异只放 `src/compat/`；业务代码不做版本判断。
+- 版本差异只放 `packages/host/src/compat/`；业务代码不做版本判断。
 - 探测**结构**不比版本字符串：哪个导出存在、返回值是否 thenable、方法名是什么。
 - 可选包分两类：`RUNTIME_OPTIONAL_PACKAGES`（本插件运行时真正 `import()` 的，插件根内副本也作证）与 `HOST_SERVICE_PACKAGES`（只作宿主服务/类型消费的，只有落在插件根外的副本才作证）。把宿主服务包误判成作证源，会让 `link:` 安装把宿主版本判成 `mixed`（本仓库自己的 devDependencies 被误读成宿主的版本）。
 - 可选 peer 只能动态 `import()`，不能静态值导入；“包没装”与“包装了但求值失败”是两个诊断，不可合一。
@@ -36,6 +38,7 @@
 ## 容易踩的安静坑
 
 - **`pnpm verify:all` 不含 `compat:check`**：故意的，升级车道要在未列入的版本上跑完整矩阵。CI 把它单独放在 lint 之前；本机验证契约完整性时单独跑 `pnpm compat:check`。
-- **`pnpm test` 依赖 `pnpm build`**：`tests/client-bundle.spec.ts` 断言的是 `lib/client.js` 制品字节；lib/ 不进 git，干净检出必须先 build。
+- **`pnpm test` 依赖 `pnpm build`**：`tests/client-bundle.spec.ts` 断言的是 `packages/bundle/lib/client.js` 制品字节；构建产物不进 git，干净检出必须先 build。
 - **cordis 版本跟着 dsh 走**：`upgrade-dsh.mjs` 会把 cordis 开发 pin 同步重指到候选 `dsh` 声明的范围下限——树里留两份 cordis 会让模块局部 Symbol 对不上，工具调度静默失效。
+- **monorepo 的“插件根”**：安装态是 `packages/bundle`；源码测试态会向上找到 pnpm workspace 根，避免把根 `devDependencies` 当成宿主副本而误报 `mixed`。
 - **client 锚点行必须挂裸包名**：`dsh-fusion-mode-client` 的 `name` 是 `dsh-fusion-mode`（不是子路径），上游 client 图只从裸包名行读 `dsh.client`。

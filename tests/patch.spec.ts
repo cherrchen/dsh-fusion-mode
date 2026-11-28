@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { REPO_ROOT } from './support/repo-root.ts'
+import { BUNDLE_DIR } from './support/repo-root.ts'
 
 interface Row {
   id?: string
@@ -37,13 +37,13 @@ function readYaml(path: string): unknown {
   })
 }
 
-const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+const manifest = JSON.parse(readFileSync(join(BUNDLE_DIR, 'package.json'), 'utf8')) as {
   name: string
   exports: Record<string, unknown>
   dsh?: { bundle?: { patch?: string } }
 }
 
-const patchPath = join(REPO_ROOT, manifest.dsh?.bundle?.patch ?? 'cordis.patch.yml')
+const patchPath = join(BUNDLE_DIR, manifest.dsh?.bundle?.patch ?? 'cordis.patch.yml')
 const patchRows = readYaml(patchPath) as Row[]
 const inserted = patchRows.flatMap(row => row.insert ?? [])
 

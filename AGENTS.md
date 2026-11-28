@@ -90,16 +90,16 @@ The changelog is maintained as a bilingual pair too (`CHANGELOG.md` / `CHANGELOG
 
 ## Current Project State
 
-The project is `dsh-fusion-mode`, an out-of-tree DSH plugin for heterogeneous dual-agent collaboration (Lead + Sidekick). The repository currently carries the plugin bundle skeleton, the compatibility contract, the build/test/smoke chain, and the documentation system; the collaboration behavior itself is not implemented yet.
+The project is `dsh-fusion-mode`, an out-of-tree DSH plugin for heterogeneous dual-agent collaboration (Lead + Sidekick). The repository is a four-package pnpm workspace — `packages/contracts`, `packages/host`, `packages/client`, and the single publishable `packages/bundle` (`dsh-fusion-mode`) — carrying the plugin bundle skeleton, the compatibility contract, and the build/test/smoke chain. Collaboration behavior is not implemented yet.
 
-The repository is in its initialization stage (`v0.0.0`, unreleased). Progress, numbering and release state have exactly one home: the progress ledger in `docs/roadmap/README.md`. The user-visible changes of each released version have exactly one home as well: `CHANGELOG.md` / `CHANGELOG.en.md`, which every release updates in the same change.
+The repository is in its initialization stage (`v0.0.0`, unreleased). The DSH development pin is `0.2.2-rc.5`, the minimum target is `0.2.2-rc.1`, and the Node floor is `>=24.9.0`. Progress, numbering and release state have exactly one home: the progress ledger in `docs/roadmap/README.md`. The user-visible changes of each released version have exactly one home as well: `CHANGELOG.md` / `CHANGELOG.en.md`, which every release updates in the same change.
 
 Implementation follows `docs/roadmap/README.md`: M1 starts with the native-interface spikes, and no feature work begins before its exit gate.
 
 Six invariants that must survive future changes:
 
-1. **The client-graph anchor stays.** The web client-module scan reads this package's `dsh.client` only from a loader row mounted at the bare package name — subpath rows are never client rows. `cordis.patch.yml` must keep the `dsh-fusion-mode-client` row (`name` = the bare package name, backed by the barrel's no-op `apply`), or `lib/client.js` never reaches the browser and the sidebar contribution silently disappears.
-2. **The compatibility gate is a precondition, not a diagnostic.** The `dsh-fusion-mode-compat` row provides `dshFusionModeCompat`, and cordis will not start a row whose injected service is missing — so an unsupported or mixed installation makes the gated rows simply not exist. Keep that injection on any new row that reads host services; a refused gate must degrade to "plugin not installed", never to a dead or half-mounted profile. Version-dependent code belongs only in `src/compat/`, and it must probe *structure* (which export exists? is the return thenable?) rather than compare version strings; packages the plugin never loads at run time (host-mounted services, type-only peers) must not testify from a plugin-private copy — see `HOST_SERVICE_PACKAGES` vs `RUNTIME_OPTIONAL_PACKAGES` in `src/compat/dsh-version.ts`.
+1. **The client-graph anchor stays.** The web client-module scan reads this package's `dsh.client` only from a loader row mounted at the bare package name — subpath rows are never client rows. `packages/bundle/cordis.patch.yml` must keep the `dsh-fusion-mode-client` row (`name` = the bare package name, backed by the barrel's no-op `apply`), or `packages/bundle/lib/client.js` never reaches the browser and the sidebar contribution silently disappears.
+2. **The compatibility gate is a precondition, not a diagnostic.** The `dsh-fusion-mode-compat` row provides `dshFusionModeCompat`, and cordis will not start a row whose injected service is missing — so an unsupported or mixed installation makes the gated rows simply not exist. Keep that injection on any new row that reads host services; a refused gate must degrade to "plugin not installed", never to a dead or half-mounted profile. Version-dependent code belongs only in `packages/host/src/compat/`, and it must probe *structure* (which export exists? is the return thenable?) rather than compare version strings; packages the plugin never loads at run time (host-mounted services, type-only peers) must not testify from a plugin-private copy — see `HOST_SERVICE_PACKAGES` vs `RUNTIME_OPTIONAL_PACKAGES` in `packages/host/src/compat/dsh-version.ts`.
 3. **`DSH_FUSION_MODE_COMPAT=warn` has exactly one legitimate caller: the upgrade lane.** `mixed` and `incomplete` verdicts are refused even under `warn`; only a coherent-but-unlisted `unsupported` release is let through, loudly. Never set it in production, in docs aimed at users, or to make a red check go away. A renamed fork renames this variable together with the package.
 4. **Promoting a release is a human act.** A green upgrade lane is evidence a release *could* be supported — it never edits `SUPPORTED_DSH_RELEASES` or `peerDependencies` on its own. The promotion diff is reviewed like any other change.
 5. **peers and the allowlist move together.** `SUPPORTED_DSH_RELEASES`, every `@deepseek-ai/dsh*` entry in `peerDependencies`, the devDependency pin, and the installed tree must agree; `pnpm compat:check` fails when any pair drifts. Never widen one without the other.
@@ -112,16 +112,16 @@ The canonical gate list, in CI order:
 ```bash
 pnpm compat:check   # allowlist / peers / dev pin / installed tree agree
 pnpm lint           # oxlint
-pnpm typecheck      # tsc -p tsconfig.host.json && tsc -p tsconfig.client.json, noEmit
-pnpm build          # declarations + tsdown bundle (host ESM + browser client)
-pnpm test           # vitest; asserts the BUILT lib/ artifacts, so build first
+pnpm typecheck      # pnpm -r run typecheck (four packages, each tsc --noEmit)
+pnpm build          # contract/host/client declarations + the bundle (host ESM + browser client)
+pnpm test           # vitest; asserts the BUILT bundle artifacts, so build first
 pnpm smoke          # smoke:compose — real `dsh plugin add` into a scratch $DSH_HOME
 pnpm pack:check     # tarball members, exports targets, patch-referenced modules
 pnpm smoke:packed   # the composition smoke against the packed tarball
 pnpm docs:check     # documentation structure check
 ```
 
-`pnpm verify:all` runs the same list minus `compat:check`, deliberately: the upgrade lane must run the full matrix on a candidate the allowlist does not yet contain.
+`pnpm verify:all` runs the same list minus `compat:check`, deliberately: the upgrade lane must run the full matrix on a candidate the allowlist does not yet contain. The workspace-aware `typecheck` and `build` scripts run in pnpm topological order; `packages/bundle` is the only tarball `pack:check` and the smokes inspect.
 
 When this list and the package scripts disagree, the package scripts are the source of truth (and the document is stale — fix it in the same change).
 
@@ -130,4 +130,11 @@ When this list and the package scripts disagree, the package scripts are the sou
 - Never modify any package in the upstream repository (deepseek-harness). All deliverables are out-of-tree, installed through `dsh plugin add` or composed via the bundle patch.
 - Import only through package entry points. Never deep-import `pkg/src/*`: the published tarballs do not ship those files.
 - `@deepseek-ai/dsh*` packages are `peerDependencies` at exact allowlisted versions — the host provides the single copy the plugin runs against.
-- The DSH development pin is `0.2.1-rc.2`; the allowlist is `src/compat/dsh-version.ts`'s `SUPPORTED_DSH_RELEASES`.
+- The DSH development pin is `0.2.2-rc.5`; the minimum target is `0.2.2-rc.1`; the allowlist is `packages/host/src/compat/dsh-version.ts`'s `SUPPORTED_DSH_RELEASES`. The verified evidence and limits live in `docs/reference/dsh-compatibility-matrix.md`.
+
+## Workspace Boundaries
+
+- `packages/contracts` stays dependency-free (no Node, React, or DSH imports).
+- `packages/host` and `packages/client` depend only on `contracts`, never on each other.
+- `packages/bundle` is the only package that reaches both halves. Its workspace dependencies are build-only: tsdown inlines them, and `packages/bundle/package.json` must never list a `@dsh-fusion-mode/*` runtime dependency.
+- Add no Monorepo framework beyond pnpm workspaces and the existing scripts; the `tests/workspace.spec.ts` suite pins these boundaries and the absence of cycles.

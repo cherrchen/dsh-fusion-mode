@@ -31,15 +31,15 @@ jobs:
           version: 11.25.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.19.0
+          node-version: 24.9.0
           cache: pnpm
 
-      - name: Check that the tag matches package.json
+      - name: Check that the tag matches the published bundle version
         run: |
           tag="${GITHUB_REF_NAME}"
-          version="v$(node -p "require('./package.json').version")"
+          version="v$(node -p "require('./packages/bundle/package.json').version")"
           if [ "$tag" != "$version" ]; then
-            echo "::error::Tag $tag does not match the package.json version $version"
+            echo "::error::Tag $tag does not match packages/bundle/package.json version $version"
             exit 1
           fi
 
@@ -50,8 +50,10 @@ jobs:
 
       - name: Pack and verify the tarball contents
         run: |
-          pnpm pack --pack-destination dist
-          tarball="$(ls dist/*.tgz)"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cd packages/bundle
+          pnpm pack --pack-destination "$GITHUB_WORKSPACE/dist"
+          tarball="$(ls "$GITHUB_WORKSPACE"/dist/*.tgz)"
           echo "TARBALL=$tarball" >> "$GITHUB_ENV"
           # Full completeness gate: required members, every exports target,
           # every cordis.patch.yml module, and every relative import the
@@ -64,6 +66,7 @@ jobs:
       # exchanges it for a short-lived publish credential itself (no
       # registry-url/npmrc auth needed).
       - name: Publish to npm
+        working-directory: packages/bundle
         run: pnpm publish --no-git-checks --provenance
 
       - name: Generate the release notes

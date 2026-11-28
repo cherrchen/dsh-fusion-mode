@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isMap, isScalar, parseDocument } from 'yaml'
 
@@ -21,6 +21,14 @@ const require = createRequire(import.meta.url)
 
 /** Repository root (this file lives in `scripts/lib/`). */
 export const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+
+/** The single publishable package installed by the smoke lanes. */
+export const BUNDLE_DIR = join(REPO_ROOT, 'packages', 'bundle')
+
+/** Read the publishable package's manifest. */
+export function readBundleManifest() {
+  return JSON.parse(readFileSync(join(BUNDLE_DIR, 'package.json'), 'utf8'))
+}
 
 /**
  * Absolute path of the `dsh` CLI entry to drive.
@@ -154,7 +162,7 @@ export async function captureDsh(args, env = {}) {
 
 /** Directory the plugin is loaded from (the bundle package root). */
 export function pluginPackageDir() {
-  return dirname(require.resolve('dsh-fusion-mode/package.json'))
+  return BUNDLE_DIR
 }
 
 /**
@@ -287,7 +295,7 @@ async function recoverBuildApproval(first, args, profile, home) {
 async function ensureBundleActivated(profile, home, source, args) {
   const manifestPath = join(home, 'profiles', profile, 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const name = require('dsh-fusion-mode/package.json').name
+  const name = readBundleManifest().name
   if ((manifest.dsh?.profile?.bundles ?? []).includes(name)) return 0
   console.log(`[dsh-runtime] ${name} was installed as a dependency but NOT activated in dsh.profile.bundles — ` +
     'the build-approval-interrupted first add left it already present, so the recovered add\'s reconcile skipped it; ' +
@@ -366,7 +374,7 @@ export async function installPluginProfile(profile, home, source = pluginPackage
  * @returns the `dsh plugin allow-version` exit code.
  */
 async function grantVersionExemption(profile, home) {
-  const plugin = require('dsh-fusion-mode/package.json')
+  const plugin = readBundleManifest()
   const runtime = runtimeRequire()('@deepseek-ai/dsh/package.json').version
   return await runDsh(['plugin', '--profile', profile, 'allow-version', `${plugin.name}@${plugin.version}`,
     '--dsh-version', runtime, '--accept-risk'], { DSH_HOME: home })

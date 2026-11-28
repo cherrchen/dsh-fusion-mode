@@ -161,3 +161,17 @@ vite.config.ts.timestamp-*
 # Coding-agent session-local state and local tool configuration
 .commandcode/
 .devin/
+
+# Generated copies shipped inside the publishable bundle (root files are canonical).
+/packages/bundle/README.md
+/packages/bundle/README.en.md
+/packages/bundle/CHANGELOG.md
+/packages/bundle/CHANGELOG.en.md
+/packages/bundle/LICENSE
+
+# Generated build output outside the historical single-package layout.
+/packages/*/dist/
+/packages/bundle/lib/
+
+# Verification evidence snapshots (ADD §13: archived by run-id, never committed)
+/evidence/

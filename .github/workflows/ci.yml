@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.19.0
+          node-version: 24.9.0
       - id: contract
         run: echo "versions=$(node scripts/list-dsh-releases.mjs)" >> "$GITHUB_OUTPUT"
 
@@ -51,7 +51,7 @@ jobs:
           version: 11.25.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.19.0
+          node-version: 24.9.0
           cache: pnpm
       - name: Install the exact matrix release
         run: |
@@ -81,9 +81,9 @@ jobs:
       - name: Typecheck both faces
         run: pnpm typecheck
       # Build BEFORE the tests: `tests/client-bundle.spec.ts` asserts the BUILT
-      # browser artifact, and `lib/` is not in Git (see .gitignore), so a clean
-      # checkout has nothing to assert until this step has run.
-      - name: Build the package (before the tests that read lib/)
+      # browser artifact, and build output is not in Git (see .gitignore), so a
+      # clean checkout has nothing to assert until this step has run.
+      - name: Build the workspace (before the tests that read bundle artifacts)
         run: pnpm build
 
       # The test log is captured as well as streamed, and uploaded when the step

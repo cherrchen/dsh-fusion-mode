@@ -9,3 +9,6 @@ import { fileURLToPath } from 'node:url'
 
 /** Repository root (this file lives in `tests/support/`). */
 export const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+
+/** The single publishable package's directory. */
+export const BUNDLE_DIR = resolve(REPO_ROOT, 'packages', 'bundle')
