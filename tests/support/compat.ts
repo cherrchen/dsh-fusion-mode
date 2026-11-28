@@ -1,5 +1,5 @@
 /**
- * Satisfy the `dshPluginScaffoldCompat` gate for specs that mount a gated row.
+ * Satisfy the `dshFusionModeCompat` gate for specs that mount a gated row.
  *
  * It mounts the REAL row — verdict, gate policy and all — rather than a
  * permissive stub. That matters: every spec that mounts a gated row therefore
@@ -7,7 +7,7 @@
  * at all. On an unlisted release the gate refuses here, and the suite fails
  * loudly instead of quietly producing evidence about a harness nobody verified.
  *
- * The one way past it is `DSH_PLUGIN_SCAFFOLD_COMPAT=warn`, which is how the
+ * The one way past it is `DSH_FUSION_MODE_COMPAT=warn`, which is how the
  * upgrade lane runs the behavior matrix against a candidate release before
  * that release is on the allowlist.
  *
@@ -18,7 +18,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import * as Compat from '../../src/compat.ts'
 
 /**
- * Mount `ctx.dshPluginScaffoldCompat` for the installation under test.
+ * Mount `ctx.dshFusionModeCompat` for the installation under test.
  * @param ctx - the context to provide the service on.
  * @throws {DshCompatUnsupportedError} under `enforce` on an unlisted release.
  */

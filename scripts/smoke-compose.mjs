@@ -23,17 +23,17 @@ import { parse } from 'yaml'
 import { createChecker } from './lib/check.mjs'
 import { assertIsolatedHome, captureDsh, ensureProfileCopyImport, installPluginProfile, REPO_ROOT, resolveScratchHome, runDsh } from './lib/dsh-runtime.mjs'
 
-const PLUGIN_NAME = '@dsh-electron/dsh-plugin-scaffold'
+const PLUGIN_NAME = 'dsh-fusion-mode'
 const INSERTED = [
   // The compatibility gate comes first: the service host half injects
-  // `dshPluginScaffoldCompat`, so a harness whose DSH release is not on the
+  // `dshFusionModeCompat`, so a harness whose DSH release is not on the
   // allowlist mounts none of them.
-  'dsh-plugin-scaffold-compat',
+  'dsh-fusion-mode-compat',
   // The plugin's host-side owner.
-  'dsh-plugin-scaffold-service',
+  'dsh-fusion-mode-service',
   // The client-graph anchor: mounted at the bare package name so the web
   // client-module scan reads this package's `dsh.client` declaration.
-  'dsh-plugin-scaffold-client',
+  'dsh-fusion-mode-client',
 ]
 
 const check = createChecker('compose')
@@ -67,8 +67,8 @@ try {
   mkdirSync(home, { recursive: true })
   assertIsolatedHome(home)
 
-  const baselineProfile = 'scaffold-baseline'
-  const pluginProfile = 'scaffold-plugin'
+  const baselineProfile = 'fusion-baseline'
+  const pluginProfile = 'fusion-plugin'
 
   console.log(`[smoke:compose] scratch home: ${home}`)
   // Copy import lands before `plugin install` materializes store references —

@@ -22,9 +22,10 @@
 
 ## 当前状态
 
-已定义第一份需求文档：
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — 需求基线：背景、范围、术语、场景、REQ-001～018、BR-001～037、NFR-01～10、OQ-001～027、技术假设、风险与依赖（状态：待立项评审；插件尚未实现）。
+- [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) — 功能验收 AC-01～18 与安全硬门槛 S-01～08（状态：目标标准，尚未实测通过）。
 
-- [dsh-plugin-scaffold.md](./dsh-plugin-scaffold.md) — DSH 插件脚手架开发需求（状态：初始化完成，`v0.0.0` 未发布）。
+设计决策不在本目录维护，见[立项决策基线](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
 
 ## 推荐命名
 

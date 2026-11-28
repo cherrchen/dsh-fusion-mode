@@ -6,21 +6,139 @@
 
 </div>
 
-This directory is the **Single Source of Truth** for cross-version roadmaps, milestone status, version numbering conventions, and release state.
+This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-version roadmap, milestone status, version numbering rules, and release state.
 
-- Implementation plans for individual tasks (`active/` while in progress → moved to `completed/` once finished) live in [`docs/plans/`](../plans/README.md); cross-version roadmaps or progress ledgers must never be maintained there.
+- Requirements live in the [requirements baseline](../requirements/dsh-fusion-mode.md), functional and security acceptance in the [acceptance criteria](../requirements/dsh-fusion-mode-acceptance.md), the system design in [system architecture and interface design](../architecture/dsh-fusion-mode.md), decisions in [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md), and the end-to-end mapping in the [traceability matrix](../reference/dsh-fusion-mode-traceability.md).
+- Implementation plans for individual tasks live in [`docs/plans/`](../plans/README.md) (`active/` while in progress → moved to `completed/` once finished); never maintain a cross-version roadmap or progress ledger there.
 - User-visible changes for each released version live in [`CHANGELOG.md`](../../CHANGELOG.md) (English counterpart: [`CHANGELOG.en.md`](../../CHANGELOG.en.md)).
-- Requirements live in [Scaffold requirements](../requirements/dsh-plugin-scaffold.md), bundle mechanics in [DSH plugin bundle reference](../reference/dsh-plugin-bundle.md), and the compatibility contract in [ADR-0001](../decisions/ADR-0001-dsh-compat-contract.md).
+
+## Current Status
+
+- **Current stage**: the requirements, architecture, acceptance, and decision documentation baselines were established on 2026-11-28; implementation has not started. The repository version remains `v0.0.0` (unreleased).
+- **Technical baseline**: DSH `0.2.3-alpha.2` (commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`). Tool names, TypeScript types, and database tables in these documents are engineering design contracts; verify them against the pinned source before treating them as facts.
+- **First release number**: to be decided during M1 project confirmation; no `v0.x` number is assumed before then.
 
 ## Progress Ledger
 
-| Stage | Scope | Status | Release | Plan |
+| Stage | Goal | Status | Release | Exit evidence |
 | --- | --- | --- | --- | --- |
-| Initialization | Bundle skeleton (`compat`/`service`/`client-anchor` three rows), compatibility contract, host/client build, tests, composition smoke, pack gate, lefthook, CI/release/upgrade/diag workflows, `docs/` system, bilingual README/CHANGELOG, derived-project rename checklist | Completed (2026-10-20) | Unreleased (`v0.0.0`) | [2026-10-20-dsh-plugin-scaffold.md](../plans/completed/2026-10-20-dsh-plugin-scaffold.md) |
-| Derivation | Downstream adopters replace placeholder behavior (`src/service.ts`, `src/client/index.ts`) and rename identifiers per README | Out of scope for this repo | — | — |
+| Documentation baseline | Requirements, architecture, acceptance, decision, and traceability documents migrated into the nine-part documentation system | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Migration record](../plans/completed/2026-11-28-docs-migration.md) |
+| M1 | Native interface contracts, project skeleton, and four risk spikes | Not started | Unreleased (`v0.0.0`) | G1; M1-A–D below |
+| M2 | Domain state and transactional persistence | Not started | Unreleased (`v0.0.0`) | G2 |
+| M3 | Native dual-agent main path and control-handoff protocol | Not started | Unreleased (`v0.0.0`) | G3 |
+| M4 | Communication pool, tool evidence, and continuation assembly | Not started | Unreleased (`v0.0.0`) | G4 |
+| M5 | Global Plan, batches, and overall acceptance | Not started | Unreleased (`v0.0.0`) | G5 |
+| M6 | User control, independent approval, and runtime fallback | Not started | Unreleased (`v0.0.0`) | G6 |
+| M7 | Client integration, role views, and release packaging | Not started | Unreleased (`v0.0.0`) | G7 |
+| M8 | Integration regression and security release acceptance | Not started | Unreleased (`v0.0.0`) | G8; full [AC / S](../requirements/dsh-fusion-mode-acceptance.md) check |
+| M9 | Real-model benchmark and threshold calibration (separate authorization) | Not started (awaiting authorization) | Unreleased (`v0.0.0`) | G9 |
 
-## Numbering & Milestone Discipline
+## Version, Milestone, and Release Discipline
 
-- **Scaffold repository state**: This repository is currently at its initialization stage (`v0.0.0`, unreleased) and plans no product milestones of its own.
-- **Resetting in derived projects**: When deriving a real plugin from this scaffold, reset this ledger and numbering convention to match your product roadmap, and create per-task plans in `docs/plans/active/YYYY-MM-DD-*.md` (moving them to `docs/plans/completed/` once done).
-- **Release synchronization**: Releases are tag-triggered (`pnpm release <kind> --tag`). Before tagging, update the release state in this table from "Unreleased" to "Released in `vX.Y.Z`" alongside `CHANGELOG.md` / `CHANGELOG.en.md` (see the [release workflow](../development/release-workflow.md)).
+- **Version rules**: milestone and release state are updated only here; `v0.0.0` means nothing has been released. The first usable version number is decided at M1 project confirmation; afterwards releases are tag-triggered (`pnpm release <kind> --tag`).
+- **Sequencing**: milestones advance serially by dependency by default; M1 must complete the four high-risk spikes first; M9 requires separate budget and provider authorization and may run in parallel with M7/M8, but no performance benefit or full release readiness may be claimed before the real-model smoke test passes.
+- **Release synchronization**: before tagging, change the release state in this table from "Unreleased" to "Released in `vX.Y.Z`", update `CHANGELOG.md` / `CHANGELOG.en.md`, and re-check the AC and S gates in the [acceptance criteria](../requirements/dsh-fusion-mode-acceptance.md).
+- **Plan boundary**: per-task construction and verification evidence belongs to `docs/plans/`; this table records milestone-level state only.
+
+---
+
+## Implementation Milestones and Dependencies (M1–M9)
+
+```mermaid
+flowchart TD
+  R[Architecture review and project confirmation] --> M1[M1 Native interface contracts, skeleton, and risk spikes]
+  M1 --> M2[M2 Domain state and transactional persistence]
+  M2 --> M3[M3 Native dual-agent main path and control protocol]
+  M3 --> M4[M4 Communication pool, tool evidence, and continuation assembly]
+  M4 --> M5[M5 Global Plan, batches, and overall acceptance]
+  M5 --> M6[M6 User control, independent approval, and runtime fallback]
+  M6 --> M7[M7 Client role views and release packaging]
+  M7 --> M8[M8 Integration regression and security release acceptance]
+  M8 --> G[Release decision and formal authorization]
+  M6 --> M9[M9 Real-model benchmark and threshold calibration - separate authorization]
+  M9 --> G
+```
+
+> **Sequencing strategy**: the main line advances serially by dependency so the interface contracts stay clear and stable. **M1 must first prove the four high-risk technical spikes (M1-A–D)** to avoid discovering late that a native interface is unusable. **M9 (real-model benchmark)** may start after M6 satisfies the applicable safety gates and separate budget authorization is granted, in parallel with M7/M8. Do not block independent engineering modules that send no billed requests while waiting for a real-model budget; but no performance benefit and no full release readiness may be claimed before the real-model smoke test and authorization are complete.
+
+### M1 — Native interface contracts, project skeleton, and risk spikes
+- **Entry conditions**: architecture review completed; target DSH source baseline (`4b399c39...`) and repository location confirmed.
+- **Core tasks**: lock Node/pnpm, peer dependencies, and licenses; set up the `contracts`/`host`/`client`/`bundle` workspaces and the test runner; prioritize four minimal experiments (each must include source references, real assertions, and reproducible results):
+
+| Spike | Goal | Exit evidence |
+| :--- | :--- | :--- |
+| **M1-A** | **Independent Sidekick approval channel**: a delegated Sidekick issues a native tool request that requires approval; a real user allows/denies it without waking the Lead | Real permission-chain `pending`, decision settlement, and the original tool result; `allow-once` succeeds and `deny` has no side effect; if native auto-deny has no extension point, list the upstream blocker and a minimal ADR explicitly; never disable the Sandbox |
+| **M1-B** | **Overall collaboration Stop wiring**: a real Web Stop control or native interrupt hook routes to the active Sidekick | Native operation cancellation, no completion marker, no substitute wake-up or false fallback; clarify Stop versus pending-approval cancellation priority |
+| **M1-C** | **First-activation pre-binding and System Prompt assembly**: deterministic identity binding and context injection before a new Sidekick's first request | Each domain injects its own distinct identifier (canary) without crossing domains; `Continue` + delta appears in the real `source.sections`, while `Fresh` carries no old material; the target starts only after the source turn ends safely |
+| **M1-D** | **Client integration and SQLite packaging**: a minimal `dsh.client` dual-sided module, Projection/Remote, and the `node:sqlite` driver | Role-state refresh issues no model request; the private DB opens, migrates, and survives restart; the packed artifact installs in a clean profile |
+
+- **Exit gate (G1)**: target interface capabilities and limitations are explicit; the build and smoke tests pass; native permissions are not downgraded. If a spike is blocked upstream, record it honestly and evaluate a separate ADR; never mark it passed.
+
+### M2 — Domain state and transactional persistence
+- **Entry conditions**: `contracts` and the storage-driver approach passed G1.
+- **Core tasks**: implement Lead Session scoping, trusted actor resolution, `RoleBinding`, `GlobalPlan`/`PlanTask`/`Batch` schemas, the single-domain serial command queue, SQLite migrations, short transactions, `audit_events`/`effects` idempotency, and conservative recovery states.
+- **Exit gate (G2)**: domain unit tests (E1) and database fault-injection tests pass; the same business ID in different domains never crosses; `owner`/`epoch`/Stop and handoff state commit atomically; the DB fails closed on error; at least one real cross-process restart positive case and one `uncertain` negative case pass; never replay blindly.
+
+### M3 — Native dual-agent main path and control-handoff protocol
+- **Entry conditions**: G2 passed and the M1-C pre-binding path is available.
+- **Core tasks**: implement independent model routing and reasoning-effort configuration, persistent Lead across turns, per-Batch Sidekick creation, rework/escalation recovery, and logical identity termination after acceptance or abandonment; register the `collab_*` tools, admission guards, the handoff state machine, and activation at safe turn boundaries.
+- **Exit gate (G3)**: shortest headless path first, then the real Web; verify independent request metadata, history isolation for unselected material, Lead dormancy, `concludeTurn` issuing no extra source request, failures not switching `owner`, and repeated handoffs not creating duplicate agents.
+
+### M4 — Communication pool, tool evidence, and continuation assembly
+- **Entry conditions**: G3 passed.
+- **Core tasks**: implement the session-scoped `collab_communicate` tool with Search/Query, automatic pairing with native `session/event` records plus integrity and budget management, joint Completion and Continuation commits, fallback to `Fresh` on version invalidation, Lead repair delta supplements, and System Prompt assembly; rerun the dual-role native Compaction retention tests.
+- **Exit gate (G4)**: semantic duplication is allowed while transactions deduplicate; ordinary tools plus `communicate` in the same response do not wake the Lead; queries across Lead Sessions (including the same workspace) are strictly rejected; `Continue` works, missing/expired refs fall back to `Fresh`, pending refs are rejected, unauthorized refs are rejected; rework produces a new Continuation and the Lead delta is really injected.
+
+### M5 — Global Plan, batches, and overall acceptance
+- **Entry conditions**: G3 and G4 passed.
+- **Core tasks**: implement Lead creation/revision of the Global Plan, Batch delegation snapshots, Sidekick task progress and local adjustment, lightweight batch acceptance (direct repair or rework hand-back), overall acceptance, and the final delivery note; simple tasks must not be forced into a complex plan, and there must never be a user editing entry point.
+- **Exit gate (G5)**: on a real Git test repository, complete the loop "two batches with multiple Tasks + deliberately injected errors → acceptance rejected → test both original-Sidekick rework and Lead self-repair verification → overall integration acceptance"; progress updates do not wake the Lead; the Lead produces the final delivery note.
+
+### M6 — User control, independent approval, and runtime fallback
+- **Entry conditions**: G3/G4/G5 passed and the M1-A/B paths are available (if a path is blocked, independent modules may continue, but overall completion must not be claimed).
+- **Core tasks**: implement the overall user Stop, pause, mid-flight correction (in-batch revision or abandonment and replacement), `epoch` invalidation and approval cancellation, Sidekick independent-approval Remote settlement, conservative-recovery confirmation, and event-driven runtime fallback (abnormal-exit handling, conservative equivalent-failure reminders, ping-pong protection, and objective `forced` handoffs).
+- **Exit gate (G6)**: core Web Stop, independent approval, mid-flight correction, and safety negative cases all pass; if independent approval is still blocked upstream, submit the upstream ADR/patch review before closing G6.
+
+### M7 — Client integration, role views, and release packaging
+- **Entry conditions**: G6 passed (or an explicitly branched integration that, before G6, tests only UI capability that does not involve approval or real tasks).
+- **Core tasks**: implement Session Projection and Remote, separate Lead/Sidekick output streams and visual activity state, the Sidekick independent-approval panel, the overall Stop control, model-pair configuration, and reconnect handling; build a release-candidate package and verify install, disable, and uninstall regression in a clean profile.
+- **Exit gate (G7)**: in a real browser, role activity/awaiting-approval/stopped states match Host events exactly; refresh and reconnect issue no model requests; no hard-coded absolute source paths; an uninstalled plugin leaves no background process.
+
+### M8 — Integration regression and security release acceptance
+- **Entry conditions**: G1–G7 required capabilities pass with no undisclosed blocker.
+- **Core tasks**: run the full regression (unit / storage / native / host / browser / security) with the production build in a clean environment; verify AC-01–18 and security gates S-01–08 item by item; finish database migration and uninstall strategy, redacted diagnostic logs, license and dependency inventory, and publish the actually tested platform/provider support matrix.
+- **Exit gate (G8)**: functional, security, reliability, and packaging gates all pass; submit a release-readiness report (clearly stating limitations before real-model verification).
+
+### M9 — Real-model benchmark and threshold calibration (separate authorization)
+- **Entry conditions**: a working native Stop and independent-approval safety boundary, an isolated test environment, and explicit user authorization for provider, model, budget, and data boundaries.
+- **Core tasks**: implement real cost metering and hard budget limits; freeze the test list and run the standard set (T1 simple task, T2 two batches with multiple Tasks, T3 rework and Lead delta, T4 user correction), comparing single-model Lead (BASE-L), single-model Sidekick (BASE-S), and the dual-agent design (EXP); calibrate runtime fallback fingerprints and thresholds from real trajectories (OQ-025).
+- **Exit gate (G9)**: submit a real-model evaluation report covering task pass rate, real cost, per-role and per-purpose token/cache read-write, end-to-end latency, repeated exploration, and miss rate; without authorization remain blocked and send no unauthorized billed requests.
+
+---
+
+## Architecture Decision (ADR) Plan and Project Confirmation
+
+### ADR Plan
+
+| ADR | Decision topic | Freeze gate |
+| :--- | :--- | :--- |
+| **ADR-001** (implementation ADR-0002) | Native dual-agent mechanism, pinned DSH release, and public-interface adaptation boundary | M1 |
+| **ADR-002** (implementation ADR-0003) | Per-Lead-Session isolated transactional state service (SQLite driver and derived projections) | M1 / M2 |
+| **ADR-003** (implementation ADR-0004) | Serial handoff protocol, effect journal, and first-activation pre-binding | M1-C / M3 |
+| **ADR-004** (implementation ADR-0005) | Communication Pool permanent isolation, evidence references, budget, and retention | M2 / M4 |
+| **ADR-005** (implementation ADR-0006) | Joint Continuation commit and deterministic System Prompt assembly | M3 / M4 |
+| **ADR-006** (implementation ADR-0007) | Native user Stop, mid-flight correction, and conservative failure recovery | M1-B / M6 |
+| **ADR-007** (implementation ADR-0008) | Independent Sidekick approval path (and whether a minimal upstream interface change is needed) | M1-A / M6 (upstream change requires approval) |
+| **ADR-008** (implementation ADR-0009) | Client dual-role views, Slot/Projection/Remote architecture, and layout | M1-D / M7 |
+| **ADR-009** (implementation ADR-0010) | Runtime deterministic fallback strategy and the real-model benchmark method | M6 / M9 |
+| **ADR-010** (implementation ADR-0011) | Plugin packaging and release shape, platform support matrix, and data migration/uninstall | M7 / M8 |
+
+### Open Project Confirmations
+
+The following must be decided by the project owner and decision makers at the corresponding stage; do not assume or invent answers:
+- Actual repository availability (`package.json` points at `github.com/cherrchen/dsh-fusion-mode`), stage owners, and stage-start authorization (the npm name availability in OQ-020 was verified and closed on 2026-11-28; governance items remain under DEP-005).
+- Final client layout, display granularity, and whether to provide a read-only Global Plan UI (OQ-011, OQ-027).
+- History retention period, quota, and cleanup strategy (OQ-010), and the continuation-reference scope for non-immediate predecessors (OQ-007).
+- Provider authorization, budget, and quantitative thresholds for the real-model benchmark (OQ-014).
+
+> **ADR numbering note**: this repository uses four-digit ADR filenames (`ADR-NNNN-*.md`). `ADR-0001` is already the [project decision baseline](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md); the ten implementation-phase ADRs above will be filed as implementation ADR-0002–0011 when frozen, while keeping their original planned labels ADR-001–010. The execution workflow for development and verification is in the [implementation workflow](../development/implementation-workflow.md).

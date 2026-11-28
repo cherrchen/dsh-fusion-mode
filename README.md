@@ -1,6 +1,6 @@
 <div align="center">
 
-# dsh-plugin-scaffold
+# dsh-fusion-mode
 
 中文 | [English](./README.en.md)
 
@@ -8,89 +8,77 @@
 
 ## 项目简介
 
-这是一个最小的 **out-of-tree DSH（DeepSeek Harness）插件脚手架**。它不修改上游任何包，把搭一个 DSH 插件真正需要、却很容易搭错的部分先准备好：
+`dsh-fusion-mode` 是一个 out-of-tree 的 **DeepSeek Harness（DSH）插件**，目标是在单个用户可见的会话（Lead Session）内，让 **Lead**（高认知能力模型）与 **Sidekick**（效率导向模型）以异构方式协作：在保证可核验交付质量的前提下，降低高成本推理与上下文膨胀。
 
-- **bundle 骨架**：兼容性门禁行、宿主服务行、浏览器 client 图锚点行，三行各司其职；
-- **host/client 分半构建**：tsdown 产出宿主 ESM 与浏览器闭包工厂，tsc 产出两套声明；
-- **兼容性代码契约**：精确版本 allowlist、`unsupported` / `mixed` / `incomplete` 判定、升级车道；
-- **完整验证链**：类型检查、lint、单测、组合冒烟、打包门禁、文档检查；
-- **工程约定**：AGENTS.md、`.agent/`、`docs/` 九分区、双语 README/CHANGELOG、CI/release/upgrade/diag 工作流。
+核心设计原则：
 
-脚手架当前只提供**可运行的骨架**：`src/service.ts` 暴露一个占位服务，`src/client/index.ts` 的 `apply` 为空。把这里替换成你的插件行为即可，其余基础设施不需要重搭。
+- **按认知能力分工，而非固定工种**：Lead 负责需求对齐、复杂决策、全局任务组织、验收与最终交付，也可直接执行或修复；Sidekick 在委派批次内自主规划、探索、实现、调试与测试。双方均受 DSH 原生权限约束。
+- **上下文隔离与按需传递**：两个 Agent 使用独立的原生 Session 与上下文边界；日常通信进入按 Lead Session 隔离的通信池，仅在交接时由模型按需选择通信记录与真实工具证据注入接收方。
+- **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
+- **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
+
+> **当前状态：设计基线与立项评审阶段（`v0.0.0`，未发布）。** 协作行为尚未实现；`src/` 目前是可运行的插件骨架——兼容性门禁、宿主服务行、浏览器 client 图锚点，客户端 `apply` 为空。实现顺序、进入条件与阶段门槛见[路线图](./docs/roadmap/README.md)。
+
+## 当前边界
+
+- **文档基线**：需求、架构、验收标准、决策基线与追踪矩阵已整理进 [`docs/`](./docs/README.md)（2026-11-28）。
+- **技术基线**：文档以 DSH `0.2.3-alpha.2`（commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`）为目标；**当前代码与兼容性 allowlist 仍是 `0.2.1-rc.2`**。M1 负责切换并在锁定源码上逐项验证（OQ-001）；在此之前，文档中的工具名、TypeScript 类型与数据库表结构只是工程设计合同，不是已实现或已实测的 API。
+- **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整排除清单见[需求基线](./docs/requirements/dsh-fusion-mode.md)。
 
 ## 环境要求
 
-**作为插件使用者**：一个下表中的 DSH 版本（精确匹配，不是范围）。`dsh plugin` 负责安装，无需本地 Node 工具链。
-
-| DSH 系列 | 受支持的版本 |
+| 场景 | 要求 |
 | --- | --- |
-| `0.2.1` | `0.2.1-rc.2` |
-
-**从源码开发**：Node.js `^22.19.0 || >=24`，pnpm `11.25.0`（建议经 corepack 启用）；开发 pin 的 DSH 为 `0.2.1-rc.2`。
+| 作为插件使用者 | 当前 allowlist 仅支持 DSH `0.2.1-rc.2`（精确匹配，不是范围）；由 `dsh plugin` 安装，无需本地 Node 工具链 |
+| 从源码开发 | Node.js `^22.19.0 || >=24`；pnpm `11.25.0`（建议经 corepack 启用）；开发 pin 的 DSH 为 `0.2.1-rc.2` |
 
 ## 快速开始
 
 ```sh
-git clone https://github.com/cherrchen/dsh-plugin-scaffold.git my-dsh-plugin
-cd my-dsh-plugin
+git clone https://github.com/cherrchen/dsh-fusion-mode.git
+cd dsh-fusion-mode
 export CI=true
 pnpm install
 pnpm verify:all
 ```
 
-`pnpm verify:all` 会依次跑 lint、typecheck、build、test、组合冒烟、打包门禁与打包冒烟。首次运行需要能访问 npm registry。
-
-### 把它变成你的插件
-
-脚手架里的所有标识都集中在一组明确的 name 上。派生新项目时，按下表替换后再跑 `pnpm verify:all`：
-
-| 位置 | 脚手架当前值 | 替换为 |
-| --- | --- | --- |
-| `package.json` `name` | `@dsh-electron/dsh-plugin-scaffold` | 你的包名 |
-| `package.json` `repository.url` | `git+https://github.com/cherrchen/dsh-plugin-scaffold.git` | 你的仓库地址 |
-| `LICENSE` 版权行 | `Copyright (c) 2026 Cherry Chen` | 你的名字或组织 |
-| 包名引用（源码/脚本/测试） | `@dsh-electron/dsh-plugin-scaffold` | 你的包名 |
-| 环境变量 | `DSH_PLUGIN_SCAFFOLD_COMPAT` | `DSH_<YOUR_PLUGIN>_COMPAT` |
-| 兼容性服务键 | `dshPluginScaffoldCompat` | 你的服务键 |
-| 宿主服务键 | `dshPluginScaffold` | 你的服务键 |
-| Connection 通道 | `/dsh-plugin-scaffold` | 你的通道 |
-| patch 行 id | `dsh-plugin-scaffold-compat` / `-service` / `-client` | 你的行 id |
-| 文档、路线图与计划 | 含 `dsh-plugin-scaffold` 的文件；`docs/roadmap/README.md`（及 `.en.md`）总账；`docs/plans/completed/` 脚手架历史计划 | 重命名为你的文档名；重置 `docs/roadmap/` 总账并清理脚手架历史计划 |
-
-一次定位所有需要改的地方：
-
-```sh
-grep -rn "dsh-plugin-scaffold\|dshPluginScaffold\|DSH_PLUGIN_SCAFFOLD" \
-  --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=lib .
-```
-
-随后按你的插件实际耦合的包，调整 `src/compat/dsh-version.ts` 里的 `REQUIRED_CORE_PACKAGES`、`OPTIONAL_CORE_PACKAGES` 与 `peerDependencies`；`pnpm compat:check` 会在两处漂移时报错。
+`pnpm verify:all` 依次运行 lint、typecheck、build、test、组合冒烟、打包门禁与打包冒烟；首次运行需要访问 npm registry。它验证的是**插件骨架与组合**，不是尚未实现的协作功能。
 
 ## 安装与验证组合
 
-安装进 DSH 运行时并检查组合：
-
 ```sh
 dsh plugin --profile web add /path/to/repo
-dsh --profile web --dump-config | grep -A4 'dsh-plugin-scaffold'
+dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 ```
 
 预期输出：
 
 ```text
-# == @dsh-electron/dsh-plugin-scaffold
-- id: dsh-plugin-scaffold-compat
-  name: '@dsh-electron/dsh-plugin-scaffold/compat'
-- id: dsh-plugin-scaffold-service
-  name: '@dsh-electron/dsh-plugin-scaffold/service'
-- id: dsh-plugin-scaffold-client
-  name: '@dsh-electron/dsh-plugin-scaffold'
+# == dsh-fusion-mode
+- id: dsh-fusion-mode-compat
+  name: 'dsh-fusion-mode/compat'
+- id: dsh-fusion-mode-service
+  name: 'dsh-fusion-mode/service'
+- id: dsh-fusion-mode-client
+  name: 'dsh-fusion-mode'
 ```
 
-`dsh-plugin-scaffold-compat` 是启动门禁，`dsh-plugin-scaffold-service` 是宿主服务半部（它 inject `dshPluginScaffoldCompat`，门禁不过即不启动），`dsh-plugin-scaffold-client` 挂在裸包名上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
+三行各司其职：`-compat` 是启动门禁（宿主版本不在 allowlist 或被判定为混装时，后续行不启动）；`-service` 是宿主服务半部（当前为占位服务，inject `dshFusionModeCompat`）；`-client` 挂在**裸包名**上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
 
 > [!TIP]
 > `dsh` 不在 PATH 里时（例如用源码仓库跑 DSH），把命令里的 `dsh` 换成 `pnpm dsh`。
+
+## 插件标识
+
+| 项目 | 值 |
+| --- | --- |
+| npm 包名 | `dsh-fusion-mode` |
+| bundle patch | [`cordis.patch.yml`](./cordis.patch.yml) |
+| patch 行 id | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-client` |
+| 兼容性门禁服务 | `dshFusionModeCompat` |
+| 宿主服务 | `dshFusionMode` |
+| 升级车道开关 | `DSH_FUSION_MODE_COMPAT=warn`（仅升级车道使用） |
+| Connection 通道 | `/dsh-fusion-mode` |
 
 ## 开发命令
 
@@ -114,42 +102,43 @@ pnpm verify:all         # 上面除 compat:check 外的完整链
 ├── src/
 │   ├── compat.ts                    启动门禁（版本 allowlist 与混装判定）
 │   ├── compat/dsh-version.ts        兼容性契约本体：SUPPORTED_DSH_RELEASES、包清单、分类
-│   ├── service.ts                   宿主服务半部（占位服务，替换为你的插件行为）
-│   ├── client/                      浏览器半部（空 apply，替换为你的槽位贡献）
+│   ├── service.ts                   宿主服务半部（占位服务，协作行为待实现）
+│   ├── client/                      浏览器半部（空 apply，角色视图待实现）
 │   ├── contract.ts                  host/client 共用的 Connection 通道名
 │   └── index.ts                     公共面 barrel；空 apply 同时承载裸包名 client 锚点行
 ├── tests/                           兼容性判定、patch 不变量、client 制品形态
 ├── scripts/                         冒烟、兼容性检查、打包门禁、升级流程、lefthook 安装器
-└── docs/                            路线图、需求、架构、ADR、计划、开发流程、用户指南、参考与故障排查
+└── docs/                            需求、架构、路线图、决策、计划、开发流程、指南、参考与排障
 ```
-
-## 贡献指南
-
-1. 先读 [`AGENTS.md`](./AGENTS.md)（仓库级规则）与[开发工作流](./docs/development/plugin-development-workflow.md)。
-2. 从 `main` 拉分支；提交信息遵循 conventional commits。
-3. PR 前本地必须全部通过：`pnpm verify:all`、`pnpm compat:check`、`pnpm docs:check`。
-4. 影响行为的变更需同批更新 `docs/` 下对应文档；README 保持中英双语同步；有取舍的工程决策请新增 ADR。
-5. 硬约束：**不修改上游仓库（deepseek-harness）任何包**。
-
-## 已知限制
-
-- 插件行为尚未实现：`service.ts` 只提供 `dshPluginScaffold` 服务键与兼容性裁决，客户端 `apply` 为空。这是刻意的起点，不是缺陷。
-- 支持矩阵是精确版本 allowlist：宿主版本不在清单上、或核心包混装了不同版本时，被门禁的服务行**不启动**，组合退化为"没装这个插件"（[ADR-0001](./docs/decisions/ADR-0001-dsh-compat-contract.md)）。
-- 上游接缝没有 semver 承诺：升级车道只提供候选版本的证据，提升支持矩阵是人工决策。
 
 ## 文档
 
 - [版本变更记录（CHANGELOG）](./CHANGELOG.md)
-- [路线图与进度总账](./docs/roadmap/README.md)
-- [用户指南](./docs/guide/README.md)
-- [脚手架需求](./docs/requirements/dsh-plugin-scaffold.md)
-- [DSH 插件 bundle 参考](./docs/reference/dsh-plugin-bundle.md)
+- [项目文档总览](./docs/README.md)
+- [路线图与进度总账](./docs/roadmap/README.md) — M1～M9、G1～G9、当前发布状态
+- [需求基线](./docs/requirements/dsh-fusion-mode.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
+- [验收标准](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01～18、S-01～08
+- [系统架构与接口设计](./docs/architecture/dsh-fusion-mode.md)
 - [决策记录（ADR）](./docs/decisions/README.md)
-- [计划](./docs/plans/README.md)
-- [开发工作流](./docs/development/plugin-development-workflow.md)
-- [常见问题排查](./docs/troubleshooting/README.md)
+- [追踪矩阵](./docs/reference/dsh-fusion-mode-traceability.md)
+- [实施与验证工作流](./docs/development/implementation-workflow.md)
 
 Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
+
+## 已知限制
+
+- **协作功能尚未实现**：`service.ts` 只提供 `dshFusionMode` 占位服务与兼容性裁决，客户端 `apply` 为空。
+- **代码与文档的 DSH 基线不一致**：代码验证的是 `0.2.1-rc.2`，文档目标为 `0.2.3-alpha.2`；M1 完成切换与验证前，不应基于文档假设原生接口可用。
+- **精确版本 allowlist**：宿主版本不在清单上或核心包混装时，被门禁的服务行不启动，组合退化为“未安装本插件”。
+- **尚未发布**：没有用户指南与故障排查条目；首个可用版本号待 M1 立项确认。
+
+## 贡献指南
+
+1. 先读 [`AGENTS.md`](./AGENTS.md)（仓库级规则）与[路线图](./docs/roadmap/README.md)（当前里程碑与授权边界）。
+2. 从 `main` 拉分支；提交信息遵循 conventional commits。
+3. PR 前本地必须全部通过：`pnpm verify:all`、`pnpm compat:check`、`pnpm docs:check`。
+4. 影响行为的变更需同批更新 `docs/` 下对应文档；README 保持中英双语同步；有取舍的工程决策请新增 ADR。
+5. 硬约束：**不修改上游仓库（deepseek-harness）任何包**。
 
 ## 许可证
 

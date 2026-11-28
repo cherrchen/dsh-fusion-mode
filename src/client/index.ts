@@ -1,5 +1,5 @@
 /**
- * Browser half of the plugin scaffold.
+ * Browser half of the dsh-fusion-mode plugin.
  *
  * Everything the browser surface needs arrives through services the
  * composition already provides — `slots` to contribute, `locale` for its copy,
@@ -13,7 +13,7 @@
  * loader row exists so `lib/client.js` reaches the browser, and an empty apply
  * is the honest shape while no slot contribution exists.
  *
- * @module @dsh-electron/dsh-plugin-scaffold/client
+ * @module dsh-fusion-mode/client
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'

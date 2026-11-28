@@ -23,8 +23,7 @@
 
 ## 当前状态
 
-- [client bundle 不进 web 启动图：bundle patch 只挂子路径行](./client-bundle-not-in-boot-graph.md) — 浏览器半部静默不加载的根因与修复。
-- [DSH 版本不在支持矩阵上](./unsupported-dsh-release.md) — `unsupported` / `mixed` / `incomplete` 三种判定、插件行不启动的原因，以及人工提升新版本的流程。
+暂无。插件尚未实现，尚无已验证、可复现的故障条目；M1 起的原生接口验证结果先记录在对应的 Spike 证据与 ADR 中，形成复发问题后再归档到本目录。
 
 ## 推荐命名
 

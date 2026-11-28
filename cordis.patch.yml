@@ -1,8 +1,8 @@
-# DSH plugin scaffold bundle: mount the compatibility gate, the plugin's host
-# half, and the bare-name client-graph anchor.
+# dsh-fusion-mode bundle: mount the compatibility gate, the plugin's host half,
+# and the bare-name client-graph anchor.
 #
 # This plugin widens nothing on its own. Every row that consumes a host
-# service injects `dshPluginScaffoldCompat`, so a harness whose DSH release is
+# service injects `dshFusionModeCompat`, so a harness whose DSH release is
 # not on this plugin's allowlist degrades to "plugin not installed" instead of
 # running against an unverified shape.
 #
@@ -12,15 +12,15 @@
 # carrier row is what gets `lib/client.js` served to the browser.
 - insert:
     # The compatibility gate comes first, and every widened-authority row
-    # below injects `dshPluginScaffoldCompat`. If the installed DSH release is
+    # below injects `dshFusionModeCompat`. If the installed DSH release is
     # not on this plugin's allowlist, this row throws and none of them start.
-    - id: dsh-plugin-scaffold-compat
-      name: '@dsh-electron/dsh-plugin-scaffold/compat'
+    - id: dsh-fusion-mode-compat
+      name: 'dsh-fusion-mode/compat'
     # The plugin's host half: registers the host service where a host Context
     # exists — a headless profile mounts it with no visible effect.
-    - id: dsh-plugin-scaffold-service
-      name: '@dsh-electron/dsh-plugin-scaffold/service'
+    - id: dsh-fusion-mode-service
+      name: 'dsh-fusion-mode/service'
     # The client-graph anchor: mounted at the bare package name so the web
     # client-module scan reads this package's `dsh.client` declaration.
-    - id: dsh-plugin-scaffold-client
-      name: '@dsh-electron/dsh-plugin-scaffold'
+    - id: dsh-fusion-mode-client
+      name: 'dsh-fusion-mode'

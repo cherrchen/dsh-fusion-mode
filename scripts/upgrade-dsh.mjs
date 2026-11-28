@@ -22,7 +22,7 @@
  * node scripts/upgrade-dsh.mjs --print-installed   # report the resolved tree
  *
  * pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0
- * DSH_PLUGIN_SCAFFOLD_COMPAT=warn pnpm verify:all
+ * DSH_FUSION_MODE_COMPAT=warn pnpm verify:all
  * ```
  *
  * Reverting is `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml`.
@@ -220,6 +220,6 @@ console.log(`[upgrade] devDependencies rewritten: ${changed.length}`)
 for (const entry of changed) console.log(`           ${entry}`)
 console.log(`[upgrade] release-age allowances rewritten: ${allowances}`)
 console.log('[upgrade] next: pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0')
-console.log('[upgrade] then: DSH_PLUGIN_SCAFFOLD_COMPAT=warn pnpm verify:all')
+console.log('[upgrade] then: DSH_FUSION_MODE_COMPAT=warn pnpm verify:all')
 console.log('[upgrade] revert: git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml')
 console.log('[upgrade]         ^ reverts those files to HEAD entirely — commit or stash first')

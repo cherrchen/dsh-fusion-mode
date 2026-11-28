@@ -138,7 +138,7 @@ for (const note of notes) console.log(`[compat] ${note}`)
 if (failures.length > 0) {
   console.error('\n[compat] the DSH compatibility contract is violated:\n')
   for (const failure of failures) console.error(`  - ${failure}`)
-  console.error('\nSee docs/decisions/ADR-0001-dsh-compat-contract.md for what each of these guards.\n')
+  console.error('\nSee AGENTS.md (compatibility gate invariants) for what each of these guards.\n')
   process.exit(1)
 }
 

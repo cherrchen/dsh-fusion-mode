@@ -17,7 +17,7 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig, type UserConfig } from 'tsdown'
 
-const PACKAGE_NAME = '@dsh-electron/dsh-plugin-scaffold'
+const PACKAGE_NAME = 'dsh-fusion-mode'
 
 interface Manifest {
   dependencies?: Record<string, string>

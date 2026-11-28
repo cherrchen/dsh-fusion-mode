@@ -22,8 +22,8 @@ Architecture Decision Records (ADRs), capturing important architecture and engin
 
 ## Current State
 
-- [ADR-0001-dsh-compat-contract.md](./ADR-0001-dsh-compat-contract.md) — DSH compatibility as a code contract: an exact-version allowlist, the `dsh-plugin-scaffold-compat` startup gate, mixed installations failing loudly, the `src/compat/` adapter layer, and an upgrade lane that never widens the matrix by itself (Accepted).
-- [ADR-0002-upstream-coupling-policy.md](./ADR-0002-upstream-coupling-policy.md) — Upstream coupling policy: entry-point imports only, exact version pins, upgrade smoke tests, dynamic imports for optional peers (Accepted).
+- [ADR-0001-dsh-fusion-mode-decision-baseline.md](./ADR-0001-dsh-fusion-mode-decision-baseline.md) — project decision baseline: fixes DEC-001–048 as a traceable decision record, separating accepted, candidate, and superseded options (Accepted; project approval pending).
+- Ten implementation-phase architecture decisions (native dual agents, transactional state, handoff, communication pool, continuation, Stop/recovery, independent approval, client views, runtime fallback, packaging and release) are not frozen yet; the plan and numbering mapping are in the [roadmap](../roadmap/README.md). They will be recorded as `ADR-0002–0011` when frozen.
 
 Do not create empty ADR files in advance; add one only when a real decision is made.
 

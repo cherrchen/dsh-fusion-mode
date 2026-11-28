@@ -20,7 +20,7 @@ allowBuilds:
   protobufjs: false
 
 # The pinned runtime is a pre-release published minutes before use; the release
-# age gate must not reject it (see docs/decisions/ADR-0002-upstream-coupling-policy.md).
+# age gate must not reject it (see AGENTS.md, upstream coupling constraints).
 minimumReleaseAgeExclude:
   - '@deepseek-ai/cordis@4.0.5'
   - '@deepseek-ai/dsh@0.2.1-rc.2'

@@ -24,10 +24,9 @@
 
 ## 当前状态
 
-开发环境、工具链与验证流程已确定，见：
+- [implementation-workflow.md](./implementation-workflow.md) — M1 起的实施与验证工作流：上下文对齐、测试先行、E0～E4 分层回归、证据归档、遇阻提案与仓库门禁。
 
-- [plugin-development-workflow.md](./plugin-development-workflow.md) — 构建、测试、冒烟、运行时支持矩阵、上游耦合与升级流程。
-- [release-workflow.md](./release-workflow.md) — 发版流程：发版前的准备（发布状态文档与 CHANGELOG）、版本号变更脚本、tag 规范、npm 发布与 GitHub Release。
+构建、测试、打包门禁以 `package.json` 脚本为准，完整门禁顺序见根目录 [`AGENTS.md`](../../AGENTS.md)。
 
 ## 已确定的工具链事实
 

@@ -18,7 +18,7 @@
  * couples to. They must be declared in `peerDependencies` at exactly these
  * versions — `pnpm compat:check` enforces that.
  *
- * @module @dsh-electron/dsh-plugin-scaffold/compat/dsh-version
+ * @module dsh-fusion-mode/compat/dsh-version
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -41,10 +41,10 @@ export const SUPPORTED_DSH_RELEASES = ['0.2.1-rc.2'] as const
 export type SupportedDshRelease = typeof SUPPORTED_DSH_RELEASES[number]
 
 /**
- * Packages whose absence means this plugin cannot function at all. The
- * scaffold prefers the agent, session and tool-dispatch packages because
- * almost every host-side plugin couples to them; trim or extend the list for
- * the plugin you are building.
+ * Packages whose absence means this plugin cannot function at all. The plugin
+ * prefers the agent, session and tool-dispatch packages because almost every
+ * host-side plugin couples to them; trim or extend the list for the behavior
+ * this plugin actually implements.
  */
 export const REQUIRED_CORE_PACKAGES = [
   '@deepseek-ai/dsh-agent',
@@ -78,7 +78,7 @@ export const OPTIONAL_CORE_PACKAGES = [
  * private copy inside this package's own tree genuinely loads, and a version
  * that disagrees with the host is a real mixed installation, not a phantom.
  *
- * The scaffold loads none of them today. If your plugin dynamically imports an
+ * The plugin loads none of them today. If it later dynamically imports an
  * optional peer, list it here instead of in {@link HOST_SERVICE_PACKAGES}.
  */
 export const RUNTIME_OPTIONAL_PACKAGES = [] as const
@@ -114,7 +114,7 @@ export const CORE_PACKAGES = [...REQUIRED_CORE_PACKAGES, ...OPTIONAL_CORE_PACKAG
 export type CompatEnforcement = 'enforce' | 'warn'
 
 /** The environment variable that relaxes the gate. */
-export const COMPAT_ENFORCEMENT_ENV = 'DSH_PLUGIN_SCAFFOLD_COMPAT'
+export const COMPAT_ENFORCEMENT_ENV = 'DSH_FUSION_MODE_COMPAT'
 
 /** One inspected package and the version actually resolved for it. */
 export interface InspectedPackage {
@@ -200,7 +200,7 @@ function hostAnchorRequire(require: NodeRequire): NodeRequire | undefined {
  */
 function pluginPackageRoot(require: NodeRequire): string | undefined {
   try {
-    return dirname(require.resolve('@dsh-electron/dsh-plugin-scaffold/package.json'))
+    return dirname(require.resolve('dsh-fusion-mode/package.json'))
   } catch {
     let dir = dirname(fileURLToPath(import.meta.url))
     while (true) {
@@ -280,7 +280,7 @@ export function classifyInstallation(readVersion: VersionReader = readInstalledV
   const missing = packages.filter(entry => entry.required && entry.version === undefined)
   if (missing.length > 0) {
     return report('incomplete', undefined, packages, [
-      'dsh-plugin-scaffold: required DSH packages are not installed.',
+      'dsh-fusion-mode: required DSH packages are not installed.',
       '',
       ...missing.map(entry => `  missing: ${entry.name}`),
     ])
@@ -291,11 +291,11 @@ export function classifyInstallation(readVersion: VersionReader = readInstalledV
   if (release === undefined) {
     // Unreachable while REQUIRED_CORE_PACKAGES is non-empty: the missing check
     // above already returned. Kept so the type narrows without a cast.
-    return report('incomplete', undefined, packages, ['dsh-plugin-scaffold: no DSH package could be inspected.'])
+    return report('incomplete', undefined, packages, ['dsh-fusion-mode: no DSH package could be inspected.'])
   }
   if (extra.length > 0) {
     return report('mixed', undefined, packages, [
-      'dsh-plugin-scaffold: this installation mixes several DSH releases.',
+      'dsh-fusion-mode: this installation mixes several DSH releases.',
       '',
       'The core packages this plugin couples to must agree on one upstream release;',
       'a mixed installation means the plugin would work against two incompatible',
@@ -306,7 +306,7 @@ export function classifyInstallation(readVersion: VersionReader = readInstalledV
   }
   if (!(SUPPORTED_DSH_RELEASES as readonly string[]).includes(release)) {
     return report('unsupported', release, packages, [
-      `dsh-plugin-scaffold: DSH ${release} is not a supported release.`,
+      `dsh-fusion-mode: DSH ${release} is not a supported release.`,
       '',
       'This plugin rides on pre-stable upstream internals that make no semver',
       'promise, so it refuses to run on a release it has never been verified',
@@ -316,7 +316,7 @@ export function classifyInstallation(readVersion: VersionReader = readInstalledV
       `  installed: ${release}`,
     ])
   }
-  return report('supported', release, packages, [`dsh-plugin-scaffold: DSH ${release} is a supported release.`])
+  return report('supported', release, packages, [`dsh-fusion-mode: DSH ${release} is a supported release.`])
 }
 
 /**
@@ -348,7 +348,7 @@ function report(
         'Inspected packages:',
         ...packages.map(entry => `  ${entry.name} ${entry.version ?? '(not installed)'}`),
         '',
-        'See docs/troubleshooting/unsupported-dsh-release.md',
+        'See the package README support matrix for the supported DSH releases.',
       ]
   return { verdict, release, packages, message: body.join('\n') }
 }

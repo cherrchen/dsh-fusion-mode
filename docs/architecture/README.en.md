@@ -29,7 +29,9 @@ Documents describing future designs must clearly state their status.
 
 ## Current State
 
-No standalone architecture document yet. The scaffold's current structure is described by the top-level README's "Project structure" and the [DSH plugin bundle reference](../reference/dsh-plugin-bundle.md); the trade-offs made so far live in `../decisions/` as ADRs. Derived projects should add their own architecture design once they implement real plugin behavior.
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — target architecture and interface design (ADD): technology choices, module responsibilities, isolation domains and lifecycle, data model and SQLite storage, state machines, the handoff protocol, independent Sidekick approval, tool/Ports/Remote contracts, and the project layout (status: design draft, awaiting review; not implemented).
+
+This document describes a target design; it does not mean the code exists or the native interfaces have been verified.
 
 ## Naming Convention
 

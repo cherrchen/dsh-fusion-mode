@@ -22,9 +22,10 @@
 
 ## Current State
 
-The first requirements document is defined:
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — requirements baseline: background, scope, glossary, scenarios, REQ-001–018, BR-001–037, NFR-01–10, OQ-001–027, technical assumptions, risks, and dependencies (status: awaiting project approval; plugin not implemented).
+- [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) — functional acceptance AC-01–18 and security gates S-01–08 (status: target criteria, none verified yet).
 
-- [dsh-plugin-scaffold.md](./dsh-plugin-scaffold.md) — the DSH plugin scaffold requirements (status: initialization complete, `v0.0.0` unreleased).
+Design decisions are not maintained here; see the [project decision baseline](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md).
 
 ## Naming Convention
 

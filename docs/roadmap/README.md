@@ -6,21 +6,139 @@
 
 </div>
 
-本目录是本仓库跨版本路线图、里程碑状态、版本编号口径与发布状态的**唯一真源（Single Source of Truth）**。
+本目录是 `dsh-fusion-mode` 跨版本路线图、里程碑状态、版本编号口径与发布状态的**唯一真源**。
 
-- 单次具体任务的实施设计（`active/` 进行中 → 完成后迁入 `completed/`）存放于 [`docs/plans/`](../plans/README.md)，严禁在该目录维护跨版本路线图或进度总账。
+- 需求见[需求基线](../requirements/dsh-fusion-mode.md)，功能与安全验收见[验收标准](../requirements/dsh-fusion-mode-acceptance.md)，系统设计见[系统架构与接口设计](../architecture/dsh-fusion-mode.md)，决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)，端到端映射见[追踪矩阵](../reference/dsh-fusion-mode-traceability.md)。
+- 单次具体任务的实施计划存放于 [`docs/plans/`](../plans/README.md)（`active/` 进行中 → 完成后迁入 `completed/`）；严禁在该目录维护跨版本路线图或进度总账。
 - 每个已发布版本对使用者可见的变更内容存放于 [`CHANGELOG.md`](../../CHANGELOG.md)（英文版 [`CHANGELOG.en.md`](../../CHANGELOG.en.md)）。
-- 需求见[脚手架需求](../requirements/dsh-plugin-scaffold.md)，机制见[DSH 插件 bundle 参考](../reference/dsh-plugin-bundle.md)，兼容性契约见 [ADR-0001](../decisions/ADR-0001-dsh-compat-contract.md)。
+
+## 项目状态
+
+- **当前阶段**：需求、架构、验收与决策文档基线已建立（2026-11-28），尚未开始实现；仓库版本仍为 `v0.0.0`（未发版）。
+- **技术基线**：DSH `0.2.3-alpha.2`（commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`）。文档中的工具名、TypeScript 类型与数据库表结构是工程设计合同，须在锁定源码上验证后才能视为事实。
+- **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
 ## 进度总账
 
-| 阶段 | 内容 | 状态 | 发布 | 实施计划 |
+| 阶段 | 目标 | 状态 | 发布 | 退出证据 |
 | --- | --- | --- | --- | --- |
-| 初始化 | bundle 骨架（compat/service/client-anchor 三行）、兼容性契约、host/client 构建、tests、组合冒烟、打包门禁、lefthook、CI/release/upgrade/diag 工作流、docs 体系、双语 README/CHANGELOG、派生项目重命名清单 | 完成（2026-10-20） | 未发版（`v0.0.0`） | [2026-10-20-dsh-plugin-scaffold.md](../plans/completed/2026-10-20-dsh-plugin-scaffold.md) |
-| 派生 | 由使用者在派生项目中替换占位行为（`src/service.ts`、`src/client/index.ts`）并按 README 重命名 | 不属于本仓库里程碑 | — | — |
+| 文档基线 | 需求、架构、验收、决策与追踪文档迁入九分区文档系统 | 完成（2026-11-28） | 未发版（`v0.0.0`） | [迁移记录](../plans/completed/2026-11-28-docs-migration.md) |
+| M1 | 原生接口合同、工程骨架与四项风险 Spike | 未开始 | 未发版（`v0.0.0`） | G1；M1-A～D 见下节 |
+| M2 | 领域状态与事务持久化 | 未开始 | 未发版（`v0.0.0`） | G2 |
+| M3 | 原生双 Agent 主链与控制权协议 | 未开始 | 未发版（`v0.0.0`） | G3 |
+| M4 | 通信池、工具证据与续接组装 | 未开始 | 未发版（`v0.0.0`） | G4 |
+| M5 | Global Plan、批次与整体验收 | 未开始 | 未发版（`v0.0.0`） | G5 |
+| M6 | 用户控制、独立审批与 Runtime 兜底 | 未开始 | 未发版（`v0.0.0`） | G6 |
+| M7 | 客户端集成、角色视图与发布包构建 | 未开始 | 未发版（`v0.0.0`） | G7 |
+| M8 | 集成回归与安全发布验收 | 未开始 | 未发版（`v0.0.0`） | G8；[AC / S](../requirements/dsh-fusion-mode-acceptance.md) 全量核对 |
+| M9 | 真实模型基准与阈值校准（独立授权） | 未开始（待独立授权） | 未发版（`v0.0.0`） | G9 |
 
-## 版本编号口径与里程碑纪律
+## 版本编号、里程碑与发布纪律
 
-- **脚手架仓库状态**：本仓库当前处于初始化阶段（`v0.0.0`，未发布），不规划具体产品里程碑。
-- **派生项目重置**：从本脚手架派生真实插件时，应重置本总账与编号口径，并按实际产品路线规划里程碑；单次任务的实施计划建立在 `docs/plans/active/YYYY-MM-DD-*.md`，完成后迁入 `docs/plans/completed/`。
-- **发版同步**：发版由 tag 触发（`pnpm release <kind> --tag`）；打 tag 前必须先把本表中的发布状态从“未发版”同步为“随 `vX.Y.Z` 发版”，并同步更新 `CHANGELOG.md` / `CHANGELOG.en.md`（见[发版流程](../development/release-workflow.md)）。
+- **版本口径**：里程碑状态与发布状态只在本文更新；`v0.0.0` 表示尚未发布。首轮可用版本在 M1 立项时确定编号，之后按 tag 发布（`pnpm release <kind> --tag`）。
+- **推进策略**：默认按依赖顺序串行；M1 必须先完成四项高风险 Spike；M9 需独立预算与 Provider 授权，可与 M7/M8 并行，但未完成真实模型烟雾测试前不得宣称性能收益或满足完整发布条件。
+- **发版同步**：打 tag 前必须把本表的发布状态从“未发版”更新为“随 `vX.Y.Z` 发版”，并同步更新 `CHANGELOG.md` / `CHANGELOG.en.md`，再核对[验收标准](../requirements/dsh-fusion-mode-acceptance.md)中的 AC 与 S 门槛。
+- **计划边界**：单次任务的施工与验证证据写在本仓库 `docs/plans/`，不写进本表；本表只记录里程碑级状态。
+
+---
+
+## 实施里程碑与依赖关系（M1～M9）
+
+```mermaid
+flowchart TD
+  R[架构评审与立项确认] --> M1[M1 原生接口合同、工程骨架与风险 Spike]
+  M1 --> M2[M2 领域状态与事务持久化]
+  M2 --> M3[M3 原生双 Agent 主链与控制权协议]
+  M3 --> M4[M4 通信池、工具证据与续接组装]
+  M4 --> M5[M5 Global Plan、批次与整体验收]
+  M5 --> M6[M6 用户控制、独立审批与 Runtime 兜底]
+  M6 --> M7[M7 客户端角色视图与发布包构建]
+  M7 --> M8[M8 集成回归与安全发布验收]
+  M8 --> G[发布决策与正式授权]
+  M6 --> M9[M9 真实模型基准与阈值校准 - 独立授权]
+  M9 --> G
+```
+
+> **推进策略**：主线推荐按依赖顺序串行推进，确保接口合同清晰稳定。**M1 阶段必须优先跑通四个高风险技术验证（Spike）**，避免开发到中后期才发现原生接口不可用。**M9（真实模型基准测试）** 可在 M6 完成适用安全门槛并获得独立预算授权后，与 M7/M8 并行开展；不得因等待真实模型预算而阻塞不涉及收费请求的独立工程模块，但未完成真实模型烟雾测试与授权前，不宣称任何性能收益或满足完整发布条件。
+
+### M1 — 原生接口合同、工程骨架与风险 Spike
+- **进入条件**：完成架构评审，确认目标 DSH 源码基线（`4b399c39...`）与代码仓库位置。
+- **核心任务**：锁定 Node/pnpm、peer 依赖与许可证；搭建 `contracts`/`host`/`client`/`bundle` 工作区与测试运行器；优先完成以下四个最小验证实验（每个实验须附源码引用、真实断言与可复现结果）：
+
+| 实验编号 | 验证目标 | 退出证据要求 |
+| :--- | :--- | :--- |
+| **M1-A** | **Sidekick 独立审批通道**：由委派的 Sidekick 发起需审批的原生工具请求，真实用户允许/拒绝，且不唤醒 Lead | 真实权限链路上的 `pending`、决议结算与原工具结果；`allow-once` 成功、`deny` 无副作用；若原生自动拒绝且无扩展接口，明确列出上游阻塞点与最小 ADR，严禁关闭 Sandbox |
+| **M1-B** | **整体协作 Stop 接线**：真实 Web 端 Stop 控件或原生中断钩子路由至活动中的 Sidekick | 原生操作取消、无完成标记、无替代唤醒或兜底误触发；明确 Stop 与待审批取消的优先级 |
+| **M1-C** | **首次激活预绑定与 System Prompt 装配**：新 Sidekick 首次请求前的确定性身份绑定与上下文注入 | 双域各自注入不同标识（canary）且不串域；`Continue`+delta 出现在真实 `source.sections`，`Fresh` 不含旧材料；源 Turn 安全结束后目标才启动 |
+| **M1-D** | **客户端集成与 SQLite 打包**：最小 `dsh.client` 双端模块、Projection/Remote 及 `node:sqlite` 驱动验证 | 角色状态刷新不触发模型请求；私有 DB 可正常打开、迁移与重启；打包后在干净 profile 下完成安装测试 |
+
+- **退出门槛（G1）**：目标接口能力与限制明确，工程构建与冒烟测试通过，原生权限不降级；若某项存在上游阻塞，如实记录并评估独立 ADR，不将该项标为通过。
+
+### M2 — 领域状态与事务持久化
+- **进入条件**：`contracts` 与存储驱动方案通过 G1 验证。
+- **核心任务**：实现 Lead Session 作用域隔离、可信 Actor 解析、`RoleBinding`、`GlobalPlan`/`PlanTask`/`Batch` Schema、单域串行命令队列、SQLite 迁移、短事务、`audit_events`/`effects` 幂等与保守恢复状态。
+- **退出门槛（G2）**：领域单元测试（E1）与数据库故障注入测试通过；跨域同业务 ID 不串线；`owner`/`epoch`/Stop 与 Handoff 状态原子提交；DB 异常时 fail closed；至少通过一个真实跨进程重启正例与一个 `uncertain` 负例，严禁盲目重放。
+
+### M3 — 原生双 Agent 主链与控制权协议
+- **进入条件**：通过 G2，且 M1-C 预绑定路径可用。
+- **核心任务**：实现独立模型路由与推理强度配置、Lead 跨 Turn 持久、Sidekick 按 Batch 创建、同批返工/升级恢复、验收或废弃后终止逻辑身份；注册 `collab_*` 工具、准入 guard、Handoff 状态机与安全 Turn 边界激活。
+- **退出门槛（G3）**：先跑通最短 Headless 再跑通真实 Web；验证独立请求元数据、未选历史隔离、Lead 休眠、`concludeTurn` 无额外源请求、失败不切换 `owner`、重复交接不重复创建 Agent。
+
+### M4 — 通信池、工具证据与续接组装
+- **进入条件**：通过 G3。
+- **核心任务**：实现会话级 `collab_communicate` 与 Search/Query、原生 `session/event` 自动配对与完整性/预算管理、Completion 与 Continuation 联合提交、版本失效回退 `Fresh`、Lead 修复增量补充（delta）及 System Prompt 装配；重跑双角色原生 Compaction 保留测试。
+- **退出门槛（G4）**：语义重复允许且事务去重；同响应普通工具 + `communicate` 不唤醒 Lead；跨 Lead Session（含同 Workspace）查询严格拒绝；`Continue` 有效、缺失/过期自动 `Fresh`、`pending` 拒绝、未授权拒绝；返工后生成新版 Continuation 且 Lead delta 真实注入。
+
+### M5 — Global Plan、批次与整体验收
+- **进入条件**：通过 G3 与 G4。
+- **核心任务**：实现 Lead 创建/修订 Global Plan、Batch 委派快照、Sidekick 任务进度与局部调整、批次轻量验收（亲自修复或回交返工）与全局整体验收及最终交付说明；确保简单任务无需强建复杂 Plan，且永久无用户编辑入口。
+- **退出门槛（G5）**：在真实 Git 测试仓库上完成“两批多 Task + 故意植入错误 → 验收拒绝 → 分别测试原 Sidekick 返工与 Lead 自修复验 → 全局集成验收”闭环；进度更新不唤醒 Lead；最终由 Lead 输出交付说明。
+
+### M6 — 用户控制、独立审批与 Runtime 兜底
+- **进入条件**：通过 G3/G4/G5，且 M1-A/B 路径可用（若某项未通，独立模块可继续推进，但不得宣称整体完成）。
+- **核心任务**：实现用户整体 Stop、暂停、中途纠正（同批修订或废弃新建）、`epoch` 失效与审批取消、Sidekick 独立审批 Remote 结算、保守恢复确认与事件驱动 Runtime 兜底（异常退出处理、保守等价失败提醒、Ping-Pong 防护与客观 `forced` 交接）。
+- **退出门槛（G6）**：真实 Web 端核心 Stop、独立审批、中途纠正与安全负例全部通过；若独立审批仍受上游接口阻塞，须在提交上游 ADR/补丁评审后再关闭 G6。
+
+### M7 — 客户端集成、角色视图与发布包构建
+- **进入条件**：通过 G6（或明确分支集成，未过 G6 前仅测试不涉及审批与真实任务的 UI 能力）。
+- **核心任务**：实现 Session Projection 与 Remote、Lead/Sidekick 分离输出流与视觉活动状态、Sidekick 独立审批面板、整体 Stop 控件、模型对配置与断线重连；构建发布候选安装包并在干净 profile 下验证安装、禁用与卸载回归。
+- **退出门槛（G7）**：真实浏览器中角色活动/等待审批/停止状态与 Host 事件严格一致；刷新与重连不触发模型请求；无源码硬编码绝对路径；已卸载插件不残留后台运行。
+
+### M8 — 集成回归与安全发布验收
+- **进入条件**：G1～G7 所有必需能力通过，无未披露的技术阻塞项。
+- **核心任务**：使用生产构建包在干净环境下运行全套回归（unit / storage / native / host / browser / security），逐条核对 AC-01～18 与安全门槛 S-01～08；完善数据库迁移与卸载策略、脱敏诊断日志、许可证与依赖清单，并发布实测支持的平台/Provider 兼容矩阵。
+- **退出门槛（G8）**：功能、安全、可靠性与打包 Gate 全部通过，提交发布就绪报告（未获真实模型验证前须在报告中明确标注限制）。
+
+### M9 — 真实模型基准与阈值校准（独立授权）
+- **进入条件**：具备可用的原生 Stop 与独立审批安全边界、隔离测试环境，并获得用户对 Provider、模型、预算与数据边界的明确授权。
+- **核心任务**：实现真实费用计量与预算硬限制，冻结测试清单后运行标准测试集（T1 简单任务、T2 两批多 Task、T3 返工与 Lead delta、T4 用户纠正），对比单模型 Lead（BASE-L）、单模型 Sidekick（BASE-S）与双 Agent 方案（EXP）；基于真实模型轨迹校准 Runtime 兜底检测指纹与阈值（OQ-025）。
+- **退出门槛（G9）**：提交包含任务通过率、真实成本、分角色与分用途 Token/缓存读写、端到端耗时、重复探索与漏检率在内的真实模型评估报告；无授权时保持阻塞状态，不发送未授权收费请求。
+
+---
+
+## 架构决策（ADR）计划与立项确认
+
+### ADR 计划
+
+| ADR 编号 | 决策主题 | 冻结门槛 |
+| :--- | :--- | :--- |
+| **ADR-001**（实施期 ADR-0002） | 原生双 Agent 机制、锁定 DSH 版本与公开接口适配边界 | M1 |
+| **ADR-002**（实施期 ADR-0003） | 按 Lead Session 隔离的事务状态服务（SQLite 驱动与衍生投影） | M1 / M2 |
+| **ADR-003**（实施期 ADR-0004） | 串行 Handoff 协议、effect journal 与首次激活预绑定 | M1-C / M3 |
+| **ADR-004**（实施期 ADR-0005） | Communication Pool 永久隔离、证据引用、预算与留存策略 | M2 / M4 |
+| **ADR-005**（实施期 ADR-0006） | Continuation 联合提交与 System Prompt 确定性装配 | M3 / M4 |
+| **ADR-006**（实施期 ADR-0007） | 原生用户 Stop、中途纠正与保守故障恢复 | M1-B / M6 |
+| **ADR-007**（实施期 ADR-0008） | Sidekick 独立审批实现路径（及是否需要最小上游接口改动） | M1-A / M6（上游改动须批准） |
+| **ADR-008**（实施期 ADR-0009） | Client 双角色视图、Slot/Projection/Remote 架构与布局 | M1-D / M7 |
+| **ADR-009**（实施期 ADR-0010） | Runtime 确定性兜底策略与真实模型基准实验方法 | M6 / M9 |
+| **ADR-010**（实施期 ADR-0011） | 插件打包发布形态、平台兼容矩阵与数据迁移/卸载策略 | M7 / M8 |
+
+### 立项待确认事项
+
+以下事项不预先假设或编造，须在对应阶段由项目负责人与决策方明确拍板：
+- 仓库实际可用性（`package.json` 指向 `github.com/cherrchen/dsh-fusion-mode`）、各阶段负责人与启动授权（OQ-020 的包名可用性已于 2026-11-28 验证并关闭；治理项见 DEP-005）。
+- 客户端最终布局、展示粒度与是否提供只读 Global Plan UI（OQ-011, OQ-027）。
+- 历史数据留存期限、配额与清理策略（OQ-010），以及非直接前任的续接引用范围（OQ-007）。
+- 真实模型基准测试的 Provider 授权、预算与量化阈值（OQ-014）。
+
+> **ADR 编号说明**：本仓库 ADR 文件采用四位编号（`ADR-NNNN-*.md`）。`ADR-0001` 已用于[立项决策基线](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)；上表 10 项实施期 ADR 在冻结时按“实施期 ADR-0002～0011”建档（保留原规划编号 ADR-001～010 的对应关系）。开发与验证的执行规范见[实施与验证工作流](../development/implementation-workflow.md)。

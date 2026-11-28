@@ -29,7 +29,9 @@
 
 ## 当前状态
 
-尚无单独的架构文档。脚手架当前的结构由根 README 的「项目结构」与 [DSH 插件 bundle 参考](../reference/dsh-plugin-bundle.md)描述；此前的取舍见 `../decisions/` 中的 ADR。派生项目在实现真实插件行为后，应在这里补充其架构设计。
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — 目标架构与接口设计（ADD）：技术选型、模块职责、隔离域与生命周期、数据模型与 SQLite 存储、状态机、Handoff 协议、Sidekick 独立审批、工具/Ports/Remote 合同与工程目录（状态：设计稿，待评审；插件尚未实现）。
+
+本文描述的是目标设计，不代表代码已实现或原生接口已实测。
 
 ## 推荐命名
 

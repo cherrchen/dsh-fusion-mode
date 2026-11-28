@@ -86,7 +86,7 @@ const upgradeLane = compatEnforcement() === 'warn'
 describe('the release this suite runs against', () => {
   it.skipIf(upgradeLane)('is on the allowlist, with every core package agreeing on it', () => {
     const report = classifyInstallation()
-    expect(report.message).toContain('dsh-plugin-scaffold')
+    expect(report.message).toContain('dsh-fusion-mode')
     expect(report.verdict).toBe('supported')
     expect(report.release).toBeDefined()
     expect(SUPPORTED_DSH_RELEASES).toContain(report.release)
@@ -120,9 +120,9 @@ describe('host-service package inspection', () => {
     }
   })
 
-  it('declares the scaffold no runtime-loaded optional packages yet', () => {
-    // If your plugin dynamically imports an optional peer, move it here and add
-    // a test proving that the copy inside this tree testifies.
+  it('declares no runtime-loaded optional packages yet', () => {
+    // If the plugin later dynamically imports an optional peer, move it here and
+    // add a test proving that the copy inside this tree testifies.
     expect(RUNTIME_OPTIONAL_PACKAGES).toEqual([])
   })
 })
@@ -188,7 +188,7 @@ describe('an unsupported release', () => {
     const report = classifyInstallation(reader('0.9.9'))
     expect(report.message).toContain('0.9.9')
     expect(report.message).toContain('0.2.1-rc.2')
-    expect(report.message).toContain('unsupported-dsh-release')
+    expect(report.message).toContain('support matrix')
   })
 
   it('is refused for a release BELOW the allowlist too, not just above it', () => {

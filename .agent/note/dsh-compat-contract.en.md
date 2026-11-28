@@ -14,7 +14,7 @@ This repository turned "which upstream releases this plugin supports" into a cod
 
 ## How the gate affects tests
 
-`dsh-plugin-scaffold-compat` is the first row in `cordis.patch.yml`; the `dsh-plugin-scaffold-service` row carries `inject: ['dshPluginScaffoldCompat']`. Cordis will not start a row whose injected service is missing — so on a refused verdict the service row does not exist and the composition degrades to "plugin not installed". In a spec, `await mountCompat(ctx)` (`tests/support/compat.ts`) must run before mounting a gated row, otherwise you get the misleading `ctx.get('…') is undefined` — that is the gate working, not a bug.
+`dsh-fusion-mode-compat` is the first row in `cordis.patch.yml`; the `dsh-fusion-mode-service` row carries `inject: ['dshFusionModeCompat']`. Cordis will not start a row whose injected service is missing — so on a refused verdict the service row does not exist and the composition degrades to "plugin not installed". In a spec, `await mountCompat(ctx)` (`tests/support/compat.ts`) must run before mounting a gated row, otherwise you get the misleading `ctx.get('…') is undefined` — that is the gate working, not a bug.
 
 ## Adapter-layer rules
 
@@ -25,17 +25,17 @@ This repository turned "which upstream releases this plugin supports" into a cod
 
 ## The upgrade lane
 
-`upgrade.yml` runs the full matrix weekly on a candidate release under `DSH_PLUGIN_SCAFFOLD_COMPAT=warn`:
+`upgrade.yml` runs the full matrix weekly on a candidate release under `DSH_FUSION_MODE_COMPAT=warn`:
 
 - **The upgrade lane is its only legitimate caller.** Production deployments, user-facing docs, and making a red check go away are not.
 - `warn` relaxes `unsupported` only; `mixed` and `incomplete` remain fail-closed.
 - A green run is evidence a candidate *could* be supported, never the authorization. Promotion means a human edits `SUPPORTED_DSH_RELEASES` + `peerDependencies` and lands it as a reviewed change.
 
-Local reproduction: `node scripts/upgrade-dsh.mjs <version>` (repin) → `pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0` → `DSH_PLUGIN_SCAFFOLD_COMPAT=warn pnpm verify:all` → restore with `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml`. **Careful**: the restore command reverts those three files to HEAD entirely — commit or stash any uncommitted manifest changes before running an upgrade probe.
+Local reproduction: `node scripts/upgrade-dsh.mjs <version>` (repin) → `pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0` → `DSH_FUSION_MODE_COMPAT=warn pnpm verify:all` → restore with `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml`. **Careful**: the restore command reverts those three files to HEAD entirely — commit or stash any uncommitted manifest changes before running an upgrade probe.
 
 ## Quiet pitfalls
 
 - **`pnpm verify:all` excludes `compat:check` on purpose**: the upgrade lane must run the full matrix on an unlisted release. CI runs it separately before lint; check contract integrity locally with `pnpm compat:check`.
 - **`pnpm test` depends on `pnpm build`**: `tests/client-bundle.spec.ts` asserts the built `lib/client.js` bytes; `lib/` is not in git, so a clean checkout must build first.
 - **Cordis follows the dsh pin**: `upgrade-dsh.mjs` repoints the cordis dev pin to the exact floor the candidate `dsh` declares — two cordis copies in one tree break module-local Symbol identity and silently break tool scheduling.
-- **The client anchor row mounts the bare package name**: `dsh-plugin-scaffold-client`'s `name` is `@dsh-electron/dsh-plugin-scaffold` (not a subpath) — the upstream client graph reads `dsh.client` only from bare-name rows. See [troubleshooting](../../docs/troubleshooting/client-bundle-not-in-boot-graph.md).
+- **The client anchor row mounts the bare package name**: `dsh-fusion-mode-client`'s `name` is `dsh-fusion-mode` (not a subpath) — the upstream client graph reads `dsh.client` only from bare-name rows.

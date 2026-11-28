@@ -27,7 +27,7 @@ Only established, relatively stable factual reference content belongs here.
 
 ## Current State
 
-- [dsh-plugin-bundle.md](./dsh-plugin-bundle.md) — the mechanism of an out-of-tree DSH plugin: manifest declarations, the three patch rows, client-graph discovery, browser artifact shape, the compatibility gate, and build outputs.
+- [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — end-to-end traceability across requirements (REQ), decisions (DEC), open questions (OQ), milestones (M1–M9), and acceptance (AC / S); the item bodies live in the requirements baseline, the decision baseline, and the acceptance criteria.
 
 ## Naming Convention
 

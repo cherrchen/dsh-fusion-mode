@@ -1,13 +1,13 @@
 /**
- * `dsh-plugin-scaffold-compat`: the startup gate that turns the DSH
+ * `dsh-fusion-mode-compat`: the startup gate that turns the DSH
  * compatibility contract from documentation into a precondition.
  *
- * Every widened-authority row of this bundle injects `dshPluginScaffoldCompat`.
+ * Every widened-authority row of this bundle injects `dshFusionModeCompat`.
  * Cordis will not start a plugin whose injected service is absent, so this row
  * is what decides whether they run at all:
  *
  * ```text
- * compat check passes  →  ctx.dshPluginScaffoldCompat exists  →  the gated rows start
+ * compat check passes  →  ctx.dshFusionModeCompat exists  →  the gated rows start
  * compat check fails   →  the row throws                       →  they never start
  * ```
  *
@@ -19,7 +19,7 @@
  * The verdict itself, and the allowlist it is judged against, live in
  * `./compat/dsh-version.ts`. This module owns only the reaction to it.
  *
- * @module @dsh-electron/dsh-plugin-scaffold/compat
+ * @module dsh-fusion-mode/compat
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -34,7 +34,7 @@ import {
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    dshPluginScaffoldCompat: DshPluginScaffoldCompatService
+    dshFusionModeCompat: DshFusionModeCompatService
   }
 }
 
@@ -55,7 +55,7 @@ export class DshCompatUnsupportedError extends Error {
 }
 
 /**
- * The `ctx.dshPluginScaffoldCompat` service: the resolved compatibility
+ * The `ctx.dshFusionModeCompat` service: the resolved compatibility
  * verdict, held where the gated rows can read it.
  *
  * It intentionally exposes no per-version capability flags. The adapters under
@@ -65,12 +65,12 @@ export class DshCompatUnsupportedError extends Error {
  * version comparison does not. The release string here is for the gate and for
  * diagnostics.
  */
-export class DshPluginScaffoldCompatService extends Service {
+export class DshFusionModeCompatService extends Service {
   /** The verdict this composition started under. */
   readonly report: CompatReport
 
   constructor(ctx: Context, report: CompatReport) {
-    super(ctx, 'dshPluginScaffoldCompat')
+    super(ctx, 'dshFusionModeCompat')
     this.report = report
   }
 
@@ -91,7 +91,7 @@ export const inject: string[] = []
 /**
  * Apply the gate policy to one report.
  *
- * Under `DSH_PLUGIN_SCAFFOLD_COMPAT=warn` exactly one verdict is relaxed: an
+ * Under `DSH_FUSION_MODE_COMPAT=warn` exactly one verdict is relaxed: an
  * `unsupported` release that every inspected package agrees on. That is the
  * only shape the upgrade smoke probes — a coherent tree on a release the
  * allowlist does not name yet, which is how a release earns its place there.
@@ -128,5 +128,5 @@ export function apply(ctx: Context): void {
   const report = classifyInstallation()
   const warning = assertSupportedInstallation(report, compatEnforcement())
   if (warning !== undefined) ctx.logger.warn(warning)
-  ctx.plugin(DshPluginScaffoldCompatService, report)
+  ctx.plugin(DshFusionModeCompatService, report)
 }

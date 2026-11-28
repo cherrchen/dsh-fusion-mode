@@ -29,7 +29,7 @@ import { parse } from 'yaml'
 
 /** Repository root (this file lives in `scripts/`). */
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
-const PACKAGE_NAME = '@dsh-electron/dsh-plugin-scaffold'
+const PACKAGE_NAME = 'dsh-fusion-mode'
 
 /** Members every bundle must ship — the contract a smoke asserts indirectly. */
 const REQUIRED = [

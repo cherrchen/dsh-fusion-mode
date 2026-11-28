@@ -27,7 +27,7 @@
 
 ## 当前状态
 
-- [dsh-plugin-bundle.md](./dsh-plugin-bundle.md) — out-of-tree DSH 插件从包清单、三行 patch、client 图发现、浏览器制品形态到兼容性门禁与构建产物的机制参考。
+- [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — 需求（REQ）、决策（DEC）、开放问题（OQ）、里程碑（M1～M9）与验收（AC / S）的端到端追踪矩阵；条目正文分散在需求基线、决策基线与验收标准中。
 
 ## 推荐命名
 

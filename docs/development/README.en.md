@@ -24,10 +24,9 @@
 
 ## Current State
 
-The development environment, toolchain, and verification flow are settled; see:
+- [implementation-workflow.md](./implementation-workflow.md) — implementation and verification workflow from M1 onward: context alignment, tests first, E0–E4 layered regression, evidence archiving, proposal on blockers, and repository gates.
 
-- [plugin-development-workflow.md](./plugin-development-workflow.md) — build, test, smoke, the runtime support matrix, upstream coupling, and the upgrade flow.
-- [release-workflow.md](./release-workflow.md) — the release flow: pre-release preparation (release-state documents and CHANGELOG), the version-bump script, tag conventions, npm publish, and GitHub Release.
+Build, test, and pack gates follow the `package.json` scripts; the full gate order is in the top-level [`AGENTS.md`](../../AGENTS.md).
 
 ## Established Tooling Facts
 

@@ -22,8 +22,8 @@ Architecture Decision Records（ADR），用于记录重要架构与工程决策
 
 ## 当前状态
 
-- [ADR-0001-dsh-compat-contract.md](./ADR-0001-dsh-compat-contract.md) — DSH 兼容性代码契约：精确版本 allowlist、`dsh-plugin-scaffold-compat` 启动门禁、混装 fail loud、`src/compat/` 适配层、升级车道不自动扩大矩阵（Accepted）。
-- [ADR-0002-upstream-coupling-policy.md](./ADR-0002-upstream-coupling-policy.md) — 上游耦合策略：只允许包入口导入、精确 pin 版本、升级 smoke、可选 peer 动态导入（Accepted）。
+- [ADR-0001-dsh-fusion-mode-decision-baseline.md](./ADR-0001-dsh-fusion-mode-decision-baseline.md) — 立项决策基线：将 DEC-001～048 固化为可追溯的决策记录，区分已确认、候选与已替代方案（Accepted；项目立项评审待完成）。
+- 实施期 10 项架构决策（原生双 Agent、事务状态、Handoff、通信池、Continuation、Stop/恢复、独立审批、Client 视图、Runtime 兜底、打包发布）尚未冻结；计划与编号映射见[路线图](../roadmap/README.md)。冻结时按 `ADR-0002～0011` 建档。
 
 不要提前创建空的 ADR 文件；仅在做出真实决策时新增。
 

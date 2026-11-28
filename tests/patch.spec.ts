@@ -56,17 +56,17 @@ describe('bundle declaration', () => {
 describe('inserted rows', () => {
   it('inserts the compat gate, the service host half, and the client-graph anchor', () => {
     expect(inserted.map(row => row.id)).toEqual([
-      'dsh-plugin-scaffold-compat',
-      'dsh-plugin-scaffold-service',
-      'dsh-plugin-scaffold-client',
+      'dsh-fusion-mode-compat',
+      'dsh-fusion-mode-service',
+      'dsh-fusion-mode-client',
     ])
   })
 
   it('places the compat gate before every row that injects it', () => {
     const ids = inserted.map(row => row.id)
-    const gate = ids.indexOf('dsh-plugin-scaffold-compat')
+    const gate = ids.indexOf('dsh-fusion-mode-compat')
     expect(gate).toBe(0)
-    for (const gated of ['dsh-plugin-scaffold-service']) {
+    for (const gated of ['dsh-fusion-mode-service']) {
       expect(ids.indexOf(gated), `${gated} must come after the gate`).toBeGreaterThan(gate)
     }
   })
@@ -77,7 +77,7 @@ describe('inserted rows', () => {
       const name = row.name as string
       // The client-graph anchor mounts the package root itself: the web
       // client-module scan reads `dsh.client` only from a bare-package-name
-      // row, so `dsh-plugin-scaffold-client` must NOT be a subpath.
+      // row, so `dsh-fusion-mode-client` must NOT be a subpath.
       if (name === manifest.name) {
         expect(Object.keys(manifest.exports)).toContain('.')
         continue
@@ -89,7 +89,7 @@ describe('inserted rows', () => {
   })
 
   it('anchors the client graph with a bare-package-name row', () => {
-    const anchor = inserted.find(row => row.id === 'dsh-plugin-scaffold-client')
+    const anchor = inserted.find(row => row.id === 'dsh-fusion-mode-client')
     expect(anchor?.name).toBe(manifest.name)
   })
 })

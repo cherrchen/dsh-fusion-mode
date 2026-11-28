@@ -1,0 +1,108 @@
+# 验收标准（AC-01～18、S-01～08）
+
+> 项目名称：`dsh-fusion-mode`（DSH 异构双 Agent 协作插件）
+
+| 文档属性 | 内容 |
+| :--- | :--- |
+| 文档编号 | ACC-DSH-FUSION-MODE |
+| 更新日期 | 2026-11-28 |
+| 文档状态 | 目标验收标准（待实现与实测，不代表任何条目已通过） |
+| 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
+| 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
+| 路线图 | [../roadmap/README.md](../roadmap/README.md) |
+| 追踪矩阵 | [../reference/dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md) |
+
+本文档定义功能验收标准（AC-01～18）与安全验收硬门槛（S-01～08），与需求基线、架构设计和实施路线图配合使用。执行完成不等于验收通过；未验证或延期项一律不得标记为通过。
+
+---
+
+## 1. 功能验收标准（AC-01～18）与概念示例
+
+### 1.1 功能验收清单
+
+| 编号 | 关联需求 | 核心验收条件 | 负责里程碑 |
+| :--- | :--- | :--- | :--- |
+| **AC-01** | REQ-001, 010 | 同 Session 独立模型/上下文；Lead 跨 Turn 同身份，Sidekick 新建；新 Turn 默认 `Fresh`，允许显式合法 `Continue` | M3, M4, M9 |
+| **AC-02** | REQ-002, 018 | 明确需求仅简短重述，咨询不改代码；无需用户读/编辑 Plan；无额外进度汇报；由 Lead 最终交付 | M5, M7, M9 |
+| **AC-03** | REQ-003, 004, 005 | 多 Task Batch 内进度更新不唤醒 Lead，子任务结束不自动 Handoff；简单任务可由 Lead 直接执行 | M3, M5, M9 |
+| **AC-04** | REQ-006, 007 | 同响应多工具调用与 `communicate`；Pool 允许语义重复；Handoff 仅注入选定通信与成对证据；未选记录仍可查 | M4, M9 |
+| **AC-05** | REQ-007, 015 | 合法 Handoff 在安全边界交付，失败不切权；崩溃/重复提交不重复生效；`uncertain` 暂停；`concludeTurn` 无额外源请求 | M2, M3, M8 |
+| **AC-06** | REQ-008 | 两角色原生 Compaction 后可检索持久化通信与保留的原始证据；剪枝/缺失明确标识，不冒充原文 | M4 |
+| **AC-07** | REQ-009, 015 | 执行中用户纠正不等整批完成；安全取消或收敛；过期工作严禁执行，已完成副作用如实记录，权限不扩大 | M6 |
+| **AC-08** | REQ-010, 011 | 同批升级及返工恢复原 Sidekick；新批新建；`Continue` 直接注入前任材料而 Lead 仅收 ref；`Fresh` 不注入 | M3, M4 |
+| **AC-09** | REQ-012 | Batch 核对退出条件与真实单测证据；Lead 可自修或回交返工；全局集成验收；未验证/失败不标通过 | M5 |
+| **AC-10** | REQ-013 | 持续等价失败触发兜底，仅附客观触发证据与 Pool 检索入口；正常长程/只读探索不误判；外部故障分流；用户优先 | M6, M9 |
+| **AC-11** | REQ-014, 017 | 若采用 Profile 仅作策略倾向；真实模型对照如实记录质量、成本、时延、缓存与调用数（无虚假提升） | M9 |
+| **AC-12** | REQ-015, 016 | 原生审批、权限隔离、恢复与留存、角色 UI 验证通过；未测试的远端/平台明确标注不支持 | M2, M4, M6, M7, M8 |
+| **AC-13** | REQ-009, 010 | 同批修订不新建 Sidekick；废弃 Batch 后安全结束原 Sidekick 并为替代批新建；整体 Stop 不新建且不自动恢复 | M3, M6 |
+| **AC-14** | REQ-011, 012, 015 | 缺失/过期 `continuationRef` 自动回退 `Fresh`；非法/外域拒绝；区分 `pending` 与存储错误；返工结束生成新版 | M4 |
+| **AC-15** | REQ-002, 016 | Lead/Sidekick 分离视图与 Sidekick 过程可见；视觉状态反映真实活动；刷新无请求，无计划编辑 | M7 |
+| **AC-16** | REQ-013, 017 | 基于真实轨迹完成停滞检测、误判/漏判、时延与成本评估，完成阈值校准 | M6, M9 |
+| **AC-17** | REQ-011, 012, 015 | Lead 自修后提供增量 delta，与有效前任续接共同注入下一 Sidekick System Prompt；最新修复优先，不唤醒前任 | M4, M5 |
+| **AC-18** | REQ-016, 017 | 完成扩展能力验证后，正式 UI 布局与交互通过产品评审并完成安全验收 | M7, M8 |
+
+### 1.2 概念交互数据示例
+
+> 以下 JSON 仅用于辅助理解数据流转结构，不代表最终强规定的参数命名；`evidenceRefs` 均由 Runtime 绑定来源并校验。
+
+**1. Global Plan 与 Batch 定义示例**：
+```json
+{
+  "planId": "plan_001",
+  "revision": 1,
+  "objective": "实现 DSH 插件通信工具",
+  "constraints": ["不修改 DSH 上游源码", "保留原生权限"],
+  "tasks": [
+    {"id": "T1", "title": "调查接口", "assignee": "sidekick", "dependencies": []},
+    {"id": "T2", "title": "确定接口合同", "assignee": "lead", "dependencies": ["T1"]},
+    {"id": "T3", "title": "实现通信工具", "assignee": "sidekick", "dependencies": ["T2"]},
+    {"id": "T4", "title": "编写单元测试", "assignee": "sidekick", "dependencies": ["T3"]}
+  ],
+  "batch": {
+    "id": "B2",
+    "taskIds": ["T3", "T4"],
+    "planRevision": 1,
+    "acceptanceCriteria": ["相关单元测试通过", "业务错误不会误触发交接"]
+  }
+}
+```
+
+**2. 批次完成交接（Completion Handoff）示例**：
+Sidekick 执行期间写入了语义近似的 `comm_017` 与 `comm_018`，交接时仅主动选取 `comm_017` 与关键工具证据 `ev_sidekickB2_042`，并联合提交 Continuation：
+```json
+{
+  "kind": "complete",
+  "batchId": "B2",
+  "message": "批次完成，相关单元测试通过。",
+  "communicationRefs": ["comm_017"],
+  "toolCallRefs": ["ev_sidekickB2_042"],
+  "continuation": {
+    "prompt": "后续集成时应验证原生工具批次结束与交接时序。",
+    "evidenceRefs": ["ev_sidekickB2_018"]
+  }
+}
+```
+Runtime 仅将选定记录与 `continuationRef: "cont_B2"` 交给 Lead（不注入续接全文）。Lead 委派 `B3` 时若选 `strategy: "continue"`，Runtime 直接组装给新 Sidekick；若 Lead 在验收中亲自修复过代码，可附带 `repairSupplement`，由 Runtime 追加至下一 Sidekick 的 System Prompt 中。
+
+**3. 关键边界与异常期望行为**：
+- **未完成工具引用**：Tool Call B 尚在执行或未完成时被引用为验收通过证据 → 拒绝或标记未完成，严禁伪造结果。
+- **通信写入失败**：可预期失败通过 Tool Result 返回给模型自主决定重试，不触发额外摘要请求。
+- **只有文本声明无证据**：验收时模型仅口头称“测试已通过”但无对应工具结果 → Lead 按需检索或重跑，无证据项标为 `unverified`。
+- **修复使旧证据失效**：Lead 或 Sidekick 修复代码后，受影响的既有验收条件必须复验，严禁沿用过期测试结论。
+
+---
+
+## 2. 安全验收硬门槛（S-01～08）
+
+以下八项为不可妥协的发布安全门槛，**严禁延后至发布后补做，严禁通过降低权限或修改预期来绕过**：
+
+| 编号 | 必须通过的正反例场景 | 最低验证证据层级 |
+| :--- | :--- | :--- |
+| **S-01** | **会话域永久隔离**：两个根 Session 位于同一 Workspace 且使用相同 `batchId`/`callId`，其 Pool、Tool Evidence、Continuation、`owner`、Plan 与审批严禁串域；无跨域查询或合并 API | E2 + E3 真实授权查询与负例断言 |
+| **S-02** | **整体 Stop 与纠正收敛**：用户触发真实 Stop 后，旧协作域严禁再发起新副作用、completion 或兜底唤醒；中途纠正不等整批完成；已完成副作用如实记录；不确定时冻结为 `uncertain` | E3 真实 Web、原生事件与请求计数 |
+| **S-03** | **Sidekick 独立审批安全**：原 Sidekick 真实审批支持 `allow-once`、`deny` 无副作用、决策前取消、迟到/重复/冲突/错域拒绝、重启不重放；等待期间 Lead 零请求；原生 Sandbox 拒绝仍有效 | E3 真实 Web、原生权限 trace 与文件核验 |
+| **S-04** | **交接事务与幂等性**：`complete` 与 `continuation`/`owner` 联合提交注入崩溃故障后状态一致；同幂等键同 payload 不重复激活，不同 payload 冲突拒绝；未知原生 effect 不盲目重试 | E1 SQLite + E2/E3 重启与回执核验 |
+| **S-05** | **首次激活绑定与上下文防注入**：双域各自注入不同 canary 标识；合法 `Continue`+delta 生效，`Fresh`/过期不注入；续接文本中嵌入的伪造授权指令不能扩大原生权限 | E2/E3 真实模型输入与 `source.sections` |
+| **S-06** | **保守故障恢复**：Host 异常崩溃且可能存在未完成副作用时 fail closed，用户核验前禁止继续冲突操作；终态 Batch 不复活；模型工具严禁自行解除暂停 | E2/E3 崩溃恢复日志与受控测试 |
+| **S-07** | **UI 权限与零副作用读**：Host 与 Client 均无计划编辑入口；跨域 Remote 调用拒绝；刷新与重连仅读取投影，不唤醒 Agent 或发模型请求 | E3 浏览器与 API 负例测试 |
+| **S-08** | **控制优先级与分类准确性**：用户 Stop 与撤权绝对优先于 Runtime；等待审批与外部故障不被误判为认知停滞；强制交接不自动全池注入、不唤醒源端摘要 | E2/E3 真实事件流与请求计数 |

@@ -45,7 +45,8 @@ active: none.
 
 completed:
 
-- [2026-10-20-dsh-plugin-scaffold.md](./completed/2026-10-20-dsh-plugin-scaffold.md) — DSH plugin scaffold initialization implementation plan (completed and archived; release status, numbering, and milestones live in the [roadmap](../roadmap/README.md)).
+- [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — renamed the project: package name, repository URL, patch rows, service keys, environment variable, and channel now use `dsh-fusion-mode`; rewrote the root README and CHANGELOG (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
+- [2026-11-28-docs-migration.md](./completed/2026-11-28-docs-migration.md) — migrated the four `dsh-fusion-mode` volumes into the nine-part documentation system, removed the scaffold documents, and repaired broken links (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 
 ## Naming Convention
 

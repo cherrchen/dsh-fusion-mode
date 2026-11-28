@@ -90,7 +90,7 @@ export async function loadRuntimeModule(name) {
  * @returns the scratch home directory (created by the caller via `dsh plugin add`).
  */
 export function resolveScratchHome(label) {
-  const root = process.env.DSH_SMOKE_HOME ?? join(tmpdir(), 'dsh-plugin-scaffold-smoke')
+  const root = process.env.DSH_SMOKE_HOME ?? join(tmpdir(), 'dsh-fusion-mode-smoke')
   return join(root, label)
 }
 
@@ -154,7 +154,7 @@ export async function captureDsh(args, env = {}) {
 
 /** Directory the plugin is loaded from (the bundle package root). */
 export function pluginPackageDir() {
-  return dirname(require.resolve('@dsh-electron/dsh-plugin-scaffold/package.json'))
+  return dirname(require.resolve('dsh-fusion-mode/package.json'))
 }
 
 /**
@@ -287,7 +287,7 @@ async function recoverBuildApproval(first, args, profile, home) {
 async function ensureBundleActivated(profile, home, source, args) {
   const manifestPath = join(home, 'profiles', profile, 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const name = require('@dsh-electron/dsh-plugin-scaffold/package.json').name
+  const name = require('dsh-fusion-mode/package.json').name
   if ((manifest.dsh?.profile?.bundles ?? []).includes(name)) return 0
   console.log(`[dsh-runtime] ${name} was installed as a dependency but NOT activated in dsh.profile.bundles — ` +
     'the build-approval-interrupted first add left it already present, so the recovered add\'s reconcile skipped it; ' +
@@ -332,7 +332,7 @@ export async function installPluginProfile(profile, home, source = pluginPackage
   // its own. An unneeded grant is a harmless profile record; a runtime too
   // old to know `allow-version` answers nonzero and is ignored, because such
   // runtimes do not gate installs at all.
-  if (process.env.DSH_PLUGIN_SCAFFOLD_COMPAT === 'warn') {
+  if (process.env.DSH_FUSION_MODE_COMPAT === 'warn') {
     const granted = await grantVersionExemption(profile, home)
     if (granted !== 0) {
       console.log(`[dsh-runtime] up-front allow-version grant exited ${granted}; ` +
@@ -348,7 +348,7 @@ export async function installPluginProfile(profile, home, source = pluginPackage
   }
   first = await recoverBuildApproval(first, args, profile, home)
   if (first.code === 0) return await ensureBundleActivated(profile, home, source, args)
-  if (process.env.DSH_PLUGIN_SCAFFOLD_COMPAT !== 'warn' || !first.stderr.includes('allow-version')) {
+  if (process.env.DSH_FUSION_MODE_COMPAT !== 'warn' || !first.stderr.includes('allow-version')) {
     process.stderr.write(first.stderr)
     return first.code
   }
@@ -366,7 +366,7 @@ export async function installPluginProfile(profile, home, source = pluginPackage
  * @returns the `dsh plugin allow-version` exit code.
  */
 async function grantVersionExemption(profile, home) {
-  const plugin = require('@dsh-electron/dsh-plugin-scaffold/package.json')
+  const plugin = require('dsh-fusion-mode/package.json')
   const runtime = runtimeRequire()('@deepseek-ai/dsh/package.json').version
   return await runDsh(['plugin', '--profile', profile, 'allow-version', `${plugin.name}@${plugin.version}`,
     '--dsh-version', runtime, '--accept-risk'], { DSH_HOME: home })

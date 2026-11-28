@@ -1,6 +1,6 @@
 <div align="center">
 
-# dsh-plugin-scaffold
+# dsh-fusion-mode
 
 [中文](./README.md) | English
 
@@ -8,148 +8,137 @@
 
 ## Overview
 
-This is a minimal **out-of-tree DSH (DeepSeek Harness) plugin scaffold**. It modifies no upstream package and prepares the parts a DSH plugin genuinely needs but easily gets wrong:
+`dsh-fusion-mode` is an out-of-tree **DeepSeek Harness (DSH) plugin** that aims to let a **Lead** (high-capability model) and a **Sidekick** (efficiency-oriented model) collaborate heterogeneously inside one user-visible session (the Lead Session): reducing expensive reasoning and context bloat while keeping delivery verifiable.
 
-- **Bundle skeleton**: a compatibility gate row, a host service row, and a browser client-graph anchor row, each with a distinct job;
-- **Host/client split build**: tsdown emits the host ESM face and the browser closure factory, while tsc emits both declaration sets;
-- **Compatibility as a code contract**: an exact-version allowlist, `unsupported` / `mixed` / `incomplete` verdicts, and an upgrade lane;
-- **Complete verification chain**: typecheck, lint, unit tests, composition smoke, pack gate, documentation check;
-- **Engineering conventions**: AGENTS.md, `.agent/`, the nine `docs/` sections, bilingual READMEs/CHANGELOG, and CI/release/upgrade/diag workflows.
+Core design principles:
 
-The scaffold currently ships a **runnable skeleton**: `src/service.ts` exposes a placeholder service and `src/client/index.ts` has an empty `apply`. Replace those with your plugin's behavior; the rest of the infrastructure does not need rebuilding.
+- **Divide work by cognitive capability, not fixed roles.** The Lead handles requirement alignment, complex decisions, global task organization, acceptance, and final delivery, and may also implement or repair directly. The Sidekick plans, explores, implements, debugs, and tests autonomously inside a delegated batch. Both remain bound by native DSH permissions.
+- **Isolate context and pass it on demand.** The two agents use separate native Sessions and context boundaries. Routine communication goes into a communication pool isolated per Lead Session; at handoff, the model selects which records and real tool evidence to inject into the receiver.
+- **Deterministic runtime fallback.** No third monitoring/summarizing model and no forced pipeline. The runtime only owns role binding, state consistency, permission isolation, reliable handoff, and failure fallback.
+- **Native capability first.** Reuse DSH agents, tools, permissions, Compaction, and persistence; never modify any upstream package.
+
+> **Current status: design baseline and project-approval stage (`v0.0.0`, unreleased).** Collaboration behavior is not implemented yet. `src/` is currently a runnable plugin skeleton: a compatibility gate, a host service row, and a browser client-graph anchor with an empty client `apply`. See the [roadmap](./docs/roadmap/README.en.md) for implementation order, entry conditions, and stage gates.
+
+## Current Boundaries
+
+- **Documentation baseline**: requirements, architecture, acceptance criteria, the decision baseline, and the traceability matrix are organized under [`docs/`](./docs/README.en.md) (2026-11-28).
+- **Technical baseline**: the documents target DSH `0.2.3-alpha.2` (commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`); **the current code and compatibility allowlist still verify `0.2.1-rc.2`**. M1 switches and verifies the baseline against the pinned source (OQ-001). Until then, the tool names, TypeScript types, and database tables in the documents are engineering design contracts, not implemented or verified APIs.
+- **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-mode.md).
 
 ## Requirements
 
-**Using the plugin**: one of the DSH releases below (exact match, not a range). `dsh plugin` handles installation; no local Node toolchain is needed.
-
-| DSH line | Supported releases |
+| Scenario | Requirement |
 | --- | --- |
-| `0.2.1` | `0.2.1-rc.2` |
+| As a plugin user | The current allowlist supports only DSH `0.2.1-rc.2` (exact match, not a range); install via `dsh plugin`, with no local Node toolchain |
+| From source | Node.js `^22.19.0 || >=24`; pnpm `11.25.0` (corepack recommended); the development DSH pin is `0.2.1-rc.2` |
 
-**Developing from source**: Node.js `^22.19.0 || >=24`, pnpm `11.25.0` (enable via corepack); the development pin is DSH `0.2.1-rc.2`.
-
-## Quick start
+## Quick Start
 
 ```sh
-git clone https://github.com/cherrchen/dsh-plugin-scaffold.git my-dsh-plugin
-cd my-dsh-plugin
+git clone https://github.com/cherrchen/dsh-fusion-mode.git
+cd dsh-fusion-mode
 export CI=true
 pnpm install
 pnpm verify:all
 ```
 
-`pnpm verify:all` runs lint, typecheck, build, tests, the composition smoke, the pack gate, and the packed smoke in order. The first run needs access to the npm registry.
+`pnpm verify:all` runs lint, typecheck, build, test, the composition smoke, the pack gate, and the packed smoke in order; the first run needs npm registry access. It verifies the **plugin skeleton and composition**, not the collaboration behavior that does not exist yet.
 
-### Turning it into your plugin
-
-Every identifier in the scaffold is concentrated in a small set of names. When deriving a new project, replace the following and rerun `pnpm verify:all`:
-
-| Location | Current scaffold value | Replace with |
-| --- | --- | --- |
-| `package.json` `name` | `@dsh-electron/dsh-plugin-scaffold` | your package name |
-| `package.json` `repository.url` | `git+https://github.com/cherrchen/dsh-plugin-scaffold.git` | your repository URL |
-| `LICENSE` copyright line | `Copyright (c) 2026 Cherry Chen` | your name or organization |
-| Package-name references (source/scripts/tests) | `@dsh-electron/dsh-plugin-scaffold` | your package name |
-| Environment variable | `DSH_PLUGIN_SCAFFOLD_COMPAT` | `DSH_<YOUR_PLUGIN>_COMPAT` |
-| Compatibility service key | `dshPluginScaffoldCompat` | your service key |
-| Host service key | `dshPluginScaffold` | your service key |
-| Connection channel | `/dsh-plugin-scaffold` | your channel |
-| Patch row ids | `dsh-plugin-scaffold-compat` / `-service` / `-client` | your row ids |
-| Documentation, roadmap, and plans | files containing `dsh-plugin-scaffold`; `docs/roadmap/README.md` (and `.en.md`) ledger; scaffold history in `docs/plans/completed/` | rename to your document names; reset the `docs/roadmap/` ledger and remove scaffold history plans |
-
-Locate every place that needs changing:
-
-```sh
-grep -rn "dsh-plugin-scaffold\|dshPluginScaffold\|DSH_PLUGIN_SCAFFOLD" \
-  --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=lib .
-```
-
-Then adjust `REQUIRED_CORE_PACKAGES`, `OPTIONAL_CORE_PACKAGES`, and `peerDependencies` in `src/compat/dsh-version.ts` to the packages your plugin actually couples to; `pnpm compat:check` fails when the two drift apart.
-
-## Install and verify the composition
-
-Install into a DSH runtime and inspect the composition:
+## Install and Verify the Composition
 
 ```sh
 dsh plugin --profile web add /path/to/repo
-dsh --profile web --dump-config | grep -A4 'dsh-plugin-scaffold'
+dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 ```
 
 Expected output:
 
 ```text
-# == @dsh-electron/dsh-plugin-scaffold
-- id: dsh-plugin-scaffold-compat
-  name: '@dsh-electron/dsh-plugin-scaffold/compat'
-- id: dsh-plugin-scaffold-service
-  name: '@dsh-electron/dsh-plugin-scaffold/service'
-- id: dsh-plugin-scaffold-client
-  name: '@dsh-electron/dsh-plugin-scaffold'
+# == dsh-fusion-mode
+- id: dsh-fusion-mode-compat
+  name: 'dsh-fusion-mode/compat'
+- id: dsh-fusion-mode-service
+  name: 'dsh-fusion-mode/service'
+- id: dsh-fusion-mode-client
+  name: 'dsh-fusion-mode'
 ```
 
-`dsh-plugin-scaffold-compat` is the boot gate, `dsh-plugin-scaffold-service` is the host half (it injects `dshPluginScaffoldCompat`, so a refused gate means it never starts), and `dsh-plugin-scaffold-client` is mounted at the bare package name — the only anchor from which the web client graph reads this package's `dsh.client` declaration.
+Each row has one job: `-compat` is the startup gate (if the host release is not on the allowlist, or the installation is judged mixed, the following rows do not start); `-service` is the host half (currently a placeholder service injecting `dshFusionModeCompat`); `-client` mounts at the **bare package name**, the only anchor from which the web client-module scan reads this package's `dsh.client` declaration.
 
 > [!TIP]
-> When `dsh` is not on PATH (e.g. running DSH from a source checkout), replace `dsh` in the commands with `pnpm dsh`.
+> When `dsh` is not on PATH (for example, running DSH from a source checkout), replace `dsh` with `pnpm dsh`.
 
-## Development commands
+## Plugin Identifiers
+
+| Item | Value |
+| --- | --- |
+| npm package | `dsh-fusion-mode` |
+| bundle patch | [`cordis.patch.yml`](./cordis.patch.yml) |
+| patch row ids | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-client` |
+| compatibility gate service | `dshFusionModeCompat` |
+| host service | `dshFusionMode` |
+| upgrade-lane switch | `DSH_FUSION_MODE_COMPAT=warn` (upgrade lane only) |
+| Connection channel | `/dsh-fusion-mode` |
+
+## Development Commands
 
 ```sh
 pnpm compat:check       # allowlist / peers / dev pin / installed tree agree
 pnpm lint               # oxlint
-pnpm typecheck          # both host and client faces, noEmit
+pnpm typecheck          # host + client faces, noEmit
 pnpm build              # declarations + tsdown bundle (host ESM + browser client)
 pnpm test               # vitest; asserts the BUILT lib/ artifacts, so build first
-pnpm smoke              # smoke:compose — real dsh plugin add + --dump-config
+pnpm smoke              # smoke:compose, real `dsh plugin add` + --dump-config
 pnpm pack:check         # tarball members, exports targets, patch-referenced modules
-pnpm smoke:packed       # the composition smoke against the packed tarball
+pnpm smoke:packed       # composition smoke against the packed tarball
 pnpm docs:check         # documentation structure check
 pnpm verify:all         # the full chain above minus compat:check
 ```
 
-## Project structure
+## Project Structure
 
 ```text
 .
 ├── src/
-│   ├── compat.ts                    the boot gate (version allowlist and mixed-install verdicts)
-│   ├── compat/dsh-version.ts        the compatibility contract itself: SUPPORTED_DSH_RELEASES, package lists, classification
-│   ├── service.ts                   the host half (placeholder service; replace with your plugin behavior)
-│   ├── client/                      browser half (empty apply; replace with your slot contributions)
-│   ├── contract.ts                  the Connection channel name shared by both halves
-│   └── index.ts                     public-surface barrel; its no-op apply also backs the bare-name client-graph anchor row
+│   ├── compat.ts                    startup gate (release allowlist and mixed-install verdicts)
+│   ├── compat/dsh-version.ts        the compatibility contract: SUPPORTED_DSH_RELEASES, package lists, classification
+│   ├── service.ts                   host service half (placeholder; collaboration behavior pending)
+│   ├── client/                      browser half (empty apply; role views pending)
+│   ├── contract.ts                  Connection channel shared by host and client
+│   └── index.ts                     public-surface barrel; its no-op apply also backs the bare-name client anchor row
 ├── tests/                           compatibility verdicts, patch invariants, client-artifact shape
 ├── scripts/                         smokes, compatibility check, pack gate, upgrade flow, lefthook installer
-└── docs/                            roadmap, requirements, architecture, ADRs, plans, development, guide, reference, troubleshooting
+└── docs/                            requirements, architecture, roadmap, decisions, plans, development, guide, reference, troubleshooting
 ```
+
+## Documentation
+
+- [CHANGELOG](./CHANGELOG.en.md)
+- [Documentation overview](./docs/README.en.md)
+- [Roadmap and progress ledger](./docs/roadmap/README.en.md) — M1–M9, G1–G9, current release state
+- [Requirements baseline](./docs/requirements/dsh-fusion-mode.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
+- [Acceptance criteria](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01–18, S-01–08
+- [System architecture and interface design](./docs/architecture/dsh-fusion-mode.md)
+- [Architecture Decision Records](./docs/decisions/README.en.md)
+- [Traceability matrix](./docs/reference/dsh-fusion-mode-traceability.md)
+- [Implementation and verification workflow](./docs/development/implementation-workflow.md)
+
+Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
+
+## Known Limitations
+
+- **Collaboration behavior is not implemented**: `service.ts` only provides the placeholder `dshFusionMode` service and the compatibility verdict, and the client `apply` is empty.
+- **Code and documentation disagree on the DSH baseline**: the code verifies `0.2.1-rc.2`, while the documents target `0.2.3-alpha.2`. Do not assume the documented native interfaces work until M1 completes the switch and verification.
+- **Exact-version allowlist**: when the host release is unlisted, or core packages mix releases, the gated service row does not start and the composition degrades to "plugin not installed".
+- **Unreleased**: there is no user guide or troubleshooting entry yet; the first usable version number awaits M1 project confirmation.
 
 ## Contributing
 
-1. Read [`AGENTS.md`](./AGENTS.md) (repository rules) and the [development workflow](./docs/development/plugin-development-workflow.md) first.
+1. Read [`AGENTS.md`](./AGENTS.md) (repository rules) and the [roadmap](./docs/roadmap/README.en.md) (current milestone and authorization boundary).
 2. Branch from `main`; commit messages follow conventional commits.
 3. Before opening a PR, all of the following must pass locally: `pnpm verify:all`, `pnpm compat:check`, `pnpm docs:check`.
 4. Changes that affect behavior must update the corresponding documents under `docs/` in the same change; keep the bilingual READMEs in sync; add an ADR for engineering decisions with trade-offs.
 5. Hard constraint: **do not modify any package in the upstream repository (deepseek-harness)**.
-
-## Known limitations
-
-- The plugin behavior has not been implemented yet: `service.ts` provides only the `dshPluginScaffold` service key and the compatibility verdict, and the client `apply` is empty. That is the deliberate starting point, not a defect.
-- The support matrix is an exact-version allowlist: when the host release is unlisted, or core packages mix releases, the gated service row **does not start** and the composition degrades to "plugin not installed" ([ADR-0001](./docs/decisions/ADR-0001-dsh-compat-contract.md)).
-- Upstream seams make no semver promise: the upgrade lane supplies evidence about a candidate, and promoting the support matrix remains a human decision.
-
-## Documentation
-
-- [CHANGELOG](./CHANGELOG.md)
-- [Roadmap & Progress Ledger](./docs/roadmap/README.md)
-- [User guide](./docs/guide/README.md)
-- [Scaffold requirements](./docs/requirements/dsh-plugin-scaffold.md)
-- [DSH plugin bundle reference](./docs/reference/dsh-plugin-bundle.md)
-- [Architecture Decision Records](./docs/decisions/README.md)
-- [Plans](./docs/plans/README.md)
-- [Development workflow](./docs/development/plugin-development-workflow.md)
-- [Troubleshooting](./docs/troubleshooting/README.md)
-
-Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 
 ## License
 

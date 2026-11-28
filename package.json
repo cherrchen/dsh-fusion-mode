@@ -1,6 +1,6 @@
 {
-  "name": "@dsh-electron/dsh-plugin-scaffold",
-  "description": "A minimal out-of-tree DeepSeek Harness plugin scaffold: compatibility gate, host service row, browser client anchor, and a complete build/test/smoke chain",
+  "name": "dsh-fusion-mode",
+  "description": "dsh-fusion-mode: an out-of-tree DeepSeek Harness plugin for heterogeneous Lead/Sidekick collaboration, with a native compatibility gate, host service row, and browser client anchor. Collaboration behavior is not implemented yet.",
   "version": "0.0.0",
   "type": "module",
   "main": "lib/index.js",
@@ -40,7 +40,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cherrchen/dsh-plugin-scaffold.git"
+    "url": "git+https://github.com/cherrchen/dsh-fusion-mode.git"
   },
   "scripts": {
     "build": "pnpm run build:types && pnpm run bundle",

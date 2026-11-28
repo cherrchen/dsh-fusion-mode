@@ -6,46 +6,55 @@
 
 </div>
 
-This directory holds the project's long-term documentation and engineering knowledge.
+This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The project is currently at the **documentation baseline and project-approval stage**: the plugin is not implemented yet, and every architecture, interface, and data model described here is a target design that still has to be verified against the pinned DSH source.
 
 ## Documentation Map
 
 | Directory | Purpose |
 | --- | --- |
-| [`roadmap/`](./roadmap/README.md) | Cross-version roadmap, milestone status, numbering rules, and progress ledger (single source of truth) |
-| [`requirements/`](./requirements/README.md) | Product, functional, and non-functional requirements |
-| [`architecture/`](./architecture/README.md) | Current architecture, target architecture, and system design |
-| [`decisions/`](./decisions/README.md) | Architecture Decision Records |
+| [`roadmap/`](./roadmap/README.md) | Cross-version roadmap, milestone status, version numbering rules, and progress ledger (single source of truth) |
+| [`requirements/`](./requirements/README.md) | Product, functional, and non-functional requirements, plus functional and security acceptance criteria |
+| [`architecture/`](./architecture/README.md) | Target architecture, subsystem design, and interface contracts |
+| [`decisions/`](./decisions/README.md) | Architecture Decision Records (including the project decision baseline) |
 | [`plans/`](./plans/README.md) | Active and completed single-task implementation plans |
-| [`development/`](./development/README.md) | Development workflow and engineering practices |
-| [`guide/`](./guide/README.md) | User guide: the operational detail the top-level README omits |
-| [`reference/`](./reference/README.md) | Stable technical reference |
+| [`development/`](./development/README.md) | Development and implementation workflow, verification levels, and engineering practices |
+| [`guide/`](./guide/README.md) | User guide: operational detail and semantics the top-level README omits |
+| [`reference/`](./reference/README.md) | Stable technical reference (currently the requirement/decision/acceptance traceability matrix) |
 | [`troubleshooting/`](./troubleshooting/README.md) | Known issues, diagnostics, and solutions |
 
 ## Current Documents
 
-The project is a product-agnostic DSH plugin scaffold under one hard constraint: **no package in the upstream repository (deepseek-harness) may be modified** — all deliverables are an external plugin/bundle installed via `dsh plugin add` or profile patch composition. The core documents are:
-
 | Document | Location |
 | --- | --- |
-| Roadmap & progress ledger | [`roadmap/README.md`](./roadmap/README.md) |
-| Requirements | [`requirements/dsh-plugin-scaffold.md`](./requirements/dsh-plugin-scaffold.md) |
-| Scaffold initialization plan (archived) | [`plans/completed/2026-10-20-dsh-plugin-scaffold.md`](./plans/completed/2026-10-20-dsh-plugin-scaffold.md) |
-| DSH plugin bundle reference | [`reference/dsh-plugin-bundle.md`](./reference/dsh-plugin-bundle.md) |
-| Compatibility code contract (ADR-0001) | [`decisions/ADR-0001-dsh-compat-contract.md`](./decisions/ADR-0001-dsh-compat-contract.md) |
-| Upstream coupling policy (ADR-0002) | [`decisions/ADR-0002-upstream-coupling-policy.md`](./decisions/ADR-0002-upstream-coupling-policy.md) |
+| Roadmap and progress ledger (M1–M9, G1–G9) | [`roadmap/README.md`](./roadmap/README.md) |
+| Requirements baseline (REQ / BR / NFR / OQ / ASM / RSK / DEP) | [`requirements/dsh-fusion-mode.md`](./requirements/dsh-fusion-mode.md) |
+| Acceptance criteria (AC-01–18, S-01–08) | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
+| System architecture and interface design (ADD) | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
+| Project decision baseline (DEC-001–048) | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
+| Requirement, decision, and milestone traceability matrix | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
+| Implementation and verification workflow | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
+| Documentation migration record | [`plans/completed/2026-11-28-docs-migration.md`](./plans/completed/2026-11-28-docs-migration.md) |
+
+## Suggested Reading Order
+
+For a first pass, read **requirements baseline → traceability matrix → system architecture → acceptance criteria → roadmap**. During day-to-day development and review, start from the traceability matrix to locate the relevant `REQ`, `DEC`, `OQ`, `M`, or `AC` items.
+
+## Current Boundaries and Status
+
+- **Technical baseline**: DSH `0.2.3-alpha.2` (commit `4b399c39a6d1479cd84ca591b4d7c88e24d38a96`) plus earlier native-interface research. The plugin tool names, TypeScript types, and database tables in these documents are engineering design contracts, not official built-in DSH API signatures; verify them against the pinned source before implementing.
+- **Unverified key risks**: the native permission call chain for independent Sidekick approval, propagation of the overall Stop signal, the pre-binding and context-injection timing for a newly activated Sidekick, the browser client's dual-role output streams and panel extension points, and real-model cost/latency behavior. These risks are covered by the M1 spikes and the M6/M7/M9 gates.
+- **Open project decisions**: actual repository availability, module owners, final UI layout and whether to show a read-only plan, history retention periods, real-model test budget, and the published support matrix.
+- **No upstream changes**: all deliverables are external DSH plugins/bundles; no package in the `deepseek-harness` repository may be modified.
 
 ## Core Principles
 
 ### Single Source of Truth
 
-Do not maintain the same project fact independently in multiple documents.
-
-Prefer linking to the canonical source instead of copying its contents.
+Do not maintain the same project fact independently in multiple documents. Link to the canonical source: decision bodies live in `decisions/`, requirements and open questions in `requirements/`, milestone status in `roadmap/README.md`, and acceptance items in the acceptance criteria.
 
 ### Separate Current Facts from Future Design
 
-The current, actually implemented state of the system must be clearly distinguished from proposals, target designs, and future plans.
+The currently implemented state of the system must be clearly distinguished from proposals, target designs, and future plans. This project is not implemented yet, so no architecture or interface description may be read as a shipped capability.
 
 ### Documentation Evolves with Code
 
@@ -53,13 +62,11 @@ When an implementation change invalidates documented facts, update the documenta
 
 ### Record Important Decisions
 
-Important architecture and engineering decisions should be progressively recorded in `decisions/`.
+Important architecture and engineering decisions are recorded in `decisions/`. The 48 product and core architecture decisions from the project-approval stage are fixed as [ADR-0001](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md); implementation-phase decisions will be recorded as separate ADRs following the [roadmap](./roadmap/README.md) plan.
 
 ### Preserve Development Plans
 
-Large development tasks should later start with a plan in `plans/active/`.
-
-Once a task is completed, move the plan to `plans/completed/` instead of deleting it.
+Large development tasks use `plans/active/`; once a task is completed, move its plan to `plans/completed/` instead of deleting it.
 
 ## Language
 

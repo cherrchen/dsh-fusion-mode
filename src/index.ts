@@ -11,10 +11,10 @@
  * The barrel itself stays side-effect free so tests can import the whole
  * public surface from a single specifier.
  *
- * @module @dsh-electron/dsh-plugin-scaffold
+ * @module dsh-fusion-mode
  */
 
-export { DshCompatUnsupportedError, DshPluginScaffoldCompatService, assertSupportedInstallation } from './compat.ts'
+export { DshCompatUnsupportedError, DshFusionModeCompatService, assertSupportedInstallation } from './compat.ts'
 export { CHANNEL } from './contract.ts'
 export {
   classifyInstallation,

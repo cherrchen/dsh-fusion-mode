@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { REPO_ROOT } from './support/repo-root.ts'
 
-const PACKAGE_NAME = '@dsh-electron/dsh-plugin-scaffold'
+const PACKAGE_NAME = 'dsh-fusion-mode'
 const clientPath = join(REPO_ROOT, 'lib', 'client.js')
 
 const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
@@ -68,7 +68,7 @@ describe('the client bundle artifact', () => {
     const source = readFileSync(clientPath, 'utf8')
     expect(source).not.toContain(`require("${PACKAGE_NAME}`)
     expect(source).not.toContain('node:fs')
-    expect(source).toContain('/dsh-plugin-scaffold')
+    expect(source).toContain('/dsh-fusion-mode')
   })
 
   it('carries no relative-module specifier anywhere — even quoted in a comment', () => {

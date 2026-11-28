@@ -23,8 +23,7 @@ Only issues that are expected to recur and are costly to diagnose are worth reco
 
 ## Current State
 
-- [The client bundle never enters the web boot graph: the bundle patch only mounts subpath rows](./client-bundle-not-in-boot-graph.md) — root cause and fix for a silently missing browser half.
-- [The DSH release is not on the support matrix](./unsupported-dsh-release.md) — the `unsupported` / `mixed` / `incomplete` verdicts, why plugin rows do not start, and the manual promotion flow for a new release.
+None yet. The plugin is not implemented, so there are no verified, reproducible failure entries. Native-interface findings from M1 onward are recorded in the corresponding spike evidence and ADRs first; they are archived here once they become recurring issues.
 
 ## Naming Convention
 
