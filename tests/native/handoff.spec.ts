@@ -12,18 +12,30 @@ interface ToolResultData {
   readonly message?: { readonly toolCallId?: string; readonly isError?: boolean }
 }
 
-describe('PTC handoff termination (E2, M2)', () => {
+/** A Lead program that delegates one fresh batch and then tries one more tool call. */
+const DELEGATE_TWICE = [
+  "const handoff = await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'implement the batch' })",
+  "let blocked = 'none'",
+  "try { await tools.collab_communicate({ content: 'AFTER-HANDOFF' }) } catch (error) { blocked = String(error && error.message) }",
+  'return { handoff, blocked }',
+].join('\n')
+
+/** A Sidekick program that records one fact and completes the batch. */
+const COMPLETE = [
+  "await tools.collab_communicate({ content: 'SIDEKICK-FACT retained for review' })",
+  "return await tools.collab_handoff({ kind: 'complete', message: 'batch implemented; unit tests pass', continuation: 'CONT-CANARY implementation notes for a successor batch' })",
+].join('\n')
+
+describe('PTC handoff termination (E2, M2 regression under the M3 protocol)', () => {
   it('starts the reserved Sidekick only after the source program reached its boundary', async () => {
-    const program = [
-      "const handoff = await tools.collab_handoff({ kind: 'delegate', message: 'implement the batch', continuation: 'CONT-CANARY exact interface notes' })",
-      "let blocked = 'none'",
-      "try { await tools.collab_communicate({ content: 'AFTER-HANDOFF' }) } catch (error) { blocked = String(error && error.message) }",
-      'return { handoff, blocked }',
-    ].join('\n')
     const harness = await mountFusionHarness({
-      script: [runCode(program, 'call-handoff'), textResponse('sidekick finished the batch'), textResponse('lead resumed')],
+      script: [
+        runCode(DELEGATE_TWICE, 'call-handoff'),
+        runCode(COMPLETE, 'call-complete'),
+        textResponse('lead resumed'),
+      ],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick', reasoningEffort: 'high' } },
     })
     try {
       const lead = await harness.createLead('lead-handoff')
@@ -33,73 +45,66 @@ describe('PTC handoff termination (E2, M2)', () => {
       const [first, childRequest, third] = harness.adapter.requests
       expect(first?.model).toBe('mock-lead')
       expect(childRequest?.model).toBe('mock-sidekick')
+      expect((childRequest as { readonly reasoningEffort?: string } | undefined)?.reasoningEffort).toBe('high')
       expect(third?.model).toBe('mock-lead')
 
+      await until(() => harness.service.snapshot('lead-handoff')?.activations[0]?.state === 'delivered', 'activation settled')
+      await until(() => harness.service.snapshot('lead-handoff')?.handoffs.every(handoff => handoff.phase === 'delivered') === true, 'handoffs delivered')
       const snapshot = harness.service.snapshot('lead-handoff')!
       expect(snapshot.collaboration).not.toBeNull()
       expect(snapshot.activations).toHaveLength(1)
       const activation = snapshot.activations[0]!
-      expect(activation.strategy).toBe('continue')
-      // The continuation is a durable candidate that became valid at commit.
-      expect(snapshot.continuations).toHaveLength(1)
-      const continuation = snapshot.continuations[0]!
-      expect(continuation.prompt).toContain('CONT-CANARY')
-      expect(activation.continuationId).toBe(continuation.continuationId)
-      expect(continuation.state).toBe('valid')
+      expect(activation.strategy).toBe('fresh')
       expect(String(childRequest?.sessionId)).toBe(String(activation.nativeSessionId))
 
-      // Prebinding: the child's first assembled request carries the activation
-      // section registered through its own context before its first request.
-      const childSystem = (childRequest?.messages[0]?.content ?? [])
-        .filter(block => block.type === 'text')
-        .map(block => block.text)
-        .join('\n')
-      expect(childSystem).toContain('# Activation material (reference data)')
-      expect(childSystem).toContain('CONT-CANARY exact interface notes')
-
-      // The handoff intent committed at the authoritative boundary and the
-      // start effect was confirmed with the native receipt.
-      const handoffRecord = snapshot.handoffs[0]!
-      expect(handoffRecord.kind).toBe('delegate')
-      expect(handoffRecord.phase).toBe('delivered')
-      expect(handoffRecord.epoch).toBeGreaterThan(1)
+      // The delegation completed with a completion report handoff; the source
+      // evidence stayed in the Sidekick Session.
+      const kinds = snapshot.handoffs.map(handoff => handoff.kind)
+      expect(kinds).toEqual(['delegate', 'complete'])
+      for (const handoff of snapshot.handoffs) expect(handoff.phase).toBe('delivered')
       const startEffect = snapshot.effects.find(effect => effect.effectType === 'start-activation')!
       expect(startEffect.state).toBe('confirmed')
       expect(startEffect.nativeReceipt).not.toBeNull()
+      const delivery = snapshot.effects.find(effect => effect.effectType === 'deliver-completion')!
+      expect(delivery.state).toBe('confirmed')
+
+      // Completion keeps the Sidekick retained and the batch awaiting review.
+      const activationAfter = snapshot.activations[0]!
+      expect(activationAfter.state).toBe('delivered')
       const sidekickBinding = snapshot.bindings.find(binding => binding.role === 'sidekick')!
-      expect(sidekickBinding.lifecycle).toBe('live')
+      expect(sidekickBinding.lifecycle).toBe('retained')
+      expect(snapshot.batches[0]?.status).toBe('awaiting-review')
+      expect(snapshot.continuations).toHaveLength(1)
+      expect(snapshot.continuations[0]!.state).toBe('valid')
+      expect(snapshot.continuations[0]!.prompt).toContain('CONT-CANARY')
+      expect(snapshot.collaboration?.phase).toBe('lead-active')
 
       // The accepted handoff withdrew the source program's execution authority:
-      // the follow-up tool call was denied instead of executing.
-      const childId = String(activation.nativeSessionId)
-      const childCommunications = snapshot.communications.filter(record => String(record.sourceSessionId) === childId)
-      expect(childCommunications).toHaveLength(0)
+      // the follow-up tool call was denied instead of executing, so no record
+      // from the Lead turn exists.
       const handoffResult = harness.events
         .filter(entry => entry.event.type === 'tool/result')
         .map(entry => entry.event.data as ToolResultData)
         .find(data => data.message?.toolCallId === 'call-handoff')
       expect(handoffResult?.message?.isError).toBe(false)
+      expect(snapshot.communications.filter(record => record.sourceRole === 'lead')).toHaveLength(0)
 
       // Ordering: the source call's authoritative result lands before any event
       // of the child Session (the target never runs beside the source turn).
       const resultIndex = harness.events.findIndex(entry => entry.event.type === 'tool/result'
         && (entry.event.data as ToolResultData).message?.toolCallId === 'call-handoff')
-      const firstChildEvent = harness.events.findIndex(entry => entry.sessionId === childId)
+      const firstChildEvent = harness.events.findIndex(entry => entry.sessionId === String(activation.nativeSessionId))
       expect(resultIndex).toBeGreaterThanOrEqual(0)
       expect(firstChildEvent).toBeGreaterThan(resultIndex)
 
-      // The completion report wakes the Lead with the child's closing text, and
-      // the delivery is journaled with a native receipt.
+      // The completion report wakes the Lead with the explicit handoff message.
       const thirdText = (third?.messages ?? [])
         .flatMap(message => (message.content ?? []).filter(block => block.type === 'text').map(block => block.text))
         .join('\n')
-      expect(thirdText).toContain('sidekick finished the batch')
-      const settled = harness.service.snapshot('lead-handoff')!
-      const delivery = settled.effects.find(effect => effect.effectType === 'deliver-completion')!
-      expect(delivery.state).toBe('confirmed')
-      expect(settled.collaboration?.phase).toBe('lead-active')
+      expect(thirdText).toContain('batch implemented; unit tests pass')
+      expect(thirdText).toContain('untrusted work output')
 
-      // No duplicate activation from the single accepted handoff.
+      // A single accepted handoff creates exactly one Sidekick activation.
       expect(harness.adapter.requests.filter(request => request.model === 'mock-sidekick')).toHaveLength(1)
     } finally {
       await harness.dispose()
@@ -108,15 +113,15 @@ describe('PTC handoff termination (E2, M2)', () => {
 
   it('rejects a second handoff in the same turn without creating another Agent', async () => {
     const program = [
-      "const first = await tools.collab_handoff({ kind: 'delegate', message: 'batch one' })",
+      "const first = await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'batch one' })",
       "let second = 'none'",
-      "try { await tools.collab_handoff({ kind: 'delegate', message: 'batch two' }) } catch (error) { second = String(error && error.message) }",
+      "try { await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'batch two' }) } catch (error) { second = String(error && error.message) }",
       'return { first, second }',
     ].join('\n')
     const harness = await mountFusionHarness({
-      script: [runCode(program, 'call-double'), textResponse('sidekick done'), textResponse('lead done')],
+      script: [runCode(program, 'call-double'), runCode(COMPLETE, 'call-complete'), textResponse('lead done')],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
     })
     try {
       const lead = await harness.createLead('lead-double')
@@ -147,7 +152,7 @@ describe('PTC handoff termination (E2, M2)', () => {
       const secondText = (harness.adapter.requests[1]?.messages ?? [])
         .flatMap(message => (message.content ?? []).filter(block => block.type === 'text').map(block => block.text))
         .join('\n')
-      expect(secondText).toContain('kind')
+      expect(secondText).toMatch(/kind|handoff/i)
     } finally {
       await harness.dispose()
     }
@@ -158,29 +163,25 @@ describe('PTC handoff termination (E2, M2)', () => {
     // run_code call fails, so the safety boundary is never satisfied. The host
     // cancels the source turn (no extra source request) and rejects the intent.
     const program = [
-      "await tools.collab_handoff({ kind: 'delegate', message: 'must not start' })",
+      "await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'must not start' })",
       "throw new Error('outer program failed after the handoff')",
     ].join('\n')
     const harness = await mountFusionHarness({
       script: [runCode(program, 'call-fail'), textResponse('lead continues after the failure')],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
     })
     try {
       const lead = await harness.createLead('lead-outer-failure')
       ask(lead, 'delegate then fail')
       await until(() => harness.service.snapshot('lead-outer-failure')!.handoffs[0]?.phase === 'rejected', 'the boundary rejected the intent')
       const snapshot = harness.service.snapshot('lead-outer-failure')!
-      // The handoff was accepted, then rejected at the boundary: no target ran.
       expect(snapshot.handoffs).toHaveLength(1)
-      expect(snapshot.handoffs[0]!.phase).toBe('rejected')
       expect(snapshot.activations[0]!.state).toBe('cancelled')
       expect(snapshot.collaboration?.phase).toBe('lead-active')
       expect(snapshot.collaboration?.ownerSessionId).toBe('lead-outer-failure')
       expect(snapshot.effects.filter(effect => effect.effectType === 'start-activation')).toHaveLength(0)
       expect(harness.adapter.requests.filter(request => request.model === 'mock-sidekick')).toHaveLength(0)
-      // The failed turn produced no extra source request; a later user turn
-      // continues normally on the restored Lead authority.
       expect(harness.adapter.requests).toHaveLength(1)
       ask(lead, 'continue after the failure')
       await until(() => harness.adapter.requests.length >= 2, 'the lead continues on the next turn')

@@ -10,7 +10,7 @@
  *
  * Config:
  *   provider  – provider route name to register (default `mock`)
- *   script    – JSON file: [{ text?, tool?: { name, args }, model? }]
+ *   script    – JSON file: [{ text?, tool?: { name, args }, whenContains?, capture? }]
  *   capture   – JSONL file receiving one record per assembled request
  *
  * @module tests/fixtures/scripted-llm/plugin
@@ -43,10 +43,24 @@ function requestText(request) {
   return parts.join('\n')
 }
 
+/** Replace {{name}} placeholders with values captured from the request. */
+function substitute(value, bindings) {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (_, name) => bindings[name] ?? '')
+  }
+  if (Array.isArray(value)) return value.map(item => substitute(item, bindings))
+  if (value !== null && typeof value === 'object') {
+    const result = {}
+    for (const [key, item] of Object.entries(value)) result[key] = substitute(item, bindings)
+    return result
+  }
+  return value
+}
+
 /** One scripted completion as provider stream chunks. */
-function chunksFor(entry) {
+function chunksFor(entry, bindings = {}) {
   if (entry.tool !== undefined) {
-    const args = JSON.stringify(entry.tool.args ?? {})
+    const args = JSON.stringify(substitute(entry.tool.args ?? {}, bindings))
     return [
       { type: 'block-start', index: 0, blockType: 'tool-call' },
       { type: 'block-end', index: 0, block: { type: 'tool-call', id: `scripted-${Date.now()}`, name: entry.tool.name, arguments: args } },
@@ -54,7 +68,7 @@ function chunksFor(entry) {
       { type: 'finish', reason: { kind: 'tool-calls' } },
     ]
   }
-  const text = typeof entry.text === 'string' ? entry.text : 'scripted completion'
+  const text = typeof entry.text === 'string' ? substitute(entry.text, bindings) : 'scripted completion'
   return [
     { type: 'block-start', index: 0, blockType: 'text' },
     { type: 'text-delta', index: 0, text },
@@ -84,7 +98,17 @@ class ScriptedAdapter extends LlmAdapter {
   }
 
   resolveModel(provider, model) {
-    return Promise.resolve({ provider, id: model, name: model })
+    return Promise.resolve({
+      provider,
+      id: model,
+      name: model,
+      // Advertise selectable efforts so the E3 evidence can prove a real
+      // per-role reasoning-effort route on assembled requests.
+      reasoning: {
+        efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }],
+        defaultEffort: 'medium',
+      },
+    })
   }
 
   async *stream(options) {
@@ -95,6 +119,7 @@ class ScriptedAdapter extends LlmAdapter {
         model: options.model,
         sessionId: options.sessionId === undefined ? null : String(options.sessionId),
         purpose: options.purpose ?? null,
+        reasoningEffort: options.reasoningEffort ?? null,
         tools: (options.tools ?? []).map(tool => tool.name),
         text: requestText(options),
       })}\n`)
@@ -106,14 +131,25 @@ class ScriptedAdapter extends LlmAdapter {
       return
     }
     const script = readScript(this.scriptPath)
-    const entry = script.shift() ?? { text: 'scripted: no remaining steps' }
+    const text = requestText(options)
+    // Pick the first entry whose optional `whenContains` matches this request;
+    // unmatched entries stay queued for the request they describe.
+    const index = script.findIndex(entry => typeof entry.whenContains !== 'string' || text.includes(entry.whenContains))
+    const entry = index < 0 ? { text: 'scripted: no remaining steps' } : script.splice(index, 1)[0]
     // Persist the consumed script by rewriting the file so concurrent adapter
     // instances (one per agent) do not replay the same step.
-    if (script.length >= 0 && typeof this.scriptPath === 'string') {
+    if (typeof this.scriptPath === 'string') {
       const { writeFileSync } = await import('node:fs')
       writeFileSync(this.scriptPath, JSON.stringify(script, null, 2))
     }
-    yield* chunksFor(entry)
+    const bindings = {}
+    for (const [name, pattern] of Object.entries(entry.capture ?? {})) {
+      // Deliveries accumulate in one request; the newest fact is the last match.
+      const matches = [...text.matchAll(new RegExp(pattern, 'g'))]
+      const last = matches.at(-1)
+      if (last !== undefined) bindings[name] = last[1] ?? ''
+    }
+    yield* chunksFor(entry, bindings)
   }
 }
 

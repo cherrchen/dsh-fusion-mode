@@ -37,12 +37,11 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import { FUSION_MODE_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID, type FusionRoutingConfig } from '@dsh-fusion-mode/contracts'
 import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
 import { mountCompat } from '../../support/compat.ts'
 import DshFusionModeService from '../../../packages/host/src/service.ts'
 import { collabToolDefinitions } from '../../../packages/host/src/tools.ts'
-import type { SidekickRoute } from '../../../packages/host/src/presets.ts'
 
 /** What the fixture escalation probe observed. */
 export interface ProbeEffects {
@@ -71,8 +70,8 @@ export interface FusionHarnessOptions {
   readonly provider?: string
   /** Agent preset the Sidekick mounts; omit for the shipped preset, `null` for host composition. */
   readonly sidekickPreset?: string | null
-  /** Route the Lead's delegation hands to the Sidekick. */
-  readonly sidekickRoute?: SidekickRoute
+  /** Independent model routing of the two roles. */
+  readonly routing?: FusionRoutingConfig
   /** Optional answerer standing in for the composed native client answerer. */
   readonly approvalAnswerer?: (request: ApprovalRequest) => Promise<ApprovalOutcome> | ApprovalOutcome
   /** Ask the host to claim Sidekick approvals for the programmatic bridge instead. */
@@ -136,6 +135,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   await ctx.plugin(DshFusionModeService, {
     ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
     ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
+    ...options.routing === undefined ? {} : { routing: options.routing },
     databasePath,
   })
 
@@ -143,10 +143,10 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   ctx.llm.registerAdapter([adapter.providerName], adapter)
 
   for (const definition of options.fixtureTools ?? []) ctx.tools.register(definition)
-  const collabConfig = options.sidekickRoute === undefined
-    ? { role: 'lead' as const }
-    : { role: 'lead' as const, sidekickRoute: options.sidekickRoute }
-  for (const definition of collabToolDefinitions(ctx.dshFusionMode, collabConfig)) ctx.tools.register(definition)
+  // A presetless testkit shares one host-plane tool registry between the Lead
+  // and its child, so it registers the role-neutral surface; the durable
+  // RoleBinding decides which handoff kinds each Session may emit.
+  for (const definition of collabToolDefinitions(ctx.dshFusionMode, { role: 'both' })) ctx.tools.register(definition)
 
   if (options.approvalAnswerer !== undefined) {
     // Stands in for the Web Gateway's answerer, which forwards the request to

@@ -128,7 +128,7 @@ mkdirSync(EVIDENCE, { recursive: true })
 // The scripted conversation: Lead delegates, the Sidekick records evidence and
 // completes, then the Lead answers the delivered result.
 writeFileSync(scriptPath, JSON.stringify([
-  { tool: { name: 'run_code', args: { code: "const handoff = await tools.collab_handoff({ kind: 'delegate', message: 'Sidekick: record the evidence marker', continuation: 'E3-CONTINUATION-CANARY: keep the record factual.' });\nreturn { handoff }", description: 'delegate to the Fusion Sidekick' } } },
+  { tool: { name: 'run_code', args: { code: "const handoff = await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'Sidekick: record the evidence marker E3-OBJECTIVE-CANARY.' });\nreturn { handoff }", description: 'delegate to the Fusion Sidekick' } } },
   { tool: { name: 'run_code', args: { code: "const record = await tools.collab_communicate({ content: 'E3-SIDEKICK-CANARY' });\nreturn { ref: record.recordRef }", description: 'record the evidence marker' } } },
   { tool: { name: 'run_code', args: { code: "const done = await tools.collab_handoff({ kind: 'complete', message: 'Sidekick recorded E3-SIDEKICK-CANARY.' });\nreturn { done }", description: 'complete the delegated batch' } } },
   { text: 'Fusion mode round trip complete.' },
@@ -159,11 +159,12 @@ writeFileSync(overlayPath, `# Scripted provider for the M1 real-Host verificatio
 - id: approval
   config:
     policy: never
-- id: dsh-fusion-mode-mode
+- id: dsh-fusion-mode-service
   config:
-    sidekick:
-      provider: mock
-      model: mock-sidekick
+    routing:
+      sidekick:
+        provider: mock
+        model: mock-sidekick
 `)
 
 // 1. Isolated profile from the shipped Web template, then install the real
@@ -235,7 +236,7 @@ check(header?.agentPreset === 'fusion-sidekick', 'the Sidekick Session records i
 check(header?.origin === 'subagent' && header?.delegationDepth === 1, 'the Sidekick Session records delegated origin and depth', JSON.stringify({ origin: header?.origin, depth: header?.delegationDepth }))
 const leadSessionId = capture.find(record => record.model === 'mock-lead' && record.purpose === null)?.sessionId
 check(header?.parentSession === leadSessionId, 'the Sidekick Session records the Lead as its parent', String(header?.parentSession))
-check((sidekick?.text ?? '').includes('E3-CONTINUATION-CANARY'), 'continuation material reaches the Sidekick system prompt')
+check((sidekick?.text ?? '').includes('E3-OBJECTIVE-CANARY'), 'the delegation objective reaches the Sidekick prompt')
 
 const sidekickDispatches = (sidekickSession?.events ?? [])
   .filter(event => event.type === 'tool/ptc-dispatch')

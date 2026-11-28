@@ -105,9 +105,8 @@ function operation(seed: string): { operationKey: OperationKey; payloadHash: str
 function delegate(mountedValue: Mounted, actor: TrustedActor, seed: string, message = 'do the batch') {
   return mountedValue.coordinator.prepareHandoff({
     actor,
-    input: { kind: 'delegate', message },
+    input: { kind: 'delegate', strategy: 'fresh', message },
     route: { provider: 'mock', model: 'mock-sidekick' },
-    strategy: 'fresh',
     context: operation(seed),
   })
 }
@@ -157,6 +156,7 @@ describe('durable collaboration coordinator (E1)', () => {
       sessionPreset: 'fusion-sidekick',
       parentSessionId: 'some-other-session',
       expectedPreset: 'fusion-sidekick',
+      source: 'startup',
     })
     expect(refused).toBeUndefined()
     const snapshot = harness.coordinator.snapshot(brandAs<'LeadSessionId'>('lead-a'))
@@ -239,12 +239,15 @@ describe('durable collaboration coordinator (E1)', () => {
 
     // The start effect is marked sent before the native call and confirmed by
     // its receipt; only then is the handoff delivered.
-    const plan = await harness.coordinator.beginActivationStart({ leadSessionId: actor.leadSessionId, activationId: acceptance.activation!.activationId })
-    expect(plan.expectedEpoch).toBe(after.epoch)
-    expect(harness.coordinator.snapshot(actor.leadSessionId).effects.find(entry => entry.effectId === plan.effectId)!.state).toBe('sent')
-    await harness.coordinator.activationStarted({ leadSessionId: actor.leadSessionId, activationId: plan.activationId, receipt: 'native-receipt-1' })
+    const prepared = await harness.coordinator.prepareActivationStart({ leadSessionId: actor.leadSessionId, activationId: acceptance.activation!.activationId })
+    expect(prepared).not.toBeNull()
+    const plan = harness.coordinator.markStartSentSync(acceptance.activation!.activationId)
+    expect(plan).not.toBeNull()
+    expect(plan!.expectedEpoch).toBe(after.epoch)
+    expect(harness.coordinator.snapshot(actor.leadSessionId).effects.find(entry => entry.effectId === plan!.effectId)!.state).toBe('sent')
+    await harness.coordinator.activationStarted({ leadSessionId: actor.leadSessionId, activationId: plan!.activationId, receipt: 'native-receipt-1' })
     const committed = harness.coordinator.snapshot(actor.leadSessionId)
-    expect(committed.effects.find(entry => entry.effectId === plan.effectId)!.state).toBe('confirmed')
+    expect(committed.effects.find(entry => entry.effectId === plan!.effectId)!.state).toBe('confirmed')
     expect(committed.handoffs[0]!.phase).toBe('delivered')
     expect(committed.activations[0]!.state).toBe('started')
   })
@@ -325,7 +328,7 @@ describe('durable collaboration coordinator (E1)', () => {
       createdAt: 'now',
       updatedAt: 'now',
     }
-    for (const status of ['delegating', 'active', 'rework'] as const) {
+    for (const status of ['delegating', 'active', 'rework', 'awaiting-decision', 'awaiting-review'] as const) {
       expect(() => assertBatchAcceptsActivation({ ...base, status })).not.toThrow()
     }
     for (const status of ['accepted', 'abandoned', 'cancelled'] as const) {

@@ -7,7 +7,7 @@ import { REPO_ROOT } from '../support/repo-root.ts'
 
 describe('Fusion Mode preset composition', () => {
   it('declares one user mode and one internal Sidekick preset', () => {
-    const [lead, sidekick] = fusionPresetDefinitions({ sidekickRoute: { provider: 'mock', model: 'mock-sidekick' } })
+    const [lead, sidekick] = fusionPresetDefinitions()
     expect(lead?.id).toBe(FUSION_MODE_ID)
     expect(lead?.name).toBe('Fusion')
     expect(lead?.order).toBeGreaterThan(3)
@@ -16,7 +16,7 @@ describe('Fusion Mode preset composition', () => {
   })
 
   it('mounts the PTC executor instead of the native executor in both roles', () => {
-    for (const definition of fusionPresetDefinitions({ sidekickRoute: {} })) {
+    for (const definition of fusionPresetDefinitions()) {
       const names = definition.plugins.map(row => row.name)
       expect(names).toContain('@deepseek-ai/dsh-tool-executor-ptc')
       expect(names).not.toContain('@deepseek-ai/dsh-tool-executor-native')
@@ -27,15 +27,16 @@ describe('Fusion Mode preset composition', () => {
     }
   })
 
-  it('composes the role identity and the Sidekick route into the right rows', () => {
-    const [lead, sidekick] = fusionPresetDefinitions({ sidekickRoute: { provider: 'mock', model: 'mock-sidekick' } })
+  it('composes the role identity into the right rows and keeps routing out of the preset', () => {
+    const [lead, sidekick] = fusionPresetDefinitions()
     const leadRole = lead?.plugins.find(row => row.id === 'role')
     const leadTools = lead?.plugins.find(row => row.id === 'collab-tools')
     const sidekickRole = sidekick?.plugins.find(row => row.id === 'role')
     const sidekickTools = sidekick?.plugins.find(row => row.id === 'collab-tools')
     expect(leadRole?.config).toEqual({ role: 'lead' })
     expect(sidekickRole?.config).toEqual({ role: 'sidekick' })
-    expect(leadTools?.config).toEqual({ role: 'lead', sidekickRoute: { provider: 'mock', model: 'mock-sidekick' } })
+    // Model routing has exactly one authority: the host service row.
+    expect(leadTools?.config).toEqual({ role: 'lead' })
     expect(sidekickTools?.config).toEqual({ role: 'sidekick' })
   })
 

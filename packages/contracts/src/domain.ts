@@ -75,7 +75,7 @@ export interface RoleBindingRecord {
   readonly activationId: ActivationId | null
   /** Route the native Agent runs under. */
   readonly route: ModelRoute
-  /** Current lifecycle. */
+  /** Current lifecycle. `activationId` is the currently effective activation, if any. */
   readonly lifecycle: RoleLifecycle
   /** UTC ISO creation time. */
   readonly boundAt: string
@@ -133,7 +133,10 @@ export interface CollaborationRecord {
   readonly updatedAt: string
 }
 
-/** Handoff kinds the domain contract understands. M2 accepts `delegate` and `complete`. */
+/** Activation context strategy of one Sidekick activation. */
+export type ActivationStrategy = 'fresh' | 'continue' | 'resume'
+
+/** Handoff kinds the domain contract understands. M3 implements every model-autonomous kind. */
 export type HandoffKind =
   | 'delegate'
   | 'complete'
@@ -168,6 +171,8 @@ export interface HandoffRecord {
   readonly batchId: BatchId | null
   /** Execution generation observed when the intent was accepted. */
   readonly epoch: number
+  /** Activation strategy this handoff applies (fresh/continue/resume). */
+  readonly strategy: ActivationStrategy
   /** Hash of the model-supplied payload, used to detect idempotency conflicts. */
   readonly payloadHash: string
   /** Human-readable instruction or result summary. */
@@ -203,8 +208,8 @@ export interface ActivationIntentRecord {
   readonly sourceSessionId: NativeSessionId
   /** Activation role; M2 only creates Sidekick activations. */
   readonly role: 'sidekick'
-  /** Context strategy. */
-  readonly strategy: 'fresh' | 'continue'
+  /** Context strategy: a fresh child, a continuation-seeded child, or a same-Session resume. */
+  readonly strategy: ActivationStrategy
   /** Route the child must run under. */
   readonly route: ModelRoute
   /** Continuation snapshot injected into the child's system prompt. */
@@ -226,7 +231,7 @@ export interface ActivationIntentRecord {
 }
 
 /** Kinds of native side effects the journal understands. */
-export type EffectType = 'start-activation' | 'deliver-completion' | 'interrupt' | 'cancel' | 'stop-cancellation'
+export type EffectType = 'start-activation' | 'resume-activation' | 'deliver-completion' | 'interrupt' | 'cancel' | 'stop-cancellation'
 
 /** Durable lifecycle of one native effect. */
 export type EffectState = 'intended' | 'sent' | 'confirmed' | 'failed' | 'uncertain'
@@ -251,6 +256,8 @@ export interface EffectRecord {
   readonly expectedEpoch: number
   /** Hash of the effect payload. */
   readonly payloadHash: string
+  /** Durable text payload of a delivery effect, when the effect delivers a report. */
+  readonly payloadText: string | null
   /** Current durable state. */
   readonly state: EffectState
   /** Native receipt identity, once confirmed. */

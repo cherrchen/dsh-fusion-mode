@@ -83,16 +83,14 @@ describe('durable persistence, restart and recovery (E1)', () => {
     expect(String(keyA)).not.toBe(String(keyB))
     const acceptanceA = await world.coordinator.prepareHandoff({
       actor: actorA,
-      input: { kind: 'delegate', message: 'A batch' },
-      route: {},
-      strategy: 'fresh',
+      input: { kind: 'delegate', strategy: 'fresh', message: 'A batch' },
+      route: { provider: 'mock', model: 'mock-sidekick' },
       context: { operationKey: keyA, payloadHash: hashPayload('a'), rootCallId: 'root-same', callId: 'root-same:ptc:1' },
     })
     const acceptanceB = await world.coordinator.prepareHandoff({
       actor: actorB,
-      input: { kind: 'delegate', message: 'B batch' },
-      route: {},
-      strategy: 'fresh',
+      input: { kind: 'delegate', strategy: 'fresh', message: 'B batch' },
+      route: { provider: 'mock', model: 'mock-sidekick' },
       context: { operationKey: keyB, payloadHash: hashPayload('b'), rootCallId: 'root-same', callId: 'root-same:ptc:1' },
     })
     expect(String(acceptanceA.handoffId)).not.toBe(String(acceptanceB.handoffId))
@@ -113,7 +111,7 @@ describe('durable persistence, restart and recovery (E1)', () => {
         userTaskId: null,
         batchId: null,
         activationId: null,
-        route: {},
+        route: { provider: 'mock', model: 'mock-sidekick' },
         lifecycle: 'created',
         boundAt: 'now',
         endedAt: null,
@@ -130,9 +128,8 @@ describe('durable persistence, restart and recovery (E1)', () => {
     const first = await world.coordinator.communicate({ actor, input: { content: 'SURVIVES' }, operationKey })
     const acceptance = await world.coordinator.prepareHandoff({
       actor,
-      input: { kind: 'delegate', message: 'batch' },
-      route: {},
-      strategy: 'fresh',
+      input: { kind: 'delegate', strategy: 'fresh', message: 'batch' },
+      route: { provider: 'mock', model: 'mock-sidekick' },
       context: { operationKey: handoffKey('lead-a', 'root-restart'), payloadHash: hashPayload('batch'), rootCallId: 'root-restart', callId: 'root-restart:ptc:1' },
     })
     const handoffCount = world.coordinator.snapshot(actor.leadSessionId).handoffs.length
@@ -155,9 +152,8 @@ describe('durable persistence, restart and recovery (E1)', () => {
     expect(world.coordinator.snapshot(actor.leadSessionId).communications).toHaveLength(1)
     const acceptanceReplay = await world.coordinator.prepareHandoff({
       actor: restartedActor,
-      input: { kind: 'delegate', message: 'batch' },
-      route: {},
-      strategy: 'fresh',
+      input: { kind: 'delegate', strategy: 'fresh', message: 'batch' },
+      route: { provider: 'mock', model: 'mock-sidekick' },
       context: { operationKey: handoffKey('lead-a', 'root-restart'), payloadHash: hashPayload('batch'), rootCallId: 'root-restart', callId: 'root-restart:ptc:1' },
     })
     expect(acceptanceReplay.handoffId).toBe(acceptance.handoffId)
@@ -200,9 +196,8 @@ describe('durable persistence, restart and recovery (E1)', () => {
     const actor = leadActor(world.coordinator, 'lead-a')
     const acceptance = await world.coordinator.prepareHandoff({
       actor,
-      input: { kind: 'delegate', message: 'start then crash' },
-      route: {},
-      strategy: 'fresh',
+      input: { kind: 'delegate', strategy: 'fresh', message: 'start then crash' },
+      route: { provider: 'mock', model: 'mock-sidekick' },
       context: { operationKey: handoffKey('lead-a', 'root-uncertain'), payloadHash: hashPayload('x'), rootCallId: 'root-uncertain', callId: 'root-uncertain:ptc:1' },
     })
     const boundary = await world.coordinator.resolveBoundary({
@@ -215,7 +210,8 @@ describe('durable persistence, restart and recovery (E1)', () => {
     if (boundary.kind !== 'start-activation') throw new Error('expected a start plan')
     // The write-ahead marker commits, then the process "dies" before the
     // native receipt can be recorded.
-    await world.coordinator.beginActivationStart({ leadSessionId: actor.leadSessionId, activationId: boundary.plan.activationId })
+    await world.coordinator.prepareActivationStart({ leadSessionId: actor.leadSessionId, activationId: boundary.plan.activationId })
+    expect(world.coordinator.markStartSentSync(boundary.plan.activationId)).not.toBeNull()
     world.database.close()
     worlds.splice(worlds.indexOf(world), 1)
 

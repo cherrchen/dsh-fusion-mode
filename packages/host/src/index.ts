@@ -41,25 +41,32 @@ export type {
 export { FusionModeError } from './errors.ts'
 export { FusionCoordinator } from './coordinator.ts'
 export type {
+  AbandonBatchRequest,
+  AcceptBatchRequest,
   ActivationAcceptance,
   ActivationStartPlan,
+  BatchDecisionOutcome,
   BoundaryOutcome,
   CommunicateRequest,
-  CompletionDeliveryPlan,
+  CompleteUserTaskRequest,
   DomainSnapshot,
   ExecutionDecision,
   FusionCoordinatorOptions,
   FusionLogger,
   HandoffAcceptance,
   HandoffOperationContext,
-  PrepareCompleteRequest,
-  PrepareDelegateRequest,
+  LeadSessionObservation,
+  PrepareHandoffRequest,
+  ReportDeliveryPlan,
+  ResumeActivationPlan,
   SettlementOutcome,
   SidekickClaim,
   SidekickClaimRequest,
   StopOutcome,
   StoppedActivation,
   TrustedActor,
+  UserInputObservation,
+  UserTaskCompletion,
 } from './coordinator-types.ts'
 export { DomainCommandQueue } from './application/command-queue.ts'
 export {
@@ -70,7 +77,14 @@ export {
   EXECUTION_PHASES,
   isFrozenPhase,
 } from './domain/execution.ts'
-export { assertBatchAcceptsActivation, assertHandoffKindForRole, assertHandoffTransition } from './domain/handoff.ts'
+export {
+  assertBatchAcceptsActivation,
+  assertBatchTransition,
+  assertHandoffKindForRole,
+  assertHandoffTransition,
+  assertRoleLifecycleTransition,
+  assertUserTaskStatusTransition,
+} from './domain/handoff.ts'
 export { deriveEffectKey, deriveOperationKey, hashPayload } from './domain/identity.ts'
 export { FusionDatabase, FUSION_APPLICATION_ID, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
 export type { FusionDatabaseOptions, StorageFailureReason, StorageLogger } from './infrastructure/persistence/sqlite/database.ts'
@@ -81,9 +95,12 @@ export { recoverFusionState } from './infrastructure/persistence/sqlite/recovery
 export type { RecoveredDomain, RecoveryOptions, RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
 export { registerActivationSection, registerRoleProtocol, renderActivationSection, roleProtocol } from './roles.ts'
 export { fusionPresetDefinitions } from './presets.ts'
-export type { FusionPresetInputs, SidekickRoute } from './presets.ts'
 export { collabToolDefinitions } from './tools.ts'
 export type { CollabToolsConfig } from './tools.ts'
+export { dispatchNativeEffect } from './application/effect-executor.ts'
+export type { DispatchOutcome, EffectDispatch, NativeReceipt } from './application/effect-executor.ts'
+export { ActivationHandleRegistry } from './infrastructure/dsh/activation/handle-registry.ts'
+export type { ActivationHandle } from './infrastructure/dsh/activation/handle-registry.ts'
 export { default as DshFusionModeService, sessionIdOf } from './service.ts'
 export type { FusionStorageStatus, FusionStopResult, PendingApproval } from './service.ts'
 export { resolveDshHome, resolveFusionDatabasePath, profileScopeOf } from './storage-path.ts'

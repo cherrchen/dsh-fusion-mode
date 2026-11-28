@@ -1,29 +1,35 @@
 /**
- * Handoff lifecycle rules.
+ * Handoff, batch and lifecycle rules of one collaboration domain.
  *
- * A handoff intent is durable before the source Agent may act on it, and it
- * only becomes committed once the enclosing PTC program reached its safety
- * boundary. The target Agent is started from the committed state alone, so a
- * program that catches an internal error cannot start the target itself.
+ * The pure transition tables live in `@dsh-fusion-mode/contracts`; this module
+ * turns a refusal into the stable `FusionModeError` the tools and the client
+ * surface. A handoff intent is durable before the source Agent may act on it,
+ * and it only becomes committed once the enclosing PTC program reached its
+ * safety boundary.
  *
  * @module @dsh-fusion-mode/host/domain/handoff
  */
 
-import type { BatchRecord, HandoffPhase, RoleBindingRecord } from '@dsh-fusion-mode/contracts'
+import {
+  HANDOFF_KINDS_BY_ROLE,
+  isLegalBatchTransition,
+  isLegalHandoffTransition,
+  isLegalRoleLifecycleTransition,
+  isLegalUserTaskTransition,
+  isTerminalBatchStatus,
+  roleMayEmitHandoff,
+  type BatchRecord,
+  type BatchStatus,
+  type HandoffPhase,
+  type HandoffRecord,
+  type RoleBindingRecord,
+  type RoleLifecycle,
+  type UserTaskRecord,
+} from '@dsh-fusion-mode/contracts'
 import { FusionModeError } from '../errors.ts'
 
-/** Legal handoff phase transitions. A same-phase write is an idempotent no-op. */
-const TRANSITIONS: Record<HandoffPhase, readonly HandoffPhase[]> = {
-  prepared: ['committed', 'rejected', 'cancelled', 'uncertain'],
-  committed: ['delivered', 'cancelled', 'rejected', 'uncertain'],
-  delivered: ['uncertain'],
-  rejected: [],
-  cancelled: [],
-  uncertain: ['cancelled'],
-}
-
-/** Batch statuses in which a Sidekick may start or resume execution. */
-const ACTIVATABLE_BATCH: readonly BatchRecord['status'][] = ['planned', 'delegating', 'active', 'rework']
+/** Batch statuses in which a Sidekick may start or resume work for the batch. */
+const ACTIVATABLE_BATCH: readonly BatchStatus[] = ['planned', 'delegating', 'active', 'awaiting-decision', 'awaiting-review', 'rework']
 
 /**
  * Assert one legal handoff transition.
@@ -32,9 +38,44 @@ const ACTIVATABLE_BATCH: readonly BatchRecord['status'][] = ['planned', 'delegat
  * @throws {FusionModeError} `INVALID_STATE` when the transition is not legal.
  */
 export function assertHandoffTransition(from: HandoffPhase, to: HandoffPhase): void {
-  if (from === to) return
-  if (!TRANSITIONS[from].includes(to)) {
+  if (!isLegalHandoffTransition(from, to)) {
     throw new FusionModeError('INVALID_STATE', `handoff phase ${from} cannot become ${to}`)
+  }
+}
+
+/**
+ * Assert one legal batch-status transition.
+ * @param from - current status.
+ * @param to - requested status.
+ * @throws {FusionModeError} `INVALID_STATE` when the transition is not legal.
+ */
+export function assertBatchTransition(from: BatchStatus, to: BatchStatus): void {
+  if (!isLegalBatchTransition(from, to)) {
+    throw new FusionModeError('INVALID_STATE', `batch status ${from} cannot become ${to}`)
+  }
+}
+
+/**
+ * Assert one legal user-task transition.
+ * @param from - current status.
+ * @param to - requested status.
+ * @throws {FusionModeError} `INVALID_STATE` when the transition is not legal.
+ */
+export function assertUserTaskStatusTransition(from: UserTaskRecord['status'], to: UserTaskRecord['status']): void {
+  if (!isLegalUserTaskTransition(from, to)) {
+    throw new FusionModeError('INVALID_STATE', `user task status ${from} cannot become ${to}`)
+  }
+}
+
+/**
+ * Assert one legal role-binding lifecycle transition.
+ * @param from - current lifecycle.
+ * @param to - requested lifecycle.
+ * @throws {FusionModeError} `INVALID_STATE` when the transition is not legal.
+ */
+export function assertRoleLifecycleTransition(from: RoleLifecycle, to: RoleLifecycle): void {
+  if (!isLegalRoleLifecycleTransition(from, to)) {
+    throw new FusionModeError('INVALID_STATE', `role lifecycle ${from} cannot become ${to}`)
   }
 }
 
@@ -42,14 +83,16 @@ export function assertHandoffTransition(from: HandoffPhase, to: HandoffPhase): v
  * Assert that a batch may still receive or resume its Sidekick.
  *
  * An accepted, abandoned or cancelled batch is terminal: its original Sidekick
- * may never regain execution authority. M3/M5 own the workflow that ends a
- * batch; M2 owns this terminal invariant.
+ * may never regain execution authority.
  * @param batch - the batch to test.
  * @throws {FusionModeError} `INVALID_STATE` for a terminal batch.
  */
 export function assertBatchAcceptsActivation(batch: BatchRecord): void {
-  if (!ACTIVATABLE_BATCH.includes(batch.status)) {
+  if (isTerminalBatchStatus(batch.status)) {
     throw new FusionModeError('INVALID_STATE', `batch ${batch.batchId} is ${batch.status}; it can never resume its Sidekick`)
+  }
+  if (!ACTIVATABLE_BATCH.includes(batch.status)) {
+    throw new FusionModeError('INVALID_STATE', `batch ${batch.batchId} is ${batch.status}; no Sidekick activation is admissible`)
   }
 }
 
@@ -59,12 +102,11 @@ export function assertBatchAcceptsActivation(batch: BatchRecord): void {
  * @param kind - requested kind.
  * @throws {FusionModeError} `NOT_AUTHORIZED` for a kind the role cannot emit.
  */
-export function assertHandoffKindForRole(binding: RoleBindingRecord, kind: string): void {
-  const allowed = binding.role === 'lead' ? ['delegate'] : ['complete']
-  if (!allowed.includes(kind)) {
+export function assertHandoffKindForRole(binding: RoleBindingRecord, kind: HandoffRecord['kind']): void {
+  if (!roleMayEmitHandoff(binding.role, kind)) {
     throw new FusionModeError(
       'NOT_AUTHORIZED',
-      `the ${binding.role} role cannot emit a ${kind} handoff; allowed kinds are ${allowed.join(', ')}`,
+      `the ${binding.role} role cannot emit a ${kind} handoff; allowed kinds are ${HANDOFF_KINDS_BY_ROLE[binding.role].join(', ')}`,
     )
   }
 }

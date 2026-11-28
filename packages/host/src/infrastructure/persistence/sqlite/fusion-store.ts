@@ -168,6 +168,7 @@ function handoffOf(row: Row): HandoffRecord {
     userTaskId: maybeText(row, 'user_task_id') as UserTaskId | null,
     batchId: maybeText(row, 'batch_id') as BatchRecord['batchId'] | null,
     epoch: integer(row, 'epoch'),
+    strategy: text(row, 'strategy') as HandoffRecord['strategy'],
     payloadHash: text(row, 'payload_hash'),
     message: text(row, 'message'),
     communicationRefs: json<readonly string[]>(row, 'communication_refs_json') as CommunicationRecord['recordId'][],
@@ -192,6 +193,7 @@ function effectOf(row: Row): EffectRecord {
     targetSessionId: maybeText(row, 'target_session_id') as NativeSessionId | null,
     expectedEpoch: integer(row, 'expected_epoch'),
     payloadHash: text(row, 'payload_hash'),
+    payloadText: maybeText(row, 'payload_text'),
     state: text(row, 'state') as EffectState,
     nativeReceipt: maybeText(row, 'native_receipt'),
     failureReason: maybeText(row, 'failure_reason'),
@@ -360,6 +362,16 @@ function repairOf(row: Row): RepairSupplementRecord {
   }
 }
 
+/** Deterministic current-activation read (global, used only by the trusted agent/created claim path). */
+const CURRENT_ACTIVATION_SQL = `SELECT * FROM activation_intents WHERE native_session_id = ?
+  ORDER BY CASE state WHEN 'starting' THEN 0 WHEN 'prepared' THEN 1 WHEN 'started' THEN 2 ELSE 3 END,
+    created_at DESC, activation_id DESC LIMIT 1`
+
+/** Deterministic current-activation read scoped to one domain. */
+const CURRENT_ACTIVATION_SCOPED_SQL = `SELECT * FROM activation_intents WHERE lead_session_id = ? AND native_session_id = ?
+  ORDER BY CASE state WHEN 'starting' THEN 0 WHEN 'prepared' THEN 1 WHEN 'started' THEN 2 ELSE 3 END,
+    created_at DESC, activation_id DESC LIMIT 1`
+
 /** One evidence row of the M2 evidence store. */
 export interface StoredEvidenceRecord {
   /** Session that owns the call. */
@@ -456,10 +468,37 @@ export class FusionStore {
     return row === undefined ? undefined : activationOf(row)
   }
 
-  /** Resolve one activation by its reserved native Session id. */
+  /**
+   * Resolve the current Activation of one native Session deterministically.
+   *
+   * A Session may accumulate delivered history; "current" prefers an effective
+   * state and then the newest creation. It never returns an arbitrary row.
+   * @param sessionId - reserved or bound native Session id.
+   * @returns the current activation, or undefined when the Session has none.
+   */
   findActivationBySession(sessionId: NativeSessionId): ActivationIntentRecord | undefined {
-    const row = this.database.prepare('SELECT * FROM activation_intents WHERE native_session_id = ?').get(sessionId) as Row | undefined
+    const row = this.database.prepare(CURRENT_ACTIVATION_SQL).get(sessionId) as Row | undefined
     return row === undefined ? undefined : activationOf(row)
+  }
+
+  /**
+   * List every Activation of one native Session in creation order.
+   * @param sessionId - native Session id.
+   * @returns the activation history.
+   */
+  listActivationsBySession(sessionId: NativeSessionId): readonly ActivationIntentRecord[] {
+    const rows = this.database.prepare('SELECT * FROM activation_intents WHERE native_session_id = ? ORDER BY created_at ASC, activation_id ASC').all(sessionId) as Row[]
+    return rows.map(activationOf)
+  }
+
+  /**
+   * Read the role binding of one batch, if the batch has one.
+   * @param batchId - batch identity.
+   * @returns the binding, or undefined.
+   */
+  findBindingByBatch(batchId: string): RoleBindingRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM role_bindings WHERE batch_id = ? ORDER BY bound_at DESC LIMIT 1').get(batchId) as Row | undefined
+    return row === undefined ? undefined : bindingOf(row)
   }
 
   /** Read one handoff. */
@@ -492,22 +531,56 @@ export class FusionStore {
     return rows.map(communicationOf)
   }
 
+  /** Read one continuation of one domain. */
+  getContinuation(leadSessionId: LeadSessionId, continuationId: string): ContinuationRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM continuations WHERE lead_session_id = ? AND continuation_id = ?').get(leadSessionId, continuationId) as Row | undefined
+    return row === undefined ? undefined : continuationOf(row)
+  }
+
+  /** Read one journaled effect by its operation identity inside one domain. */
+  getEffectByOperationKey(leadSessionId: LeadSessionId, operationKey: string): EffectRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM effects WHERE lead_session_id = ? AND operation_key = ?').get(leadSessionId, operationKey) as Row | undefined
+    return row === undefined ? undefined : effectOf(row)
+  }
+
+  /**
+   * Resolve the domain of one activation id. Trusted native receipts use this
+   * global lookup; no model- or client-reachable surface may.
+   * @param activationId - activation identity.
+   * @returns the owning domain, or undefined.
+   */
+  findActivationDomain(activationId: string): LeadSessionId | undefined {
+    const row = this.database.prepare('SELECT lead_session_id FROM activation_intents WHERE activation_id = ?').get(activationId) as { lead_session_id?: string } | undefined
+    return row?.lead_session_id === undefined ? undefined : brandAs<'LeadSessionId'>(row.lead_session_id)
+  }
+
+  /**
+   * Resolve the domain of one effect id. Trusted native receipts use this global
+   * lookup; no model- or client-reachable surface may.
+   * @param effectId - effect identity.
+   * @returns the owning domain, or undefined.
+   */
+  findEffectDomain(effectId: string): LeadSessionId | undefined {
+    const row = this.database.prepare('SELECT lead_session_id FROM effects WHERE effect_id = ?').get(effectId) as { lead_session_id?: string } | undefined
+    return row?.lead_session_id === undefined ? undefined : brandAs<'LeadSessionId'>(row.lead_session_id)
+  }
+
   /** Read one domain's continuations. */
   listContinuations(leadSessionId: LeadSessionId): readonly ContinuationRecord[] {
     const rows = this.database.prepare('SELECT * FROM continuations WHERE lead_session_id = ? ORDER BY created_at ASC').all(leadSessionId) as Row[]
     return rows.map(continuationOf)
   }
 
-  /** Read one domain's audit events in sequence order. */
-  listAuditEvents(leadSessionId: LeadSessionId): readonly AuditEventRecord[] {
-    const rows = this.database.prepare('SELECT * FROM audit_events WHERE lead_session_id = ? ORDER BY seq ASC').all(leadSessionId) as Row[]
-    return rows.map(auditOf)
-  }
-
   /** Read one domain's user tasks. */
   listUserTasks(leadSessionId: LeadSessionId): readonly UserTaskRecord[] {
     const rows = this.database.prepare('SELECT * FROM user_tasks WHERE lead_session_id = ? ORDER BY created_at ASC').all(leadSessionId) as Row[]
     return rows.map(userTaskOf)
+  }
+
+  /** Read one domain's audit events in sequence order. */
+  listAuditEvents(leadSessionId: LeadSessionId): readonly AuditEventRecord[] {
+    const rows = this.database.prepare('SELECT * FROM audit_events WHERE lead_session_id = ? ORDER BY seq ASC').all(leadSessionId) as Row[]
+    return rows.map(auditOf)
   }
 
   /** Read one domain's batches. */
@@ -667,10 +740,28 @@ export class FusionTransaction {
     return row === undefined ? undefined : bindingOf(row)
   }
 
-  /** Read one activation by its reserved Session inside the transaction. */
+  /** Read the current activation of one reserved Session inside the transaction. */
   activationBySession(sessionId: NativeSessionId): ActivationIntentRecord | undefined {
-    const row = this.database.prepare('SELECT * FROM activation_intents WHERE lead_session_id = ? AND native_session_id = ?').get(this.leadSessionId, sessionId) as Row | undefined
+    const row = this.database.prepare(CURRENT_ACTIVATION_SCOPED_SQL).get(this.leadSessionId, sessionId) as Row | undefined
     return row === undefined ? undefined : activationOf(row)
+  }
+
+  /** List every activation of one Session inside the transaction. */
+  activationsBySession(sessionId: NativeSessionId): readonly ActivationIntentRecord[] {
+    const rows = this.database.prepare('SELECT * FROM activation_intents WHERE lead_session_id = ? AND native_session_id = ? ORDER BY created_at ASC, activation_id ASC').all(this.leadSessionId, sessionId) as Row[]
+    return rows.map(activationOf)
+  }
+
+  /** Read the activation that owns one delivered report, if any. */
+  handoffOfActivation(activationId: string, kind: HandoffKind): HandoffRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM handoffs WHERE lead_session_id = ? AND activation_id = ? AND kind = ? ORDER BY created_at DESC LIMIT 1').get(this.leadSessionId, activationId, kind) as Row | undefined
+    return row === undefined ? undefined : handoffOf(row)
+  }
+
+  /** Read one role binding of one batch inside the transaction. */
+  bindingByBatch(batchId: string): RoleBindingRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM role_bindings WHERE lead_session_id = ? AND batch_id = ? ORDER BY bound_at DESC LIMIT 1').get(this.leadSessionId, batchId) as Row | undefined
+    return row === undefined ? undefined : bindingOf(row)
   }
 
   /** Read one activation by id inside the transaction. */
@@ -707,6 +798,18 @@ export class FusionTransaction {
   communicationByOperationKey(operationKey: string): CommunicationRecord | undefined {
     const row = this.database.prepare('SELECT * FROM communications WHERE lead_session_id = ? AND operation_key = ?').get(this.leadSessionId, operationKey) as Row | undefined
     return row === undefined ? undefined : communicationOf(row)
+  }
+
+  /** Read one communication record by id inside the transaction. */
+  communication(recordId: string): CommunicationRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM communications WHERE lead_session_id = ? AND record_id = ?').get(this.leadSessionId, recordId) as Row | undefined
+    return row === undefined ? undefined : communicationOf(row)
+  }
+
+  /** List one batch's continuations inside the transaction. */
+  continuationsOfBatch(batchId: string): readonly ContinuationRecord[] {
+    const rows = this.database.prepare('SELECT * FROM continuations WHERE lead_session_id = ? AND batch_id = ? ORDER BY version ASC').all(this.leadSessionId, batchId) as Row[]
+    return rows.map(continuationOf)
   }
 
   /** Read one batch inside the transaction. */
@@ -787,6 +890,12 @@ export class FusionTransaction {
     return rows.map(bindingOf)
   }
 
+  /** List the domain's user tasks inside the transaction. */
+  userTasks(): readonly UserTaskRecord[] {
+    const rows = this.database.prepare('SELECT * FROM user_tasks WHERE lead_session_id = ? ORDER BY created_at ASC').all(this.leadSessionId) as Row[]
+    return rows.map(userTaskOf)
+  }
+
   /** List the domain's batches inside the transaction. */
   batches(): readonly BatchRecord[] {
     const rows = this.database.prepare('SELECT * FROM batches WHERE lead_session_id = ?').all(this.leadSessionId) as Row[]
@@ -845,6 +954,15 @@ export class FusionTransaction {
     })
   }
 
+  /** Update one user task's status. */
+  updateUserTaskStatus(userTaskId: string, status: UserTaskRecord['status'], updatedAt: string, objective?: string): void {
+    this.update('user_tasks', { lead_session_id: this.leadSessionId, user_task_id: userTaskId }, {
+      status,
+      updated_at: updatedAt,
+      ...objective === undefined ? {} : { objective },
+    })
+  }
+
   /** Insert one role binding. */
   insertRoleBinding(record: RoleBindingRecord): void {
     this.insert('role_bindings', {
@@ -867,6 +985,25 @@ export class FusionTransaction {
       lifecycle,
       ended_at: orNull(endedAt),
     })
+  }
+
+  /** Update one binding's lifecycle, current activation and route snapshot. */
+  updateRoleBindingIdentity(
+    sessionId: NativeSessionId,
+    fields: {
+      readonly lifecycle?: RoleLifecycle
+      readonly activationId?: string | null
+      readonly route?: ModelRoute
+      readonly endedAt?: string | null
+    },
+  ): void {
+    const values: Record<string, SqlValue> = {}
+    if (fields.lifecycle !== undefined) values.lifecycle = fields.lifecycle
+    if (fields.activationId !== undefined) values.activation_id = orNull(fields.activationId)
+    if (fields.route !== undefined) values.route_json = jsonText(fields.route)
+    if (fields.endedAt !== undefined) values.ended_at = orNull(fields.endedAt)
+    if (Object.keys(values).length === 0) return
+    this.update('role_bindings', { lead_session_id: this.leadSessionId, native_session_id: sessionId }, values)
   }
 
   /** Insert one activation intent. */
@@ -918,6 +1055,7 @@ export class FusionTransaction {
       user_task_id: orNull(record.userTaskId),
       batch_id: orNull(record.batchId),
       epoch: record.epoch,
+      strategy: record.strategy,
       payload_hash: record.payloadHash,
       message: record.message,
       communication_refs_json: jsonText(record.communicationRefs),
@@ -935,6 +1073,7 @@ export class FusionTransaction {
     this.update('handoffs', { lead_session_id: this.leadSessionId, handoff_id: record.handoffId }, {
       target_session_id: orNull(record.targetSessionId),
       epoch: record.epoch,
+      strategy: record.strategy,
       phase: record.phase,
       activation_id: orNull(record.activationId),
       continuation_id: orNull(record.continuationId),
@@ -955,12 +1094,18 @@ export class FusionTransaction {
       target_session_id: orNull(record.targetSessionId),
       expected_epoch: record.expectedEpoch,
       payload_hash: record.payloadHash,
+      payload_text: orNull(record.payloadText),
       state: record.state,
       native_receipt: orNull(record.nativeReceipt),
       failure_reason: orNull(record.failureReason),
       created_at: record.createdAt,
       updated_at: record.updatedAt,
     })
+  }
+
+  /** Replace one effect's durable text payload. */
+  updateEffectPayload(effectId: string, payloadText: string): void {
+    this.update('effects', { lead_session_id: this.leadSessionId, effect_id: effectId }, { payload_text: payloadText })
   }
 
   /** Update one effect's durable state. */
@@ -1045,6 +1190,11 @@ export class FusionTransaction {
     })
   }
 
+  /** Update one batch's status. */
+  updateBatchStatus(batchId: string, status: BatchStatus, updatedAt: string): void {
+    this.update('batches', { lead_session_id: this.leadSessionId, batch_id: batchId }, { status, updated_at: updatedAt })
+  }
+
   /** Update one batch's status and sidekick binding. */
   updateBatch(batchId: string, status: BatchStatus, sidekickSessionId: NativeSessionId | null, updatedAt: string): void {
     this.update('batches', { lead_session_id: this.leadSessionId, batch_id: batchId }, {
@@ -1062,9 +1212,7 @@ export class FusionTransaction {
       user_task_id: record.userTaskId,
       revision: record.revision,
       objective: record.objective,
-      constraints_json: jsonText(record.constraints),
-      criteria_json: jsonText(record.criteria),
-      status: record.status,
+      constraints_json: jsonText(record.constraints),      status: record.status,
       updated_at: record.updatedAt,
     })
   }

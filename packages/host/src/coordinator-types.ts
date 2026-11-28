@@ -12,19 +12,24 @@
 import type {
   ActivationId,
   ActivationIntentRecord,
+  ActivationStrategy,
   AuditEventRecord,
   BatchId,
+  BatchRecord,
   CollaborationRecord,
+  CollabBatchAbandonInput,
+  CollabBatchAcceptInput,
   CollabCommunicateInput,
   CollabHandoffInput,
-  CollabHandoffKind,
   CommunicationRecord,
   ContinuationRecord,
   EffectId,
   EffectRecord,
+  EffectType,
   ExecutionAuthority,
-  FusionActivationStrategy,
+  FusionHandoffKind,
   FusionRole,
+  FusionRoutingConfig,
   HandoffId,
   HandoffRecord,
   LeadSessionId,
@@ -80,38 +85,29 @@ export interface CommunicateRequest {
   readonly operationKey: OperationKey
 }
 
-/** One Lead delegation command. */
-export interface PrepareDelegateRequest {
+/** One model-autonomous handoff command. */
+export interface PrepareHandoffRequest {
   /** Trusted actor. */
   readonly actor: TrustedActor
   /** Validated handoff arguments. */
   readonly input: CollabHandoffInput
-  /** Route the child must run under. */
+  /** Operation identity. */
+  readonly context: HandoffOperationContext
+  /** Route a fresh Sidekick activation must run under. */
   readonly route: ModelRoute
-  /** Context strategy. */
-  readonly strategy: FusionActivationStrategy
-  /** Operation identity. */
-  readonly context: HandoffOperationContext
 }
 
-/** One Sidekick completion command. */
-export interface PrepareCompleteRequest {
-  /** Trusted actor. */
-  readonly actor: TrustedActor
-  /** Validated handoff arguments. */
-  readonly input: CollabHandoffInput
-  /** Operation identity. */
-  readonly context: HandoffOperationContext
-}
+/** The native dispatch of one accepted handoff. */
+export type ActivationPlan = ActivationStartPlan | ResumeActivationPlan
 
-/** The activation a delegation accepted. */
+/** The activation a delegation or return accepted. */
 export interface ActivationAcceptance {
   /** Activation identity. */
   readonly activationId: ActivationId
   /** Reserved native Session id. */
   readonly sessionId: NativeSessionId
   /** Context strategy. */
-  readonly strategy: FusionActivationStrategy
+  readonly strategy: ActivationStrategy
   /** Model route. */
   readonly route: ModelRoute
   /** User task attribution. */
@@ -127,15 +123,21 @@ export interface HandoffAcceptance {
   /** Durable handoff identity. */
   readonly handoffId: HandoffId
   /** Accepted kind. */
-  readonly kind: CollabHandoffKind
+  readonly kind: FusionHandoffKind
   /** A rejected handoff never transfers control. */
   readonly accepted: true
-  /** Activation prepared by a delegation. */
+  /** Activation prepared by the handoff. */
   readonly activation: ActivationAcceptance | null
+  /** Batch attribution, when the handoff belongs to one. */
+  readonly batchId: BatchId | null
+  /** Session the handoff addresses, when it addresses one. */
+  readonly targetSessionId: NativeSessionId | null
 }
 
-/** The native start effect one committed delegation requires. */
+/** The native start effect one committed first activation requires. */
 export interface ActivationStartPlan {
+  /** Discriminant: this plan starts a fresh or continuation-seeded child. */
+  readonly kind: 'start'
   /** Owning domain. */
   readonly leadSessionId: LeadSessionId
   /** Activation to start. */
@@ -156,21 +158,63 @@ export interface ActivationStartPlan {
   readonly continuation: string | null
   /** Batch attribution. */
   readonly batchId: BatchId | null
+  /** Context strategy. */
+  readonly strategy: ActivationStrategy
+  /** The delegation message the Sidekick must execute. */
+  readonly objective: string
+  /** Selected same-domain communication records rendered for the target. */
+  readonly materials: readonly string[]
 }
 
-/** The native delivery effect one settled activation requires. */
-export interface CompletionDeliveryPlan {
+/** The native resume effect one committed same-batch handoff requires. */
+export interface ResumeActivationPlan {
+  /** Discriminant: this plan resumes an existing Sidekick Session. */
+  readonly kind: 'resume'
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Activation to resume. */
+  readonly activationId: ActivationId
+  /** Committed handoff. */
+  readonly handoffId: HandoffId
+  /** Journaled effect that must be confirmed with the native receipt. */
+  readonly effectId: EffectId
+  /** Execution generation the resume is valid under. */
+  readonly expectedEpoch: number
+  /** Existing Sidekick native Session. */
+  readonly sessionId: NativeSessionId
+  /** Sidekick preset the resumed Agent must mount, when the deployment has one. */
+  readonly preset: string | null
+  /** Route snapshot the resumed Agent keeps. */
+  readonly route: ModelRoute
+  /** Batch attribution. */
+  readonly batchId: BatchId | null
+  /** Handoff kind that requested the resume. */
+  readonly handoffKind: 'return_to_batch' | 'rework'
+  /** The Lead instruction the Sidekick receives. */
+  readonly instruction: string
+  /** Selected same-domain communication records rendered for the target. */
+  readonly materials: readonly string[]
+}
+
+/** The native delivery effect one settled report requires. */
+export interface ReportDeliveryPlan {
+  /** Discriminant: this plan delivers a Sidekick report to the Lead. */
+  readonly kind: 'deliver-report'
   /** Owning domain. */
   readonly leadSessionId: LeadSessionId
   /** Journaled effect that must be confirmed with the native receipt. */
   readonly effectId: EffectId
-  /** Completion handoff, when the Sidekick produced one. */
-  readonly handoffId: HandoffId | null
+  /** Report handoff. */
+  readonly handoffId: HandoffId
   /** Activation that settled. */
   readonly activationId: ActivationId
   /** Execution generation the delivery is valid under. */
   readonly expectedEpoch: number
-  /** Report text to deliver to the Lead. */
+  /** Report kind. */
+  readonly reportKind: 'escalate' | 'complete'
+  /** Batch attribution. */
+  readonly batchId: BatchId | null
+  /** Durable text delivered to the Lead. */
   readonly text: string
 }
 
@@ -178,11 +222,12 @@ export interface CompletionDeliveryPlan {
 export type BoundaryOutcome =
   | { readonly kind: 'none'; readonly reason: string }
   | { readonly kind: 'start-activation'; readonly plan: ActivationStartPlan }
+  | { readonly kind: 'resume-activation'; readonly plan: ResumeActivationPlan }
 
 /** What an activation settlement requires next. */
 export type SettlementOutcome =
   | { readonly kind: 'none'; readonly reason: string }
-  | { readonly kind: 'deliver-completion'; readonly plan: CompletionDeliveryPlan }
+  | { readonly kind: 'deliver-report'; readonly plan: ReportDeliveryPlan }
 
 /** One live activation the host must cancel on Stop. */
 export interface StoppedActivation {
@@ -226,16 +271,52 @@ export interface SidekickClaimRequest {
   readonly parentSessionId: string | undefined
   /** Preset this deployment mounts for Sidekicks, or null in a presetless test composition. */
   readonly expectedPreset: string | null
+  /** Why the Agent was created: a first activation or a same-batch resume. */
+  readonly source: 'startup' | 'resume' | 'clear' | 'compact'
 }
 
 /** A verified Sidekick binding. */
 export interface SidekickClaim {
   /** Role binding of the child. */
   readonly binding: RoleBindingRecord
-  /** Activation intent of the child. */
+  /** Current activation intent of the child. */
   readonly activation: ActivationIntentRecord
   /** Continuation material of the activation, when any. */
   readonly continuation: string | null
+  /** Whether this claim resumed an existing binding instead of binding a new Session. */
+  readonly resumed: boolean
+}
+
+/** One Lead Session observation reported by `agent/created`. */
+export interface LeadSessionObservation {
+  /** Domain key. */
+  readonly leadSessionId: LeadSessionId
+  /** Native Session that was created or resumed. */
+  readonly sessionId: NativeSessionId
+  /** Session header preset. */
+  readonly preset: string | undefined
+  /** Header parent Session, when this Session is a child of another. */
+  readonly parentSessionId: string | undefined
+  /** Native creation source. */
+  readonly source: 'startup' | 'resume' | 'clear' | 'compact'
+  /** Effective route of the live Agent, when the host resolved one. */
+  readonly route: ModelRoute | undefined
+}
+
+/** One batch decision outcome the Lead requested. */
+export interface BatchDecisionOutcome {
+  /** Batch the decision applied to. */
+  readonly batchId: BatchId
+  /** Resulting status. */
+  readonly status: 'accepted' | 'abandoned'
+}
+
+/** The user-task completion outcome. */
+export interface UserTaskCompletion {
+  /** Completed task. */
+  readonly userTaskId: UserTaskId
+  /** Resulting status. */
+  readonly status: 'accepted'
 }
 
 /** Read-only snapshot of one domain for tests and the projection. */
@@ -246,8 +327,10 @@ export interface DomainSnapshot {
   readonly collaboration: CollaborationRecord | null
   /** Role bindings. */
   readonly bindings: readonly RoleBindingRecord[]
+  /** User tasks. */
+  readonly userTasks: readonly import('@dsh-fusion-mode/contracts').UserTaskRecord[]
   /** Batches. */
-  readonly batches: readonly import('@dsh-fusion-mode/contracts').BatchRecord[]
+  readonly batches: readonly BatchRecord[]
   /** Activation intents. */
   readonly activations: readonly ActivationIntentRecord[]
   /** Handoff intents. */
@@ -262,6 +345,14 @@ export interface DomainSnapshot {
   readonly audit: readonly AuditEventRecord[]
 }
 
+/** One effect the coordinator must execute natively. */
+export interface PendingEffect {
+  /** Effect journal entry. */
+  readonly effectId: EffectId
+  /** Effect kind. */
+  readonly effectType: EffectType
+}
+
 /** Options of the durable coordinator. */
 export interface FusionCoordinatorOptions {
   /** Opened scoped repository. */
@@ -274,4 +365,42 @@ export interface FusionCoordinatorOptions {
   readonly nextSessionId?: () => string
   /** Entity id generator override for tests. */
   readonly generateId?: (prefix: string) => string
+  /** Declared model routing of the two roles. */
+  readonly routing?: FusionRoutingConfig
+  /** Sidekick preset the host mounts for a fresh or resumed child. */
+  readonly sidekickPreset?: string | null
+}
+
+/** Inputs of the Lead-only batch acceptance command. */
+export interface AcceptBatchRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: CollabBatchAcceptInput
+}
+
+/** Inputs of the Lead-only batch abandonment command. */
+export interface AbandonBatchRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: CollabBatchAbandonInput
+}
+
+/** Inputs of the Lead-only user-task completion command. */
+export interface CompleteUserTaskRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Short delivery summary. */
+  readonly summary: string
+}
+
+/** One trusted user input observed on the Lead Session. */
+export interface UserInputObservation {
+  /** Domain key. */
+  readonly leadSessionId: LeadSessionId
+  /** Lead Session that received the input. */
+  readonly sessionId: NativeSessionId
+  /** Short objective recorded from the input. */
+  readonly text: string
 }

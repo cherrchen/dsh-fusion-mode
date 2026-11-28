@@ -124,7 +124,7 @@ describe('native PTC composition (E2)', () => {
     const database = FusionDatabase.open({ path: databasePath })
     try {
       const store = new FusionStore(database)
-      expect(database.schemaVersion()).toBe(2)
+      expect(database.schemaVersion()).toBe(3)
       const rows = store.listEvidence(brandAs<'LeadSessionId'>('lead-evidence'))
       expect(rows.length).toBeGreaterThanOrEqual(1)
       expect(rows[0]).toMatchObject({ toolName: 'fixture_native_probe', status: 'success', leadSessionId: 'lead-evidence' })

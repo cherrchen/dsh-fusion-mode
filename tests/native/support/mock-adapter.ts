@@ -55,6 +55,9 @@ export function multiCallResponse(calls: readonly { id: string; name: string; ar
   return chunks
 }
 
+/** Reasoning efforts every scripted route advertises. */
+const SCRIPTED_EFFORTS = ['low', 'medium', 'high'] as const
+
 /** Scripted provider that records the real requests the loop assembled. */
 export class MockAdapter extends LlmAdapter {
   /** Every assembled request, in call order. */
@@ -79,7 +82,17 @@ export class MockAdapter extends LlmAdapter {
   }
 
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    return Promise.resolve({ provider, id: model, name: model })
+    return Promise.resolve({
+      provider,
+      id: model,
+      name: model,
+      // Every scripted route advertises the same selectable efforts so a test
+      // can prove per-role reasoning-effort routing on real assembled requests.
+      reasoning: {
+        efforts: SCRIPTED_EFFORTS.map(effort => ({ id: effort as never, name: effort })),
+        defaultEffort: 'medium' as never,
+      },
+    })
   }
 
   override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {

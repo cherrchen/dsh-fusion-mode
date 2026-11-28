@@ -171,9 +171,9 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
   // 4. A committed delegation whose start outcome is unknown must not look
   //    like a clean control transfer after a restart.
   for (const handoff of tx.handoffsInPhase('committed')) {
-    if (handoff.kind !== 'delegate') continue
+    if (handoff.kind !== 'delegate' && handoff.kind !== 'return_to_batch' && handoff.kind !== 'rework') continue
     tx.updateHandoff({ ...handoff, phase: 'uncertain', reason: 'native activation outcome unknown after host restart', updatedAt: stamp })
-    actions.push('committed delegation frozen as uncertain')
+    actions.push('committed activation handoff frozen as uncertain')
   }
 
   // 5. Activation intents whose native run cannot be live in this process.

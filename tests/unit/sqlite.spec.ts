@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -72,7 +72,7 @@ describe('private durable database (E1)', () => {
     const path = join(dir, 'state.sqlite')
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([1, 2])
+    expect(database.appliedMigrations).toEqual([1, 2, 3])
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(statSync(dir).mode & 0o777).toBe(0o700)
     // The domain tables are queried through the scoped store only.
@@ -87,7 +87,7 @@ describe('private durable database (E1)', () => {
     createV1Database(path)
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([2])
+    expect(database.appliedMigrations).toEqual([2, 3])
     const row = database.prepare('SELECT COUNT(*) AS count FROM ptc_tool_calls').get() as { count: number }
     expect(row.count).toBe(1)
     const legacy = database.prepare('SELECT session_id, lead_session_id FROM ptc_tool_calls').get() as { session_id: string; lead_session_id: string | null }
@@ -102,7 +102,7 @@ describe('private durable database (E1)', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
     const first = FusionDatabase.open({ path })
-    expect(first.appliedMigrations).toEqual([1, 2])
+    expect(first.appliedMigrations).toEqual([1, 2, 3])
     first.close()
     const second = open(path)
     expect(second.appliedMigrations).toEqual([])
@@ -175,6 +175,65 @@ describe('private durable database (E1)', () => {
     handles.pop()
     const second = open(path)
     expect(second.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
+  })
+
+  it('decouples native Sessions from a single activation in schema v3', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    const database = open(path)
+    const indexes = database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'activation_intents'").all() as { name: string }[]
+    expect(indexes.map(row => row.name)).toContain('activation_intents_active_unique')
+    // The M2 global uniqueness is gone; the partial index admits history but
+    // refuses two simultaneously effective activations of one Session.
+    database.prepare(`INSERT INTO collaborations (
+        lead_session_id, enabled, state_version, seq, epoch, phase, owner_session_id,
+        active_user_task_id, active_batch_id, pending_handoff_id, stop_requested, stop_reason,
+        reason_code, created_at, updated_at
+      ) VALUES ('lead-v3', 1, 1, 1, 1, 'idle', NULL, NULL, NULL, NULL, 0, NULL, NULL, ?, ?)`).run(
+      '2026-11-28T00:00:00.000Z', '2026-11-28T00:00:00.000Z',
+    )
+    const insert = (activationId: string, state: string): void => {
+      database.prepare(`INSERT INTO activation_intents (
+          lead_session_id, activation_id, native_session_id, source_session_id, role, strategy,
+          route_json, continuation_id, user_task_id, batch_id, handoff_id, epoch, state, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 'sidekick', 'fresh', '{}', NULL, NULL, NULL, NULL, 1, ?, ?, ?)`).run(
+        'lead-v3', activationId, 'sk-shared', 'lead-v3', state, '2026-11-28T00:00:00.000Z', '2026-11-28T00:00:00.000Z',
+      )
+    }
+    insert('act-1', 'delivered')
+    insert('act-2', 'delivered')
+    insert('act-3', 'started')
+    expect(() => insert('act-4', 'prepared')).toThrow()
+  })
+
+  it('refuses a lock whose ownership cannot be confirmed and takes over only a provably stale lock', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    const lockPath = `${path}.lock`
+    // An empty or partial write is not evidence that the previous owner exited.
+    writeFileSync(lockPath, '')
+    try {
+      FusionDatabase.open({ path })
+      throw new Error('expected the unreadable lock to be refused')
+    } catch (error) {
+      expect(error).toBeInstanceOf(StorageUnavailableError)
+      expect((error as StorageUnavailableError).reason).toBe('locked')
+      expect((error as StorageUnavailableError).message).toMatch(/unreadable/)
+    }
+    expect(existsSync(lockPath)).toBe(true)
+    // A parseable record naming a dead process is provably stale and may be
+    // taken over; the record carries a per-acquisition nonce.
+    writeFileSync(lockPath, JSON.stringify({ pid: 999999, nonce: 'stale-nonce', startedAt: '2026-11-28T00:00:00.000Z', databasePath: path }))
+    const database = open(path)
+    expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
+    const held = JSON.parse(readFileSync(lockPath, 'utf8')) as { pid: number; nonce: string }
+    expect(held.pid).toBe(process.pid)
+    expect(held.nonce).not.toBe('stale-nonce')
+    database.close()
+    handles.pop()
+    // Normal release removes the lock so a later open succeeds.
+    expect(existsSync(lockPath)).toBe(false)
+    expect(() => FusionDatabase.open({ path }).close()).not.toThrow()
   })
 
   it('rolls a failed migration back and leaves the previous version intact', () => {

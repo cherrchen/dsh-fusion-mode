@@ -8,7 +8,7 @@ function runCode(code: string, id: string): ReturnType<typeof toolCallResponse> 
   return toolCallResponse(id, 'run_code', { code, description: 'stop fixture' })
 }
 
-const DELEGATE = "return await tools.collab_handoff({ kind: 'delegate', message: 'run the long probe' })"
+const DELEGATE = "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'run the long probe' })"
 
 /** One PTC program that stays in flight on an inner tool call. */
 const LONG_PROGRAM = "const value = await tools.fixture_slow_probe({ label: 'in-flight' })\nreturn { value }"
@@ -39,7 +39,7 @@ describe('collaboration Stop propagation (E2, M2)', () => {
       script: [runCode(DELEGATE, 'call-delegate'), runCode(LONG_PROGRAM, 'call-long'), textResponse('never reached')],
       fixtureTools: [slowProbeTool(slow)],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
     })
     try {
       const lead = await harness.createLead('lead-stop')
@@ -88,7 +88,7 @@ describe('collaboration Stop propagation (E2, M2)', () => {
       script: [runCode(DELEGATE, 'call-delegate'), runCode(program, 'call-probe'), textResponse('never reached')],
       fixtureTools: [escalationProbeTool(effects)],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
       approvalAnswerer: request => answerer.answer(request),
     })
     try {

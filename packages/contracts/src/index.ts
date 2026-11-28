@@ -4,9 +4,9 @@
  * This package is deliberately dependency-free: it carries only the package
  * name, the Connection channel shared by the host and client halves, the
  * Fusion Mode identity, the role/tool vocabulary both faces must agree on, the
- * durable collaboration domain model, and the public service shape. Node,
- * React, and DSH SDK imports are forbidden here so both faces can depend on it
- * without pulling a runtime into the wrong side.
+ * durable collaboration domain model, the lifecycle/handoff/routing law, and
+ * the public service shape. Node, React, and DSH SDK imports are forbidden here
+ * so both faces can depend on it without pulling a runtime into the wrong side.
  *
  * @module @dsh-fusion-mode/contracts
  */
@@ -14,6 +14,9 @@
 export * from './ids.ts'
 export * from './domain.ts'
 export * from './errors.ts'
+export * from './lifecycle.ts'
+export * from './handoff.ts'
+export * from './routing.ts'
 
 import type { ExecutionPhase, FusionRole } from './domain.ts'
 
@@ -70,8 +73,23 @@ export const COLLAB_COMMUNICATE_TOOL = 'collab_communicate'
 /** The handoff tool: transfers control authority and concludes the caller's turn. */
 export const COLLAB_HANDOFF_TOOL = 'collab_handoff'
 
+/** The Lead-only batch acceptance tool. */
+export const COLLAB_BATCH_ACCEPT_TOOL = 'collab_batch_accept'
+
+/** The Lead-only batch abandonment tool. */
+export const COLLAB_BATCH_ABANDON_TOOL = 'collab_batch_abandon'
+
+/** The Lead-only user-task completion entry. */
+export const COLLAB_TASK_COMPLETE_TOOL = 'collab_task_complete'
+
 /** Every collaboration tool this plugin may register. */
-export const FUSION_COLLAB_TOOL_NAMES = [COLLAB_COMMUNICATE_TOOL, COLLAB_HANDOFF_TOOL] as const
+export const FUSION_COLLAB_TOOL_NAMES = [
+  COLLAB_COMMUNICATE_TOOL,
+  COLLAB_HANDOFF_TOOL,
+  COLLAB_BATCH_ACCEPT_TOOL,
+  COLLAB_BATCH_ABANDON_TOOL,
+  COLLAB_TASK_COMPLETE_TOOL,
+] as const
 
 /** One collaboration tool name. */
 export type FusionCollabToolName = typeof FUSION_COLLAB_TOOL_NAMES[number]
@@ -90,64 +108,6 @@ export interface CollabCommunicateOutput {
   readonly recordRef: string
   /** Monotonic per-domain sequence of the record. */
   readonly seq: number
-}
-
-/** Handoff kinds M1/M2 accept through the model tool. */
-export const COLLAB_HANDOFF_KINDS = ['delegate', 'complete'] as const
-
-/** One accepted handoff kind. */
-export type CollabHandoffKind = typeof COLLAB_HANDOFF_KINDS[number]
-
-/** Handoff request accepted by `collab_handoff`. */
-export interface CollabHandoffInput {
-  /** `delegate` starts a Sidekick; `complete` returns control to the Lead. */
-  readonly kind: CollabHandoffKind
-  /** Human-readable instruction or result summary retained with the intent. */
-  readonly message: string
-  /** Optional continuation material for the target Sidekick (delegate only). */
-  readonly continuation?: string
-  /** Optional communication records to carry across the boundary. */
-  readonly communicationRefs?: readonly string[]
-}
-
-/** Result reported to the handing-off model. */
-export interface CollabHandoffOutput {
-  /** Stable identity of the committed (or prepared) handoff intent. */
-  readonly handoffId: string
-  /** Accepted kind. */
-  readonly kind: CollabHandoffKind
-  /** Whether the intent was accepted. A rejected handoff never transfers control. */
-  readonly accepted: boolean
-}
-
-/** How a fresh Sidekick receives context. */
-export const FUSION_ACTIVATION_STRATEGIES = ['fresh', 'continue'] as const
-
-/** One activation strategy. */
-export type FusionActivationStrategy = typeof FUSION_ACTIVATION_STRATEGIES[number]
-
-/**
- * The deterministic first-activation binding of one Sidekick Session.
- *
- * The host creates this record BEFORE the child Agent exists and keys it by the
- * reserved Session id, so the child's first prompt assembly reads an explicit
- * binding instead of inferring a Batch from global state.
- */
-export interface FusionActivation {
-  /** Reserved native Session id of the Sidekick. */
-  readonly sessionId: string
-  /** The user-visible Lead Session this collaboration domain belongs to. */
-  readonly leadSessionId: string
-  /** Role of this activation. */
-  readonly role: FusionRole
-  /** Strategy chosen for this activation. */
-  readonly strategy: FusionActivationStrategy
-  /** Model route the child must run under. */
-  readonly route: { readonly provider?: string; readonly model?: string; readonly reasoningEffort?: string }
-  /** Optional continuation material injected as a system-prompt section. */
-  readonly continuation?: string
-  /** Optional task identifier this activation belongs to. */
-  readonly taskId?: string
 }
 
 /** The role identity reported to the client for one Session. */

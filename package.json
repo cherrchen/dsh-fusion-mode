@@ -26,7 +26,10 @@
     "verify:all": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm smoke && pnpm pack:check && pnpm smoke:packed",
     "hooks:install": "node scripts/install-lefthook.mjs",
     "e2e:m1": "node scripts/e2e/m1-web.mjs",
-    "e2e:m2": "node scripts/m2/cross-process.mjs"
+    "e2e:m2": "node scripts/m2/cross-process.mjs",
+    "e2e:m3:lock": "node scripts/m3/lock-process.mjs",
+    "e2e:m3": "node scripts/e2e/m3-web.mjs",
+    "e2e:m3:headless": "node scripts/e2e/m3-headless.mjs"
   },
   "license": "MIT",
   "devDependencies": {

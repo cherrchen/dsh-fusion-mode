@@ -8,7 +8,7 @@ function runCode(code: string, id: string): ReturnType<typeof toolCallResponse> 
   return toolCallResponse(id, 'run_code', { code, description: 'approval fixture' })
 }
 
-const DELEGATE = "return await tools.collab_handoff({ kind: 'delegate', message: 'run the approval probe' })"
+const DELEGATE = "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'run the approval probe' })"
 
 /** Program that calls the escalating fixture tool and reports its model-facing value. */
 function probeProgram(): string {
@@ -57,7 +57,7 @@ describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
       ],
       fixtureTools: [escalationProbeTool(effects)],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
       approvalAnswerer: request => answerer.answer(request),
     })
     try {
@@ -89,7 +89,7 @@ describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
       heldAsk.resolve('allowed-once')
       await until(() => effects.executed === 1, 'probe executed after allow-once')
       await until(() => harness.service.snapshot('lead-approval')?.collaboration?.phase === 'sidekick-active', 'sidekick-active after the decision')
-      await until(() => harness.adapter.requests.length >= 4, 'child and lead resumes')
+      await until(() => harness.adapter.requests.length >= 3, 'child handled the decision')
       const probeDispatch = harness.events
         .filter(entry => entry.event.type === 'tool/ptc-dispatch')
         .map(entry => entry.event.data as { name: string; isError: boolean })
@@ -112,7 +112,7 @@ describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
       ],
       fixtureTools: [escalationProbeTool(effects)],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
       approvalAnswerer: request => answerer.answer(request),
     })
     try {
@@ -120,7 +120,7 @@ describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
       ask(lead, 'delegate the approval probe')
       await until(() => answerer.asks.length === 1, 'native approval ask')
       answerer.asks[0]!.resolve('rejected')
-      await until(() => harness.adapter.requests.length >= 4, 'child continues after denial')
+      await until(() => harness.adapter.requests.length >= 3, 'child continues after denial')
       expect(effects.executed).toBe(0)
       const probeDispatch = harness.events
         .filter(entry => entry.event.type === 'tool/ptc-dispatch')
@@ -148,7 +148,7 @@ describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
       ],
       fixtureTools: [escalationProbeTool(effects)],
       sidekickPreset: null,
-      sidekickRoute: { provider: 'mock', model: 'mock-sidekick' },
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
       approvalBridge: 'hold',
     })
     try {

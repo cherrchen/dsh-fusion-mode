@@ -6,7 +6,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import * as Mode from '../../packages/host/src/mode.ts'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import { mountCompat } from '../support/compat.ts'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionModeService, { parseConfig as parseServiceConfig } from '../../packages/host/src/service.ts'
 
 /** A structural stand-in for the preset registry: registration is what is under test. */
 class FakePresetRegistry extends Service {
@@ -55,16 +55,22 @@ afterAll(() => {
 
 describe('Fusion Mode registration', () => {
   it('registers both presets with the native registry and retires them on unload', async () => {
-    const { ctx, registry } = await mountMode({ sidekick: { provider: 'mock', model: 'mock-sidekick', reasoningEffort: 'low' } })
+    const { ctx, registry } = await mountMode(undefined)
     expect(registry.definitions.map(definition => definition.id)).toEqual(['fusion', 'fusion-sidekick'])
     const leadTools = registry.definitions[0]?.plugins.find(row => row.id === 'collab-tools')
-    expect(leadTools?.config).toEqual({ role: 'lead', sidekickRoute: { provider: 'mock', model: 'mock-sidekick', reasoningEffort: 'low' } })
+    expect(leadTools?.config).toEqual({ role: 'lead' })
     await ctx.fiber.dispose()
     expect(registry.disposed).toEqual(['fusion-sidekick', 'fusion'])
   })
 
-  it('fails loudly on a malformed route instead of silently dropping it', async () => {
-    await expect(mountMode({ sidekick: { model: 42 } })).rejects.toThrow(/sidekick.model/)
+  it('refuses routing on the mode row and validates it on the service row', async () => {
+    // M1 accepted \`sidekick\` here; M3 has one routing authority, so a stale
+    // configuration must fail loudly instead of running the Sidekick elsewhere.
+    await expect(mountMode({ sidekick: { provider: 'mock', model: 'mock-sidekick' } })).rejects.toThrow(/routing now belongs/)
     await expect(mountMode('nope')).rejects.toThrow(/mapping/)
+    expect(() => parseServiceConfig({ routing: { sidekick: { model: 'mock-sidekick' } } })).toThrow(/sidekick must name both provider and model/)
+    expect(() => parseServiceConfig({ routing: { sidekick: { provider: 'mock', model: 42 } } })).toThrow(/sidekick.model/)
+    expect(parseServiceConfig({ routing: { sidekick: { provider: 'mock', model: 'mock-sidekick', reasoningEffort: 'low' } } }))
+      .toMatchObject({ routing: { sidekick: { reasoningEffort: 'low' } } })
   })
 })

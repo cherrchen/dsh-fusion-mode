@@ -87,12 +87,11 @@ async function seed(coordinator: FusionCoordinator): Promise<Record<string, unkn
   })
   const delegation = await coordinator.prepareHandoff({
     actor,
-    input: { kind: 'delegate', message: 'do the cross-process batch', continuation: 'CP-CONTINUATION exact notes' },
+    input: { kind: 'delegate', strategy: 'fresh', message: 'do the cross-process batch' },
     route: { provider: 'mock', model: 'mock-sidekick' },
-    strategy: 'continue',
     context: {
       operationKey: brandAs<'OperationKey'>(handoffKey(LEAD, DELEGATE_ROOT)),
-      payloadHash: hashPayload({ kind: 'delegate', message: 'do the cross-process batch' }),
+      payloadHash: hashPayload({ kind: 'delegate', strategy: 'fresh', message: 'do the cross-process batch' }),
       rootCallId: DELEGATE_ROOT,
       callId: DELEGATE_ROOT + ':ptc:1',
     },
@@ -104,7 +103,10 @@ async function seed(coordinator: FusionCoordinator): Promise<Record<string, unkn
     reason: null,
   })
   if (boundary.kind !== 'start-activation') throw new Error('the delegation did not reach its start boundary')
-  await coordinator.beginActivationStart({ leadSessionId: actor.leadSessionId, activationId: boundary.plan.activationId })
+  if (await coordinator.prepareActivationStart({ leadSessionId: actor.leadSessionId, activationId: boundary.plan.activationId }) === null) {
+    throw new Error('the activation is no longer startable')
+  }
+  if (coordinator.markStartSentSync(boundary.plan.activationId) === null) throw new Error('the start effect was not sent')
   await coordinator.activationStarted({
     leadSessionId: actor.leadSessionId,
     activationId: boundary.plan.activationId,
@@ -125,7 +127,7 @@ async function seed(coordinator: FusionCoordinator): Promise<Record<string, unkn
   })
   const completion = await coordinator.prepareHandoff({
     actor: sidekickActor,
-    input: { kind: 'complete', message: 'batch finished', continuation: 'CP-COMPLETION implementation notes' },
+    input: { kind: 'complete', message: 'batch finished', continuation: { prompt: 'CP-COMPLETION implementation notes' } },
     context: {
       operationKey: brandAs<'OperationKey'>(handoffKey(LEAD, COMPLETE_ROOT)),
       payloadHash: hashPayload({ kind: 'complete', message: 'batch finished' }),
@@ -146,8 +148,9 @@ async function seed(coordinator: FusionCoordinator): Promise<Record<string, unkn
     report: 'cross-process batch completed',
     stopReason: 'completed',
   })
-  if (settlement.kind !== 'deliver-completion') throw new Error('the settled activation did not require delivery')
-  await coordinator.completionDelivered({
+  if (settlement.kind !== 'deliver-report') throw new Error('the settled activation did not require delivery')
+  if (coordinator.markReportSentSync(settlement.plan.effectId) === null) throw new Error('the report delivery could not be sent')
+  await coordinator.reportDelivered({
     leadSessionId: actor.leadSessionId,
     effectId: settlement.plan.effectId,
     receipt: 'native-message-process-1',
@@ -187,12 +190,11 @@ async function crashBetweenSendAndReceipt(coordinator: FusionCoordinator): Promi
   const actor = { leadSessionId: brandAs<'LeadSessionId'>(LEAD), sessionId: lead, role: 'lead' as const, epoch: authority.epoch }
   const delegation = await coordinator.prepareHandoff({
     actor,
-    input: { kind: 'delegate', message: 'start then die' },
-    route: {},
-    strategy: 'fresh',
+    input: { kind: 'delegate', strategy: 'fresh', message: 'start then die' },
+    route: { provider: 'mock', model: 'mock-sidekick' },
     context: {
       operationKey: brandAs<'OperationKey'>(handoffKey(LEAD, DELEGATE_ROOT)),
-      payloadHash: hashPayload({ kind: 'delegate', message: 'start then die' }),
+      payloadHash: hashPayload({ kind: 'delegate', strategy: 'fresh', message: 'start then die' }),
       rootCallId: DELEGATE_ROOT,
       callId: DELEGATE_ROOT + ':ptc:1',
     },
@@ -204,7 +206,10 @@ async function crashBetweenSendAndReceipt(coordinator: FusionCoordinator): Promi
     reason: null,
   })
   if (boundary.kind !== 'start-activation') throw new Error('the delegation did not reach its start boundary')
-  await coordinator.beginActivationStart({ leadSessionId: actor.leadSessionId, activationId: boundary.plan.activationId })
+  if (await coordinator.prepareActivationStart({ leadSessionId: actor.leadSessionId, activationId: boundary.plan.activationId }) === null) {
+    throw new Error('the activation is no longer startable')
+  }
+  if (coordinator.markStartSentSync(boundary.plan.activationId) === null) throw new Error('the start effect was not sent')
   return { lead: LEAD, activationId: String(boundary.plan.activationId), sidekickSessionId: String(boundary.plan.sessionId) }
 }
 
@@ -302,12 +307,11 @@ async function main(): Promise<void> {
       check('communication replay is idempotent', replay.recordRef === expected.communicationRecordRef && replay.seq === expected.communicationSeq, replay)
       const handoffReplay = await coordinator.prepareHandoff({
         actor,
-        input: { kind: 'delegate', message: 'do the cross-process batch', continuation: 'CP-CONTINUATION exact notes' },
+        input: { kind: 'delegate', strategy: 'fresh', message: 'do the cross-process batch' },
         route: { provider: 'mock', model: 'mock-sidekick' },
-        strategy: 'continue',
         context: {
           operationKey: brandAs<'OperationKey'>(String(expected.delegationOperationKey)),
-          payloadHash: hashPayload({ kind: 'delegate', message: 'do the cross-process batch' }),
+          payloadHash: hashPayload({ kind: 'delegate', strategy: 'fresh', message: 'do the cross-process batch' }),
           rootCallId: DELEGATE_ROOT,
           callId: DELEGATE_ROOT + ':ptc:1',
         },

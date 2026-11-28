@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 2
+export const FUSION_SCHEMA_VERSION = 3
 
 /** One schema migration step. */
 export interface Migration {
@@ -308,10 +308,37 @@ function applyV2(db: DatabaseSync): void {
   `)
 }
 
+
+/**
+ * Decouple a Native Session from a single Activation and record the handoff
+ * strategy.
+ *
+ * M2 made `activation_intents.native_session_id` globally unique, which fits a
+ * one-shot Sidekick but cannot express "the same Sidekick runs another
+ * Activation inside the same batch". v3 replaces that constraint with a partial
+ * unique index over the active states, so a Session may accumulate delivered
+ * history while never holding two effective Activations at once. Existing rows
+ * are preserved unchanged; the new `handoffs.strategy` column is backfilled from
+ * the recorded continuation.
+ */
+function applyV3(db: DatabaseSync): void {
+  db.exec(`
+    DROP INDEX IF EXISTS activation_intents_native_unique;
+    CREATE INDEX IF NOT EXISTS activation_intents_session ON activation_intents (native_session_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS activation_intents_active_unique
+      ON activation_intents (native_session_id)
+      WHERE state IN ('prepared', 'starting', 'started');
+    ALTER TABLE handoffs ADD COLUMN strategy TEXT NOT NULL DEFAULT 'fresh';
+    UPDATE handoffs SET strategy = CASE WHEN continuation_id IS NULL THEN 'fresh' ELSE 'continue' END;
+    ALTER TABLE effects ADD COLUMN payload_text TEXT;
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
   { version: 2, description: 'durable collaboration domain', apply: applyV2 },
+  { version: 3, description: 'multi-activation lifecycle and handoff strategy', apply: applyV3 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */
