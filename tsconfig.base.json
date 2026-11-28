@@ -30,6 +30,15 @@
       "@dsh-fusion-mode/host/service": [
         "./packages/host/src/service.ts"
       ],
+      "@dsh-fusion-mode/host/mode": [
+        "./packages/host/src/mode.ts"
+      ],
+      "@dsh-fusion-mode/host/role": [
+        "./packages/host/src/role-row.ts"
+      ],
+      "@dsh-fusion-mode/host/collab-tools": [
+        "./packages/host/src/collab-tools-row.ts"
+      ],
       "@dsh-fusion-mode/client": [
         "./packages/client/src/index.ts"
       ]

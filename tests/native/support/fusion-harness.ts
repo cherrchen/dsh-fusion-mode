@@ -1,0 +1,298 @@
+/**
+ * Native-testkit harness for the Fusion Mode seams.
+ *
+ * Everything here is the production harness: the real agent loop, the real
+ * registries, the real tool pipeline, the real PTC Node runtime and executor,
+ * the real approval service and the real subagent manager. Only the LLM
+ * provider is scripted ({@link MockAdapter}), so a passing assertion is
+ * evidence about the pinned harness rather than about a stub.
+ *
+ * @module tests/native/support/fusion-harness
+ */
+
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from '@deepseek-ai/cordis'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
+import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import SubagentRuntime from '@deepseek-ai/dsh-subagent'
+import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
+import FileSystem from '@deepseek-ai/dsh-fs-local'
+import Subprocess from '@deepseek-ai/dsh-subprocess-local'
+import Sandbox from '@deepseek-ai/dsh-sandbox-local'
+import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
+import ApprovalService from '@deepseek-ai/dsh-user-approval'
+import NodeRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
+import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import type {} from '@deepseek-ai/dsh-system-prompt'
+import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
+import { mountCompat } from '../../support/compat.ts'
+import DshFusionModeService from '../../../packages/host/src/service.ts'
+import { collabToolDefinitions } from '../../../packages/host/src/tools.ts'
+import type { SidekickRoute } from '../../../packages/host/src/presets.ts'
+
+/** What the fixture escalation probe observed. */
+export interface ProbeEffects {
+  /** Number of probe bodies that ran after a granted approval. */
+  executed: number
+}
+
+/** Options of one Fusion testkit session. */
+export interface FusionHarnessOptions {
+  /** Scripted provider responses, consumed in call order. */
+  readonly script: readonly ScriptStep[]
+  /**
+   * Sandbox mode the PTC runtime runs under.
+   *
+   * The default is `danger-full-access` because this test tier runs INSIDE the
+   * DSH host sandbox on macOS: applying a second `sandbox-exec` profile fails
+   * with `sandbox_apply: Operation not permitted`, so a confining mode cannot
+   * execute here. The confinement path itself is a platform concern re-run
+   * outside a nested sandbox; the harness reports the mode it used so evidence
+   * never claims a confining run it did not perform.
+   */
+  readonly sandboxMode?: SandboxMode
+  /** Additional fixture tools registered before the agent starts. */
+  readonly fixtureTools?: readonly ToolDefinition[]
+  /** Provider route the scripted adapter registers; defaults to `mock`. */
+  readonly provider?: string
+  /** Agent preset the Sidekick mounts; omit for the shipped preset, `null` for host composition. */
+  readonly sidekickPreset?: string | null
+  /** Route the Lead's delegation hands to the Sidekick. */
+  readonly sidekickRoute?: SidekickRoute
+  /** Optional answerer standing in for the composed native client answerer. */
+  readonly approvalAnswerer?: (request: ApprovalRequest) => Promise<ApprovalOutcome> | ApprovalOutcome
+  /** Ask the host to claim Sidekick approvals for the programmatic bridge instead. */
+  readonly approvalBridge?: 'native' | 'hold'
+  /** Private SQLite path for the durable evidence mirror. */
+  readonly evidenceDbPath?: string
+}
+
+/** A mounted Fusion testkit with the context, adapter and agents it owns. */
+export interface FusionHarness {
+  /** Owning context; disposing it unwinds every service and Agent. */
+  readonly ctx: Context
+  /** The scripted provider and the requests it recorded. */
+  readonly adapter: MockAdapter
+  /** Every durable Session event observed, in arrival order. */
+  readonly events: { sessionId: string; session: Session; event: SessionEvent }[]
+  /** Temporary workspace the PTC runtime runs in. */
+  readonly workspaceRoot: string
+  /** The host collaboration service. */
+  readonly service: DshFusionModeService
+  /** Create one Fusion Lead Agent under this composition. */
+  createLead(id: string): Promise<Agent>
+  /** Dispose the context and remove the temporary workspace. */
+  dispose(): Promise<void>
+}
+
+/**
+ * Mount the Fusion composition and return the harness handle.
+ * @param options - scripted responses and composition choices.
+ * @returns the mounted harness.
+ */
+export async function mountFusionHarness(options: FusionHarnessOptions): Promise<FusionHarness> {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'fusion-mode-m1-'))
+  const ctx = new Context()
+  const events: FusionHarness['events'] = []
+
+  await ctx.plugin(FileSystem)
+  await ctx.plugin(Subprocess)
+  await ctx.plugin(Sandbox)
+  await mountAgentLoopTestDependencies(ctx, {
+    workingDirectory: true,
+    systemPrompt: { personaPrefix: '' },
+    tools: { mode: 'ptc' },
+  })
+  await ctx.plugin(SandboxPolicy, {
+    mode: options.sandboxMode ?? 'danger-full-access',
+    workspaceRoot,
+  })
+  await ctx.plugin(NodeRuntime, { executionMode: 'per-call', timeoutMs: 30_000, maxTimeoutMs: 30_000 })
+  await ctx.plugin(JsonlSessionPersistence, { root: join(workspaceRoot, 'sessions') })
+  await ctx.plugin(ApprovalService, { policy: 'ask' })
+  await ctx.plugin(SubagentRuntime, {})
+  await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
+
+  await mountCompat(ctx)
+  await ctx.plugin(DshFusionModeService, {
+    ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
+    ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
+    ...options.evidenceDbPath === undefined ? {} : { evidenceDbPath: options.evidenceDbPath },
+  })
+
+  const adapter = new MockAdapter(options.script, options.provider ?? 'mock')
+  ctx.llm.registerAdapter([adapter.providerName], adapter)
+
+  for (const definition of options.fixtureTools ?? []) ctx.tools.register(definition)
+  const collabConfig = options.sidekickRoute === undefined
+    ? { role: 'lead' as const }
+    : { role: 'lead' as const, sidekickRoute: options.sidekickRoute }
+  for (const definition of collabToolDefinitions(ctx.dshFusionMode, collabConfig)) ctx.tools.register(definition)
+
+  if (options.approvalAnswerer !== undefined) {
+    // Stands in for the Web Gateway's answerer, which forwards the request to
+    // the connected client and settles the native outcome when the user decides.
+    ctx.on('approval/request', (request) => Promise.resolve(options.approvalAnswerer!(request)))
+  }
+
+  ctx.on('session/event', (session, event) => {
+    events.push({ sessionId: String(session.id), session, event })
+  })
+
+  await mountAgentLoopTestHarness(ctx)
+
+  return {
+    ctx,
+    adapter,
+    events,
+    workspaceRoot,
+    service: ctx.dshFusionMode,
+    async createLead(id: string): Promise<Agent> {
+      const handle = await ctx.agents.create({
+        sessionId: id as SessionId,
+        meta: { cwd: workspaceRoot },
+        agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
+      })
+      return handle.agent
+    },
+    async dispose(): Promise<void> {
+      await ctx.fiber.dispose()
+      await rm(workspaceRoot, { recursive: true, force: true })
+    },
+  }
+}
+
+/**
+ * Queue one ordinary user turn on an Agent.
+ * @param agent - target Agent.
+ * @param text - user text.
+ */
+export function ask(agent: Agent, text: string): void {
+  agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+}
+
+/**
+ * Wait until a predicate holds, polling the live state.
+ * @param predicate - condition to await.
+ * @param label - failure label.
+ */
+export async function until(predicate: () => boolean, label = 'condition'): Promise<void> {
+  for (let index = 0; index < 6000 && !predicate(); index += 1) await new Promise(resolve => setTimeout(resolve, 1))
+  if (!predicate()) throw new Error(`timed out waiting for ${label}`)
+}
+
+/**
+ * Read the concatenated text of one assembled provider request.
+ * @param request - assembled request recorded by the adapter.
+ * @returns the text content of every message.
+ */
+export function assembledText(request: GenerateOptions): string {
+  return requestText(request)
+}
+
+/**
+ * One ordinary fixture tool used to prove a native tool and a collaboration
+ * tool can run inside the same PTC program.
+ * @param record - receives every argument object the tool body saw.
+ * @returns the tool definition.
+ */
+export function nativeProbeTool(record: { calls: unknown[] }): ToolDefinition {
+  return defineTool({
+    name: 'fixture_native_probe',
+    description: 'Harmless fixture tool standing in for an ordinary native tool.',
+    parameters: { value: { type: 'string', required: true } },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    execute(args) {
+      record.calls.push(args)
+      return Promise.resolve(`native:${args.value}`)
+    },
+  })
+}
+
+/**
+ * Fixture tool that stays in flight until its caller's signal aborts, so a stop
+ * test can prove the cancellation reached an inner PTC tool call.
+ * @param record - receives whether the body started and how it ended.
+ * @returns the tool definition.
+ */
+export function slowProbeTool(record: { started: number; aborted: number }): ToolDefinition {
+  return defineTool({
+    name: 'fixture_slow_probe',
+    description: 'Harmless fixture tool that stays in flight until cancelled.',
+    parameters: { label: { type: 'string', required: true } },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    execute(_args, exec) {
+      record.started += 1
+      return new Promise<string>((resolve) => {
+        const finish = (): void => {
+          record.aborted += 1
+          resolve('aborted')
+        }
+        if (exec.signal.aborted) {
+          finish()
+          return
+        }
+        exec.signal.addEventListener('abort', finish, { once: true })
+      })
+    },
+  })
+}
+
+/**
+ * Fixture tool that requests a one-shot sandbox escalation through the native
+ * permission chain.
+ *
+ * It calls the same `approveEscalation` helper the shipped bash and filesystem
+ * tools call, so the test exercises the production approval chain without
+ * depending on a shell or a platform confinement backend.
+ * @param effects - probe accounting.
+ * @returns the tool definition.
+ */
+export function escalationProbeTool(effects: ProbeEffects): ToolDefinition {
+  return defineTool({
+    name: 'fixture_escalation_probe',
+    description: 'Harmless probe that asks the native permission chain for a one-shot escalation.',
+    parameters: { justification: { type: 'string', required: true } },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args, exec) {
+      const agent = exec.agent
+      if (agent === undefined) throw new Error('fixture_escalation_probe requires an agent')
+      const { approveEscalation } = await import('@deepseek-ai/dsh-sandbox')
+      const granted = await approveEscalation(
+        {
+          requestedMode: 'danger-full-access',
+          justification: args.justification,
+          effectiveMode: 'workspace-write',
+          subject: 'probe operation',
+        },
+        {
+          approver: agent.ctx.get('approval'),
+          agent,
+          callId: String(exec.callId),
+          toolName: exec.name,
+          signal: exec.signal,
+        },
+      )
+      effects.executed += 1
+      return `granted:${granted}`
+    },
+  })
+}

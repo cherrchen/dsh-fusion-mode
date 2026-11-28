@@ -19,6 +19,18 @@
       "types": "./dist/service.d.ts",
       "default": "./dist/service.js"
     },
+    "./mode": {
+      "types": "./dist/mode.d.ts",
+      "default": "./dist/mode.js"
+    },
+    "./role": {
+      "types": "./dist/role-row.d.ts",
+      "default": "./dist/role-row.js"
+    },
+    "./collab-tools": {
+      "types": "./dist/collab-tools-row.d.ts",
+      "default": "./dist/collab-tools-row.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -130,10 +130,18 @@ describe('host-service package inspection', () => {
     }
   })
 
-  it('declares no runtime-loaded optional packages yet', () => {
-    // If the plugin later dynamically imports an optional peer, move it here and
-    // add a test proving that the copy inside this tree testifies.
-    expect(RUNTIME_OPTIONAL_PACKAGES).toEqual([])
+  it('declares the runtime-loaded optional packages, whose resolvable copy testifies', () => {
+    // These peers are loaded by this plugin through dynamic `import()`, so the
+    // copy Node resolves for this module is the copy that would execute — even
+    // inside the plugin's own dev tree. That is exactly why they are not
+    // host-service packages.
+    expect([...RUNTIME_OPTIONAL_PACKAGES].sort()).toEqual([
+      '@deepseek-ai/dsh-llm',
+      '@deepseek-ai/dsh-user-approval',
+    ])
+    for (const name of RUNTIME_OPTIONAL_PACKAGES) {
+      expect(readInstalledVersion(name), `${name} must resolve from the plugin module`).toBeTypeOf('string')
+    }
   })
 })
 

@@ -67,6 +67,7 @@ export const REQUIRED_CORE_PACKAGES = [
  */
 export const OPTIONAL_CORE_PACKAGES = [
   '@deepseek-ai/dsh-agent-instructions',
+  '@deepseek-ai/dsh-agent-preset-registry',
   '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/dsh-client-locale',
   '@deepseek-ai/dsh-client-store',
@@ -76,6 +77,10 @@ export const OPTIONAL_CORE_PACKAGES = [
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-commands',
   '@deepseek-ai/dsh-llm',
+  '@deepseek-ai/dsh-subagent',
+  '@deepseek-ai/dsh-system-prompt',
+  '@deepseek-ai/dsh-tool-executor-ptc',
+  '@deepseek-ai/dsh-user-approval',
   '@deepseek-ai/dsh-util-values',
 ] as const
 
@@ -86,10 +91,13 @@ export const OPTIONAL_CORE_PACKAGES = [
  * private copy inside this package's own tree genuinely loads, and a version
  * that disagrees with the host is a real mixed installation, not a phantom.
  *
- * The plugin loads none of them today. If it later dynamically imports an
- * optional peer, list it here instead of in {@link HOST_SERVICE_PACKAGES}.
+ * The plugin dynamically imports them only from a mounted row, so an absent
+ * package degrades that feature instead of failing the plugin.
  */
-export const RUNTIME_OPTIONAL_PACKAGES = [] as const
+export const RUNTIME_OPTIONAL_PACKAGES = [
+  '@deepseek-ai/dsh-llm',
+  '@deepseek-ai/dsh-user-approval',
+] as const
 
 /**
  * The optional packages this plugin consumes only as mounted host services or
@@ -103,6 +111,7 @@ export const RUNTIME_OPTIONAL_PACKAGES = [] as const
  */
 export const HOST_SERVICE_PACKAGES = [
   '@deepseek-ai/dsh-agent-instructions',
+  '@deepseek-ai/dsh-agent-preset-registry',
   '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/dsh-client-locale',
   '@deepseek-ai/dsh-client-store',
@@ -111,7 +120,9 @@ export const HOST_SERVICE_PACKAGES = [
   '@deepseek-ai/dsh-client-ui-sidebar',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-commands',
-  '@deepseek-ai/dsh-llm',
+  '@deepseek-ai/dsh-subagent',
+  '@deepseek-ai/dsh-system-prompt',
+  '@deepseek-ai/dsh-tool-executor-ptc',
   '@deepseek-ai/dsh-util-values',
 ] as const
 

@@ -54,10 +54,11 @@ describe('bundle declaration', () => {
 })
 
 describe('inserted rows', () => {
-  it('inserts the compat gate, the service host half, and the client-graph anchor', () => {
+  it('inserts the compat gate, the service host half, the Fusion Mode and the client-graph anchor', () => {
     expect(inserted.map(row => row.id)).toEqual([
       'dsh-fusion-mode-compat',
       'dsh-fusion-mode-service',
+      'dsh-fusion-mode-mode',
       'dsh-fusion-mode-client',
     ])
   })
@@ -66,7 +67,7 @@ describe('inserted rows', () => {
     const ids = inserted.map(row => row.id)
     const gate = ids.indexOf('dsh-fusion-mode-compat')
     expect(gate).toBe(0)
-    for (const gated of ['dsh-fusion-mode-service']) {
+    for (const gated of ['dsh-fusion-mode-service', 'dsh-fusion-mode-mode']) {
       expect(ids.indexOf(gated), `${gated} must come after the gate`).toBeGreaterThan(gate)
     }
   })

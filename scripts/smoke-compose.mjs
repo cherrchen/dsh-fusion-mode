@@ -31,6 +31,8 @@ const INSERTED = [
   'dsh-fusion-mode-compat',
   // The plugin's host-side owner.
   'dsh-fusion-mode-service',
+  // The Fusion Mode: two agent presets registered through the native registry.
+  'dsh-fusion-mode-mode',
   // The client-graph anchor: mounted at the bare package name so the web
   // client-module scan reads this package's `dsh.client` declaration.
   'dsh-fusion-mode-client',

@@ -1,45 +1,75 @@
 /**
  * Browser half of the dsh-fusion-mode plugin.
  *
- * Everything the browser surface needs arrives through services the
- * composition already provides — `slots` to contribute, `locale` for its copy,
- * and `connection` for the channel to the host half.
+ * M1 establishes the client-module seam, not the final Fusion UI: the Web
+ * client-module scan mounts this module from the bare-package-name loader row,
+ * and the module registers its own locale namespace through the real client
+ * locale service. That proves the end-to-end client path (bundle shape → client
+ * graph row → Cordis plugin in the browser → a client service registration)
+ * without freezing a layout the M7 review owns.
  *
- * `slots.inject` is the soft seam: a contribution registers only when the
- * sidebar declares that slot, so a runtime whose sidebar surface differs
- * simply shows no contribution instead of failing the client graph.
- *
- * The module stays a valid client row before a surface exists: the bare-name
- * loader row exists so `lib/client.js` reaches the browser, and an empty apply
- * is the honest shape while no slot contribution exists.
+ * The Fusion Mode's user-visible surface in M1 is delivered by the shipped
+ * client plugins the mode composes through the native preset registry: the
+ * agent-preset selector lists `Fusion`, and the subagent catalog surfaces the
+ * Sidekick Session with its activity. A dedicated role view, Sidekick approval
+ * panel and collaboration Stop control are M7 work; an out-of-tree client
+ * cannot add a Remote endpoint (the client Remote surface comes from generated
+ * artifacts), which is recorded as a prerequisite in the M1 completion report.
  *
  * @module dsh-fusion-mode/client
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-// Type-only: the CLIENT faces that publish `ctx.slots` / `ctx.locale` /
-// `ctx.connection` on the browser context.
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
+// Type-only: the CLIENT face that publishes `ctx.locale` on the browser context.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-connection/client'
 
-export { CHANNEL, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
+/** Controlled vocabulary of this module's copy. */
+export interface FusionClientStrings {
+  /** Name of the collaboration mode. */
+  modeLabel: string
+  /** Lead role label. */
+  leadLabel: string
+  /** Sidekick role label. */
+  sidekickLabel: string
+}
+
+/** Locale namespace owned by this plugin. */
+export const LOCALE_NAMESPACE = 'fusion'
+
+/** English dictionary. */
+export const en: FusionClientStrings = {
+  modeLabel: 'Fusion',
+  leadLabel: 'Lead',
+  sidekickLabel: 'Sidekick',
+}
+
+/** Chinese dictionary. */
+export const zh: FusionClientStrings = {
+  modeLabel: '融合',
+  leadLabel: '主导智能体',
+  sidekickLabel: '协作智能体',
+}
+
+/** The client-side services this module consumes. */
+export const inject = ['locale']
 
 /**
- * The client-side services the browser half consumes: `slots` to contribute
- * UI, `locale` for its copy, `connection` for `CHANNEL` to the host.
- * All three exist in the standard web composition; the empty apply mounts
- * nothing yet, so the injection is a declaration of the seam, not a new need.
- */
-export const inject = ['slots', 'locale', 'connection']
-
-/**
- * Register the browser half's contributions.
+ * Register this plugin's client-side contributions.
  *
- * FIXME: no contribution exists yet — build your plugin's surface here. The
- * empty apply keeps the bare-name anchor row honest: the module loads, mounts
- * nothing, and fails nothing.
- * @param _ctx - the client context.
+ * Registration rides the caller's fiber effect, so unloading the plugin removes
+ * the namespace with it. The console marker is the observable proof used by the
+ * real-browser verification that this module executed in the client graph.
+ * @param ctx - the browser client context.
  */
-export function apply(_ctx: ClientContext): void {}
+export function apply(ctx: ClientContext): void {
+  console.info('[dsh-fusion-mode] client module loaded')
+  ctx.effect(() => {
+    const disposeEn = ctx.locale.register(LOCALE_NAMESPACE, 'en', en as unknown as Record<string, string>)
+    const disposeZh = ctx.locale.register(LOCALE_NAMESPACE, 'zh', zh as unknown as Record<string, string>)
+    return () => {
+      disposeEn()
+      disposeZh()
+    }
+  }, 'dsh-fusion-mode:locale')
+}
