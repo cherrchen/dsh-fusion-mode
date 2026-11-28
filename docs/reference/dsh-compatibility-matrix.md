@@ -1,6 +1,6 @@
 # DSH 版本兼容矩阵
 
-> 状态：初始化基线（2026-11-28）
+> 状态：M1 基线（2026-11-28）
 >
 > 本文档记录 `dsh-fusion-mode` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
 
@@ -59,16 +59,35 @@ DSH_CLI=/path/to/rc1/node_modules/@deepseek-ai/dsh/lib/bin.js pnpm smoke:packed
 ## 已验证内容
 
 - 宿主版本门禁：`unsupported` / `mixed` / `incomplete` 的拒绝路径，以及 `supported` 放行路径。
-- 组合结构：三行 patch 的 id、顺序、启用状态与模块归属；除插件行外不改变上游行。
+- 组合结构：四行 patch（compat / service / mode / client anchor）的 id、顺序、启用状态与模块归属；除插件行外不改变上游行。
 - 生命周期：安装、加载、从 profile 的 `dsh.profile.bundles` 移除后禁用、`dsh plugin remove` 卸载。
 - 打包：tarball 成员、`exports` 目标、patch 引用的模块、packed 产物冒烟。
 - 工程边界：四包依赖方向、无循环依赖、单一发布包、bundle 不引用私有 workspace 包。
 
+## 原生接口兼容矩阵（M1 实测，DSH `0.2.2-rc.5`）
+
+| 原生接口 | 用途 | M1 判定 | 证据 |
+| :--- | :--- | :--- | :--- |
+| `ctx.agentPresets.register/list/resolve/mount`（`@deepseek-ai/dsh-agent-preset-registry`） | 注册/挂载/选择 Fusion 与 Fusion Sidekick preset | 已验证 | E3 真实 Web Host；会话头 `agentPreset` |
+| `PresetDefinition.plugins` 子行（按 profile 目录解析） | preset 组合（角色 prompt、工具、PTC executor） | 已验证 | E3 激活无错误；合成冒烟 |
+| `@deepseek-ai/dsh-tool-executor-ptc` + `@deepseek-ai/dsh-ptc-runtime-node` | `run_code` 传输、SDK 生成、内部调度 | 已验证（`danger-full-access` 路径） | E2/E3；沙箱强制路径待非嵌套环境 |
+| `tools.register` / `tools.guard` / `tools/pre-execute` / `concludeTurn()` | 协作工具、Handoff 终止与准入控制 | 已验证 | E2 handoff/stop |
+| `agent/created` + `ctx.systemPrompt.section` | 首次激活预绑定与 activation 材料注入 | 已验证 | E2/E3：child 首请求含 continuation |
+| `setApprovalPolicy` / `approval/request` / `approval/asked|decided`（`@deepseek-ai/dsh-user-approval`） | Sidekick 独立审批（归属、allow/deny、取消） | 已验证（原生 answerer 替身） | E2；浏览器跨会话聚合待 M6/M7 |
+| `ctx.subagents.startActivation/interrupt`、`agent.cancel({kind:'user'})` | Sidekick 启停与整体 Stop | 已验证 | E2/E3 |
+| `tool/ptc-dispatch-start` / `tool/ptc-dispatch` 会话事件 | 内层原始工具证据 | 已验证 | E2/E3 配对断言 |
+| `node:sqlite`（`DatabaseSync`） | 插件私有证据库 | 已验证 | 单元测试 + E2 跨重启 |
+| `dsh.client` + client-module 扫描（裸包名） | 浏览器模块加载 | 已验证 | E3 浏览器 console + 截图 |
+| out-of-tree 客户端新增 Remote endpoint / forwarded 事件 | 自绘审批与 Stop 面板 | **不可用（上游限制）** | 见 [ADR-0006](../decisions/ADR-0006-client-extension-surface.md) |
+
+相关的 bundle peer 新增：`@deepseek-ai/dsh-agent-preset-registry`、`@deepseek-ai/dsh-subagent`、`@deepseek-ai/dsh-system-prompt`、`@deepseek-ai/dsh-user-approval`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-tool-executor-ptc`，均为 optional peer（按需动态加载/仅类型/由组合提供），并由门禁按 allowlist 校验。
+
 ## 尚未验证
 
 - Windows、Linux、SSH/WSL、multi-root 等工作区/平台差异。
-- 真实 Web 启动与浏览器中的角色视图、独立审批面板与整体 Stop。
-- 原生 Agent/Subagent 生命周期、模型路由、Handoff、Compaction 与真实模型行为。
+- PTC 的 `workspace-write`/沙箱强制路径（宿主嵌套沙箱限制；需非嵌套环境重跑）。
+- 浏览器内原生审批卡片的跨会话聚合、自绘角色视图与整体 Stop 控件（M6/M7）。
+- 真实模型行为、模型路由质量、Handoff/Compaction 的真实轨迹与性能（M9，未授权）。
 - npm 发布、GitHub Release 与真实用户安装链路。
 
 ## 维护规则

@@ -11,13 +11,16 @@
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低 `0.2.2-rc.1`）与前期原生接口调研结果 |
-| 文档状态 | 工程架构设计稿（待评审；不代表代码已实现或所有接口已实测） |
+| 文档状态 | 工程架构设计稿 + M1 实测合同；M1 已完成部分以 [M1 验证报告](../reference/m1-verification-report.md) 为准，未验证项仍是设计目标 |
 
 ---
 
 ## 1. 目标、边界与设计原则
 
 本插件旨在为 DeepSeek Harness（DSH）构建一套 **Host + Client 双端原生插件**，在单个用户可见的会话（Lead Session）内实现 **Lead** 与 **Sidekick** 的异构双 Agent 协作。
+
+- **独立 Fusion Mode（REQ-019）**：与 DSH 既有模式平级、相独立。通过原生 Agent Preset 注册与选择，拥有独立的模式身份、角色定义、Agent Preset、System Prompt、工具可见性、模型/Reasoning Effort 配置与客户端入口；不是既有模式内的双 Agent 开关。Mode 只选择协作运行行为，不取代 Coordinator 或 Session 状态服务。
+- **原生 PTC 工具调用（REQ-020）**：Lead 与 Sidekick 均复用 DSH PTC Mode 的 Programmatic Tool Calling（`run_code` 传输、生成 SDK、原生执行器/Runtime/Sandbox/审批），`collab_*` 以 SDK 绑定形式暴露；不自建代码执行器、工具 RPC 或第二套 Sandbox。
 
 - **认知能力分工，而非读写权限分工**：Lead 与 Sidekick 的差异在于模型认知能力与推理成本，而非工具权限。Lead 可直接处理简单需求、规划、探索、委派、验收与亲自修复；Sidekick 可自主规划、探索、读写、实现、调试与测试。双方均受 DSH 原生安全授权约束。
 - **默认串行与批次交接**：以批次（Batch）而非单个任务（Task）为控制权交接粒度。模型自主决定任务组织与交接时机，Runtime 仅负责确定性状态控制、权限约束、可靠交接与异常兜底。
@@ -44,6 +47,10 @@
 | **运行时** | Node.js（以锁定 DSH 的 `engines` / lockfile 为准） | 仅以锁定基线为准，不提前承诺全平台兼容矩阵 |
 | **工程结构** | pnpm workspace 小型 monorepo，单一对外发布包 | 分离共享合同、Host、Client 与 Bundle，避免微服务化 |
 | **DSH 扩展机制** | Cordis Host plugin；原生 tools / subagents / agents / systemPrompt / session events；Client module / slots / projection / remote | 基于原生能力与公开扩展点，不依赖 `dsh-model-fusion` 运行 |
+| **Mode 注册** | 原生 agent preset：`@deepseek-ai/dsh-agent-preset-registry` + 程序化 `ctx.agentPresets.register()` | M1 已验证；preset 子行按 profile 目录解析；无 registry 的 profile（headless）保持 pending 降级 |
+| **工具调用呈现** | 原生 PTC executor（`@deepseek-ai/dsh-tool-executor-ptc`）+ 根层 `dsh-ptc-runtime-node`；协作工具以生成 SDK 绑定暴露 | M1 已验证：只直调 `run_code`，内部调用走原生 pipeline/审批/Sandbox，产生 `tool/ptc-dispatch*` 证据事件 |
+| **原生审批 / Stop** | `setApprovalPolicy` 恢复 `ask`；`agent.cancel({kind:'user'})`、`subagents.interrupt(child,{kind:'user'})` | M1 已验证策略恢复与取消传播；浏览器内跨会话审批聚合留待 M6/M7 |
+| **证据与私有存储** | 原生 `session/event` 配对；`node:sqlite` 私有库（v1 迁移、fail-closed） | M1 已验证配对、迁移、重启；完整证据索引留待 M4，领域 Schema 留待 M2 |
 | **客户端** | React + TypeScript、DSH 原生 `ui-primitives`、CSS Modules、host locale | 遵循 DSH 原生客户端组合模式（参考 `ui-agent-team`），不另建独立 Web App、iframe 或 DOM hack |
 | **状态持久化** | 单 Host 内的按 Lead Session 串行命令队列 + SQLite 事务数据库 | 保证跨实体原子更新、唯一约束与可靠查询；不以异步内存对象或 JSONL 双写作为权威 |
 | **SQLite 驱动** | 首选目标 Node 内置 `node:sqlite`（仅 Host 侧），封装于 `StoragePort` | 须在 M1 验证打包、运行与平台可用性；若不支持则评审兼容驱动，严禁静默降级为 JSONL |
@@ -101,6 +108,10 @@ flowchart TB
 | **fallback** | 监听原生异常事件、保守的等价失败与 Ping-Pong 检测、执行用户优先与客观强制交接 | 不引入监控 LLM，不承诺语义识别所有停滞 |
 | **persistence** | 管理 Schema 迁移、短事务、权威业务状态、effect journal、故障恢复与留存清理 | 不替代 DSH 原生 Session 日志作为消息权威 |
 | **dsh-adapters** | 封装原生 API、hook、事件映射、activation、tool guard、System Prompt 注入与审批集成 | 不持有业务权威状态；DSH 版本差异收敛于此层 |
+| **mode-presets**（M1） | 注册 `fusion` / `fusion-sidekick` 原生 preset；角色协议、工具可见性、Sidekick 路由的单一来源 | 不承载协作状态，不接管其他模式的组合 |
+| **ptc-integration**（M1） | 在 preset 作用域挂载原生 PTC executor；协作工具的 program-only 呈现；Handoff 两阶段终止与单调 guard | 不实现第二套执行器/Runtime/Sandbox |
+| **evidence-index**（M1） | 以 `(sessionId, subCallId)` 配对 `tool/ptc-dispatch*`，保留 root 关联、参数、结果、错误与事件序 | 不以 `run_code` 外层输出冒充内部证据 |
+| **private-store**（M1） | 插件私有 SQLite：schema 版本、迁移、单事务写入、fail-closed | 不替代 DSH Session 日志作为消息权威 |
 | **projection/remote** | 提供 Host 状态只读投影、访问权限校验、用户动作路由与断线重连快照 | 不信任客户端自报角色身份，不因刷新自动启动任务 |
 | **client** | 渲染双角色独立输出流与视觉活动状态、Sidekick 审批区、整体 Stop 与模型设置 | 不控制 Runtime，不推断角色，不提供计划编辑 |
 | **telemetry** | 统计原生请求、工具与状态转移指标、审计日志与敏感信息脱敏 | 不额外调用模型，不默认开启外部遥测 |
@@ -425,6 +436,16 @@ stateDiagram-v2
 
 ### 7.2 Handoff 的可靠顺序与首激活绑定
 
+**M1 已实现并冻结的最小合同（PTC 下）**：
+
+1. `collab_handoff` 在 PTC 程序内被调用时先做角色/状态校验，记录 handoff intent，并**在创建子 Agent 之前预留 Sidekick Session id**（显式绑定，不推测“最新 active Batch”）。
+2. 接受后立即注册该源 Agent 的**单调工具 guard**（只 deny，不可被前置策略反转），随后 `exec.concludeTurn()` 并返回；源 turn 不再产生模型请求。
+3. 目标激活只在**外层 root call 的权威 `tools/result`** 到达后才启动（PTC 下以 `rootCallId` 关联），保证目标在源安全边界之后才开始业务执行；若外层程序失败，host 取消源 turn，避免额外模型请求。
+4. 子 Agent 创建时 `agent/created`（串行、首个 prompt 组装之前）按预留 Session id 注入 activation system prompt 段并恢复审批策略；不 await 自身 turn 结束，避免死锁。
+5. 完成 handoff（Sidekick→Lead）不依赖上游自动通知：以 `delivery: 'caller'` 启动子 Activation，由 host 在“未 Stop”时投递 `fusion-handoff` 来源消息唤醒 Lead，保证 Stop 后无人被唤醒。
+
+后续里程碑在此基础上强化为完整五步协议（持久化事务、effect 幂等、回执核验）：
+
 为避免早期原型中“先激活目标再提交状态”导致的竞态与状态不一致，正式架构采用 **“先持久化意图 → 源端安全结束 → 事务提交状态 → 受控原生激活 → 回执核验”** 的五步协议：
 
 ```mermaid
@@ -466,6 +487,7 @@ sequenceDiagram
 
 - **通信池与工具历史分离**：`collab_communicate` 写入会话级宽松 Pool，返回稳定 `recordRef`，允许语义重复但防事务重复；原生工具调用与结果通过监听 `session/event` 自动索引，**必须按 `sourceSessionId + eventSeq` 精确配对**（防止跨 Session 字面 `callId` 碰撞）。插件自身控制类工具不混入普通工具证据。
 - **完整性与预算**：事件乱序先挂 `pending`，重复按来源唯一键幂等；原生压缩或剪枝后若原文不可得，明确标为 `pruned` 或 `unavailable`，严禁以摘要冒充原文。未完成调用不可作为验收通过证据。
+- **PTC 原始证据（M1 已实现）**：外层 `tool/call`/`tool/result` 与内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch` 分别索引；内层以 `(sessionId, subCallId)` 配对，保留 `rootCallId`/`parentCallId` 关联、工具名、参数、状态、渲染内容、错误文本与事件序。**不得只索引 `run_code` 最终输出并把它当作全部原始证据**。当前实现见 `packages/host/src/evidence.ts`，完整查询/留存留待 M4。
 
 ### 8.2 Continuation 解析与 System Prompt 装配
 
@@ -486,7 +508,9 @@ Sidekick 在发起 `complete` 交接时联合提交 Continuation 与证据引用
 
 ## 9. Sidekick 独立审批机制（关键技术风险）
 
-> **当前风险提示**：前期验证中观察到原生委托会话策略曾自动拒绝需审批的操作，尚未跑通完整的独立审批放行链路。因此必须在实施早期（M1-A）优先定位原生权限调用链，若原生缺少扩展接口，须提交最小上游改动提案，**严禁以“自动允许”、“转交 Lead 代执行”或“自制 UI 绕过原生 Sandbox 执行 Shell”作为替代方案**。
+> **M1 实测结论（已更新）**：上游 `dsh-subagent` 在创建 in-process 子 Agent 时会把 `approvalPolicy: 'never'` 以 `source: 'delegation'` 写入子会话日志，这是有意的安全边界；但存在公开扩展点：`@deepseek-ai/dsh-user-approval` 导出的 `setApprovalPolicy(session, 'ask')`（durable 直写、后写者胜）可在 `agent/created`（首个 prompt 组装之前）恢复真实审批。M1 采用该通道，不修改上游。完整产品化（跨会话审批聚合、面板归属）留待 M6/M7；客户端不能新增 Remote endpoint（见 ADR-0006）。
+>
+> **禁止事项不变**：严禁“自动允许”、“转交 Lead 代执行”或“自制 UI 绕过原生 Sandbox 执行 Shell”。
 
 ```mermaid
 sequenceDiagram
@@ -518,6 +542,8 @@ sequenceDiagram
 ### 10.1 暴露给模型的原生工具（`collab_*`）
 
 > 工具 Schema 保持稳定并按角色控制可见性；所有 `actor`、`scope` 与 `epoch` 均由 DSH 工具上下文注入，不信任模型传入的越权参数。
+>
+> **呈现方式（M1 实测）**：Fusion preset 挂载原生 PTC executor，因此下列工具在模型中呈现为 `run_code` 程序内的生成 SDK 绑定，**不是可直接单独调用的工具**；直接按名调用解析为 `UNKNOWN_TOOL`。M1 已实现并冻结最小集合：`collab_communicate`（`{content, tags?} → {recordRef, seq}`）与 `collab_handoff`（`{kind, message, continuation?, communicationRefs?} → {handoffId, kind, accepted}`，Lead 仅 `delegate`、Sidekick 仅 `complete`）。其余工具为后续里程碑设计目标。
 
 | 工具名 | 可用角色 | 输入 → 输出与核心语义 |
 | :--- | :--- | :--- |
@@ -664,11 +690,41 @@ interface CollaborationRemote {
 
 ---
 
+### 10.4 Fusion Mode、Preset 与 PTC 集成合同（M1 冻结）
+
+**Mode 身份**
+
+| 项 | 值 |
+| :--- | :--- |
+| 用户 Mode id | `fusion`（原生 preset id；写入 Session 头 `meta.agentPreset` 与 `agent-preset/selected`） |
+| 用户可见名 | `Fusion`（roster 显示，Custom 分组） |
+| Sidekick preset id | `fusion-sidekick`（内部角色；由 `startActivation({ agentPreset })` 挂载） |
+| 注册行 | `dsh-fusion-mode/mode`：`inject: ['agentPresets','dshFusionMode']`，`ctx.agentPresets.register()`，effect 卸载即退役 |
+| 组合 | 每角色：persona、agent-instructions、time-context、tool-bash、tool-fs、tool-fs-search、`dsh-fusion-mode/role`、`dsh-fusion-mode/collab-tools`、`@deepseek-ai/dsh-tool-executor-ptc` |
+| 配置 | `config.sidekick = { provider?, model?, reasoningEffort? }`：Sidekick 的独立路由；缺省继承 Lead |
+| 隔离 | 协作工具只在 preset 作用域注册；Standard/PTC/Minimal 组合零改动（合成冒烟断言） |
+| 降级 | 无 preset registry 的 profile（shipped `headless`）中注册行 pending，profile 不变 |
+
+**PTC 集成合同**
+
+- 根层由 `@deepseek-ai/dsh-ptc-runtime-node` 提供 `ctx.ptcRuntime`；Fusion preset 内挂 `@deepseek-ai/dsh-tool-executor-ptc`（“就近作用域选择执行器”，与 shipped PTC 模式同构），不复制实现。
+- 模型只直调 `run_code`；协作工具与原生工具以生成 TypeScript SDK 绑定出现（`tools:sdk` 段），程序内失败经 `ToolCallError` 回传。
+- 内部调用完整经过原生 `tools/pre-execute` → 审批（`ask`）→ guards → `tools/execute` → `tools/post-execute`；Sandbox/权限不因 Fusion 而放宽。
+- 证据：外层 `tool/call`/`tool/result`；内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch`（`rootCallId`、`parentCallId`、`subCallId`=`<parent>:ptc:<n>`），见 §8.1。
+- Handoff 终止：见 §7.2 “M1 已实现并冻结的最小合同”。
+
+**插件私有存储合同（M1 占位）**
+
+- 路径由部署提供（默认从 `dshHomePath()` 派生）；目录 0700、数据库文件 0600；`PRAGMA journal_mode=WAL`、`BEGIN IMMEDIATE` 单事务。
+- `schema_migrations(version, applied_at)` 单调递增；未知更高版本 fail-closed（拒绝修改）；M2 用领域 Schema 替换占位表但保留迁移机制。
+- `node:sqlite` 在目标 Node 上可用（M1 实测）；不可用/打开失败时 host 记录警告并降级内存索引，不阻断会话。
+
 ## 11. 客户端工程设计（具体布局待评审）
 
 - **原生集成**：基于 `dsh.client` 双端模块，优先评估 `conversation.session.panel.section` 与原生 slot/projection 机制（参考 `ui-agent-team`），严禁通过 DOM patch 或文本正则猜测角色。
 - **必需展示要素**：Lead 与 Sidekick 分离的输出与视觉活动状态（Sidekick 过程直接对用户可见）、Sidekick 独立审批区（展示操作描述、资源与允许/拒绝按钮，状态以 Host 决议为准）、明确的整体 Stop 控件、终态/暂停原因与模型对配置。
 - **交互原则**：页面刷新、切换或断线重连仅拉取投影快照，绝不触发模型或工具请求。最终界面布局与可选的只读 Global Plan 展示，将在 M1 验证客户端扩展接口后经专门评审定稿。
+- **M1 实测状态**：客户端模块可由裸包名 loader 行 + `dsh.client` 在真实 Web Host 中加载（E3 浏览器证据）；Fusion 的模式选择/展示与 Sidekick 身份面由原生 agent-preset selector 与 subagent catalog 承担，刷新不触发模型请求或新 Agent。**既有接口限制**：out-of-tree 客户端不能新增 Remote endpoint / forwarded 事件（客户端 Remote 由生成产物提供），因此自绘审批面板与整体 Stop 控件必须复用原生 `session.cancel` / `subagents.interruptByUser` 与原生 approval 链路；正式布局在 M7 冻结。见 [ADR-0006](../decisions/ADR-0006-client-extension-surface.md)。
 
 ---
 
@@ -694,6 +750,21 @@ Runtime 仅监听客观原生事件（子 Agent 结束原因、工具调用/结�
 | 原生 Compaction | 生命周期内上下文压缩 | 双角色压缩已有正例；辅助摘要请求计入总成本 |
 | 原生 permission / approval | 工具安全与 Sandbox | Sandbox 拒绝已通；**Sidekick 独立审批通道阻塞，列为 M1-A 最高优先风险** |
 | `dsh.client`、slots、remote、`useProjection` | 双端角色视图 | 源码先例明确；**完整双角色流与面板扩展待 M1-D/M7 实测** |
+
+### 12.2.1 M1 已验证矩阵（pin `0.2.2-rc.5`）
+
+| 原生扩展点 | M1 判定 | 证据 |
+| :--- | :--- | :--- |
+| `ctx.agentPresets.register/list/resolve`、preset 子行挂载 | 已验证 | E3：真实 Web Host 注册 `fusion`/`fusion-sidekick` 并创建会话；会话头记录 preset |
+| `@deepseek-ai/dsh-tool-executor-ptc` + `dsh-ptc-runtime-node` | 已验证（full-access 路径） | E2：`run_code` 单工具、SDK 绑定、内部调用事件；沙箱强制路径因宿主嵌套限制未验证 |
+| `tools.register/guard/pre-execute`、`concludeTurn` | 已验证 | E2 handoff/stop：guard 拒绝后续调用、concludeTurn 无额外请求 |
+| `agent/created`、`systemPrompt.section` | 已验证 | E2/E3：activation 段在 child 首个请求前注入 |
+| `setApprovalPolicy`、`approval/request`、`approval/asked|decided` | 已验证（原生 answerer 替身） | E2：归属、allow/deny、等待期零请求、取消 |
+| `subagents.startActivation/interrupt`、`agent.cancel` | 已验证 | E2/E3：Sidekick 启停、Stop 取消传播 |
+| `tool/ptc-dispatch-start|dispatch` 会话事件 | 已验证 | E2/E3：配对、root 关联、参数/结果/错误 |
+| `node:sqlite` | 已验证 | 单元测试 + E2 跨重启读 |
+| client module 扫描 + `ctx.locale` | 已验证 | E3 浏览器 console + 截图 |
+| out-of-tree 新增 Remote endpoint / forwarded 事件 | **不可用（上游限制）** | ADR-0006；M7 复用原生通道 |
 
 ### 12.3 可观测性与指标计量
 
@@ -753,14 +824,23 @@ dsh-fusion-mode/                      # 项目根目录（packages/* workspace�
   evidence/                           # 按 run-id 归档的不可变验证快照（不入默认 Git）
 ```
 
+**M1 已落地的实际文件**（与上图规划并存，后续里程碑按此基线扩展）：
+
+- `packages/contracts/src/index.ts`：Mode/角色/工具/证据/错误码等无依赖合同。
+- `packages/host/src/`：`mode.ts`（preset 注册）、`presets.ts`（组合）、`roles.ts`（角色协议与 activation 段）、`tools.ts`（`collab_*` 定义）、`service.ts`（原生接线）、`coordinator.ts`（M1 内存域）、`evidence.ts`（PTC 证据配对）、`sqlite.ts`（私有库）、`compat/`（版本门禁）。
+- `packages/client/src/index.ts`：浏览器模块骨架（locale 注册）。
+- `packages/bundle/`：单发布包（`cordis.patch.yml` 插入 compat/service/mode/client 四行 + 六个 host 子路径）。
+- `scripts/e2e/`：`m1-web.mjs`（真实 Web Host + 浏览器验证）、`cdp.mjs`、`drive.mjs`；`tests/native/` 为真实 testkit 装配。
+
 ---
 
 ## 14. 质量、安全与待验证技术风险汇总
 
 1. **核心安全底线（Fail Closed）**：跨域隔离、真实审批、Stop Latch、过期 `epoch` 拦截、合法 Handoff 提交、续接数据非权限、`uncertain` 禁止盲目重放、角色视图不触发推理。以上条件必须通过真实 Host 正负例验证，任何未解决的阻塞项不得在发布时隐藏。
-2. **启动实施前须优先验证的五大技术点**：
-   - `M1-A`：Sidekick 独立审批的原生调用链（及是否需要最小上游改动 ADR）。
-   - `M1-B`：产品级整体 Stop 控件与原生中断信号的可靠接线。
-   - `M1-C`：新 Sidekick 首次激活的预绑定机制与 `ctx.systemPrompt.context` 注入时序。
-   - `M1-D`：真实 `dsh.client` 双角色扩展点、`node:sqlite` 驱动打包与干净 profile 安装。
-   - `M9`：独立授权后的真实模型自主行为、缓存效率与成本/耗时基准。
+2. **启动实施前须优先验证的技术点（M1 已完成）**：
+   - `M1-A`：Sidekick 独立审批的原生调用链 → **已验证**（`setApprovalPolicy` 恢复 `ask` + 原生 answerer/UI；浏览器跨会话聚合留待 M6/M7）。无需上游改动。
+   - `M1-B`：整体 Stop 与原生中断信号接线 → **已验证**（cancel/interrupt + PTC 取消传播 + Stop latch；正式控件留待 M7）。
+   - `M1-C`：首次激活预绑定与 System Prompt 注入时序 → **已验证**（预留 Session id + `agent/created` 注入；Continue/Fresh 隔离）。
+   - `M1-D`：真实 client module、`node:sqlite` 打包与干净 profile 安装 → **已验证**（client 骨架 + 原生展示面；SQLite/打包通过；正式 UI 留待 M7）。
+   - `M9`：独立授权后的真实模型自主行为、缓存效率与成本/耗时基准 → **未运行（未授权）**。
+3. **M1 明确限制**（不得在发布说明中隐藏）：宿主嵌套沙箱环境使 PTC 只能在 `danger-full-access` 路径运行（沙箱强制路径需非嵌套环境重跑）；out-of-tree 客户端不能新增 Remote endpoint；真实模型（E4）未授权未运行；Windows/Linux 未验证。

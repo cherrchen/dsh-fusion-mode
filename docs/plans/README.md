@@ -48,6 +48,7 @@ completed：
 - [2026-11-28-monorepo-and-dsh-baseline.md](./completed/2026-11-28-monorepo-and-dsh-baseline.md) — 项目初始化：四包 pnpm workspace、单一发布包 `dsh-fusion-mode`、DSH `0.2.2-rc.1`/`0.2.2-rc.5` 基线与生命周期冒烟（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — 项目更名：包名、仓库地址、patch 行、服务键、环境变量与通道统一为 `dsh-fusion-mode`；重写根 README 与 CHANGELOG（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-docs-migration.md](./completed/2026-11-28-docs-migration.md) — 将 `dsh-fusion-mode` 四卷文档迁入九分区文档系统、清理脚手架文档并修复失效链接（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-28-m1-native-integration.md](./completed/2026-11-28-m1-native-integration.md) — M1：原生接口合同、独立 Fusion Mode（agent preset）、原生 PTC 集成、M1-A～D 验证与 G1 证据（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 
 ## 推荐命名
 

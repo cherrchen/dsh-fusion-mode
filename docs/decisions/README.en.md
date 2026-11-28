@@ -23,7 +23,12 @@ Architecture Decision Records (ADRs), capturing important architecture and engin
 ## Current State
 
 - [ADR-0001-dsh-fusion-mode-decision-baseline.md](./ADR-0001-dsh-fusion-mode-decision-baseline.md) — project decision baseline: fixes DEC-001–048 as a traceable decision record, separating accepted, candidate, and superseded options (Accepted; project approval pending).
-- Ten implementation-phase architecture decisions (native dual agents, transactional state, handoff, communication pool, continuation, Stop/recovery, independent approval, client views, runtime fallback, packaging and release) are not frozen yet; the plan and numbering mapping are in the [roadmap](../roadmap/README.md). They will be recorded as `ADR-0002–0011` when frozen.
+- [ADR-0002-fusion-mode-as-native-agent-preset.md](./ADR-0002-fusion-mode-as-native-agent-preset.md) — the independent Fusion Mode is registered programmatically as native agent presets, including mode isolation and the headless degradation (frozen in M1).
+- [ADR-0003-native-ptc-and-handoff-termination.md](./ADR-0003-native-ptc-and-handoff-termination.md) — reuse native PTC for the collaboration tools and freeze the two-phase handoff termination plus monotonic guard (frozen in M1).
+- [ADR-0004-sidekick-independent-approval.md](./ADR-0004-sidekick-independent-approval.md) — Sidekick approval restores the native `ask` policy and uses the native UI; no auto-approval and no forwarding to the Lead (frozen in M1; productization in M6).
+- [ADR-0005-ptc-evidence-and-sqlite.md](./ADR-0005-ptc-evidence-and-sqlite.md) — PTC raw evidence pairs the durable dispatch events, and the plugin-private SQLite store runs on `node:sqlite` (frozen in M1; full index in M4).
+- [ADR-0006-client-extension-surface.md](./ADR-0006-client-extension-surface.md) — M1 ships only the client-module skeleton; the existing "no new Remote endpoints from an out-of-tree client" limit and the M7 prerequisites are recorded (frozen in M1).
+- The remaining implementation-phase architecture decisions (transactional state, communication pool, continuation, runtime fallback, packaging and release) are not frozen yet; the plan and numbering mapping are in the [roadmap](../roadmap/README.md). Later freezes continue with `ADR-0007–0011`.
 
 Do not create empty ADR files in advance; add one only when a real decision is made.
 

@@ -175,3 +175,6 @@ vite.config.ts.timestamp-*
 
 # Verification evidence snapshots (ADD §13: archived by run-id, never committed)
 /evidence/
+
+# Local research scratch (M1 native-interface notes; evidence lives under /evidence/).
+/.work/

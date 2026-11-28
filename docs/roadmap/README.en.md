@@ -14,8 +14,8 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 
 ## Current Status
 
-- **Current stage**: the documentation baseline and engineering initialization completed on 2026-11-28: the four-package pnpm workspace, the single published `dsh-fusion-mode` bundle, the DSH `0.2.2` baseline, and the lifecycle smoke are in place. M1 has not started, collaboration behavior is not implemented, and the repository version remains `v0.0.0` (unreleased).
-- **Technical baseline**: minimum DSH `0.2.2-rc.1`, development pin `0.2.2-rc.5` (Node `>=24.9.0`, Cordis `4.1.0`). Verified scope is in the [DSH compatibility matrix](../reference/dsh-compatibility-matrix.md); tool names, TypeScript types, and database tables in these documents are engineering design contracts and must be verified against the pinned source before treating them as facts.
+- **Current stage**: the documentation baseline, engineering initialization, and **M1 completed on 2026-11-28**: the four-package pnpm workspace, the single published bundle, the DSH `0.2.2` baseline, and the lifecycle smoke are in place; the independent `Fusion` mode (native agent preset) and the native PTC integration landed, and the M1-A–D interface contracts are verified (G1 passed with explicit limitations). Full collaboration behavior remains in M2–M9; the repository version remains `v0.0.0` (unreleased).
+- **Technical baseline**: minimum DSH `0.2.2-rc.1`, development pin `0.2.2-rc.5` (Node `>=24.9.0`, Cordis `4.1.0`). The native interfaces verified in M1 (agent-preset registration, PTC executor/SDK, approval-policy restoration, subagent interrupt, PTC dispatch events, client module, `node:sqlite`) are recorded in the [DSH compatibility matrix](../reference/dsh-compatibility-matrix.md) and the [M1 verification report](../reference/m1-verification-report.md); unverified items remain design targets.
 - **First release number**: to be decided during M1 project confirmation; no `v0.x` number is assumed before then.
 
 ## Progress Ledger
@@ -24,7 +24,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 | --- | --- | --- | --- | --- |
 | Documentation baseline | Requirements, architecture, acceptance, decision, and traceability documents migrated into the nine-part documentation system | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Migration record](../plans/completed/2026-11-28-docs-migration.md) |
 | Engineering initialization | Four-package pnpm workspace, single published bundle, DSH `0.2.2` baseline (rc.5 dev pin / rc.1 floor), and lifecycle smoke | Completed (2026-11-28) | Unreleased (`v0.0.0`) | [Initialization plan](../plans/completed/2026-11-28-monorepo-and-dsh-baseline.md) |
-| M1 | Native interface contracts, project skeleton, and four risk spikes | Not started | Unreleased (`v0.0.0`) | G1; M1-A–D below |
+| M1 | Native interface contracts, independent Fusion mode, PTC integration, and the M1-A–D risk spikes | Completed (2026-11-28; G1 passed with limitations) | Unreleased (`v0.0.0`) | [M1 verification report](../reference/m1-verification-report.md); [evidence index](../reference/m1-evidence-index.md); [plan](../plans/completed/2026-11-28-m1-native-integration.md) |
 | M2 | Domain state and transactional persistence | Not started | Unreleased (`v0.0.0`) | G2 |
 | M3 | Native dual-agent main path and control-handoff protocol | Not started | Unreleased (`v0.0.0`) | G3 |
 | M4 | Communication pool, tool evidence, and continuation assembly | Not started | Unreleased (`v0.0.0`) | G4 |
@@ -60,11 +60,16 @@ flowchart TD
   M9 --> G
 ```
 
-> **Sequencing strategy**: the main line advances serially by dependency so the interface contracts stay clear and stable. **M1 must first prove the four high-risk technical spikes (M1-A–D)** to avoid discovering late that a native interface is unusable. **M9 (real-model benchmark)** may start after M6 satisfies the applicable safety gates and separate budget authorization is granted, in parallel with M7/M8. Do not block independent engineering modules that send no billed requests while waiting for a real-model budget; but no performance benefit and no full release readiness may be claimed before the real-model smoke test and authorization are complete.
+> **Sequencing strategy**: the main line advances serially by dependency so the interface contracts stay clear and stable. **M1 is complete**: its base engineering tasks (independent Fusion mode registration + native PTC integration) and the M1-A–D interface contracts now form the baseline for later milestones. **M9 (real-model benchmark)** may start after M6 satisfies the applicable safety gates and separate budget authorization is granted, in parallel with M7/M8. Do not block independent engineering modules that send no billed requests while waiting for a real-model budget; but no performance benefit and no full release readiness may be claimed before the real-model smoke test and authorization are complete.
 
-### M1 — Native interface contracts, project skeleton, and risk spikes
+### M1 — Native interface contracts, independent Fusion mode, PTC integration, and risk spikes (completed)
 - **Entry conditions**: architecture review completed; the DSH `0.2.2-rc.5` development baseline (floor `0.2.2-rc.1`) and repository location confirmed.
-- **Core tasks**: lock Node/pnpm, peer dependencies, and licenses; set up the `contracts`/`host`/`client`/`bundle` workspaces and the test runner; prioritize four minimal experiments (each must include source references, real assertions, and reproducible results):
+- **Core tasks**: lock Node/pnpm, peer dependencies, and licenses; set up the `contracts`/`host`/`client`/`bundle` workspaces and the test runner; complete the **base engineering tasks** below plus four minimal experiments (each must include source references, real assertions, and reproducible results). Base tasks do not consume the M1-A–D numbering.
+
+| Base engineering task | Goal | Exit evidence |
+| :--- | :--- | :--- |
+| **Fusion mode registration** | Register a `Fusion` mode peer to Standard/PTC through the native agent-preset mechanism (own roles, preset, system prompt, tool visibility, and model route) | Selectable in the real Web host; Standard/PTC/Minimal unchanged; the headless profile degrades without breaking |
+| **PTC base integration** | Reuse the native PTC executor/runtime/SDK so `collab_*` appears only as program-only SDK bindings | Only `run_code` is directly callable; native and plugin tools work in one program; inner-call events pair; mode isolation holds |
 
 | Spike | Goal | Exit evidence |
 | :--- | :--- | :--- |
@@ -73,7 +78,7 @@ flowchart TD
 | **M1-C** | **First-activation pre-binding and System Prompt assembly**: deterministic identity binding and context injection before a new Sidekick's first request | Each domain injects its own distinct identifier (canary) without crossing domains; `Continue` + delta appears in the real `source.sections`, while `Fresh` carries no old material; the target starts only after the source turn ends safely |
 | **M1-D** | **Client integration and SQLite packaging**: a minimal `dsh.client` dual-sided module, Projection/Remote, and the `node:sqlite` driver | Role-state refresh issues no model request; the private DB opens, migrates, and survives restart; the packed artifact installs in a clean profile |
 
-- **Exit gate (G1)**: target interface capabilities and limitations are explicit; the build and smoke tests pass; native permissions are not downgraded. `0.2.2-rc.1` keeps at least the composition/lifecycle smoke green, while the full native behavior matrix is measured on `0.2.2-rc.5`. If a spike is blocked upstream, record it honestly and evaluate a separate ADR; never mark it passed.
+- **Exit gate (G1, judged 2026-11-28: passed with explicit limitations)**: target interface capabilities and limitations are explicit; the build and smoke tests pass; native permissions are not downgraded. `0.2.2-rc.1` keeps at least the composition/lifecycle smoke green, while the full native behavior matrix is measured on `0.2.2-rc.5`. Upstream findings are recorded honestly (`setApprovalPolicy` restores approval; an out-of-tree client cannot add Remote endpoints; the host sandbox nesting limit). M1-A–D results and evidence are in the [M1 verification report](../reference/m1-verification-report.md) and the [evidence index](../reference/m1-evidence-index.md).
 
 ### M2 — Domain state and transactional persistence
 - **Entry conditions**: `contracts` and the storage-driver approach passed G1.

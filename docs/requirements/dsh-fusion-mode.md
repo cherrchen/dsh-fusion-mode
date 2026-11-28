@@ -52,7 +52,7 @@
 | :--- | :--- |
 | 最低目标兼容版本 | DSH `0.2.2-rc.1`（含） |
 | 开发 Pin | DSH `0.2.2-rc.5` |
-| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
+| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
 | 运行环境 | Node.js `>=24.9.0`；Cordis `4.1.0` |
 | 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
 
@@ -99,6 +99,8 @@
 
 ### 3.1 当前设计范围
 
+- **独立 Fusion Mode**：以原生 Agent Preset 注册与 Standard、PTC 平级的 `Fusion` 模式；Fusion 拥有独立的 Mode 身份、Lead/Sidekick 角色定义、Agent Preset 与 System Prompt、协作工具可见性、模型/Reasoning Effort 配置与客户端呈现入口；不使用“在既有模式内增加双 Agent 开关”的形态。
+- **原生 PTC 工具调用**：Lead 与 Sidekick 均复用 DSH PTC Mode 的 Programmatic Tool Calling（`run_code` 传输、生成 SDK、原生执行器/运行时/权限/Sandbox）；`collab_*` 以 PTC SDK 绑定形式暴露，不自建代码执行器、工具 RPC 或第二套 Sandbox。
 - **双角色与独立路由**：上下文隔离的 Lead 与 Sidekick，支持各自独立的模型与推理强度（reasoningEffort）配置。
 - **生命周期管理**：Lead 绑定用户 Session 持久存在；Sidekick 按 Batch 隔离（同 Batch 内升级、中断修订或验收返工恢复原 Sidekick，新 Batch 或新独立 Turn 新建 Sidekick）。
 - **任务组织**：插件自有的 `Global Plan → Batch → Task` 结构化状态，支持 Batch 内局部自主规划。
@@ -192,7 +194,7 @@
 
 ---
 
-## 6. 需求基线（REQ-001～018）
+## 6. 需求基线（REQ-001～020）
 
 ### 6.1 需求总览
 
@@ -216,6 +218,8 @@
 | **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 必须有 | 已确认 | DEC-004, 005, 007, 033, 037, 040, 047 |
 | **REQ-017** | 性能与兼容性验证目标 | 必须有 | 待确认 | DEC-025, 026, 027, 038, 040, 048 |
 | **REQ-018** | 明确排除用户计划编辑 | 不做 | 已确认 | DEC-005 |
+| **REQ-019** | 独立 Fusion Mode（原生 Agent Preset） | 必须有 | 已确认（M1 实现） | DEC-049 |
+| **REQ-020** | 原生 PTC 工具调用机制与 Handoff 终止合同 | 必须有 | 已确认（M1 实现） | DEC-050, DEC-051 |
 
 ### 6.2 需求详情规范
 
@@ -309,6 +313,21 @@
 - **范围**：永远不提供任何用户修改 Global Plan、任务分工或验收标准的 UI 按钮或 API 入口；用户始终通过自然语言进行需求纠正与控制。
 
 ---
+
+#### REQ-019 — 独立 Fusion Mode
+
+- **原生身份**：Fusion 是原生 agent preset（内部 id `fusion`，用户可见名 `Fusion`），与 Standard、PTC、Minimal 平级；通过 `ctx.agentPresets` 注册、随 Session 头持久化、由客户端 roster 呈现与选择。
+- **独立配置面**：Mode 拥有独立的角色协议、Agent Preset 子行组合、协作工具集、模型与 Reasoning Effort 路由、Host Runtime 入口和 Client 交互入口。
+- **作用边界**：Mode 只选择协作运行行为，不取代 Collaboration Coordinator 或 Session 状态服务；Communication Pool 永久以 Lead Session 为作用域，Mode 切换不产生跨 Session 共享。
+- **零侵入**：安装本插件不得改变 Standard、PTC 及其他模式的组合、工具呈现或默认行为；协作工具只能出现在 Fusion preset 作用域。
+- **降级**：无 preset registry 的组合（如 shipped `headless`）中 Mode 注册行保持 pending，插件在该 profile 中呈现为“未安装该能力”，不得修改其他行。
+
+#### REQ-020 — 原生 PTC 工具调用机制与 Handoff 终止
+
+- **复用而非重造**：优先复用目标版本原生 PTC 执行器、`run_code` 传输、TypeScript SDK 生成、Runtime、工具注册/解析/执行、Sandbox/权限/审批与内部调用事件；不得自建 Code Mode 或第二套执行/权限体系。
+- **只读呈现**：协作工具以程序内 SDK 绑定暴露，不属于可单独调用的工具；不得为了让验证简化而退回独立 Native Function Calling。
+- **Handoff 终止**：`collab_handoff` 在 `run_code` 程序内被调用时，必须保证：成功后被接受的 handoff 阻止旧程序继续业务工具；源 Agent 不再产生不必要的额外模型请求；目标 Agent 在源安全边界后才启动；失败不转移控制权；重复 handoff 不创建重复 Agent；不得在工具回调内等待自身 Turn 结束。
+- **证据**：外层 `run_code` 与内部的原始工具调用/结果/错误必须可按稳定身份关联并分别可观测。
 
 ## 7. 业务规则表（BR-001～037）
 
@@ -419,15 +438,22 @@ flowchart TD
 
 ---
 
-## 10. 设计决策日志（DEC-001～048）
+## 10. 设计决策日志（DEC-001～052）
 
 > 本节的 48 条设计决策已整体迁入决策记录，作为立项决策基线固化：[ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
 >
 > 各决策的效力状态（已确认 / 已更新 / 候选 / 历史记录 / 被替代）与完整内容以该 ADR 为唯一真源；本文档与验收标准仅通过 `DEC-###` 编号引用，不再重复维护决策正文。
+>
+> M1 新增的 DEC-049～052 固化于实施期 ADR：
+>
+> - **DEC-049**：采用独立 Fusion Mode（原生 agent preset 程序化注册），禁止在既有模式内做成双 Agent 开关；见 [ADR-0002](../decisions/ADR-0002-fusion-mode-as-native-agent-preset.md)。
+> - **DEC-050**：Lead/Sidekick 统一复用原生 PTC 机制，`collab_*` 只以 SDK 绑定暴露；见 [ADR-0003](../decisions/ADR-0003-native-ptc-and-handoff-termination.md)。
+> - **DEC-051**：Handoff 采用“工具成功 + concludeTurn + 外层 root `tools/result` 提交 + 单调 guard”的两阶段终止合同；见 ADR-0003。
+> - **DEC-052**：Sidekick 独立审批通过恢复原生 `ask` 策略 + 原生 UI 实现；out-of-tree 客户端不新增 Remote endpoint，正式 UI 待 M7；见 [ADR-0004](../decisions/ADR-0004-sidekick-independent-approval.md) 与 [ADR-0006](../decisions/ADR-0006-client-extension-surface.md)。
 
 ---
 
-## 11. 开放问题清单（OQ-001～027）
+## 11. 开放问题清单（OQ-001～030）
 
 > 完整追踪矩阵与责任里程碑映射见 [dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md)；验收标准见 [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md)。
 
@@ -460,7 +486,9 @@ flowchart TD
 | **OQ-025** | Runtime 停滞检测机制、等价失败指纹与触发阈值校准 | 兜底准确性与成本 | 待验证 |
 | **OQ-026** | Lead 修复后知识同步（已确认增量补充追加；历史引用范围归 OQ-007/010） | 知识一致性 | **已关闭（产品规则）** |
 | **OQ-027** | 角色分离视图的具体布局、视觉状态、并发与工具流展示粒度 | UI 设计与集成 | 延后决策 |
-| **新增技术风险** | Sidekick 独立审批原生调用链、全局 Stop 接线与 Client 投影扩展点 | 安全与可用性 | 待验证 |
+| **OQ-028** | 原生审批面板对后台子会话的跨会话聚合方式（原生 `ui-approval` 只按发起会话渲染） | 独立审批可用性 | M6/M7 前置 |
+| **OQ-029** | 正式 Fusion UI（角色视图、Stop 控件、审批入口）的布局与交互；out-of-tree 客户端不能新增 Remote endpoint | 客户端集成 | 延后至 M7 |
+| **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 的关系及 M2 领域 Schema 迁移路径 | 持久化架构 | M2 决定 |
 
 ---
 
@@ -493,7 +521,7 @@ flowchart TD
 
 ---
 
-## 13. 风险与依赖（RSK-001～016、DEP-001～005）
+## 13. 风险与依赖（RSK-001～019、DEP-001～005）
 
 ### 13.1 主要风险清单
 
@@ -515,6 +543,9 @@ flowchart TD
 | **RSK-014** | Profile 参数增加复杂度却无性能收益 | 中 | 未知 | 初始仅提供基础路由，无 Profile 亦可正常运行 |
 | **RSK-015** | 误将静态测试或 mock 结果当作真实模型普遍收益 | 高 | 中 | 严格区分测试层级，真实收益必须由独立授权的真模型对照证明 |
 | **RSK-016** | 角色交互不透明或计划过长增加用户负担 | 中 | 低至中 | 仅简短重述、视图分离与视觉状态、永久禁止计划编辑 |
+| **RSK-017** | 非嵌套宿主环境限制（如开发机本身处于 macOS seatbelt）导致 Sandbox 强制路径无法在本地验证 | 中 | 中 | 区分“接口验证”与“强制验证”；强制路径在非嵌套 CI 环境重跑，不以 danger-full-access 结果冒充 |
+| **RSK-018** | out-of-tree 客户端不能新增 Remote endpoint / forwarded 事件，限制正式 Fusion UI 与审批聚合 | 中至高 | 高 | M7 复用原生 cancel/interrupt 与 approval；需要更优体验时提交最小上游接口 ADR |
+| **RSK-019** | Fusion 与 `fusion-sidekick` preset 出现在客户端 roster（Custom 分组），可能造成用户困惑 | 低 | 中 | M7 决定隐藏/分组与品牌化呈现 |
 
 ### 13.2 核心外部依赖
 
@@ -530,7 +561,7 @@ flowchart TD
 
 ## 14. 变更与讨论演进索引
 
-### 14.1 关键方案演进记录（CHG-001～025）
+### 14.1 关键方案演进记录（CHG-001～026）
 
 | 变更编号 | 变更内容 | 原因 | 关联需求/决策 |
 | :--- | :--- | :--- | :--- |
@@ -559,6 +590,7 @@ flowchart TD
 | **CHG-023** | 确认 Runtime 检测与阈值由真实实验校准 | 不冻结未经实测的参数 | REQ-013, 017；DEC-038, 046 |
 | **CHG-024** | 确认 Lead 修复后增量追加至下一 Sidekick System Prompt | 保留前任知识并同步最新修复事实 | REQ-011, 012, 015；DEC-039 |
 | **CHG-025** | 确认具体 UI 布局在接口验证后决策；后续补充 DEC-041～048 | 基于真实扩展能力设计 UI，并补齐安全/隔离/审批规则 | REQ-002, 015, 016；DEC-040～048 |
+| **CHG-026** | 将产品形态明确为独立 Fusion Mode，并把工具调用方式统一为原生 PTC；M1 据此新增 REQ-019/020、DEC-049～052、ADR-0002～0006 | 维护者明确产品授权；M1 在 pin `0.2.2-rc.5` 上验证原生 preset/PTC/审批/客户端接口 | REQ-019, 020；DEC-049～052 |
 
 ### 14.2 讨论主题索引（DISC-01～15）
 
