@@ -7,6 +7,10 @@
  * `UNKNOWN_TOOL`. Registration is scoped to the preset row, which is what keeps
  * them out of `standard`, `ptc` and every other mode.
  *
+ * The tool body derives the operation identity from the trusted native call
+ * context, never from model arguments, and hands it to the service so a repeat
+ * of the same real invocation is idempotent.
+ *
  * @module @dsh-fusion-mode/host/tools
  */
 
@@ -18,19 +22,19 @@ import {
   COLLAB_HANDOFF_TOOL,
   type CollabHandoffKind,
   type CollabHandoffOutput,
-  type FusionActivationStrategy,
   type FusionRole,
 } from '@dsh-fusion-mode/contracts'
 import { FusionModeError } from './errors.ts'
+import { deriveOperationKey, hashPayload } from './domain/identity.ts'
+import type { SidekickRoute } from './presets.ts'
 import type DshFusionModeService from './service.ts'
-import type { ActivationBinding } from './coordinator-types.ts'
 
 /** Configuration of one `dsh-fusion-mode/collab-tools` row. */
 export interface CollabToolsConfig {
   /** Role this preset row composes. */
   readonly role: FusionRole
   /** Route the delegated Sidekick must run under; omitted inherits the Lead's. */
-  readonly sidekickRoute?: ActivationBinding['route']
+  readonly sidekickRoute?: SidekickRoute
 }
 
 /**
@@ -69,16 +73,23 @@ export function collabToolDefinitions(service: DshFusionModeService, config: Col
           seq: { type: 'number', required: true },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: `recorded ${value.recordRef}` }],
+      render: (_args, value) => [{ type: 'text', text: 'recorded ' + value.recordRef }],
     },
     execute(args, exec) {
       const agent = requireAgent(exec)
       const actor = service.actorOf(agent, config.role)
-      const result = service.communicate(actor, {
+      const operationKey = deriveOperationKey({
+        kind: 'communicate',
+        leadSessionId: String(actor.leadSessionId),
+        sourceSessionId: String(actor.sessionId),
+        rootCallId: String(exec.rootCallId),
+        callId: String(exec.callId),
+      })
+      const input = {
         content: args.content,
         ...args.tags === undefined ? {} : { tags: args.tags },
-      })
-      return Promise.resolve(result)
+      }
+      return service.communicate(actor, input, operationKey)
     },
   })
 
@@ -103,9 +114,9 @@ export function collabToolDefinitions(service: DshFusionModeService, config: Col
           accepted: { type: 'boolean', required: true },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: `handoff ${value.handoffId} accepted (${value.kind})` }],
+      render: (_args, value) => [{ type: 'text', text: 'handoff ' + value.handoffId + ' accepted (' + value.kind + ')' }],
     },
-    execute(args, exec): Promise<CollabHandoffOutput> {
+    async execute(args, exec): Promise<CollabHandoffOutput> {
       const agent = requireAgent(exec)
       const actor = service.actorOf(agent, config.role)
       const input = {
@@ -114,16 +125,31 @@ export function collabToolDefinitions(service: DshFusionModeService, config: Col
         ...args.continuation === undefined ? {} : { continuation: args.continuation },
         ...args.communicationRefs === undefined ? {} : { communicationRefs: args.communicationRefs },
       }
+      const kind = input.kind
+      const operationKey = deriveOperationKey({
+        kind: 'handoff',
+        leadSessionId: String(actor.leadSessionId),
+        sourceSessionId: String(actor.sessionId),
+        rootCallId: String(exec.rootCallId),
+        callId: String(exec.callId),
+      })
+      const payloadHash = hashPayload({
+        kind,
+        message: input.message,
+        continuation: input.continuation ?? null,
+        communicationRefs: input.communicationRefs ?? [],
+      })
+      const context = { operationKey, payloadHash, rootCallId: String(exec.rootCallId), callId: String(exec.callId) }
       const result = config.role === 'lead'
-        ? service.delegate(actor, {
-            parent: agent,
+        ? await service.delegate(actor, {
             input,
-            strategy: args.continuation === undefined ? 'fresh' as FusionActivationStrategy : 'continue' as FusionActivationStrategy,
             route: config.sidekickRoute ?? {},
-          }, String(exec.rootCallId))
-        : service.complete(actor, input, agent)
+            strategy: input.continuation === undefined ? 'fresh' : 'continue',
+            context,
+          }, agent)
+        : await service.complete(actor, input, context, agent)
       exec.concludeTurn()
-      return Promise.resolve(result)
+      return result
     },
   })
 

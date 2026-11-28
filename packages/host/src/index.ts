@@ -41,22 +41,52 @@ export type {
 export { FusionModeError } from './errors.ts'
 export { FusionCoordinator } from './coordinator.ts'
 export type {
-  CommunicationRecord,
-  DomainActor,
+  ActivationAcceptance,
+  ActivationStartPlan,
+  BoundaryOutcome,
+  CommunicateRequest,
+  CompletionDeliveryPlan,
   DomainSnapshot,
-  HandoffRecord,
-  HandoffState,
-  PrepareActivationInput,
-  StopRecord,
-} from './coordinator.ts'
-export type { ActivationBinding } from './coordinator-types.ts'
+  ExecutionDecision,
+  FusionCoordinatorOptions,
+  FusionLogger,
+  HandoffAcceptance,
+  HandoffOperationContext,
+  PrepareCompleteRequest,
+  PrepareDelegateRequest,
+  SettlementOutcome,
+  SidekickClaim,
+  SidekickClaimRequest,
+  StopOutcome,
+  StoppedActivation,
+  TrustedActor,
+} from './coordinator-types.ts'
+export { DomainCommandQueue } from './application/command-queue.ts'
+export {
+  assertCanExecuteBusinessTools,
+  assertEpochCurrent,
+  canExecuteBusinessTools,
+  executionAuthorityOf,
+  EXECUTION_PHASES,
+  isFrozenPhase,
+} from './domain/execution.ts'
+export { assertBatchAcceptsActivation, assertHandoffKindForRole, assertHandoffTransition } from './domain/handoff.ts'
+export { deriveEffectKey, deriveOperationKey, hashPayload } from './domain/identity.ts'
+export { FusionDatabase, FUSION_APPLICATION_ID, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
+export type { FusionDatabaseOptions, StorageFailureReason, StorageLogger } from './infrastructure/persistence/sqlite/database.ts'
+export { FusionStore, FusionTransaction } from './infrastructure/persistence/sqlite/fusion-store.ts'
+export type { StoredEvidenceRecord } from './infrastructure/persistence/sqlite/fusion-store.ts'
+export { FUSION_SCHEMA_VERSION, MIGRATIONS, runMigrations } from './infrastructure/persistence/sqlite/migrations.ts'
+export { recoverFusionState } from './infrastructure/persistence/sqlite/recovery.ts'
+export type { RecoveredDomain, RecoveryOptions, RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
 export { registerActivationSection, registerRoleProtocol, renderActivationSection, roleProtocol } from './roles.ts'
 export { fusionPresetDefinitions } from './presets.ts'
 export type { FusionPresetInputs, SidekickRoute } from './presets.ts'
 export { collabToolDefinitions } from './tools.ts'
 export type { CollabToolsConfig } from './tools.ts'
 export { default as DshFusionModeService, sessionIdOf } from './service.ts'
-export type { DelegationRequest, PendingApproval } from './service.ts'
+export type { FusionStorageStatus, FusionStopResult, PendingApproval } from './service.ts'
+export { resolveDshHome, resolveFusionDatabasePath, profileScopeOf } from './storage-path.ts'
 
 /**
  * Carrier plugin face for the bare-package-name loader row (see the module

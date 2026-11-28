@@ -44,7 +44,7 @@ function nativeAnswerer(): { asks: HeldAsk[]; answer(request: ApprovalRequest): 
   }
 }
 
-describe('Sidekick independent approval (E2, M1-A)', () => {
+describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
   it('routes the native ask to the Sidekick Session and executes only after allow-once', async () => {
     const effects: ProbeEffects = { executed: 0 }
     const answerer = nativeAnswerer()
@@ -65,10 +65,10 @@ describe('Sidekick independent approval (E2, M1-A)', () => {
       ask(lead, 'delegate the approval probe')
       await until(() => answerer.asks.length === 1, 'native approval ask')
 
-      const activation = harness.service.coordinator.snapshot('lead-approval').activations[0]!
+      const activation = harness.service.snapshot('lead-approval')!.activations[0]!
       const heldAsk = answerer.asks[0]!
       // The ask is attributed to the Sidekick Agent/Session, not to the Lead.
-      expect(String(heldAsk.request.agent.session.id)).toBe(activation.sessionId)
+      expect(String(heldAsk.request.agent.session.id)).toBe(String(activation.nativeSessionId))
       expect(String(heldAsk.request.agent.session.id)).not.toBe('lead-approval')
       expect(heldAsk.request.toolName).toBe('fixture_escalation_probe')
       expect(heldAsk.request.reason).toContain('escalate sandbox')
@@ -77,6 +77,8 @@ describe('Sidekick independent approval (E2, M1-A)', () => {
       // Fusion host restored the native `ask` policy for its own Session.
       expect(harness.ctx.get('approval')?.overrideOf(heldAsk.request.agent.session)).toBe('ask')
 
+      // The durable execution state records the approval wait on the Sidekick.
+      await until(() => harness.service.snapshot('lead-approval')?.collaboration?.phase === 'waiting-approval', 'waiting-approval phase')
       const leadRequestsWhileWaiting = harness.adapter.requests.filter(request => request.model === 'mock-lead').length
       expect(effects.executed).toBe(0)
       await new Promise(resolve => setTimeout(resolve, 120))
@@ -86,6 +88,7 @@ describe('Sidekick independent approval (E2, M1-A)', () => {
 
       heldAsk.resolve('allowed-once')
       await until(() => effects.executed === 1, 'probe executed after allow-once')
+      await until(() => harness.service.snapshot('lead-approval')?.collaboration?.phase === 'sidekick-active', 'sidekick-active after the decision')
       await until(() => harness.adapter.requests.length >= 4, 'child and lead resumes')
       const probeDispatch = harness.events
         .filter(entry => entry.event.type === 'tool/ptc-dispatch')
@@ -153,8 +156,8 @@ describe('Sidekick independent approval (E2, M1-A)', () => {
       ask(lead, 'delegate the approval probe')
       await until(() => harness.service.pendingApprovals('lead-hold').length === 1, 'held approval')
       const [held] = harness.service.pendingApprovals('lead-hold')
-      const activation = harness.service.coordinator.snapshot('lead-hold').activations[0]!
-      expect(held?.sessionId).toBe(activation.sessionId)
+      const activation = harness.service.snapshot('lead-hold')!.activations[0]!
+      expect(held?.sessionId).toBe(String(activation.nativeSessionId))
       expect(harness.service.decideApproval('lead-hold', held!.approvalId, 'allow-once')).toBe(true)
       await until(() => effects.executed === 1, 'probe executed after allow')
     } finally {

@@ -3,13 +3,19 @@
  *
  * This package is deliberately dependency-free: it carries only the package
  * name, the Connection channel shared by the host and client halves, the
- * Fusion Mode identity, the role/tool vocabulary both faces must agree on, and
- * the public service shape. Node, React, and DSH SDK imports are forbidden
- * here so both faces can depend on it without pulling a runtime into the wrong
- * side.
+ * Fusion Mode identity, the role/tool vocabulary both faces must agree on, the
+ * durable collaboration domain model, and the public service shape. Node,
+ * React, and DSH SDK imports are forbidden here so both faces can depend on it
+ * without pulling a runtime into the wrong side.
  *
  * @module @dsh-fusion-mode/contracts
  */
+
+export * from './ids.ts'
+export * from './domain.ts'
+export * from './errors.ts'
+
+import type { ExecutionPhase, FusionRole } from './domain.ts'
 
 /** The single user-facing package name; the client graph anchors on it. */
 export const FUSION_MODE_PACKAGE_NAME = 'dsh-fusion-mode'
@@ -42,9 +48,6 @@ export const FUSION_MODE_DESCRIPTION = 'Heterogeneous Lead/Sidekick collaboratio
 
 /** Roster order of the Fusion Mode; the shipped presets use 1 (standard), 2 (ptc), 3 (minimal). */
 export const FUSION_MODE_ORDER = 40
-
-/** The two collaboration roles. */
-export type FusionRole = 'lead' | 'sidekick'
 
 /** Every role, in declaration order. */
 export const FUSION_ROLES = ['lead', 'sidekick'] as const
@@ -89,7 +92,7 @@ export interface CollabCommunicateOutput {
   readonly seq: number
 }
 
-/** Handoff kinds M1 accepts. */
+/** Handoff kinds M1/M2 accept through the model tool. */
 export const COLLAB_HANDOFF_KINDS = ['delegate', 'complete'] as const
 
 /** One accepted handoff kind. */
@@ -167,6 +170,8 @@ export interface FusionModeView {
   readonly modeId: typeof FUSION_MODE_ID | null
   /** Whether a Stop latch is set for this domain. */
   readonly stopRequested: boolean
+  /** Current durable execution phase. */
+  readonly phase: ExecutionPhase
   /** Live roles of this domain. */
   readonly roles: readonly FusionRoleView[]
 }
@@ -188,15 +193,3 @@ export interface FusionModeReleaseInfo {
   /** The single DSH release this composition started under. */
   readonly release: string | undefined
 }
-
-/** Stable failure codes of collaboration tools. */
-export const FUSION_ERROR_CODES = [
-  'NOT_AUTHORIZED',
-  'INVALID_STATE',
-  'STOPPED',
-  'HANDOFF_REJECTED',
-  'NATIVE_UNAVAILABLE',
-] as const
-
-/** One failure code returned by a collaboration tool. */
-export type FusionErrorCode = typeof FUSION_ERROR_CODES[number]

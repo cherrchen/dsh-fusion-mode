@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import * as Mode from '../../packages/host/src/mode.ts'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
@@ -23,13 +26,32 @@ class FakePresetRegistry extends Service {
 }
 
 async function mountMode(rawConfig: unknown): Promise<{ ctx: Context; registry: FakePresetRegistry }> {
+  const dir = trackDir(mkdtempSync(join(tmpdir(), 'fusion-mode-mode-')))
   const ctx = new Context()
-  await ctx.plugin(FakePresetRegistry)
-  await mountCompat(ctx)
-  await ctx.plugin(DshFusionModeService, { sidekickPreset: null })
-  await Mode.apply(ctx, rawConfig)
+  try {
+    await ctx.plugin(FakePresetRegistry)
+    await mountCompat(ctx)
+    await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath: join(dir, 'state.sqlite') })
+    await Mode.apply(ctx, rawConfig)
+  } finally {
+    // The database is closed through the plugin effect; the directory is
+    // removed by the caller-visible temp path when the test finishes.
+    void dir
+  }
   return { ctx, registry: ctx.get('agentPresets') as unknown as FakePresetRegistry }
 }
+
+const tempDirs: string[] = []
+
+function trackDir(dir: string): string {
+  tempDirs.push(dir)
+  return dir
+}
+
+beforeEach(() => { tempDirs.length = 0 })
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
 
 describe('Fusion Mode registration', () => {
   it('registers both presets with the native registry and retires them on unload', async () => {

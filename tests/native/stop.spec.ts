@@ -32,8 +32,8 @@ function silentAnswerer(): { asks: ApprovalRequest[]; outcomes: ApprovalOutcome[
   }
 }
 
-describe('collaboration Stop propagation (E2, M1-B)', () => {
-  it('cancels the in-flight PTC program and its inner tool call without re-waking either role', async () => {
+describe('collaboration Stop propagation (E2, M2)', () => {
+  it('persists the Stop latch and cancels the in-flight PTC program without re-waking either role', async () => {
     const slow = { started: 0, aborted: 0 }
     const harness = await mountFusionHarness({
       script: [runCode(DELEGATE, 'call-delegate'), runCode(LONG_PROGRAM, 'call-long'), textResponse('never reached')],
@@ -45,29 +45,36 @@ describe('collaboration Stop propagation (E2, M1-B)', () => {
       const lead = await harness.createLead('lead-stop')
       ask(lead, 'delegate a long running probe')
       await until(() => slow.started === 1, 'the inner PTC tool call started')
-      const activation = harness.service.coordinator.snapshot('lead-stop').activations[0]!
+      const activation = harness.service.snapshot('lead-stop')!.activations[0]!
       const requestsBeforeStop = harness.adapter.requests.length
 
-      const snapshot = harness.service.stop('lead-stop', 'user stop')
-      expect(snapshot.stopRequested).toBe(true)
+      const outcome = harness.service.stop('lead-stop', 'user stop')
+      expect(outcome.persisted).toBe(true)
+      expect(outcome.alreadyStopped).toBe(false)
+      expect(outcome.authority?.stopRequested).toBe(true)
+      expect(outcome.authority?.phase).toBe('stopped')
 
       await until(() => slow.aborted === 1, 'the inner call observed cancellation')
-      await until(() => harness.events.some(entry => entry.sessionId === activation.sessionId
+      await until(() => harness.events.some(entry => entry.sessionId === String(activation.nativeSessionId)
         && entry.event.type === 'turn/end'), 'the source turn ended')
 
       // Give the loop a window in which a wrong implementation would re-wake someone.
       await new Promise(resolve => setTimeout(resolve, 150))
       expect(harness.adapter.requests.length).toBe(requestsBeforeStop)
+      const snapshot = harness.service.snapshot('lead-stop')!
       // No replacement Sidekick was created by the stop.
-      expect(harness.service.coordinator.snapshot('lead-stop').activations).toHaveLength(1)
+      expect(snapshot.activations).toHaveLength(1)
+      // The durable latch survives and the domain is frozen.
+      expect(snapshot.collaboration?.stopRequested).toBe(true)
+      expect(snapshot.collaboration?.phase).toBe('stopped')
       // The in-flight nested call is recorded as failed, not silently dropped.
       const dispatch = harness.events
         .filter(entry => entry.event.type === 'tool/ptc-dispatch')
         .map(entry => entry.event.data as { name: string; isError: boolean })
         .find(call => call.name === 'fixture_slow_probe')
       expect(dispatch?.isError).toBe(true)
-      // The Stop latch is permanent for the domain.
-      expect(harness.service.coordinator.isStopped('lead-stop')).toBe(true)
+      // The Stop is idempotent and never clears itself.
+      expect(harness.service.stop('lead-stop', 'again').alreadyStopped).toBe(true)
     } finally {
       await harness.dispose()
     }

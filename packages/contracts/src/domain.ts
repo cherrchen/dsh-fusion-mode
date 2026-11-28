@@ -1,0 +1,529 @@
+/**
+ * The durable collaboration domain model (M2).
+ *
+ * These records describe plugin business state only. DSH remains authoritative
+ * for Sessions, messages, native tool events and approvals; runtime handles
+ * (Agents, AbortControllers, promises, approval callbacks, tool guards) are
+ * never represented here because they cannot be persisted.
+ *
+ * Version fields are deliberately distinct and must never be interchanged:
+ * - `stateVersion` — collaboration aggregate compare-and-set version.
+ * - `planRevision` — Global Plan revision.
+ * - `batchRevision` — batch objective/constraint revision.
+ * - `epoch` — execution eligibility and cancellation generation.
+ * - `seq` — monotonic per-domain audit/event sequence.
+ *
+ * @module @dsh-fusion-mode/contracts/domain
+ */
+
+import type {
+  ActivationId,
+  BatchId,
+  CommunicationId,
+  ContinuationId,
+  EffectId,
+  HandoffId,
+  LeadSessionId,
+  NativeSessionId,
+  OperationKey,
+  PlanTaskId,
+  UserTaskId,
+} from './ids.ts'
+
+/** Full execution state of one collaboration domain. */
+export type ExecutionPhase =
+  | 'idle'
+  | 'lead-active'
+  | 'sidekick-active'
+  | 'handoff-pending'
+  | 'interrupting'
+  | 'waiting-approval'
+  | 'paused'
+  | 'stopping'
+  | 'stopped'
+  | 'uncertain'
+
+/** The collaboration roles. */
+export type FusionRole = 'lead' | 'sidekick'
+
+/** One resolved model route. */
+export interface ModelRoute {
+  /** Provider route key. */
+  readonly provider?: string
+  /** Exact model id. */
+  readonly model?: string
+  /** Reasoning effort the route advertises. */
+  readonly reasoningEffort?: string
+}
+
+/** Lifecycle of one native Session's role binding. */
+export type RoleLifecycle = 'created' | 'live' | 'retained' | 'ended'
+
+/** Durable identity binding of one native Session inside one collaboration domain. */
+export interface RoleBindingRecord {
+  /** Collaboration domain the binding belongs to. */
+  readonly leadSessionId: LeadSessionId
+  /** Bound native Session. */
+  readonly nativeSessionId: NativeSessionId
+  /** Trusted role of that Session. */
+  readonly role: FusionRole
+  /** User task the binding was created for, when known. */
+  readonly userTaskId: UserTaskId | null
+  /** Batch the binding was created for, when known. */
+  readonly batchId: BatchId | null
+  /** Activation that created this binding (Sidekick only). */
+  readonly activationId: ActivationId | null
+  /** Route the native Agent runs under. */
+  readonly route: ModelRoute
+  /** Current lifecycle. */
+  readonly lifecycle: RoleLifecycle
+  /** UTC ISO creation time. */
+  readonly boundAt: string
+  /** UTC ISO time the binding stopped being live. */
+  readonly endedAt: string | null
+}
+
+/** One user task (one business turn; steering stays in the same task). */
+export interface UserTaskRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Task identity. */
+  readonly userTaskId: UserTaskId
+  /** Lifecycle of the task. */
+  readonly status: 'active' | 'awaiting-acceptance' | 'accepted' | 'cancelled'
+  /** Short objective recorded when the task opened. */
+  readonly objective: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** The aggregate record of one collaboration domain. */
+export interface CollaborationRecord {
+  /** Lead Session identity; it is the domain key. */
+  readonly leadSessionId: LeadSessionId
+  /** Whether collaboration is enabled for the Session. */
+  readonly enabled: boolean
+  /** Aggregate compare-and-set version. */
+  readonly stateVersion: number
+  /** Monotonic per-domain audit sequence of the last write. */
+  readonly seq: number
+  /** Execution eligibility generation. */
+  readonly epoch: number
+  /** Current execution state. */
+  readonly phase: ExecutionPhase
+  /** The single Session allowed to execute business tools, or null. */
+  readonly ownerSessionId: NativeSessionId | null
+  /** Active user task, when one is open. */
+  readonly activeUserTaskId: UserTaskId | null
+  /** Active batch, when one is delegated. */
+  readonly activeBatchId: BatchId | null
+  /** Handoff intent awaiting its safety boundary, when one is prepared. */
+  readonly pendingHandoffId: HandoffId | null
+  /** The permanent user Stop latch. */
+  readonly stopRequested: boolean
+  /** Operator-facing stop reason retained for audit. */
+  readonly stopReason: string | null
+  /** Machine-readable reason the domain is frozen, when it is. */
+  readonly reasonCode: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** Handoff kinds the domain contract understands. M2 accepts `delegate` and `complete`. */
+export type HandoffKind =
+  | 'delegate'
+  | 'complete'
+  | 'return_to_batch'
+  | 'rework'
+  | 'escalate'
+  | 'forced'
+  | 'interrupt'
+
+/** Durable lifecycle of one handoff intent. */
+export type HandoffPhase = 'prepared' | 'committed' | 'delivered' | 'rejected' | 'cancelled' | 'uncertain'
+
+/** One durable handoff intent. */
+export interface HandoffRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Handoff identity. */
+  readonly handoffId: HandoffId
+  /** Stable identity of the real native operation that produced this intent. */
+  readonly operationKey: OperationKey
+  /** Native Session that handed off. */
+  readonly sourceSessionId: NativeSessionId
+  /** Role of the handing-off Session. */
+  readonly sourceRole: FusionRole
+  /** Requested kind. */
+  readonly kind: HandoffKind
+  /** Reserved or actual target native Session. */
+  readonly targetSessionId: NativeSessionId | null
+  /** User task the handoff belongs to. */
+  readonly userTaskId: UserTaskId | null
+  /** Batch the handoff belongs to. */
+  readonly batchId: BatchId | null
+  /** Execution generation observed when the intent was accepted. */
+  readonly epoch: number
+  /** Hash of the model-supplied payload, used to detect idempotency conflicts. */
+  readonly payloadHash: string
+  /** Human-readable instruction or result summary. */
+  readonly message: string
+  /** Selected communication records. */
+  readonly communicationRefs: readonly CommunicationId[]
+  /** Current durable phase. */
+  readonly phase: HandoffPhase
+  /** Activation prepared by a delegation, when the kind delegates. */
+  readonly activationId: ActivationId | null
+  /** Continuation submitted with a completion, when one was provided. */
+  readonly continuationId: ContinuationId | null
+  /** Failure or rejection reason. */
+  readonly reason: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** Lifecycle of one activation intent. */
+export type ActivationState = 'prepared' | 'starting' | 'started' | 'delivered' | 'failed' | 'cancelled' | 'uncertain'
+
+/** The deterministic prebinding of one Sidekick activation. */
+export interface ActivationIntentRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Activation identity. */
+  readonly activationId: ActivationId
+  /** Reserved native Sidekick Session id, bound before the child Agent exists. */
+  readonly nativeSessionId: NativeSessionId
+  /** Session that requested the delegation. */
+  readonly sourceSessionId: NativeSessionId
+  /** Activation role; M2 only creates Sidekick activations. */
+  readonly role: 'sidekick'
+  /** Context strategy. */
+  readonly strategy: 'fresh' | 'continue'
+  /** Route the child must run under. */
+  readonly route: ModelRoute
+  /** Continuation snapshot injected into the child's system prompt. */
+  readonly continuationId: ContinuationId | null
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId | null
+  /** Batch attribution. */
+  readonly batchId: BatchId | null
+  /** Handoff intent that created this activation. */
+  readonly handoffId: HandoffId | null
+  /** Execution generation the activation is valid under. */
+  readonly epoch: number
+  /** Current lifecycle. */
+  readonly state: ActivationState
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** Kinds of native side effects the journal understands. */
+export type EffectType = 'start-activation' | 'deliver-completion' | 'interrupt' | 'cancel' | 'stop-cancellation'
+
+/** Durable lifecycle of one native effect. */
+export type EffectState = 'intended' | 'sent' | 'confirmed' | 'failed' | 'uncertain'
+
+/** One native effect journal entry. */
+export interface EffectRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Effect identity. */
+  readonly effectId: EffectId
+  /** Stable identity of the real native operation that produced this effect. */
+  readonly operationKey: OperationKey
+  /** Handoff that required the effect. */
+  readonly handoffId: HandoffId | null
+  /** Activation the effect belongs to. */
+  readonly activationId: ActivationId | null
+  /** Effect kind. */
+  readonly effectType: EffectType
+  /** Native target Session, when the effect addresses one. */
+  readonly targetSessionId: NativeSessionId | null
+  /** Execution generation the effect is valid under. */
+  readonly expectedEpoch: number
+  /** Hash of the effect payload. */
+  readonly payloadHash: string
+  /** Current durable state. */
+  readonly state: EffectState
+  /** Native receipt identity, once confirmed. */
+  readonly nativeReceipt: string | null
+  /** Failure or uncertainty reason. */
+  readonly failureReason: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** One communication-pool record, permanently scoped to one Lead Session. */
+export interface CommunicationRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Record identity (`comm_<uuid>`). */
+  readonly recordId: CommunicationId
+  /** Stable identity of the real native operation that wrote it. */
+  readonly operationKey: OperationKey
+  /** Authoring native Session. */
+  readonly sourceSessionId: NativeSessionId
+  /** Authoring role. */
+  readonly sourceRole: FusionRole
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId | null
+  /** Batch attribution. */
+  readonly batchId: BatchId | null
+  /** Monotonic per-domain sequence. */
+  readonly seq: number
+  /** Retained content; semantic duplicates are allowed. */
+  readonly content: string
+  /** Retained labels. */
+  readonly tags: readonly string[]
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** Lifecycle of one continuation snapshot. */
+export type ContinuationState = 'candidate' | 'valid' | 'superseded' | 'expired' | 'revoked'
+
+/** One continuation snapshot submitted with a completion handoff. */
+export interface ContinuationRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Continuation identity. */
+  readonly continuationId: ContinuationId
+  /** Batch the material belongs to. */
+  readonly batchId: BatchId | null
+  /** Native Session that produced the material. */
+  readonly sourceSessionId: NativeSessionId
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId | null
+  /** Monotonic version within the batch. */
+  readonly version: number
+  /** The continuation prompt text. */
+  readonly prompt: string
+  /** Evidence references selected by the producer. */
+  readonly evidenceRefs: readonly string[]
+  /** Completion handoff that committed this snapshot. */
+  readonly createdByHandoffId: HandoffId | null
+  /** Publication state; only `valid` may be consumed by a later activation. */
+  readonly state: ContinuationState
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** Optional UTC ISO expiry. */
+  readonly expiresAt: string | null
+}
+
+/** One Lead repair supplement recorded after a direct Lead fix. */
+export interface RepairSupplementRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Supplement identity. */
+  readonly supplementId: string
+  /** Batch the supplement applies to. */
+  readonly batchId: BatchId | null
+  /** Native Session that recorded the supplement. */
+  readonly sourceSessionId: NativeSessionId
+  /** Base continuation the supplement refines. */
+  readonly baseContinuationId: ContinuationId | null
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId | null
+  /** Monotonic revision. */
+  readonly revision: number
+  /** Facts the next Sidekick must know. */
+  readonly facts: string
+  /** Evidence references. */
+  readonly evidenceRefs: readonly string[]
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** One acceptance conclusion bound to a task/batch revision. */
+export interface AcceptanceRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Acceptance identity. */
+  readonly acceptanceId: string
+  /** User task accepted. */
+  readonly userTaskId: UserTaskId
+  /** Batch accepted, when the conclusion is batch-scoped. */
+  readonly batchId: BatchId | null
+  /** Revision the conclusion applies to. */
+  readonly revision: number
+  /** Verdict. */
+  readonly verdict: 'pass' | 'fail'
+  /** Per-criterion results. */
+  readonly criteria: readonly unknown[]
+  /** Native Session that produced the conclusion. */
+  readonly sourceSessionId: NativeSessionId
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** State of one approval request metadata record. M2 stores association/audit only. */
+export type ApprovalMetadataState = 'pending' | 'resolving' | 'allowed' | 'denied' | 'cancelled' | 'expired' | 'uncertain'
+
+/** Durable association of one native approval request. Never an authorization token. */
+export interface ApprovalRequestMetadata {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Association identity. */
+  readonly approvalId: string
+  /** Native approval request identity. */
+  readonly nativeApprovalId: string
+  /** Session that asked. */
+  readonly sourceSessionId: NativeSessionId
+  /** Role of the asking Session. */
+  readonly role: FusionRole
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId | null
+  /** Batch attribution. */
+  readonly batchId: BatchId | null
+  /** Execution generation the approval is valid under. */
+  readonly epoch: number
+  /** Fingerprint of the operation being approved. */
+  readonly operationFingerprint: string
+  /** Current durable state. */
+  readonly state: ApprovalMetadataState
+  /** User-facing title. */
+  readonly title: string
+  /** User-facing summary. */
+  readonly summary: string
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** Status of one Global Plan. */
+export type PlanStatus = 'draft' | 'active' | 'awaiting-global-review' | 'accepted' | 'paused' | 'cancelled'
+
+/** One Global Plan record. M2 fixes the storage structure; M5 owns the workflow. */
+export interface GlobalPlanRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Plan identity. */
+  readonly planId: string
+  /** User task the plan belongs to. */
+  readonly userTaskId: UserTaskId
+  /** Plan revision. */
+  readonly revision: number
+  /** Objective. */
+  readonly objective: string
+  /** Constraints. */
+  readonly constraints: readonly string[]
+  /** Acceptance criteria. */
+  readonly criteria: readonly unknown[]
+  /** Plan status. */
+  readonly status: PlanStatus
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** Status of one plan task. */
+export type PlanTaskStatus = 'pending' | 'running' | 'implemented' | 'accepted' | 'blocked' | 'cancelled' | 'superseded'
+
+/** One Global Plan task. M2 fixes the storage structure; M5 owns the workflow. */
+export interface PlanTaskRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Task identity. */
+  readonly planTaskId: PlanTaskId
+  /** Plan identity. */
+  readonly planId: string
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId
+  /** Title. */
+  readonly title: string
+  /** Description. */
+  readonly description: string
+  /** Assignee. */
+  readonly assignee: FusionRole | 'undecided'
+  /** Dependency ids. */
+  readonly dependsOn: readonly PlanTaskId[]
+  /** Task criteria. */
+  readonly criteria: readonly unknown[]
+  /** Task status. */
+  readonly status: PlanTaskStatus
+}
+
+/** Status of one batch. */
+export type BatchStatus =
+  | 'planned'
+  | 'delegating'
+  | 'active'
+  | 'awaiting-decision'
+  | 'interrupted'
+  | 'awaiting-review'
+  | 'rework'
+  | 'accepted'
+  | 'abandoned'
+  | 'cancelled'
+
+/** One batch: the control-handoff unit bound to one Sidekick. M2 stores the delegation snapshot. */
+export interface BatchRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Batch identity. */
+  readonly batchId: BatchId
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId
+  /** Plan revision the snapshot was taken from. */
+  readonly planRevision: number
+  /** Batch objective/constraint revision. */
+  readonly revision: number
+  /** Objective. */
+  readonly objective: string
+  /** Constraints. */
+  readonly constraints: readonly string[]
+  /** Acceptance criteria. */
+  readonly criteria: readonly unknown[]
+  /** Task ids in this batch. */
+  readonly taskIds: readonly PlanTaskId[]
+  /** Bound Sidekick Session, once delegated. */
+  readonly sidekickSessionId: NativeSessionId | null
+  /** Batch status. */
+  readonly status: BatchStatus
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** One immutable audit event of a collaboration domain. */
+export interface AuditEventRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Monotonic per-domain sequence. */
+  readonly seq: number
+  /** Event type (`collaboration.created`, `handoff.committed`, ...). */
+  readonly eventType: string
+  /** Native Session that caused the event, when one did. */
+  readonly actorSessionId: NativeSessionId | null
+  /** Related handoff, when one is involved. */
+  readonly handoffId: HandoffId | null
+  /** Structured detail. */
+  readonly detail: unknown
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** Latest durable execution authority of one domain, as resolved by the host. */
+export interface ExecutionAuthority {
+  /** Domain key. */
+  readonly leadSessionId: LeadSessionId
+  /** Session currently allowed to execute business tools, or null. */
+  readonly ownerSessionId: NativeSessionId | null
+  /** Execution generation. */
+  readonly epoch: number
+  /** Current phase. */
+  readonly phase: ExecutionPhase
+  /** Whether the permanent Stop latch is set. */
+  readonly stopRequested: boolean
+  /** Aggregate version the projection was read at. */
+  readonly stateVersion: number
+}

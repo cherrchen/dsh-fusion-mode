@@ -7,6 +7,10 @@
  * provider is scripted ({@link MockAdapter}), so a passing assertion is
  * evidence about the pinned harness rather than about a stub.
  *
+ * The durable collaboration database is a real SQLite file inside the
+ * temporary workspace, opened by the production service; the harness gives
+ * every mount its own file so tests can reopen it after disposal.
+ *
  * @module tests/native/support/fusion-harness
  */
 
@@ -33,6 +37,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-system-prompt'
+import { FUSION_MODE_ID } from '@dsh-fusion-mode/contracts'
 import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
 import { mountCompat } from '../../support/compat.ts'
 import DshFusionModeService from '../../../packages/host/src/service.ts'
@@ -72,8 +77,8 @@ export interface FusionHarnessOptions {
   readonly approvalAnswerer?: (request: ApprovalRequest) => Promise<ApprovalOutcome> | ApprovalOutcome
   /** Ask the host to claim Sidekick approvals for the programmatic bridge instead. */
   readonly approvalBridge?: 'native' | 'hold'
-  /** Private SQLite path for the durable evidence mirror. */
-  readonly evidenceDbPath?: string
+  /** Explicit private database path; defaults to a file inside the temporary workspace. */
+  readonly databasePath?: string
 }
 
 /** A mounted Fusion testkit with the context, adapter and agents it owns. */
@@ -86,10 +91,14 @@ export interface FusionHarness {
   readonly events: { sessionId: string; session: Session; event: SessionEvent }[]
   /** Temporary workspace the PTC runtime runs in. */
   readonly workspaceRoot: string
+  /** Absolute path of the durable collaboration database. */
+  readonly databasePath: string
   /** The host collaboration service. */
   readonly service: DshFusionModeService
   /** Create one Fusion Lead Agent under this composition. */
   createLead(id: string): Promise<Agent>
+  /** Create one ordinary (non-Fusion) Agent that must stay unaffected. */
+  createOrdinary(id: string): Promise<Agent>
   /** Dispose the context and remove the temporary workspace. */
   dispose(): Promise<void>
 }
@@ -100,7 +109,8 @@ export interface FusionHarness {
  * @returns the mounted harness.
  */
 export async function mountFusionHarness(options: FusionHarnessOptions): Promise<FusionHarness> {
-  const workspaceRoot = await mkdtemp(join(tmpdir(), 'fusion-mode-m1-'))
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'fusion-mode-m2-'))
+  const databasePath = options.databasePath ?? join(workspaceRoot, 'state.sqlite')
   const ctx = new Context()
   const events: FusionHarness['events'] = []
 
@@ -126,7 +136,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   await ctx.plugin(DshFusionModeService, {
     ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
     ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
-    ...options.evidenceDbPath === undefined ? {} : { evidenceDbPath: options.evidenceDbPath },
+    databasePath,
   })
 
   const adapter = new MockAdapter(options.script, options.provider ?? 'mock')
@@ -155,8 +165,17 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     adapter,
     events,
     workspaceRoot,
+    databasePath,
     service: ctx.dshFusionMode,
     async createLead(id: string): Promise<Agent> {
+      const handle = await ctx.agents.create({
+        sessionId: id as SessionId,
+        meta: { cwd: workspaceRoot, agentPreset: FUSION_MODE_ID },
+        agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
+      })
+      return handle.agent
+    },
+    async createOrdinary(id: string): Promise<Agent> {
       const handle = await ctx.agents.create({
         sessionId: id as SessionId,
         meta: { cwd: workspaceRoot },
@@ -187,7 +206,7 @@ export function ask(agent: Agent, text: string): void {
  */
 export async function until(predicate: () => boolean, label = 'condition'): Promise<void> {
   for (let index = 0; index < 6000 && !predicate(); index += 1) await new Promise(resolve => setTimeout(resolve, 1))
-  if (!predicate()) throw new Error(`timed out waiting for ${label}`)
+  if (!predicate()) throw new Error('timed out waiting for ' + label)
 }
 
 /**
@@ -216,7 +235,7 @@ export function nativeProbeTool(record: { calls: unknown[] }): ToolDefinition {
     },
     execute(args) {
       record.calls.push(args)
-      return Promise.resolve(`native:${args.value}`)
+      return Promise.resolve('native:' + args.value)
     },
   })
 }
@@ -292,7 +311,7 @@ export function escalationProbeTool(effects: ProbeEffects): ToolDefinition {
         },
       )
       effects.executed += 1
-      return `granted:${granted}`
+      return 'granted:' + granted
     },
   })
 }

@@ -33,7 +33,9 @@ import { zstdDecompressSync } from 'node:zlib'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
-const EVIDENCE = join(REPO, 'evidence', 'm1', 'e3-web')
+const EVIDENCE = process.env.DSH_FUSION_E2E_EVIDENCE === undefined
+  ? join(REPO, 'evidence', 'm1', 'e3-web')
+  : resolve(process.env.DSH_FUSION_E2E_EVIDENCE)
 const HOME = join(tmpdir(), `fusion-e3-home-${process.pid}`)
 const PROFILE = 'fusion-web'
 const failures = []

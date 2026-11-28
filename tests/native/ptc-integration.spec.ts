@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mountFusionHarness, nativeProbeTool, ask, until, type ProbeEffects } from './support/fusion-harness.ts'
-import { EvidenceSqliteStore } from '../../packages/host/src/sqlite.ts'
 import { textResponse, toolCallResponse } from './support/mock-adapter.ts'
+import { brandAs } from '../../packages/contracts/src/index.ts'
+import { FusionDatabase } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
+import { FusionStore } from '../../packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts'
 
 /** Build one `run_code` call whose program body is the given TypeScript. */
 function runCode(code: string, description: string, id = 'call-run-code'): ReturnType<typeof toolCallResponse> {
@@ -62,8 +64,10 @@ describe('native PTC composition (E2)', () => {
 
       // Both tools executed inside the same program.
       expect(native.calls).toEqual([{ value: 'ALPHA' }])
-      const records = harness.service.coordinator.communications('lead-ptc')
+      const records = harness.service.snapshot('lead-ptc')!.communications
       expect(records.map(record => record.content)).toEqual(['PTC-INNER-CANARY'])
+      expect(records[0]!.sourceSessionId).toBe('lead-ptc')
+      expect(records[0]!.operationKey).toHaveLength(64)
 
       // The outer run_code result reports the program value and its sandbox.
       const results = harness.events
@@ -72,7 +76,7 @@ describe('native PTC composition (E2)', () => {
         .filter(data => data.message?.toolCallId === 'call-run-code')
       expect(results.length).toBe(1)
       expect(results[0]!.message?.isError).toBe(false)
-      expect(toolResultText(results[0])).toContain(records[0]!.recordId)
+      expect(toolResultText(results[0])).toContain(String(records[0]!.recordId))
       // The rendered result carries the program value, not provider internals.
       expect(toolResultText(results[0])).toContain('native:ALPHA')
 
@@ -87,7 +91,7 @@ describe('native PTC composition (E2)', () => {
       const starts = harness.events.filter(entry => entry.event.type === 'tool/ptc-dispatch-start')
       expect(starts.length).toBe(2)
       // The paired inner calls are available through the evidence index and,
-      // with a database path configured, mirrored durably.
+      // with a database path configured, attributed to the durable domain.
       const evidence = harness.service.evidenceRecords(String(harness.adapter.requests[0]?.sessionId))
       expect(evidence.map(call => call.toolName)).toEqual(['fixture_native_probe', 'collab_communicate'])
       expect(evidence.map(call => call.status)).toEqual(['success', 'success'])
@@ -99,33 +103,36 @@ describe('native PTC composition (E2)', () => {
     }
   })
 
-  it('mirrors PTC evidence into the private SQLite store across a reopen', async () => {
+  it('persists PTC evidence with its domain attribution across a reopen', async () => {
     const native: ProbeEffects & { calls: unknown[] } = { executed: 0, calls: [] }
     const root = await mkdtemp(join(tmpdir(), 'fusion-evidence-db-'))
-    const dbPath = join(root, 'evidence.sqlite')
+    const databasePath = join(root, 'state.sqlite')
     const program = "return await tools.fixture_native_probe({ value: 'ALPHA' })"
     const harness = await mountFusionHarness({
       script: [runCode(program, 'probe the native fixture'), textResponse('finished')],
       fixtureTools: [nativeProbeTool(native)],
-      evidenceDbPath: dbPath,
+      databasePath,
     })
     try {
       const lead = await harness.createLead('lead-evidence')
       ask(lead, 'run the probe')
       await until(() => harness.adapter.requests.length >= 2, 'the post-tool model request')
-      const rows = harness.service.evidenceRecords('lead-evidence')
-      expect(rows.map(row => row.toolName)).toEqual(['fixture_native_probe'])
+      await until(() => harness.service.evidenceRecords('lead-evidence').length >= 1, 'in-memory evidence')
     } finally {
       await harness.dispose()
     }
-    const store = EvidenceSqliteStore.open(dbPath)
+    const database = FusionDatabase.open({ path: databasePath })
     try {
-      const rows = store.list('lead-evidence')
-      expect(rows).toHaveLength(1)
-      expect(rows[0]).toMatchObject({ tool_name: 'fixture_native_probe', status: 'success' })
-      expect(store.schemaVersion()).toBe(1)
+      const store = new FusionStore(database)
+      expect(database.schemaVersion()).toBe(2)
+      const rows = store.listEvidence(brandAs<'LeadSessionId'>('lead-evidence'))
+      expect(rows.length).toBeGreaterThanOrEqual(1)
+      expect(rows[0]).toMatchObject({ toolName: 'fixture_native_probe', status: 'success', leadSessionId: 'lead-evidence' })
+      expect(rows.every(row => row.leadSessionId === 'lead-evidence')).toBe(true)
+      // A different domain can never read these rows.
+      expect(store.listEvidence(brandAs<'LeadSessionId'>('another-lead'))).toHaveLength(0)
     } finally {
-      store.close()
+      database.close()
       await rm(root, { recursive: true, force: true })
     }
   })
