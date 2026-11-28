@@ -120,6 +120,8 @@ flowchart TB
 
 ## 4. 身份、隔离域与生命周期
 
+> **M3 现状**：Lead/UserTask/Batch/Sidekick 的持久身份与多 Activation 生命周期见 §15.1 与 ADR-0010、ADR-0011。
+
 1. **协作域唯一标识**：`LeadSessionId` 直接等于真实的用户根 Session ID，作为 `CollaborationId` 的主键，不另造映射。
 2. **可信身份解析**：所有 Actor 身份均由 DSH 原生运行上下文及持久化绑定解析，**绝不接受模型参数自报的 `role`、`rootSessionId`、`owner` 或 `revision` 作为授权依据**。可信用户身份来自原生 Host Session 控制器或 Remote 权限上下文。
 3. **生命周期边界**：
@@ -379,6 +381,8 @@ interface ApprovalRequest extends Scope {
 
 ### 6.1 协作域状态机
 
+> **M3 现状**：Batch、UserTask、RoleLifecycle 与 Handoff 的实际转移表在 `packages/contracts/src/lifecycle.ts`，摘要见 §15.1。
+
 ```mermaid
 stateDiagram-v2
   [*] --> Idle
@@ -437,6 +441,8 @@ stateDiagram-v2
 4. Batch 完成交接时，Lead 进行轻量验收（核对原退出条件与真实测试证据，按需查看 Diff 或重跑）；失败时 Lead 可亲自修复或恢复同 Batch 原 Sidekick 返工；全部批次完成后进行全局整体验收并由 Lead 输出最终交付说明。
 
 ### 7.2 Handoff 的可靠顺序与首激活绑定
+
+> **M3 现状**：五类 Handoff、同批 resume 与安全边界见 §15.2；本节 M1 的两阶段边界仍然有效并被扩展。
 
 **M1 已实现并冻结的最小合同（PTC 下）**：
 
@@ -544,6 +550,8 @@ sequenceDiagram
 ## 10. 接口合同（模型工具、内部 Ports、Client Remote）
 
 ### 10.1 暴露给模型的原生工具（`collab_*`）
+
+> **M3 现状**：按角色的 kind 集与新增工具见 §15.6；`collab_*` 仍只作为 `run_code` 内的 SDK 绑定出现。
 
 > 工具 Schema 保持稳定并按角色控制可见性；所有 `actor`、`scope` 与 `epoch` 均由 DSH 工具上下文注入，不信任模型传入的越权参数。
 >
@@ -758,6 +766,8 @@ Runtime 仅监听客观原生事件（子 Agent 结束原因、工具调用/结�
 
 ### 12.2.1 M1 已验证矩阵（pin `0.2.2-rc.5`）
 
+> **M3 状态**：M3 新增/复用的原生接缝与验证层级见 §15.5 与兼容矩阵。
+
 | 原生扩展点 | M1 判定 | 证据 |
 | :--- | :--- | :--- |
 | `ctx.agentPresets.register/list/resolve`、preset 子行挂载 | 已验证 | E3：真实 Web Host 注册 `fusion`/`fusion-sidekick` 并创建会话；会话头记录 preset |
@@ -852,6 +862,8 @@ dsh-fusion-mode/                      # 项目根目录（packages/* workspace�
 
 ## 14. 质量、安全与待验证技术风险汇总
 
+> **M3 状态**：PASS WITH LIMITATIONS；前置修复、G3 矩阵与证据见 M3 验证报告。
+
 1. **核心安全底线（Fail Closed）**：跨域隔离、真实审批、Stop Latch、过期 `epoch` 拦截、合法 Handoff 提交、续接数据非权限、`uncertain` 禁止盲目重放、角色视图不触发推理。以上条件必须通过真实 Host 正负例验证，任何未解决的阻塞项不得在发布时隐藏。
 2. **启动实施前须优先验证的技术点（M1 已完成）**：
    - `M1-A`：Sidekick 独立审批的原生调用链 → **已验证**（`setApprovalPolicy` 恢复 `ask` + 原生 answerer/UI；浏览器跨会话聚合留待 M6/M7）。无需上游改动。
@@ -860,3 +872,64 @@ dsh-fusion-mode/                      # 项目根目录（packages/* workspace�
    - `M1-D`：真实 client module、`node:sqlite` 打包与干净 profile 安装 → **已验证**（client 骨架 + 原生展示面；SQLite/打包通过；正式 UI 留待 M7）。
    - `M9`：独立授权后的真实模型自主行为、缓存效率与成本/耗时基准 → **未运行（未授权）**。
 3. **M1 明确限制**（不得在发布说明中隐藏）：宿主嵌套沙箱环境使 PTC 只能在 `danger-full-access` 路径运行（沙箱强制路径需非嵌套环境重跑）；out-of-tree 客户端不能新增 Remote endpoint；真实模型（E4）未授权未运行；Windows/Linux 未验证。
+
+---
+
+## 15. M3 as-built：原生双 Agent 主链与运行时对照
+
+> 本节记录 M3（2026-11-28）实际交付形态，用于衔接前文以 M0～M2 规划为主的合同描述。完整理由见 [ADR-0010](../decisions/ADR-0010-native-session-multi-activation-lifecycle.md)～[ADR-0013](../decisions/ADR-0013-schema-v3-and-single-writer-lock.md)，细节见 [M3 状态参考](../reference/m3-state-schema.md) 与 [M3 验证报告](../reference/m3-verification-report.md)。本节与 §5/§6/§7/§10 的早期草案冲突时，以本节与 ADR 为准；RDR/ADR-0001 的产品决策未改变。
+
+### 15.1 身份与生命周期
+
+- **Lead**：一个用户可见的 Fusion 根 Native Session 就是一个持久 Lead。`agent/created`（preset=`fusion`、无 parent）幂等认领；重载只核验身份，不创建第二个 Lead；子 Session/错误 preset 被拒绝。
+- **UserTask**：`user/message`（`source.kind=user`）打开或维持任务；`fusion-handoff`/`fusion-decision` 不创建任务；`collab_task_complete`（Lead-only）是最小显式结束入口；简单任务不建 Batch/Sidekick。
+- **Batch**：新委派 = 新 Batch + 新预留 Sidekick Session；一个 Batch 恒绑定一个 Sidekick Native Session；Completion 后 `awaiting-review`，accepted/abandoned/cancelled 后 RoleBinding `ended` 且不可恢复。
+- **同批多 Activation**：escalate/return/rework 在同一 Sidekick Session 上创建新 ActivationIntent（strategy=`resume`）；新 Batch 恒新 Session。
+- **状态机**：Batch/UserTask/RoleLifecycle/Handoff 的转移表位于 `packages/contracts/src/lifecycle.ts`；Actor/角色/Binding 由持久状态解析，模型参数中的 role/scope/epoch 不参与授权。
+
+### 15.2 五类 Handoff 与安全边界
+
+| kind | 发起 | 目标 | Batch 结果 |
+| :--- | :--- | :--- | :--- |
+| `delegate` | Lead | 新 Sidekick Session | 新 Batch，`delegating → active` |
+| `return_to_batch` | Lead | 原 Sidekick Session | `awaiting-decision → active` |
+| `rework` | Lead | 原 Sidekick Session | `awaiting-review → rework → active`；旧 continuation 失效 |
+| `escalate` | Sidekick | Lead（报告） | `active → awaiting-decision` |
+| `complete` | Sidekick | Lead（报告/continuation） | `active → awaiting-review` |
+
+- 统一两阶段：工具内只写 prepared（owner=NULL）；外层 root `tools/result` 成功才在安全边界原子提交 owner/epoch/Effect；失败拒绝 Intent 且不切权。
+- 同批恢复通过 `ctx.agents.resume({ resumeSessionId })` 恢复原 Session，再以 `followup` 投递 `fusion-decision` 消息；不复制、不伪造 Sidekick 历史。
+- **无合法 Handoff 的异常结束**：记录 `activation.ended-without-handoff`、Batch 转 `awaiting-decision`、Binding 置 `retained`，不投递报告、不唤醒源模型；自动兜底属 M6。
+- **路由**：单一权威是 `dsh-fusion-mode-service` 的 `routing.{lead,sidekick}`；Lead 生效路由写入会话/绑定快照；Sidekick 显式配置优先、否则继承 Lead；同批恢复复用快照；非法 provider/model/effort 在加载或激活时显式失败，不静默切换。
+
+### 15.3 原生 Effect Dispatch 与取消
+
+- `packages/host/src/application/effect-executor.ts` 定义唯一 Dispatch 合同：**prepare**（可等待、可取消）→ **finalize**（同步重读状态、核验 owner/epoch/Stop，并把 Effect 从 `intended` 写为 `sent`）→ **invoke**（同一同步块内发起原生调用）→ accepted/failed/uncertain 回执按域队列与代际核验。
+- `ActivationHandleRegistry` 以 Activation 为键登记取消句柄；Stop 可取消仍在启动中的调用；旧 Activation 的迟到回执不能移除新 Activation 的句柄。
+- **Stop**：同步 Latch，取消在途原生调用/审批/PTC 程序，冻结全部业务工具；迟到结算只补审计，不恢复执行资格、不投递报告、不创建替代 Sidekick。
+
+### 15.4 持久化（Schema v3）
+
+- `FUSION_SCHEMA_VERSION = 3`：删除 `activation_intents_native_unique`；新增 `activation_intents_session` 与部分唯一索引 `activation_intents_active_unique`（`prepared/starting/started`）；新增 `handoffs.strategy` 与 `effects.payload_text`。迁移单调、失败回滚、未知更高版本拒绝。
+- “当前 Activation”按状态优先级（starting > prepared > started）+ 创建时间/id 确定性读取，禁止任意历史行。
+- 单写者锁 v3 协议：临时文件 + fsync + 硬链接原子发布；不可解析记录拒绝接管并要求人工清理；陈旧锁通过 `.takeover` 单写者清理并复核 nonce；释放校验 pid+nonce。
+- SQLite 仍是 Fusion 业务状态唯一权威，无内存 fallback；Native Session 日志仍是消息与原生事件权威。
+
+### 15.5 验证层级与 Headless Host
+
+- E1：单元测试覆盖迁移/事务/锁/Effect/Handle/多 Activation（见 M3 证据索引）。
+- E2：Native Testkit 覆盖真实装配下的 Handoff/Stop/审批/路由/多 Batch 主链，但不能替代真实 Host。
+- E3：真实 Web Host + 浏览器主链 52 项检查；真实 **Host 无 UI 驱动**（Web profile 组合 + 公共 `ctx.sessionController`）主链 33 项检查。`dsh headless` 应用显式拒绝 preset 会话（`assertAdoptable`），因此在不修改上游的前提下不能直接承载 Fusion；该限制记录于验证报告。
+- E2P：真实独立进程的跨进程恢复（M2 回归 19/19）与单写者锁（12/12）。
+
+### 15.6 与早期正文的差异清单（实现合同以 M3 为准）
+
+- §5.1 的合同草案需按 `packages/contracts/src/{handoff,lifecycle,routing}.ts` 与 M3 Schema 参考理解；五类 Handoff、Activation 多实例、独立路由为 M3 新增。
+- §6.1 Batch 状态集合以 `lifecycle.ts` 为准（不再只有 M1 的最小集合）。
+- §7.2 `delegate` 不再接受任意 continuation 正文：改为 `strategy: fresh/continue` + 合法 `continuationRef`；Completion 只投递显式 Handoff message（关闭输出仅以明确标注的不可信输出现示），Host 不再伪造完成。
+- §10.1 `collab_handoff` 按角色暴露 kind 集；新增 Lead-only `collab_batch_accept/abandon`、`collab_task_complete`；`collab_communicate` 保留。
+- 模式行只注册 preset；路由权威在 service 行，旧 `sidekick` 配置会被显式拒绝（不静默忽略）。
+
+### 15.7 M4 前置
+
+M4 可直接复用 M3 的 Handoff/Activation/Effect 状态机、Schema v3、Handle Registry、路由快照与真实 Host/E3 验证脚本；需新增 Continuation 完整解析/失效回退/Lead delta 注入、通信池检索与预算、Plan/Batch 工作流、双角色 Compaction 证据保留，以及真实模型（E4/M9）评估。产品决策、版本号与发布节奏不在 M3 收尾阶段改变。

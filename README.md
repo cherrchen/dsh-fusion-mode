@@ -17,7 +17,7 @@
 - **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
 - **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
 
-> **当前状态：M1 与 M2 已完成（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；M1 落地独立 `Fusion` 模式（原生 agent preset）、原生 PTC 集成、Sidekick 独立审批、整体 Stop 与两阶段 Handoff；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务命令队列、Handoff/Effect Journal、幂等与保守恢复）。完整协作业务（双 Agent 生命周期、通信池、Plan/Batch、审批产品化、正式 UI）仍属 M3～M7，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
+> **当前状态：M1、M2 与 M3 已完成（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；M1 落地独立 `Fusion` 模式（原生 agent preset）、原生 PTC 集成、Sidekick 独立审批、整体 Stop 与两阶段 Handoff；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威；M3 交付原生双 Agent 主链——Lead 跨任务持久身份、按 Batch 新建/同批恢复 Sidekick（多 Activation）、五类正式 Handoff、独立模型路由、统一 Effect Dispatch、Schema v3 与单写者锁，并以真实 Web Host、无 UI 真实 Host 与跨进程证据验证。通信池/证据检索、Continuation 完整机制、Plan/Batch、纠错兜底、审批产品化与正式 UI 仍属 M4～M7，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
 
 ## 当前边界
 
@@ -115,8 +115,11 @@ pnpm smoke              # smoke:compose，真实 dsh plugin add + 禁用/卸载 
 pnpm pack:check         # 仅对 packages/bundle 打包，检查成员、exports 与 patch 引用
 pnpm smoke:packed       # 对打包产物复跑组合/生命周期冒烟
 pnpm docs:check         # 文档结构检查
-pnpm e2e:m1             # 真实 Web Host + headless Chrome（M1/M2 回归，无需模型 key）
+pnpm e2e:m1             # 真实 Web Host + headless Chrome（M1/M2/M3 回归，无需模型 key）
 pnpm e2e:m2             # 跨进程持久化恢复正例 + Uncertain/Stop 负例
+pnpm e2e:m3             # 真实 Web Host + 浏览器 M3 双批主链（脚本化 Provider）
+pnpm e2e:m3:headless    # 无 UI 的真实 Host 主链（同一组合，sessionController 驱动）
+pnpm e2e:m3:lock        # 单写者锁跨进程正负例
 pnpm verify:all         # 上面除 compat:check 外的完整链
 ```
 
@@ -139,6 +142,9 @@ pnpm --filter dsh-fusion-mode run build
 - [决策记录（ADR）](./docs/decisions/README.md)
 - [M2 验证报告](./docs/reference/m2-verification-report.md) — 领域状态与事务持久化的 G2 验收、跨进程恢复与限制
 - [M2 状态与 Schema 参考](./docs/reference/m2-state-schema.md) — SQLite v2 Schema、身份/授权、状态机与恢复矩阵
+- [M3 验证报告](./docs/reference/m3-verification-report.md) — 原生双 Agent 主链的 G3 验收、真实 Host/无 UI Host/锁证据、完整性审计与限制
+- [M3 状态与 Schema 参考](./docs/reference/m3-state-schema.md) — SQLite v3 Schema、多 Activation、当前 Activation 与锁格式
+- [M3 证据索引](./docs/reference/m3-evidence-index.md) — 可复现命令、run-id 与断言摘要
 - [DSH 版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) — 已验证版本、证据与限制
 - [追踪矩阵](./docs/reference/dsh-fusion-mode-traceability.md)
 - [实施与验证工作流](./docs/development/implementation-workflow.md)
@@ -147,9 +153,10 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 ## 已知限制
 
-- **协作业务尚未完成**：M2 只交付领域状态与事务持久化核心；双 Agent 生命周期业务编排、通信池检索、Global Plan/Batch、审批产品化、用户恢复交互与正式 UI 分别属于 M3～M7。
+- **协作业务尚未完成**：M3 已交付原生双 Agent 主链与同批恢复；通信池/工具证据检索、Continuation 完整机制、Global Plan/Batch、纠错兜底、审批产品化、用户恢复交互与正式 UI 分别属于 M4～M7。
 - **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux、真实模型与远端/多根工作区尚未验证。M1 继承限制（嵌套 seatbelt 下 PTC workspace-write 强制路径、跨会话审批 UI、out-of-tree 客户端无新增 Remote endpoint）保持开放。
 - **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
+- **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`）；M3 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
 - **`0.2.2-rc.1` 证据范围**：仅完成打包产物的安装、加载、禁用与卸载冒烟，未跑完整单测/原生行为矩阵。
 - **尚未发布**：npm 包未发布，未创建 GitHub Release；版本保持 `v0.0.0`。
 - **源码安装需要先构建**：`packages/bundle` 没有 `prepare` 脚本，`dsh plugin add` 前必须先在仓库执行 `pnpm build`；从 GitHub 直接安装源码的路径尚未支持。

@@ -27,6 +27,7 @@
 - [doc-system-boundaries.md](./doc-system-boundaries.md) — 文档系统边界与唯一真源：Roadmap、Plan、ADR、CHANGELOG 四者各自的单一真相源职责与更新时机。
 - [dsh-compat-contract.md](./dsh-compat-contract.md) — DSH 兼容性契约：allowlist 的唯一真源、`dshFusionModeCompat` 门禁对测试的影响、`packages/host/src/compat/` 适配层规则、升级车道用法与容易踩的安静坑。
 - [m2-durable-state-contracts.md](./m2-durable-state-contracts.md) — M2 持久化状态核心的必守事实：作用域、事务边界、Effect 写前日志、幂等键、Stop/恢复语义与常用验证入口。
+- [m3-native-dual-agent-contracts.md](./m3-native-dual-agent-contracts.md) — M3 原生双 Agent 主链的必守事实：多 Activation 生命周期、五类 Handoff、原生 resume、Effect Dispatch、路由快照、Schema v3 与真实 Host 证据。
 
 ## 不应该存放什么
 

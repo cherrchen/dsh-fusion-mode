@@ -5,7 +5,7 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | TRC-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-28（M2 完成后更新） |
+| 更新日期 | 2026-11-28（M3 完成后更新） |
 | 文档状态 | 追踪基线（随需求、决策与里程碑变更同步） |
 | 需求基线 | [dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
@@ -14,7 +14,7 @@
 
 本文档提供端到端的追踪视图，用于快速核对每项需求（REQ）、设计决策（DEC）、开放问题（OQ）在当前工程架构与实施里程碑（M1～M9）中的落地位置与当前状态。
 
-> **M2 进度说明（2026-11-28）**：REQ-003/REQ-010/REQ-015 的持久化状态基础已由 M2 落地：Lead Session 作用域、可信 Actor/Binding、事务状态与命令队列、Handoff/Effect Journal、幂等与保守恢复。M3～M6 在此基础上补齐业务编排、通信池/证据查询、Plan/Batch 工作流与用户控制；验收证据见 [M2 验证报告](./m2-verification-report.md)。
+> **M3 进度说明（2026-11-28）**：REQ-001/004/005/007/009/010/011/014/019/020 的原生双 Agent 主链、五类 Handoff、同批多 Activation、独立路由、Effect Dispatch 与真实 Host 证据已由 M3 落地；M4 起补齐通信池/证据检索、Continuation 完整机制与 Plan/Batch 工作流，M6 起补齐纠错/兜底与用户恢复，M7 交付正式 UI。验收证据见 [M3 验证报告](./m3-verification-report.md)；M2 的持久化基础见 [M2 验证报告](./m2-verification-report.md)。
 
 - 需求、业务规则、开放问题与技术假设的正文见[需求基线](../requirements/dsh-fusion-mode.md)。
 - 决策（DEC）正文与效力状态见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
@@ -30,14 +30,14 @@
 | **REQ-001** | 异构双 Agent 与独立路由 | 已确认 | DEC-001, 002, 003 | OQ-001, 002, 015 | M2, M3 | AC-01, AC-11 |
 | **REQ-002** | 用户需求简短重述与交互 | 已确认 | DEC-004, 005, 033, 037, 040 | OQ-011, 019, 024, 027 | M3, M5, M7 | AC-02, AC-15 |
 | **REQ-003** | 插件自有 Global Plan | 已确认 | DEC-006, 007 | OQ-008, 009, 011 | M2, M5 | AC-03 |
-| **REQ-004** | Batch 委派与局部规划 | 已确认 | DEC-008, 009 | OQ-009, 012 | M3, M5 | AC-03 |
-| **REQ-005** | Hybrid 调度及默认休眠 | 已确认 | DEC-010, 011, 034, 038, 041 | OQ-003, 005, 013, 025 | M3, M6 | AC-03, AC-05, AC-10 |
+| **REQ-004** | Batch 委派与局部规划 | 已确认（M3 委派/生命周期已验） | DEC-008, 009 | OQ-009, 012 | M3, M5 | AC-03 |
+| **REQ-005** | Hybrid 调度及默认休眠 | 已确认（M3 休眠/唤醒已验） | DEC-010, 011, 034, 038, 041 | OQ-003, 005, 013, 025 | M3, M6 | AC-03, AC-05, AC-10 |
 | **REQ-006** | 原生通信工具与宽松 Pool | 已确认 | DEC-012, 013, 014, 043 | OQ-002, 004, 006, 007 | M4 | AC-04, S-01 |
 | **REQ-007** | Handoff 与选择性原始证据 | 已确认 | DEC-012, 013, 015, 034, 038 | OQ-003, 004, 006, 007, 025 | M3, M4, M6 | AC-04, AC-05, AC-10 |
 | **REQ-008** | 历史检索与原生 Compaction | 已确认 | DEC-014, 018 | OQ-006, 007, 010 | M4 | AC-06 |
 | **REQ-009** | Interrupt Handoff 与控制收敛 | 已确认 | DEC-016, 017, 031, 034, 035, 038, 041, 042 | OQ-005, 013, 016, 022, 025 | M3, M6, M7 | AC-07, AC-13, S-02 |
-| **REQ-010** | Lead 与 Sidekick 生命周期 | 已确认 | DEC-018, 019, 031, 032, 035 | OQ-001, 010, 017, 018, 022, 023 | M2, M3, M5 | AC-01, AC-08, AC-13 |
-| **REQ-011** | Continue / Fresh 与续接提示词 | 已确认 | DEC-019, 020, 032, 036, 039, 044 | OQ-006, 010, 017, 018, 023, 026 | M3, M4 | AC-08, AC-14, AC-17 |
+| **REQ-010** | Lead 与 Sidekick 生命周期 | 已确认（M3 主链已验） | DEC-018, 019, 031, 032, 035 | OQ-001, 010, 017, 018, 022, 023 | M2, M3, M5 | AC-01, AC-08, AC-13 |
+| **REQ-011** | Continue / Fresh 与续接提示词 | 已确认（M3 合同已验，完整机制 M4） | DEC-019, 020, 032, 036, 039, 044 | OQ-006, 010, 017, 018, 023, 026 | M3, M4 | AC-08, AC-14, AC-17 |
 | **REQ-012** | 批次轻量验收与全局验收 | 已确认 | DEC-021, 022, 031, 033, 036, 039 | OQ-009, 017, 021, 022, 026 | M5 | AC-09, AC-17 |
 | **REQ-013** | Runtime 兜底与故障分流 | 已确认 | DEC-010, 011, 023, 034, 038, 045, 046 | OQ-005, 013, 014, 025 | M6, M9 | AC-10, AC-16 |
 | **REQ-014** | Model Pair Profile 与策略适配 | 待确认 | DEC-024 | OQ-012, 014 | M3（基础路由）, M9（研究） | AC-11 |
@@ -74,7 +74,7 @@
 | DEC-016 | Interrupt Handoff 不等待旧任务版本完成 | 已确认 | — | M6 |
 | DEC-017 | 中断并发的权利分离与安全边界 | 候选（已更新） | DEC-041 更新为默认串行、非必需并发，安全约束保留 | M6 |
 | DEC-018 | 生命周期内使用原生 Compaction | 已确认 | — | M4 |
-| DEC-019 | Lead Session 持久，Sidekick Batch 隔离；移除 resume | 已确认 | 替代 DEC-030；同批返工恢复见 DEC-031 | M3 |
+| DEC-019 | Lead Session 持久，Sidekick Batch 隔离；移除 resume | 已确认 | 替代 DEC-030；同批返工恢复见 DEC-031；M3 以多 Activation + 原生 resume 落地（ADR-0010/0011） | M3 |
 | DEC-020 | 前任 Sidekick 生成续接提示词，Runtime 直接组装 | 已确认（已更新） | DEC-044 明确联合提交；DEC-039 增加 Lead 修复增量追加 | M4 |
 | DEC-021 | 批次轻量验收与最终整体验收 | 已确认 | — | M5 |
 | DEC-022 | Blocking / Deferred 退出条件 | 候选 | 工程建议初始不做延期流程，未通过不标验收 | M5 |
@@ -86,11 +86,11 @@
 | DEC-028 | 早期单 Loop 双模型共享轨迹方案 | 被替代 | 已被 DEC-002 取代 | 排除 |
 | DEC-029 | 自动增量语义评分、全量队列与强制 JSON | 被替代 | 已被 DEC-012, 013, 014 取代 | 排除 |
 | DEC-030 | 跨 Batch 持久 Sidekick 与三策略 | 被替代 | 已被 DEC-018, 019, 020 取代 | 排除 |
-| DEC-031 | 批次验收失败时恢复原 Sidekick 返工 | 已确认 | — | M3, M5 |
+| DEC-031 | 批次验收失败时恢复原 Sidekick 返工 | 已确认 | M3 已落地并验证（G3-09） | M3, M5 |
 | DEC-032 | 跨独立 Turn 默认 Fresh，允许显式 Continue | 已确认 | — | M4 |
 | DEC-033 | Lead 输出最终交付说明 | 已确认 | — | M5, M7 |
 | DEC-034 | Runtime 强制交接仅提供客观触发证据及 Pool 检索入口 | 已确认 | — | M6 |
-| DEC-035 | 废弃 Batch 后安全结束原 Sidekick，替代 Batch 新建 | 已确认 | — | M3, M6 |
+| DEC-035 | 废弃 Batch 后安全结束原 Sidekick，替代 Batch 新建 | 已确认 | M3 已落地：abandon 终止原 Sidekick 且不再恢复 | M3, M6 |
 | DEC-036 | Continuation 缺失/过期回退 Fresh，返工后重新生成 | 已确认 | — | M4 |
 | DEC-037 | Lead/Sidekick 独立视图与视觉活动状态 | 已确认 | — | M7 |
 | DEC-038 | Runtime 检测机制与触发阈值交由真实数据实验校准 | 已确认（已更新） | DEC-046 明确参数在真实模型轨迹后完善 | M6, M9 |
@@ -99,14 +99,14 @@
 | DEC-041 | 简化串行控制、原生中断与安全暂停（非必需并发） | 已确认 | 更新 DEC-011, 017 | M3, M6 |
 | DEC-042 | 整体协作域 Stop、不自动恢复，保留历史 | 已确认 | — | M6, M7 |
 | DEC-043 | 以 Lead Session 为隔离域，永久禁止跨 Session Communication Pool | 已确认 | 包含同 Workspace 亦不共享 | M2, M4, M7 |
-| DEC-044 | Completion Handoff 联合持久化 Continuation 与稳定 ref | 已确认 | 强化 DEC-020 | M3, M4 |
+| DEC-044 | Completion Handoff 联合持久化 Continuation 与稳定 ref | 已确认 | 强化 DEC-020；M3 落地 candidate→valid/revoked/superseded 生命周期 | M3, M4 |
 | DEC-045 | 保守异常恢复：不确定状态暂停并交用户核验，不盲目重放 | 已确认 | — | M2, M6 |
 | DEC-046 | 保留 Hybrid 与强制交接，复杂检测阈值在真实模型测试后校准 | 已确认 | 更新 DEC-023, 038 | M6, M9 |
 | DEC-047 | Sidekick 独立审批 UI 与原生执行通道 | 已确认 | 不强制回交 Lead，不绕过原生授权 | M1, M6, M7 |
 | DEC-048 | 明确路径功能移交工程实施，安全验收门槛严格保留 | 已确认 | — | M1～M9 |
 | DEC-049 | 独立 Fusion Mode：原生 agent preset 程序化注册，禁止双 Agent 开关形态 | 已确认（M1 冻结） | 新增；见 ADR-0002 | M1（完成） |
 | DEC-050 | Lead/Sidekick 统一复用原生 PTC；`collab_*` 只以生成 SDK 绑定暴露 | 已确认（M1 冻结） | 新增；见 ADR-0003 | M1（完成） |
-| DEC-051 | Handoff 两阶段终止：工具成功 + concludeTurn + 外层 root `tools/result` 提交 + 单调 guard | 已确认（M1 冻结） | 新增；见 ADR-0003 | M1（完成）, M3 |
+| DEC-051 | Handoff 两阶段终止：工具成功 + concludeTurn + 外层 root `tools/result` 提交 + 单调 guard | 已确认（M1 冻结） | 新增；见 ADR-0003；M3 以统一 Effect Dispatch 强化（ADR-0012） | M1（完成）, M3 |
 | DEC-052 | Sidekick 独立审批恢复原生 `ask` + 原生 UI；out-of-tree 客户端不新增 Remote endpoint | 已确认（M1 冻结） | 新增；见 ADR-0004 / ADR-0006 | M1（接口完成）, M6, M7 |
 
 ---
@@ -115,8 +115,8 @@
 
 | 问题编号 | 问题摘要 | 当前状态 | 后续处理与责任阶段 |
 | :--- | :--- | :--- | :--- |
-| **OQ-001** | 目标 DSH 版本锁定、原生子 Agent 生命周期与逻辑 Lead 绑定 | 已验证（M1 部分） | M1 已锁定 pin 并验证 preset 绑定/子 Agent 创建；完整生命周期留 M3 |
-| **OQ-002** | 跨 Provider 路由、推理强度与同响应多工具调用成本 | 待验证 | M3 验证路由，M9 实测真实 Provider |
+| **OQ-001** | 目标 DSH 版本锁定、原生子 Agent 生命周期与逻辑 Lead 绑定 | 已验证（M1+M3） | M3 完成 Lead 生命周期、同批多 Activation 与真实 Host 主链（G3-02/03/11/12） |
+| **OQ-002** | 跨 Provider 路由、推理强度与同响应多工具调用成本 | 已验证（脚本化 Adapter） | M3 验证双角色 model/effort 快照与不静默切换；真实 Provider 留 M9 |
 | **OQ-003** | `concludeTurn`/`exclusive` 行为及源 Turn 安全结束边界 | 已验证（M1） | M1 实测：concludeTurn 只标记成功结果且不中止 PTC 程序；已用两阶段提交 + 单调 guard 建立合同（ADR-0003） |
 | **OQ-004** | `collab_*` 工具最小 Schema、同批调用与错误语义 | 待讨论 | M1/M3/M4 评审后冻结工具合同 |
 | **OQ-005** | 中途纠正到中断生效前的在途操作收敛与审批取消 | 待讨论 | M6 集成原生中断与安全边界 |
@@ -130,7 +130,7 @@
 | **OQ-013** | 强制交接上下文内容（已确认仅给客观触发证据与检索入口） | 已关闭 | M6 实施验收；阈值问题转 OQ-025 |
 | **OQ-014** | 量化性能阈值、基准任务、预算与对照条件 | 待讨论 | M9 真实模型实验前单独授权确认 |
 | **OQ-015** | 平台兼容矩阵（OS/SSH/WSL/multi-root）与许可证核对 | 待讨论 | M1 锁定目标矩阵，M8 发布前核对 |
-| **OQ-016** | 共享写入协调机制与权限撤销的保守处理 | 待验证 | M3/M6/M8 安全测试 |
+| **OQ-016** | 共享写入协调机制与权限撤销的保守处理 | 部分已验证（M3） | 单写者锁与 Effect Dispatch 已验（锁 12/12）；权限撤销留 M6/M8 |
 | **OQ-017** | 批次验收失败返工策略（已确认恢复原 Sidekick） | 已关闭 | M3/M5 验收 |
 | **OQ-018** | 新独立 Turn 续接策略（已确认默认 Fresh，支持显式 Continue） | 已关闭 | M4 验收 |
 | **OQ-019** | 最终交付说明输出方（已确认由 Lead 输出） | 已关闭 | M5/M9 验收 |
@@ -144,4 +144,21 @@
 | **OQ-027** | 角色分离视图具体布局、展示粒度与交互细节 | 延后决策 | M7 UI 设计评审 |
 | **OQ-028** | Sidekick 独立审批的原生调用链、跨会话审批面板聚合 | 已验证（M1 接口） | M1-A：`setApprovalPolicy` 恢复 `ask`；面板聚合留 M6/M7 |
 | **OQ-029** | 整体 Stop 接线、Client 投影扩展点与正式 Fusion UI 布局 | 已验证（M1 接口）/ 延后（UI） | M1-B 取消传播已验证；out-of-tree 客户端无新增 Remote endpoint，UI 留 M7 |
-| **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 关系及 M2 领域 Schema 迁移路径 | **已关闭（M2）** | 定向调查确认 storage-domain 只有 JSON backend、无跨表事务；M2 保留直接 `node:sqlite`，新增 v2 领域 Schema 与单调迁移（ADR-0007/0008）。 |
+| **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 关系及 M2 领域 Schema 迁移路径 | **已关闭（M2/M3）** | storage-domain 只有 JSON backend、无跨表事务；保留直接 `node:sqlite`，M2 v2、M3 v3 单调迁移（ADR-0007/0008/0013）。 |
+
+---
+
+## 4. M3 落地对照（2026-11-28）
+
+| 需求 / 决策 | M3 实现 | 证据 |
+| :--- | :--- | :--- |
+| REQ-001 异构双 Agent 与独立路由 | 双角色独立 model/effort + 持久路由快照 | E2 `routing`；E3 capture（`mock-sidekick` + `high`） |
+| REQ-004 Batch 委派与局部规划（生命周期部分） | 新批新 Session；Batch 状态机与终态终止 | E1 `m3-core`；E2 `m3-chain` |
+| REQ-005 Hybrid 调度及默认休眠（休眠部分） | Lead 休眠零请求；Handoff 唤醒；刷新不唤醒 | E2 请求序列；E3 刷新 0 请求 |
+| REQ-007/010/011 Handoff 与生命周期 | 五类 Handoff、同批多 Activation、原生 resume | E2 `m3-chain`/`handoff`；E1 `m3-core` |
+| REQ-014 独立路由基础 | service 行唯一权威；部分配置拒绝加载 | E1 `mode.spec`；E2 `routing` |
+| DEC-019/031/035 | 同批恢复原 Sidekick；新批新建；废弃终止 | E2 `m3-chain`/`m3-safety`；E1 `m3-core` |
+| DEC-044 | continuation candidate→valid/revoked/superseded | E1 `m3-core`；E2 `m3-chain` |
+| DEC-051 | 两阶段边界 + 统一 Effect Dispatch | E1 `m3-core`；E2 `handoff`/`stop` |
+
+M4 起补齐通信池/证据检索、Continuation 完整机制、Plan/Batch 与验收工作流。

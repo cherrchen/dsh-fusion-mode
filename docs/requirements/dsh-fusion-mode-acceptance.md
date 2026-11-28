@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-28 |
-| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（证据见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 已提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)），但 AC/S 的最终判定仍在各自里程碑 |
+| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
 | 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
@@ -15,6 +15,8 @@
 本文档定义功能验收标准（AC-01～24）与安全验收硬门槛（S-01～10），与需求基线、架构设计和实施路线图配合使用。执行完成不等于验收通过；未验证或延期项一律不得标记为通过。AC-19～24 与 S-09～10 由 M1 引入并在 M1 退出验收中实测，其余条目按里程碑实现后验证。
 
 > **M2 证据映射（不是最终验收）**：S-01（会话域永久隔离，状态层）、S-04（交接事务与幂等的状态层）、S-06（保守故障恢复的状态层）与 AC-05/AC-12 的持久化基础已由 M2 的 G2 矩阵提供证据；真实模型、完整审批/恢复交互与正式 UI 仍分别由 M6/M7/M9 验证。映射与限制见 [M2 验证报告](../reference/m2-verification-report.md)。
+
+> **M3 证据映射（不是最终验收）**：M3 以 G3 矩阵补齐 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（双 Agent 生命周期、五类 Handoff、同批恢复与终态、真实 Host 主链与失败负例）；AC-04/06/07/09/14/17 的通信池、证据检索、Plan/Batch 与续接完整机制仍属 M4～M9。映射见 [M3 验证报告](../reference/m3-verification-report.md)。
 
 ---
 
@@ -102,6 +104,8 @@ Runtime 仅将选定记录与 `continuationRef: "cont_B2"` 交给 Lead（不注�
 
 ## 2. 安全验收硬门槛（S-01～10）
 
+> **M3 证据补充**：S-01（状态层 + 真实 Host 请求计数与刷新负例）、S-04（同幂等键/不同 payload、崩溃后不重放、Effect 三态）、S-06（跨进程 Uncertain/Stop 冻结 19/19 + 锁恢复 12/12）已由 G3 复核；正式用户恢复交互仍属 M6。
+
 以下十项为不可妥协的发布安全门槛，**严禁延后至发布后补做，严禁通过降低权限或修改预期来绕过**：
 
 | 编号 | 必须通过的正反例场景 | 最低验证证据层级 |
@@ -116,3 +120,20 @@ Runtime 仅将选定记录与 `continuationRef: "cont_B2"` 交给 Lead（不注�
 | **S-08** | **控制优先级与分类准确性**：用户 Stop 与撤权绝对优先于 Runtime；等待审批与外部故障不被误判为认知停滞；强制交接不自动全池注入、不唤醒源端摘要 | E2/E3 真实事件流与请求计数 |
 | **S-09** | **模式与工具可见性隔离**：安装插件不得改变 Standard/PTC 及其他模式的组合或默认工具呈现；协作工具只在 Fusion preset 作用域注册；直接按名调用协作工具必须失败（PTC `UNKNOWN_TOOL`） | M1：E2 工具可见性断言 + 合成冒烟“插入行之外零差异”+ E3 组合断言 |
 | **S-10** | **PTC 证据不可伪造**：证据必须来自内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch` 会话事件，不能以 `run_code` 外层输出冒充；内外层可按稳定身份关联；程序捕获的错误不得被记录为成功 | M1：E2/E3 事件配对断言 + 单元配对测试 |
+
+---
+
+## 3. M3 证据映射（不是最终验收）
+
+| 验收项 | M3 落地内容 | 证据 |
+| :--- | :--- | :--- |
+| AC-01（M3 部分） | Lead 跨 UserTask 同身份；新批新 Sidekick；同批 resume | E2 `m3-chain`；E3 浏览器/无 UI Host（同 Session 3 turns） |
+| AC-03（M3 部分） | 简单任务不建 Sidekick；Batch 内推进不唤醒 Lead | E2 `m3-safety`；请求计数断言 |
+| AC-05（M3 部分） | 安全边界后交付；失败不切权；重复提交不重复生效；uncertain 冻结 | E1 `m3-core`；E2 `handoff`/`stop` |
+| AC-08（M3 部分） | 同批升级/返工恢复原 Sidekick；新批新建；Fresh 不继承 | E2 `m3-chain`；E1 `m3-core` |
+| AC-13（M3 部分） | 同批修订不新建；废弃批终止原 Sidekick；Stop 不新建不恢复 | E2 `stop`/`m3-chain`；E1 `m3-core` |
+| S-01（M3 补充） | 双域同原生调用 id 隔离；真实 Host 双 Batch 请求/DB 核验 | E2 `m3-safety`；E3 |
+| S-04（M3 补充） | 五类 Handoff 幂等；崩溃后不重放；Effect 三态 | E1 `m3-core`；E2P `e2e:m2` 19/19 |
+| S-06（M3 补充） | Stop/Uncertain 不清除；历史回执不恢复资格；锁恢复 12/12 | E1 `m3-core`；E2P |
+
+AC-04/06/07/09/14/17 的通信池、证据检索、Plan/Batch 与 Continuation 完整机制仍属 M4～M9；本表不改变任何 AC/S 的最终判定。

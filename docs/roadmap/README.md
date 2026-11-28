@@ -14,7 +14,7 @@
 
 ## 项目状态
 
-- **当前阶段**：文档基线、工程初始化、**M1（2026-11-28）** 与 **M2（2026-11-28）** 已完成：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复），G2 通过（含明示限制）；完整协作行为仍在 M3～M9；仓库版本仍为 `v0.0.0`（未发版）。
+- **当前阶段**：文档基线、工程初始化、**M1（2026-11-28）** 、**M2（2026-11-28）** 与 **M3（2026-11-28）** 已完成：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复），G2 通过（含明示限制）；完整协作行为仍在 M3～M9；仓库版本仍为 `v0.0.0`（未发版）。
 - **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
@@ -26,7 +26,7 @@
 | 工程初始化 | pnpm workspace 四包、单一发布包、DSH `0.2.2` 基线（rc.5 开发 Pin / rc.1 最低目标）与生命周期冒烟 | 完成（2026-11-28） | 未发版（`v0.0.0`） | [初始化计划](../plans/completed/2026-11-28-monorepo-and-dsh-baseline.md) |
 | M1 | 原生接口合同、独立 Fusion Mode、PTC 集成与 M1-A～D 风险 Spike | 完成（2026-11-28，G1 通过含限制） | 未发版（`v0.0.0`） | [M1 验证报告](../reference/m1-verification-report.md)；[证据索引](../reference/m1-evidence-index.md)；[计划](../plans/completed/2026-11-28-m1-native-integration.md) |
 | M2 | 领域状态与事务持久化 | 完成（2026-11-28，G2 通过含限制） | 未发版（`v0.0.0`） | [M2 验证报告](../reference/m2-verification-report.md)；[证据索引](../reference/m2-evidence-index.md)；[计划](../plans/completed/2026-11-28-m2-domain-state-and-persistence.md) |
-| M3 | 原生双 Agent 主链与控制权协议 | 未开始 | 未发版（`v0.0.0`） | G3 |
+| M3 | 原生双 Agent 主链与控制权协议 | 已完成（2026-11-28，G3 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | G3 |
 | M4 | 通信池、工具证据与续接组装 | 未开始 | 未发版（`v0.0.0`） | G4 |
 | M5 | Global Plan、批次与整体验收 | 未开始 | 未发版（`v0.0.0`） | G5 |
 | M6 | 用户控制、独立审批与 Runtime 兜底 | 未开始 | 未发版（`v0.0.0`） | G6 |

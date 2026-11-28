@@ -17,14 +17,14 @@ Core design principles:
 - **Deterministic runtime fallback.** No third monitoring/summarizing model and no forced pipeline. The runtime only owns role binding, state consistency, permission isolation, reliable handoff, and failure fallback.
 - **Native capability first.** Reuse DSH agents, tools, permissions, Compaction, and persistence; never modify any upstream package.
 
-> **Current status: M1 and M2 are complete (`v0.0.0`, unreleased).** The documentation system, the pnpm-workspace layout, and the DSH `0.2.2` baseline are in place; M1 landed the independent `Fusion` mode (native agent preset), native PTC integration, Sidekick approval, overall Stop, and two-phase handoff; M2 moved collaboration-domain state onto a Lead-Session-scoped private SQLite authority (v2 domain schema, transactional command queue, handoff/effect journal, idempotency, and conservative recovery). Full collaboration behavior (dual-agent lifecycle, communication pool, Plan/Batch, approval productization, formal UI) remains in M3–M7; see the [roadmap](./docs/roadmap/README.en.md) for implementation order and stage gates.
+> **Current status: M1, M2, and M3 are complete (`v0.0.0`, unreleased).** The documentation system, the pnpm-workspace layout, and the DSH `0.2.2` baseline are in place; M1 landed the independent `Fusion` mode (native agent preset), native PTC integration, Sidekick approval, overall Stop, and two-phase handoff; M2 moved collaboration-domain state onto a Lead-Session-scoped private SQLite authority; M3 delivers the native dual-agent main chain: a durable Lead across tasks, per-batch Sidekick Sessions with same-batch resume (multiple Activations), five formal handoff kinds, independent model routing, unified effect dispatch, schema v3, and a hardened single-writer lock, verified with a real Web Host, a UI-less real Host, and cross-process evidence. Communication-pool/evidence retrieval, full continuation mechanics, Plan/Batch, runtime fallback, approval productization, and the formal UI remain in M4–M7; see the [roadmap](./docs/roadmap/README.en.md).
 
 ## Current Boundaries
 
 - **Engineering layout**: a small pnpm workspace split into `packages/contracts`, `packages/host`, `packages/client`, and `packages/bundle`; exactly one package is published, `dsh-fusion-mode` (`packages/bundle`).
 - **DSH baseline**: the minimum target is `0.2.2-rc.1` (inclusive) and the development pin is `0.2.2-rc.5`. Both are declared as **exact releases**. `0.2.2-rc.5` has been through the full build/test/composition/pack chain; `0.2.2-rc.1` has been through install, load, disable, and uninstall of the packed artifact. See the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md).
 - **Historical evidence**: the earlier P0 research and spikes against `0.2.3-alpha.2` remain historical technical evidence. They do not describe verification on the current baseline and do not change this repository's DSH support list.
-- **M1/M2 verified state**: the independent Fusion preset, native PTC-only tool surface, Sidekick approval via native `ask`, overall Stop, activation prebinding, and two-phase handoff termination are verified; M2 added the private SQLite domain authority, v1→v2 migration, scoped transactions, trusted actors, handoff/effect journal, idempotency, fail-closed behavior, and cross-process recovery. Evidence: [M2 verification report](./docs/reference/m2-verification-report.md).
+- **M1/M2/M3 verified state**: the independent Fusion preset, native PTC-only tool surface, Sidekick approval via native `ask`, overall Stop, activation prebinding, and two-phase handoff termination are verified; M2 added the private SQLite domain authority, migration, scoped transactions, trusted actors, handoff/effect journal, idempotency, fail-closed behavior, and cross-process recovery; M3 added the durable Lead lifecycle, per-batch Sidekick with multiple Activations, five handoff kinds, independent routing with persisted snapshots, unified effect dispatch, schema v3, and the hardened single-writer lock. Evidence: [M3 verification report](./docs/reference/m3-verification-report.md) and [M2 verification report](./docs/reference/m2-verification-report.md).
 - **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-mode.md).
 
 ## Requirements
@@ -116,6 +116,11 @@ pnpm smoke              # smoke:compose, real dsh plugin add + disable/uninstall
 pnpm pack:check         # packs only packages/bundle; members, exports, patch references
 pnpm smoke:packed       # composition/lifecycle smoke against the packed artifact
 pnpm docs:check         # documentation structure check
+pnpm e2e:m1             # real Web Host + headless Chrome (M1/M2/M3 regression)
+pnpm e2e:m2             # cross-process recovery positives + Uncertain/Stop negatives
+pnpm e2e:m3             # real Web Host + browser M3 two-batch main chain (scripted provider)
+pnpm e2e:m3:headless    # UI-less real Host main chain (same composition, sessionController-driven)
+pnpm e2e:m3:lock        # single-writer lock cross-process positives/negatives
 pnpm verify:all         # the full chain above minus compat:check
 ```
 
@@ -141,14 +146,18 @@ pnpm --filter dsh-fusion-mode run build
 - [Implementation and verification workflow](./docs/development/implementation-workflow.md)
 - [M2 verification report](./docs/reference/m2-verification-report.md) — G2 acceptance for domain state and transactional persistence, cross-process recovery, and limitations
 - [M2 state and schema reference](./docs/reference/m2-state-schema.md) — SQLite v2 schema, identity/authorization, state machines, and the recovery matrix
+- [M3 verification report](./docs/reference/m3-verification-report.md) — G3 acceptance for the native dual-agent main chain, real Host/UI-less Host/lock evidence, integrity audit, and limitations
+- [M3 state and schema reference](./docs/reference/m3-state-schema.md) — SQLite v3 schema, multiple Activations, deterministic current Activation, and lock format
+- [M3 evidence index](./docs/reference/m3-evidence-index.md) — reproducible commands, run ids, and assertion summary
 
 Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 
 ## Known Limitations
 
-- **Collaboration behavior is not complete**: M2 delivers only the durable domain state core; dual-agent lifecycle orchestration, communication-pool retrieval, Global Plan/Batch, approval productization, user recovery interaction, and the formal UI belong to M3–M7.
+- **Collaboration behavior is not complete**: M3 delivers the native dual-agent main chain and same-batch resume; communication-pool/evidence retrieval, full continuation mechanics, Global Plan/Batch, runtime fallback, approval productization, user recovery interaction, and the formal UI belong to M4–M7.
 - **Limited verification platform**: only macOS arm64 has been verified; Windows/Linux, real models, and remote/multi-root workspaces are unverified. The M1 limitations (PTC workspace-write enforcement under nested seatbelt, cross-session approval UI, no new Remote endpoints from an out-of-tree client) remain open.
 - **Cross-process recovery evidence level**: `pnpm e2e:m2` verifies recovery and uncertainty freezing of the production persistence core across two real OS processes, but it does not restore the native Agent lifecycle (M2 deliberately never wakes a model during recovery).
+- **Headless Host evidence level**: the shipped `dsh headless` app rejects preset-composed sessions (upstream `assertAdoptable`); M3 therefore produced its UI-less evidence with the real Web-profile Host composition driven through the public `ctx.sessionController`, without upstream changes and without substituting the Native Testkit for a real Host.
 - **`0.2.2-rc.1` evidence scope**: only install, load, disable, and uninstall of the packed artifact; the full unit/native matrix was not run there.
 - **Unreleased**: the npm package is not published and no GitHub Release exists; the version stays `v0.0.0`.
 - **Source installs must build first**: `packages/bundle` has no `prepare` script, so `pnpm build` must run before `dsh plugin add`; installing raw source from GitHub is not supported yet.

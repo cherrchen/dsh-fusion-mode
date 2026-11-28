@@ -32,6 +32,9 @@
 - [m1-verification-report.md](./m1-verification-report.md) — M1 原生集成与独立 Fusion Mode 的验证报告：M1-A～D 判定、门禁结果、证据与已知限制；[证据索引](./m1-evidence-index.md) 为其可复现命令与原始断言目录。
 - [m2-state-schema.md](./m2-state-schema.md) — M2 领域状态、SQLite v2 Schema、身份/授权合同、执行与 Handoff 状态机、事务边界与恢复矩阵。
 - [m2-verification-report.md](./m2-verification-report.md) — M2 领域状态与事务持久化的验证报告：G2-01～11 验收矩阵、数据库迁移与故障注入、跨进程恢复正/负例、门禁与已知限制；[证据索引](./m2-evidence-index.md) 为其复现命令与原始断言目录。
+- [m3-state-schema.md](./m3-state-schema.md) — M3 协作状态与 SQLite v3 Schema：多 Activation 约束、当前 Activation 确定性读取、Effect 三态、单写者锁格式与迁移规则。
+- [m3-verification-report.md](./m3-verification-report.md) — M3 原生双 Agent 主链的验证报告：前置修复、G3-01～13 矩阵、真实 Web Host/无 UI Host/跨进程证据、源码完整性审计与 Commit Readiness。
+- [m3-evidence-index.md](./m3-evidence-index.md) — M3 可复现命令、run-id、断言摘要与限制。
 
 ## 推荐命名
 

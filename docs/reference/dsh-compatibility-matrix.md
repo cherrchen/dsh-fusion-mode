@@ -1,6 +1,6 @@
 # DSH 版本兼容矩阵
 
-> 状态：M1 基线（2026-11-28）
+> 状态：M1～M3 基线（2026-11-28）
 >
 > 本文档记录 `dsh-fusion-mode` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
 
@@ -8,8 +8,8 @@
 
 | DSH 版本 | 角色 | 实际验证 | 结果 | 证据范围与限制 |
 | :--- | :--- | :--- | :--- | :--- |
-| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项 |
-| `0.2.2-rc.1` | 最低目标兼容版本 | 在独立的 DSH `0.2.2-rc.1` 环境中执行完整 `pnpm verify:all`，并对打包产物执行 `smoke:packed` | **PASS** | lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项；真实 Web 与原生 Agent 行为仍未验证 |
+| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；lint / 四包 typecheck / build / 135 单测（1 skipped）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19） |
+| `0.2.2-rc.1` | 最低目标兼容版本 | 在独立的 DSH `0.2.2-rc.1` 环境中执行完整 `pnpm verify:all`，并对打包产物执行 `smoke:packed` | **PASS** | lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项；真实 Web 与原生 Agent 行为仍未验证；M2/M3 完整行为矩阵未在 rc.1 重跑 |
 | 其他 `0.2.2` 版本 | 未验证 | 运行时门禁判定为 `unsupported` | **拒绝启动** | 精确 allowlist，不做范围推断 |
 | `0.2.1` 及更早 | 不支持 | 门禁拒绝 | **拒绝启动** | 低于最低目标 |
 | `0.2.3-alpha.2` | 历史 P0 基线 | 早期 P0 调研与 Spike | **仅历史证据** | 不属于当前开发基线，不改变支持清单；不得把其结论当作当前版本的验证结果 |
@@ -63,6 +63,7 @@ DSH_CLI=/path/to/rc1/node_modules/@deepseek-ai/dsh/lib/bin.js pnpm smoke:packed
 - 生命周期：安装、加载、从 profile 的 `dsh.profile.bundles` 移除后禁用、`dsh plugin remove` 卸载。
 - 打包：tarball 成员、`exports` 目标、patch 引用的模块、packed 产物冒烟。
 - 工程边界：四包依赖方向、无循环依赖、单一发布包、bundle 不引用私有 workspace 包。
+- M3 真实 Host：浏览器 E3 52 项、无 UI Host 驱动 33 项、单写者锁跨进程 12/12、M1/M2 回归通过；Schema v3 迁移、多 Activation、Effect Dispatch 与独立路由均有正负例。
 
 ## 原生接口兼容矩阵（M1 实测，DSH `0.2.2-rc.5`）
 
@@ -90,14 +91,30 @@ DSH_CLI=/path/to/rc1/node_modules/@deepseek-ai/dsh/lib/bin.js pnpm smoke:packed
 | Cordis `ctx.effect` disposer 作为数据库关闭钩子 | 已验证 | 服务装配与卸载路径；无独立 shutdown 事件（源码调查） |
 | `ctx.baseUrl` 用于推导 profile scope | 已验证 | 真实 Web Host E3 装配；E1 路径解析 |
 | `tools/result` 安全边界提交、`agent/created` 身份认领、`subagents.startActivation` 回执、`approval/asked|decided` 会话事件 | 已验证（与 M1 同一批接口） | E2 handoff/approval/stop；行为与 M1 合同一致 |
-| 跨进程 SQLite 恢复（两个真实进程共享同一数据目录） | 已验证（进程级；不恢复 Native Agent） | `pnpm e2e:m2` 16/16 |
+| 跨进程 SQLite 恢复（两个真实进程共享同一数据目录） | 已验证（进程级；不恢复 Native Agent） | `pnpm e2e:m2` 19/19（M3 复跑） |
 | 生产数据库不可用 → Fusion fail closed，非 Fusion 不受影响 | 已验证 | E1/E2 fail-closed 用例 |
 
 版本基线未改变：仍为 `0.2.2-rc.1`（最低）与 `0.2.2-rc.5`（开发 Pin）；M2 未新增 DSH peer 依赖，也未修改 allowlist。
 
+## M3 原生双 Agent 主链（同一 pin，未改变 allowlist）
+
+| 原生接缝 / 行为 | M3 判定 | 证据 |
+| :--- | :--- | :--- |
+| 同批恢复：`ctx.agents.resume` + preset 重挂载 + `followup` 投递 `fusion-decision` | 已验证 | E2 `m3-chain`；E3 浏览器/无 UI Host（同 Session 3 turns） |
+| 多 Activation：Schema v3 部分唯一索引 + 确定性当前 Activation | 已验证 | E1 `sqlite.spec`/`m3-core` |
+| 统一 Effect Dispatch：prepare 可取消、finalize+invoke 同步块、receipt 代际核验 | 已验证 | E1 `m3-core`；E2 `stop.spec`/`handoff.spec` |
+| `ActivationHandleRegistry` 与 Stop 启动中取消 | 已验证 | E1 `m3-core`；E2 `stop.spec` |
+| 双角色独立 model/`reasoningEffort` 与持久快照 | 已验证（脚本化 Adapter 真实请求） | E2 `routing.spec`；E3 capture（`mock-sidekick` + `high`） |
+| 单写者锁：并发首开/半写拒绝/陈旧接管/身份释放/SIGKILL 恢复 | 已验证 | `pnpm e2e:m3:lock` 12/12 |
+| 真实无 UI Host 主链（公共 `ctx.sessionController` 驱动） | 已验证；`dsh headless` 应用显式拒绝 preset 会话，故采用最小真实 Host 组合 | `pnpm e2e:m3:headless` 33/33 |
+
+M3 未新增 DSH peer 依赖，未修改 allowlist。
+
 ## 尚未验证
 
 - Windows、Linux、SSH/WSL、multi-root 等工作区/平台差异。
+- `dsh headless` 内置应用不能承载 preset 会话（上游 `assertAdoptable` 显式拒绝）；M3 以 Web profile 的真实 Host 组合 + `ctx.sessionController` 无 UI 驱动取证，未修改上游。
+- 浏览器内原生审批卡片跨会话聚合、自绘角色视图与整体 Stop 控件（M6/M7）；真实模型 E4 未授权（M9）。
 - PTC 的 `workspace-write`/沙箱强制路径（宿主嵌套沙箱限制；需非嵌套环境重跑）。
 - 浏览器内原生审批卡片的跨会话聚合、自绘角色视图与整体 Stop 控件（M6/M7）。
 - 真实模型行为、模型路由质量、Handoff/Compaction 的真实轨迹与性能（M9，未授权）。
