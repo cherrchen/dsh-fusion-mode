@@ -18,12 +18,28 @@
 
 import { randomUUID } from 'node:crypto'
 import {
+  FUSION_BUDGET,
   FUSION_MODE_ID,
   brandAs,
   deriveReportText,
   isCompleteRoute,
   mergeRoutes,
   routeLabel,
+  resolveSearchLimit,
+  utf8ByteLength,
+  type ActivationContextRecord,
+  type CommunicationRecordView,
+  type CommunicationSearchInput,
+  type CommunicationSearchOutput,
+  type CommunicationQueryOutput,
+  type ContinuationQueryOutput,
+  type ContinuationView,
+  type RepairSupplementSubmission,
+  type ToolEvidenceHit,
+  type ToolEvidenceQueryOutput,
+  type ToolEvidenceSearchInput,
+  type ToolEvidenceSearchOutput,
+  type ToolEvidenceView,
   type ActivationId,
   type ActivationIntentRecord,
   type BatchId,
@@ -34,6 +50,8 @@ import {
   type ContinuationRecord,
   type EffectId,
   type EffectRecord,
+  type AssembledActivationContext,
+  type ContinuationFallbackReason,
   type ExecutionAuthority,
   type FusionHandoffKind,
   type FusionRole,
@@ -44,12 +62,14 @@ import {
   type ModelRoute,
   type NativeSessionId,
   type RoleBindingRecord,
+  type ToolEvidenceRecord,
   type UserTaskId,
 } from '@dsh-fusion-mode/contracts'
 import { DomainCommandQueue } from './application/command-queue.ts'
 import type {
   AbandonBatchRequest,
   AcceptBatchRequest,
+  ActivationContextPlan,
   ActivationStartPlan,
   BatchDecisionOutcome,
   BoundaryOutcome,
@@ -85,7 +105,12 @@ import {
   assertHandoffKindForRole,
   assertUserTaskStatusTransition,
 } from './domain/handoff.ts'
-import { deriveEffectKey } from './domain/identity.ts'
+import { assembleActivationContext } from './application/context-assembly.ts'
+import { decodeCursor, encodeCursor, filterFingerprint } from './domain/cursor.ts'
+import { resolveContinuationStrategy } from './domain/continuation.ts'
+import { deriveEvidenceId, type EvidenceOccurrence } from './evidence/index.ts'
+import { deriveEffectKey, deriveOperationKey, hashPayload } from './domain/identity.ts'
+import { authorizeRef, authorizeRefs, mintRef, referenceScopeOf, type ReferenceScope } from './domain/references.ts'
 import { FusionModeError } from './errors.ts'
 import type { FusionStore, FusionTransaction } from './infrastructure/persistence/sqlite/fusion-store.ts'
 import { recoverFusionState, type RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
@@ -116,6 +141,8 @@ export class FusionCoordinator {
 
   private readonly sidekickPreset: string | null
 
+  private readonly continuationTtlMs: number | null
+
   private readonly authorities = new Map<string, ExecutionAuthority>()
 
   private readonly bindingsBySession = new Map<string, RoleBindingRecord>()
@@ -130,6 +157,7 @@ export class FusionCoordinator {
     this.generateId = options.generateId ?? (prefix => `${prefix}_${randomUUID()}`)
     this.routing = options.routing ?? {}
     this.sidekickPreset = options.sidekickPreset ?? null
+    this.continuationTtlMs = options.continuationTtlMs ?? null
   }
 
   // --------------------------------------------------------- lifecycle
@@ -521,9 +549,14 @@ export class FusionCoordinator {
         resumed: resumed === true,
       })
       const verifiedBinding = tx.bindingBySession(request.sessionId)
-      return verifiedBinding === undefined
-        ? undefined
-        : { binding: verifiedBinding, activation, continuation, resumed: resumed === true }
+      if (verifiedBinding === undefined) return undefined
+      return {
+        binding: verifiedBinding,
+        activation,
+        continuation,
+        context: this.activationContextPlan(tx, activation),
+        resumed: resumed === true,
+      }
     })
     this.refresh(located.leadSessionId)
     return claim
@@ -546,6 +579,8 @@ export class FusionCoordinator {
       effects: this.store.listEffects(leadSessionId),
       communications: this.store.listCommunications(leadSessionId),
       continuations: this.store.listContinuations(leadSessionId),
+      toolEvidence: this.store.listToolEvidence(leadSessionId),
+      repairSupplements: this.store.listRepairSupplements(leadSessionId),
       audit: this.store.listAuditEvents(leadSessionId),
     }
   }
@@ -763,18 +798,52 @@ export class FusionCoordinator {
   }
 
   /** Validate selected communication references inside the domain. */
-  private resolveCommunicationRefs(tx: FusionTransaction, refs: readonly string[] | undefined): readonly string[] {
+  private resolveCommunicationRefs(tx: FusionTransaction, scope: ReferenceScope, refs: readonly string[] | undefined): readonly string[] {
     if (refs === undefined) return []
     const resolved: string[] = []
     for (const ref of refs) {
       if (typeof ref !== 'string' || ref.length === 0) {
         throw new FusionModeError('INVALID_ARGUMENT', 'communication references must be non-empty record ids')
       }
-      const record = tx.communication(ref)
+      const authorized = authorizeRef(ref, 'comm', scope)
+      const record = tx.communication(authorized.rawId)
       if (record === undefined) {
-        throw new FusionModeError('INVALID_ARGUMENT', `communication record ${ref} does not exist in this collaboration domain`)
+        throw new FusionModeError('INVALID_ARGUMENT', 'the communication record ' + ref + ' does not exist in this collaboration domain')
       }
-      resolved.push(ref)
+      resolved.push(authorized.rawId)
+    }
+    return resolved
+  }
+
+  /**
+   * Validate the raw tool evidence selected for one handoff.
+   *
+   * Only evidence of this domain that is already settled with a definitive
+   * business outcome may be handed across a boundary: an unfinished or cancelled
+   * call is running state, never proof of anything.
+   * @param tx - domain transaction.
+   * @param scope - current domain scope.
+   * @param refs - model-supplied evidence references.
+   * @returns the raw evidence identities, in request order.
+   */
+  private resolveEvidenceRefs(tx: FusionTransaction, scope: ReferenceScope, refs: readonly string[] | undefined): readonly string[] {
+    if (refs === undefined) return []
+    const authorized = authorizeRefs(refs, 'ev', scope)
+    const records = tx.toolEvidenceByRefs(authorized.map(ref => ref.rawId))
+    const byId = new Map(records.map(record => [record.evidenceId, record] as const))
+    const resolved: string[] = []
+    for (const ref of authorized) {
+      const record = byId.get(ref.rawId)
+      if (record === undefined) {
+        throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'the tool evidence does not exist in this collaboration domain')
+      }
+      if (record.resultStatus === 'pending') {
+        throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'tool call ' + mintRef(scope, record.evidenceId) + ' has not settled yet; it cannot be selected as evidence')
+      }
+      if (record.resultStatus === 'cancelled' || record.resultStatus === 'unknown') {
+        throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'tool call ' + mintRef(scope, record.evidenceId) + ' is ' + record.resultStatus + '; it cannot be selected as evidence')
+      }
+      resolved.push(record.evidenceId)
     }
     return resolved
   }
@@ -810,7 +879,15 @@ export class FusionCoordinator {
           if (existing.content !== request.input.content || JSON.stringify(existing.tags) !== JSON.stringify(tags)) {
             throw new FusionModeError('CONFLICT', 'the same native operation was submitted with a different payload')
           }
-          return { recordRef: existing.recordId, seq: existing.seq }
+          return { recordRef: mintRef(referenceScopeOf(String(collaboration.leadSessionId)), String(existing.recordId)), seq: existing.seq }
+        }
+        const scope = referenceScopeOf(String(collaboration.leadSessionId))
+        const bytes = utf8ByteLength(request.input.content)
+        if (bytes > FUSION_BUDGET.communicationBytes) {
+          throw new FusionModeError(
+            'EVIDENCE_BUDGET_EXCEEDED',
+            'the record is ' + String(bytes) + ' bytes, over the ' + String(FUSION_BUDGET.communicationBytes) + ' byte limit of one communication record; record a shorter fact',
+          )
         }
         const record: CommunicationRecord = {
           leadSessionId: collaboration.leadSessionId,
@@ -823,6 +900,9 @@ export class FusionCoordinator {
           seq: tx.nextCommunicationSeq(),
           content: request.input.content,
           tags: request.input.tags ?? [],
+          contentBytes: bytes,
+          integrity: 'full',
+          scopeTag: scope.scopeTag,
           createdAt: this.nowIso(),
         }
         tx.insertCommunication(record)
@@ -833,7 +913,7 @@ export class FusionCoordinator {
           recordId: record.recordId,
           seq: record.seq,
         })
-        return { recordRef: record.recordId, seq: record.seq }
+        return { recordRef: mintRef(scope, String(record.recordId)), seq: record.seq }
       })
       this.refresh(lead)
       return result
@@ -978,6 +1058,66 @@ export class FusionCoordinator {
     })
   }
 
+  /**
+   * Record that the outcome of one native activation start cannot be confirmed.
+   *
+   * The effect, the activation, the handoff and the domain are frozen as
+   * `uncertain` in one transaction: the domain keeps no owner, the epoch is
+   * advanced and no old execution eligibility is restored. A late receipt for a
+   * domain that already stored Stop never re-activates it.
+   * @param request - domain, activation and the objective uncertainty reason.
+   */
+  async activationUncertain(request: { readonly leadSessionId: LeadSessionId; readonly activationId: ActivationId; readonly reason: string }): Promise<void> {
+    await this.queue.run(request.leadSessionId, () => {
+      this.store.transaction(request.leadSessionId, tx => this.activationUncertainTx(tx, request.activationId, request.reason))
+      this.refresh(request.leadSessionId)
+    })
+  }
+
+  /**
+   * Record that the outcome of one report delivery cannot be confirmed.
+   * @param request - domain, journaled effect and the objective uncertainty reason.
+   */
+  async reportDeliveryUncertain(request: { readonly leadSessionId: LeadSessionId; readonly effectId: EffectId; readonly reason: string }): Promise<void> {
+    await this.queue.run(request.leadSessionId, () => {
+      this.store.transaction(request.leadSessionId, tx => this.reportDeliveryUncertainTx(tx, request.effectId, request.reason))
+      this.refresh(request.leadSessionId)
+    })
+  }
+  /**
+   * Re-validate, without awaiting, that a resumed Sidekick may still receive its
+   * instruction.
+   *
+   * A native `resume()` and the instruction that follows it are two separate
+   * side effects: the authorization observed by the effect's `finalize` does not
+   * extend to the later delivery. This check re-reads the durable authority in
+   * one synchronous transaction so Stop, a frozen phase, an advanced epoch or a
+   * settled activation all refuse the delivery.
+   * @param activationId - activation whose resume is about to deliver.
+   * @returns whether delivery is still authorized, and why not when it is not.
+   */
+  confirmResumeDeliverySync(activationId: ActivationId): { readonly allowed: boolean; readonly reason?: string } {
+    const leadSessionId = this.store.findActivationDomain(String(activationId))
+    if (leadSessionId === undefined) return { allowed: false, reason: 'the activation is not recorded in any collaboration domain' }
+    return this.store.transaction(leadSessionId, (tx) => {
+      const collaboration = tx.collaboration()
+      if (collaboration === undefined) return { allowed: false, reason: 'the collaboration domain is missing' }
+      if (collaboration.stopRequested) return { allowed: false, reason: 'the user stopped the collaboration domain' }
+      if (isFrozenPhase(collaboration.phase)) return { allowed: false, reason: 'the collaboration domain is ' + collaboration.phase }
+      const activation = tx.activationById(String(activationId))
+      if (activation === undefined) return { allowed: false, reason: 'the activation is missing' }
+      if (activation.state !== 'starting') return { allowed: false, reason: 'the activation is ' + activation.state }
+      if (activation.epoch !== collaboration.epoch) return { allowed: false, reason: 'the activation observed a stale execution epoch' }
+      if (collaboration.ownerSessionId === null || String(collaboration.ownerSessionId) !== String(activation.nativeSessionId)) {
+        return { allowed: false, reason: 'the Sidekick no longer owns the collaboration domain' }
+      }
+      const handoff = activation.handoffId === null ? undefined : tx.handoff(String(activation.handoffId))
+      if (handoff === undefined || handoff.phase !== 'committed') {
+        return { allowed: false, reason: 'the handoff is no longer committed' }
+      }
+      return { allowed: true }
+    })
+  }
   /**
    * Turn one settled activation into the report delivery the host must run.
    * @param request - domain, activation, closing report text and native stop reason.
@@ -1128,24 +1268,23 @@ export class FusionCoordinator {
     if (!isCompleteRoute(request.route)) {
       throw new FusionModeError('INVALID_ARGUMENT', 'a delegation requires a complete provider/model route')
     }
-    const communicationRefs = this.resolveCommunicationRefs(tx, input.communicationRefs)
+    const scope = referenceScopeOf(String(collaboration.leadSessionId))
+    const communicationRefs = this.resolveCommunicationRefs(tx, scope, input.communicationRefs)
+    const selectedEvidenceRefs = this.resolveEvidenceRefs(tx, scope, input.toolCallRefs)
     const stamp = this.nowIso()
     const userTaskId = this.ensureActiveUserTask(tx, collaboration, binding, input.message, stamp)
-    let continuation: ContinuationRecord | undefined
-    if (input.strategy === 'continue') {
-      if (input.continuationRef === undefined || input.continuationRef.length === 0) {
-        throw new FusionModeError('INVALID_ARGUMENT', 'strategy "continue" requires an existing continuationRef')
-      }
-      continuation = tx.continuation(input.continuationRef)
-      if (continuation === undefined) {
-        throw new FusionModeError('INVALID_ARGUMENT', `continuation ${input.continuationRef} does not exist in this collaboration domain`)
-      }
-      if (continuation.state !== 'valid') {
-        throw new FusionModeError('CONTINUATION_PENDING', `continuation ${input.continuationRef} is ${continuation.state}, not valid`)
-      }
-    } else if (input.continuationRef !== undefined || input.continuation !== undefined) {
-      throw new FusionModeError('INVALID_ARGUMENT', 'strategy "fresh" must not carry continuation material')
+    if (input.continuation !== undefined) {
+      throw new FusionModeError('INVALID_ARGUMENT', 'a delegation must not submit continuation material; only a completion handoff may')
     }
+    const resolution = resolveContinuationStrategy({
+      requested: input.strategy,
+      ref: input.continuationRef,
+      scope,
+      read: rawId => tx.continuation(rawId),
+      now: () => this.now(),
+    })
+    const continuation = resolution.continuation ?? undefined
+    const repairs = continuation === undefined ? [] : tx.repairsOfBase(String(continuation.continuationId))
     const batchId = brandAs<'BatchId'>(this.generateId('batch'))
     const activationId = brandAs<'ActivationId'>(this.generateId('act'))
     const handoffId = brandAs<'HandoffId'>(this.generateId('handoff'))
@@ -1165,21 +1304,37 @@ export class FusionCoordinator {
       createdAt: stamp,
       updatedAt: stamp,
     })
+    const contextId = this.generateId('context')
+    const assembled = assembleActivationContext({
+      contextId,
+      leadSessionId: String(collaboration.leadSessionId),
+      activationId: String(activationId),
+      requestedStrategy: resolution.requested,
+      effectiveStrategy: resolution.effective,
+      fallbackReason: resolution.fallbackReason,
+      continuation: continuation ?? null,
+      repairs,
+      budget: FUSION_BUDGET,
+      now: () => this.now(),
+    })
+    tx.insertActivationContext(assembled.record)
     tx.insertActivation({
       leadSessionId: collaboration.leadSessionId,
       activationId,
       nativeSessionId: reservedSessionId,
       sourceSessionId: binding.nativeSessionId,
       role: 'sidekick',
-      strategy: input.strategy === 'continue' ? 'continue' : 'fresh',
+      strategy: resolution.effective,
       route: request.route,
       continuationId: continuation === undefined ? null : continuation.continuationId,
       userTaskId,
       batchId,
       handoffId,
       epoch: collaboration.epoch,
+      contextSnapshotId: assembled.record.contextId,
       state: 'prepared',
-      createdAt: stamp,      updatedAt: stamp,
+      createdAt: stamp,
+      updatedAt: stamp,
     })
     tx.insertRoleBinding({
       leadSessionId: collaboration.leadSessionId,
@@ -1204,10 +1359,16 @@ export class FusionCoordinator {
       userTaskId,
       batchId,
       epoch: collaboration.epoch,
-      strategy: input.strategy,
+      strategy: resolution.effective,
       payloadHash: request.context.payloadHash,
       message: input.message,
       communicationRefs: communicationRefs.map(ref => brandAs<'CommunicationId'>(ref)),
+      selectedEvidenceRefs: selectedEvidenceRefs.map(ref => mintRef(scope, ref)),
+      requestedStrategy: resolution.requested,
+      effectiveStrategy: resolution.effective,
+      fallbackReason: resolution.fallbackReason,
+      contextSnapshotId: assembled.record.contextId,
+      selectedRepairIds: assembled.record.repairIds,
       phase: 'prepared',
       activationId,
       continuationId: continuation === undefined ? null : continuation.continuationId,
@@ -1234,7 +1395,7 @@ export class FusionCoordinator {
       activation: {
         activationId,
         sessionId: reservedSessionId,
-        strategy: input.strategy === 'continue' ? 'continue' : 'fresh',
+        strategy: resolution.effective,
         route: request.route,
         userTaskId,
         batchId,
@@ -1265,7 +1426,9 @@ export class FusionCoordinator {
       tx.updateBatchStatus(batch.batchId, 'rework', this.nowIso())
       this.supersedeContinuations(tx, batch.batchId)
     }
-    const communicationRefs = this.resolveCommunicationRefs(tx, input.communicationRefs)
+    const scope = referenceScopeOf(String(collaboration.leadSessionId))
+    const communicationRefs = this.resolveCommunicationRefs(tx, scope, input.communicationRefs)
+    const selectedEvidenceRefs = this.resolveEvidenceRefs(tx, scope, input.toolCallRefs)
     const stamp = this.nowIso()
     const activationId = brandAs<'ActivationId'>(this.generateId('act'))
     const handoffId = brandAs<'HandoffId'>(this.generateId('handoff'))
@@ -1282,6 +1445,7 @@ export class FusionCoordinator {
       batchId: batch.batchId,
       handoffId,
       epoch: collaboration.epoch,
+      contextSnapshotId: null,
       state: 'prepared',
       createdAt: stamp,
       updatedAt: stamp,
@@ -1302,6 +1466,12 @@ export class FusionCoordinator {
       payloadHash: request.context.payloadHash,
       message: input.message,
       communicationRefs: communicationRefs.map(ref => brandAs<'CommunicationId'>(ref)),
+      selectedEvidenceRefs: selectedEvidenceRefs.map(ref => mintRef(scope, ref)),
+      requestedStrategy: 'resume',
+      effectiveStrategy: 'resume',
+      fallbackReason: null,
+      contextSnapshotId: null,
+      selectedRepairIds: [],
       phase: 'prepared',
       activationId,
       continuationId: null,
@@ -1348,7 +1518,9 @@ export class FusionCoordinator {
     if (batch.status !== 'active' && batch.status !== 'rework') throw new FusionModeError('INVALID_STATE', `batch ${String(batch.batchId)} is ${batch.status}; it cannot report yet`)
     const activation = binding.activationId === null ? undefined : tx.activationById(String(binding.activationId))
     if (activation === undefined || activation.state !== 'started') throw new FusionModeError('INVALID_STATE', 'this Sidekick has no running activation to hand off')
-    const communicationRefs = this.resolveCommunicationRefs(tx, input.communicationRefs)
+    const scope = referenceScopeOf(String(collaboration.leadSessionId))
+    const communicationRefs = this.resolveCommunicationRefs(tx, scope, input.communicationRefs)
+    const selectedEvidenceRefs = this.resolveEvidenceRefs(tx, scope, input.toolCallRefs)
     const stamp = this.nowIso()
     const handoffId = brandAs<'HandoffId'>(this.generateId('handoff'))
     let continuationId: ContinuationRecord['continuationId'] | null = null
@@ -1356,6 +1528,14 @@ export class FusionCoordinator {
       if (typeof input.continuation !== 'object' || typeof input.continuation.prompt !== 'string') throw new FusionModeError('INVALID_ARGUMENT', 'a submitted continuation must be an object with a non-empty prompt')
       const prompt = input.continuation.prompt.trim()
       if (prompt.length === 0) throw new FusionModeError('INVALID_ARGUMENT', 'a submitted continuation must not be empty')
+      const promptBytes = utf8ByteLength(prompt)
+      if (promptBytes > FUSION_BUDGET.continuationBytes) {
+        throw new FusionModeError(
+          'EVIDENCE_BUDGET_EXCEEDED',
+          'the continuation is ' + String(promptBytes) + ' bytes, over the ' + String(FUSION_BUDGET.continuationBytes) + ' byte limit; submit a shorter prompt and reference the evidence instead',
+        )
+      }
+      const continuationEvidence = this.resolveEvidenceRefs(tx, scope, input.continuation.evidenceRefs)
       const id = brandAs<'ContinuationId'>(this.generateId('cont'))
       tx.insertContinuation({
         leadSessionId: collaboration.leadSessionId,
@@ -1365,11 +1545,16 @@ export class FusionCoordinator {
         userTaskId: batch.userTaskId,
         version: tx.nextContinuationVersion(String(batch.batchId)),
         prompt,
-        evidenceRefs: [],
+        evidenceRefs: continuationEvidence.map(ref => mintRef(scope, ref)),
         createdByHandoffId: handoffId,
         state: 'candidate',
+        stateReason: null,
+        supersededBy: null,
+        promptBytes,
+        integrity: 'full',
+        scopeTag: scope.scopeTag,
         createdAt: stamp,
-        expiresAt: null,
+        expiresAt: this.continuationExpiry(stamp),
       })
       continuationId = id
     } else if (input.continuation !== undefined) {
@@ -1390,6 +1575,12 @@ export class FusionCoordinator {
       payloadHash: request.context.payloadHash,
       message: input.message,
       communicationRefs: communicationRefs.map(ref => brandAs<'CommunicationId'>(ref)),
+      selectedEvidenceRefs: selectedEvidenceRefs.map(ref => mintRef(scope, ref)),
+      requestedStrategy: null,
+      effectiveStrategy: null,
+      fallbackReason: null,
+      contextSnapshotId: null,
+      selectedRepairIds: [],
       phase: 'prepared',
       activationId: activation.activationId,
       continuationId,
@@ -1519,7 +1710,20 @@ export class FusionCoordinator {
     if (handoff.continuationId !== null) tx.updateContinuation(String(handoff.continuationId), 'valid')
     tx.updateBatch(batch.batchId, target, batch.sidekickSessionId, stamp)
     const reportingActivation = handoff.activationId === null ? null : tx.activationById(String(handoff.activationId)) ?? null
-    const effect = this.insertEffect(tx, collaboration, reportingActivation, handoff, 'deliver-completion', epoch, deriveReportText({ kind: handoff.kind, batchId: String(batch.batchId), sessionId: String(handoff.sourceSessionId), message: handoff.message }))
+    const scope = referenceScopeOf(String(collaboration.leadSessionId))
+    const continuation = handoff.continuationId === null ? undefined : tx.continuation(String(handoff.continuationId))
+    const communications = tx.communicationsByRefs(handoff.communicationRefs)
+    const reportText = deriveReportText({
+      kind: handoff.kind,
+      batchId: String(batch.batchId),
+      sessionId: String(handoff.sourceSessionId),
+      message: handoff.message,
+      communicationRefs: communications.map(record => mintRef(scope, String(record.recordId))),
+      evidenceRefs: handoff.selectedEvidenceRefs,
+      continuationRef: continuation === undefined ? null : mintRef(scope, String(continuation.continuationId)),
+      continuationVersion: continuation === undefined ? null : continuation.version,
+    })
+    const effect = this.insertEffect(tx, collaboration, reportingActivation, handoff, 'deliver-completion', epoch, reportText)
     const next: CollaborationRecord = { ...collaboration, phase: 'lead-active', ownerSessionId: brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)), epoch, pendingHandoffId: null, activeBatchId: batch.batchId }
     this.recordEvent(tx, next, 'handoff.committed', handoff.sourceSessionId, handoff.handoffId, { kind: handoff.kind, epoch, batchId: batch.batchId, continuationId: handoff.continuationId, effectId: effect.effectId })
     return { kind: 'none', reason: 'awaiting-activation-settlement' }
@@ -1589,6 +1793,7 @@ export class FusionCoordinator {
       effectId: effect.effectId, expectedEpoch: effect.expectedEpoch, sessionId: activation.nativeSessionId, sourceSessionId: activation.sourceSessionId,
       route: activation.route, continuation, batchId: activation.batchId, strategy: activation.strategy, objective: handoff.message,
       materials: this.renderMaterials(tx, handoff.communicationRefs),
+      context: this.activationContextPlan(tx, activation),
     }
   }
 
@@ -1614,6 +1819,8 @@ export class FusionCoordinator {
     if (effect === undefined) return null
     const continuation = activation.continuationId === null ? null : this.store.getContinuation(collaboration.leadSessionId, String(activation.continuationId))?.prompt ?? null
     const communications = this.store.listCommunications(collaboration.leadSessionId)
+    const context = this.recoveryContextPlan(collaboration.leadSessionId, activation)
+    if (context === null) return null
     return {
       kind: 'start', leadSessionId: collaboration.leadSessionId, activationId: activation.activationId, handoffId: handoff.handoffId,
       effectId: effect.effectId, expectedEpoch: effect.expectedEpoch, sessionId: activation.nativeSessionId, sourceSessionId: activation.sourceSessionId,
@@ -1622,6 +1829,7 @@ export class FusionCoordinator {
         .map(ref => communications.find(record => String(record.recordId) === String(ref)))
         .filter((record): record is NonNullable<typeof record> => record !== undefined)
         .map(record => '[' + String(record.recordId) + '] ' + record.content),
+      context,
     }
   }
 
@@ -1742,6 +1950,98 @@ export class FusionCoordinator {
     this.recordEvent(tx, next, 'activation.failed', activation.nativeSessionId, handoff?.handoffId ?? null, { reason })
   }
 
+  /**
+   * Freeze one domain whose native activation outcome cannot be confirmed.
+   *
+   * Only the two provably-safe cases are recorded as failure: the effect never
+   * left `sent`, or the native seam rejected before publication. Anything else
+   * stays uncertain, and uncertain never restores an execution owner.
+   * @param tx - domain transaction.
+   * @param activationId - activation whose outcome is unknown.
+   * @param reason - objective reason retained for audit and user review.
+   */
+  private activationUncertainTx(tx: FusionTransaction, activationId: ActivationId, reason: string): void {
+    const collaboration = this.requireCollaboration(tx)
+    const activation = tx.activationById(String(activationId))
+    if (activation === undefined) return
+    if (activation.state !== 'starting' && activation.state !== 'started') return
+    const stamp = this.nowIso()
+    const handoff = activation.handoffId === null ? undefined : tx.handoff(String(activation.handoffId))
+    const effectType = activation.strategy === 'resume' ? 'resume-activation' : 'start-activation'
+    const effect = handoff === undefined ? undefined : tx.effectByOperationKey(deriveEffectKey(String(handoff.operationKey), effectType))
+    if (effect !== undefined && effect.state === 'sent') tx.updateEffect(effect.effectId, 'uncertain', null, reason, stamp)
+    tx.updateActivation(activation.activationId, 'uncertain', stamp)
+    const binding = tx.bindingBySession(activation.nativeSessionId)
+    if (binding !== undefined && binding.lifecycle !== 'ended') {
+      tx.updateRoleBindingIdentity(binding.nativeSessionId, { lifecycle: 'retained', activationId: null, endedAt: null })
+    }
+    if (handoff !== undefined && (handoff.phase === 'committed' || handoff.phase === 'prepared')) {
+      tx.updateHandoff({ ...handoff, phase: 'uncertain', reason, updatedAt: stamp })
+    }
+    this.freezeUncertain(tx, collaboration, 'activation.uncertain', activation.nativeSessionId, handoff?.handoffId ?? null, reason)
+  }
+
+  /**
+   * Freeze one domain whose report delivery outcome cannot be confirmed.
+   * @param tx - domain transaction.
+   * @param effectId - journaled delivery effect whose outcome is unknown.
+   * @param reason - objective reason retained for audit and user review.
+   */
+  private reportDeliveryUncertainTx(tx: FusionTransaction, effectId: EffectId, reason: string): void {
+    const collaboration = this.requireCollaboration(tx)
+    const effect = tx.effect(String(effectId))
+    if (effect === undefined) return
+    if (effect.state === 'sent') {
+      const stamp = this.nowIso()
+      tx.updateEffect(effect.effectId, 'uncertain', null, reason, stamp)
+      const handoff = effect.handoffId === null ? undefined : tx.handoff(String(effect.handoffId))
+      if (handoff !== undefined && (handoff.phase === 'committed' || handoff.phase === 'delivered')) {
+        tx.updateHandoff({ ...handoff, phase: 'uncertain', reason, updatedAt: stamp })
+      }
+      if (effect.activationId !== null) {
+        const activation = tx.activationById(String(effect.activationId))
+        if (activation !== undefined && activation.state === 'started') tx.updateActivation(activation.activationId, 'uncertain', stamp)
+      }
+      this.freezeUncertain(tx, collaboration, 'completion.delivery-uncertain', null, effect.handoffId, reason)
+      return
+    }
+    this.appendAudit(tx, 'completion.delivery-uncertain', null, effect.handoffId, { effectId: effect.effectId, reason, effectState: effect.state })
+  }
+
+  /**
+   * Enter the conservative uncertain freeze without ever restoring an owner.
+   *
+   * A domain that already stored the permanent Stop latch keeps `stopped`: Stop
+   * always wins over a late uncertainty report.
+   * @param tx - domain transaction.
+   * @param collaboration - current aggregate.
+   * @param event - audit event type.
+   * @param actorSessionId - native Session that produced the unknown outcome, if any.
+   * @param handoffId - related handoff, if any.
+   * @param reason - objective reason.
+   */
+  private freezeUncertain(
+    tx: FusionTransaction,
+    collaboration: CollaborationRecord,
+    event: string,
+    actorSessionId: NativeSessionId | null,
+    handoffId: HandoffId | null,
+    reason: string,
+  ): void {
+    if (collaboration.stopRequested || collaboration.phase === 'stopped' || collaboration.phase === 'stopping') {
+      this.appendAudit(tx, event, actorSessionId, handoffId, { reason, suppressed: 'stop-latch' })
+      return
+    }
+    const next: CollaborationRecord = {
+      ...collaboration,
+      phase: 'uncertain',
+      ownerSessionId: null,
+      epoch: collaboration.epoch + 1,
+      pendingHandoffId: null,
+      reasonCode: 'native-effect-uncertain',
+    }
+    this.recordEvent(tx, next, event, actorSessionId, handoffId, { reason })
+  }
   // ------------------------------------------------- settlement internals
 
   /** Turn one settled activation into the report delivery plan or an abnormal-end record. */
@@ -1852,6 +2152,10 @@ export class FusionCoordinator {
       activeBatchId: String(collaboration.activeBatchId) === String(batch.batchId) ? null : collaboration.activeBatchId,
     }
     this.recordEvent(tx, next, 'batch.accepted', binding.nativeSessionId, null, { batchId: batch.batchId, note: request.input.note ?? null })
+    // The repair supplement is recorded after the acceptance event so its audit
+    // sequence continues this transaction's aggregate instead of colliding with it.
+    const repair = request.input.repairSupplement
+    if (repair !== undefined) this.recordRepairSupplementTx(tx, collaboration, binding, batch.batchId, batch.userTaskId, repair)
     return { batchId: batch.batchId, status: 'accepted' }
   }
 
@@ -1929,8 +2233,554 @@ export class FusionCoordinator {
     const updated = this.recordEvent(tx, next, 'collaboration.stopped', null, null, { reason, liveActivations: liveActivations.map(activation => String(activation.activationId)) })
     return { persisted: true, alreadyStopped: false, authority: executionAuthorityOf(updated), liveActivations, failure: null }
   }
+  // ---------------------------------------------------- scoped reads
+
+  /** Resolve the reference scope of one domain. */
+  private scopeOf(collaboration: CollaborationRecord): ReferenceScope {
+    return referenceScopeOf(String(collaboration.leadSessionId))
+  }
+
+  /**
+   * Validate one trusted reader of this domain.
+   *
+   * Reading is not a business write, so it does not require the caller to own
+   * the domain; it does require a durable binding in this domain, a current
+   * generation, and a domain that is neither stopped nor frozen on an unknown
+   * native outcome.
+   * @param tx - domain transaction.
+   * @param actor - trusted caller.
+   * @returns the aggregate and the caller's binding.
+   */
+  private validateReader(tx: FusionTransaction, actor: TrustedActor): { readonly collaboration: CollaborationRecord; readonly binding: RoleBindingRecord } {
+    const collaboration = this.requireCollaboration(tx)
+    const binding = this.actorBinding(tx, actor, collaboration)
+    if (collaboration.stopRequested) {
+      throw new FusionModeError('STOPPED', 'the collaboration domain was stopped by the user; no query is served')
+    }
+    if (collaboration.phase === 'uncertain') {
+      throw new FusionModeError('UNCERTAIN_EFFECT', 'the collaboration domain is frozen on an unknown native outcome; resolve it before querying')
+    }
+    return { collaboration, binding }
+  }
+
+  /**
+   * Search the communication pool of this domain.
+   * @param actor - trusted caller.
+   * @param input - bounded filters and page request.
+   * @returns one page of records in ascending domain sequence.
+   */
+  async searchCommunications(actor: TrustedActor, input: CommunicationSearchInput): Promise<CommunicationSearchOutput> {
+    return this.queue.run(actor.leadSessionId, () => this.store.transaction(actor.leadSessionId, (tx) => {
+      const { collaboration } = this.validateReader(tx, actor)
+      const scope = this.scopeOf(collaboration)
+      const limit = resolveSearchLimit(input.limit)
+      const filter = filterFingerprint([input.query, input.batchId, input.userTaskId, input.sourceRole])
+      const order = 'communication-seq'
+      let afterSeq = 0
+      if (input.cursor !== undefined && input.cursor.length > 0) {
+        const cursor = decodeCursor(input.cursor)
+        if (cursor === null) throw new FusionModeError('INVALID_ARGUMENT', 'the cursor is malformed')
+        if (cursor.scopeTag !== scope.scopeTag) throw new FusionModeError('NOT_AUTHORIZED', 'the cursor was minted by another collaboration domain')
+        if (cursor.filter !== filter || cursor.order !== order) throw new FusionModeError('INVALID_ARGUMENT', 'the cursor belongs to a different query')
+        afterSeq = cursor.position.primary
+      }
+      const rows = tx.communicationPage({
+        ...input.query === undefined ? {} : { query: input.query },
+        ...input.batchId === undefined ? {} : { batchId: input.batchId },
+        ...input.userTaskId === undefined ? {} : { userTaskId: input.userTaskId },
+        ...input.sourceRole === undefined ? {} : { sourceRole: input.sourceRole },
+        afterSeq,
+        limit: limit + 1,
+      })
+      const records: CommunicationRecordView[] = []
+      for (const record of rows) records.push(this.communicationView(scope, record, false))
+      return this.fitPage(records, limit, (kept) => {
+        const last = kept[kept.length - 1]
+        return last === undefined ? null : encodeCursor({ scopeTag: scope.scopeTag, filter, order, position: { primary: last.seq, secondary: '' } })
+      })
+    }))
+  }
+
+  /**
+   * Read named communication records of this domain.
+   * @param actor - trusted caller.
+   * @param refs - scoped references to read.
+   * @returns the records that exist, in request order.
+   */
+  async queryCommunications(actor: TrustedActor, refs: readonly string[]): Promise<CommunicationQueryOutput> {
+    return this.queue.run(actor.leadSessionId, () => this.store.transaction(actor.leadSessionId, (tx) => {
+      const { collaboration } = this.validateReader(tx, actor)
+      const scope = this.scopeOf(collaboration)
+      if (refs.length > FUSION_BUDGET.queryRefsMax) {
+        throw new FusionModeError('EVIDENCE_BUDGET_EXCEEDED', 'at most ' + String(FUSION_BUDGET.queryRefsMax) + ' references may be read at once')
+      }
+      const authorized = authorizeRefs(refs, 'comm', scope)
+      const found = new Map(tx.communicationsByRefs(authorized.map(ref => ref.rawId)).map(record => [String(record.recordId), record] as const))
+      const records: CommunicationRecordView[] = []
+      for (const ref of authorized) {
+        const record = found.get(ref.rawId)
+        if (record === undefined) {
+          if (classifyMissOf(ref)) continue
+          throw new FusionModeError('NOT_AUTHORIZED', 'the reference cannot be proven to belong to this collaboration domain')
+        }
+        records.push(this.communicationView(scope, record, true))
+      }
+      this.assertResponseBudget(records)
+      return { records }
+    }))
+  }
+
+  /**
+   * Search the raw tool evidence index of this domain.
+   * @param actor - trusted caller.
+   * @param input - bounded filters and page request.
+   * @returns one page of evidence hits.
+   */
+  async searchToolCalls(actor: TrustedActor, input: ToolEvidenceSearchInput): Promise<ToolEvidenceSearchOutput> {
+    return this.queue.run(actor.leadSessionId, () => this.store.transaction(actor.leadSessionId, (tx) => {
+      const { collaboration } = this.validateReader(tx, actor)
+      const scope = this.scopeOf(collaboration)
+      const limit = resolveSearchLimit(input.limit)
+      const filter = filterFingerprint([input.query, input.toolName, input.status, input.batchId, input.sourceRole])
+      const order = 'evidence-occurrence'
+      let afterSeq = 0
+      let afterEvidenceId = ''
+      if (input.cursor !== undefined && input.cursor.length > 0) {
+        const cursor = decodeCursor(input.cursor)
+        if (cursor === null) throw new FusionModeError('INVALID_ARGUMENT', 'the cursor is malformed')
+        if (cursor.scopeTag !== scope.scopeTag) throw new FusionModeError('NOT_AUTHORIZED', 'the cursor was minted by another collaboration domain')
+        if (cursor.filter !== filter || cursor.order !== order) throw new FusionModeError('INVALID_ARGUMENT', 'the cursor belongs to a different query')
+        afterSeq = cursor.position.primary
+        afterEvidenceId = cursor.position.secondary
+      }
+      const rows = tx.toolEvidencePage({
+        ...input.query === undefined ? {} : { query: input.query },
+        ...input.toolName === undefined ? {} : { toolName: input.toolName },
+        ...input.status === undefined ? {} : { status: input.status },
+        ...input.batchId === undefined ? {} : { batchId: input.batchId },
+        ...input.sourceRole === undefined ? {} : { sourceRole: input.sourceRole },
+        afterSeq,
+        afterEvidenceId,
+        limit: limit + 1,
+      })
+      const hits: ToolEvidenceHit[] = rows.map(record => this.evidenceHit(scope, record))
+      const page = this.fitPage(hits, limit, (kept) => {
+        const record = rows[kept.length - 1]
+        return record === undefined
+          ? null
+          : encodeCursor({ scopeTag: scope.scopeTag, filter, order, position: { primary: record.occurrenceSeq, secondary: record.evidenceId } })
+      }, (hit) => hit.bytes)
+      return { hits: page.records, nextCursor: page.nextCursor, scanned: page.scanned }
+    }))
+  }
+
+  /**
+   * Read named raw tool evidence records of this domain.
+   * @param actor - trusted caller.
+   * @param refs - scoped references to read.
+   * @returns the records that exist, in request order.
+   */
+  async queryToolCalls(actor: TrustedActor, refs: readonly string[]): Promise<ToolEvidenceQueryOutput> {
+    return this.queue.run(actor.leadSessionId, () => this.store.transaction(actor.leadSessionId, (tx) => {
+      const { collaboration } = this.validateReader(tx, actor)
+      const scope = this.scopeOf(collaboration)
+      if (refs.length > FUSION_BUDGET.queryRefsMax) {
+        throw new FusionModeError('EVIDENCE_BUDGET_EXCEEDED', 'at most ' + String(FUSION_BUDGET.queryRefsMax) + ' references may be read at once')
+      }
+      const authorized = authorizeRefs(refs, 'ev', scope)
+      const found = new Map(tx.toolEvidenceByRefs(authorized.map(ref => ref.rawId)).map(record => [record.evidenceId, record] as const))
+      const records: ToolEvidenceView[] = []
+      for (const ref of authorized) {
+        const record = found.get(ref.rawId)
+        if (record === undefined) {
+          if (classifyMissOf(ref)) continue
+          throw new FusionModeError('NOT_AUTHORIZED', 'the reference cannot be proven to belong to this collaboration domain')
+        }
+        records.push(this.evidenceView(scope, record))
+      }
+      this.assertResponseBudget(records)
+      return { records }
+    }))
+  }
+
+  /**
+   * Read one continuation snapshot of this domain.
+   * @param actor - trusted caller.
+   * @param ref - scoped continuation reference.
+   * @returns the continuation, or a typed refusal.
+   */
+  async queryContinuation(actor: TrustedActor, ref: string): Promise<ContinuationQueryOutput> {
+    return this.queue.run(actor.leadSessionId, () => this.store.transaction(actor.leadSessionId, (tx) => {
+      const { collaboration } = this.validateReader(tx, actor)
+      const scope = this.scopeOf(collaboration)
+      const authorized = authorizeRef(ref, 'cont', scope)
+      const record = tx.continuation(authorized.rawId)
+      if (record === undefined) {
+        if (classifyMissOf(authorized)) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'the continuation does not exist in this collaboration domain')
+        throw new FusionModeError('NOT_AUTHORIZED', 'the reference cannot be proven to belong to this collaboration domain')
+      }
+      if (record.state === 'revoked') throw new FusionModeError('NOT_AUTHORIZED', 'the continuation was revoked and is no longer readable as continuation material')
+      const view = this.continuationView(scope, record)
+      this.assertResponseBudget([view])
+      return { continuation: view }
+    }))
+  }
+
+  /**
+   * Index one real native tool event into the durable evidence authority.
+   *
+   * The occurrence identity is derived from the real call, never from a global
+   * call id, and a late result continues the attribution its call was recorded
+   * under instead of the domain's current batch. Evidence with no recoverable
+   * historical attribution stays marked unknown and is not attributed to any
+   * task.
+   * @param request - owning domain, normalized occurrence and its event phase.
+   */
+  async recordToolOccurrence(request: { readonly leadSessionId: LeadSessionId; readonly phase: 'call' | 'result'; readonly occurrence: EvidenceOccurrence }): Promise<void> {
+    await this.queue.run(request.leadSessionId, () => {
+      this.store.transaction(request.leadSessionId, (tx) => {
+        const occurrence = request.occurrence
+        const pending = request.phase === 'result' ? tx.pendingEvidenceOf(occurrence.nativeSessionId, occurrence.nativeCallId) : undefined
+        const occurrenceSeq = pending === undefined ? occurrence.occurrenceSeq : pending.occurrenceSeq
+        const binding = pending === undefined ? tx.bindingBySession(brandAs<'NativeSessionId'>(occurrence.nativeSessionId)) : undefined
+        const toolName = occurrence.toolName.length > 0 ? occurrence.toolName : pending?.toolName ?? 'unknown-tool'
+        const attribution = pending === undefined
+          ? {
+              role: binding === undefined ? null : binding.role,
+              userTaskId: binding === undefined ? null : binding.userTaskId,
+              batchId: binding === undefined ? null : binding.batchId,
+              activationId: binding === undefined ? null : binding.activationId,
+              originKnown: binding !== undefined,
+            }
+          : {
+              role: pending.sourceRole,
+              userTaskId: pending.userTaskId,
+              batchId: pending.batchId,
+              activationId: pending.activationId,
+              originKnown: pending.originKnown,
+            }
+        const stamp = this.nowIso()
+        const record: ToolEvidenceRecord = {
+          leadSessionId: request.leadSessionId,
+          evidenceId: deriveEvidenceId(String(request.leadSessionId), occurrence.nativeSessionId, occurrence.nativeCallId, occurrenceSeq),
+          nativeSessionId: brandAs<'NativeSessionId'>(occurrence.nativeSessionId),
+          nativeCallId: occurrence.nativeCallId,
+          rootCallId: occurrence.rootCallId,
+          parentCallId: occurrence.parentCallId,
+          subCallId: occurrence.subCallId,
+          callEventSeq: pending === undefined ? occurrence.callEventSeq : pending.callEventSeq,
+          resultEventSeq: occurrence.resultEventSeq,
+          occurrenceSeq,
+          toolName,
+          category: occurrence.category,
+          argumentsJson: pending?.argumentsJson ?? occurrence.argumentsJson,
+          resultJson: occurrence.resultJson,
+          errorText: occurrence.errorText,
+          resultStatus: occurrence.resultStatus,
+          completeness: occurrence.completeness,
+          contentHash: occurrence.contentHash,
+          bytes: occurrence.bytes,
+          sourceRole: attribution.role,
+          userTaskId: attribution.userTaskId,
+          batchId: attribution.batchId,
+          activationId: attribution.activationId,
+          originKnown: attribution.originKnown,
+          createdAt: pending?.createdAt ?? stamp,
+          updatedAt: stamp,
+        }
+        if (request.phase === 'call') tx.insertToolEvidence(record)
+        else tx.settleToolEvidence(record)
+      })
+    })
+  }
+
+  // ------------------------------------------------- snapshot helpers
+
+  /** Exact expiry of a continuation published now, or null when it does not expire. */
+  private continuationExpiry(stamp: string): string | null {
+    if (this.continuationTtlMs === null) return null
+    return new Date(Date.parse(stamp) + this.continuationTtlMs).toISOString()
+  }
+
+  /**
+   * Rebuild the initialization material a snapshot was minted from.
+   * @param tx - domain transaction.
+   * @param record - durable snapshot record.
+   * @returns the reassembled material.
+   */
+  private rebuildAssembledContext(tx: FusionTransaction, record: ActivationContextRecord): AssembledActivationContext {
+    const continuation = record.continuationId === null ? null : tx.continuation(String(record.continuationId)) ?? null
+    const repairs = record.repairIds.flatMap((id) => {
+      const repair = tx.repairSupplement(id)
+      return repair === undefined ? [] : [repair]
+    })
+    return assembleActivationContext({
+      contextId: record.contextId,
+      leadSessionId: String(record.leadSessionId),
+      activationId: String(record.activationId),
+      requestedStrategy: record.requestedStrategy,
+      effectiveStrategy: record.effectiveStrategy,
+      fallbackReason: record.fallbackReason as ContinuationFallbackReason | null,
+      continuation,
+      repairs,
+      budget: FUSION_BUDGET,
+      now: () => this.now(),
+    })
+  }
+
+  /**
+   * Freeze the material of one activation and prove it still matches its snapshot.
+   * @param tx - domain transaction.
+   * @param activation - activation about to start.
+   * @returns the material to inject.
+   */
+  private activationContextPlan(tx: FusionTransaction, activation: ActivationIntentRecord): ActivationContextPlan {
+    if (activation.contextSnapshotId === null) return { contextId: '', contentHash: '', sections: [] }
+    const stored = tx.activationContextOf(String(activation.activationId))
+    if (stored === undefined) throw new FusionModeError('INVALID_STATE', 'the activation has no deterministic context snapshot')
+    const rebuilt = this.rebuildAssembledContext(tx, stored)
+    if (rebuilt.record.contentHash !== stored.contentHash) {
+      throw new FusionModeError('CONTINUATION_PENDING', 'the activation material changed after its snapshot was frozen; the activation cannot start with different material')
+    }
+    return { contextId: stored.contextId, contentHash: stored.contentHash, sections: rebuilt.sections }
+  }
+
+  /**
+   * Rebuild the activation material from the durable store without a transaction.
+   * @param leadSessionId - owning domain.
+   * @param activation - activation about to start after recovery.
+   * @returns the material, or null when the snapshot no longer matches.
+   */
+  private recoveryContextPlan(leadSessionId: LeadSessionId, activation: ActivationIntentRecord): ActivationContextPlan | null {
+    if (activation.contextSnapshotId === null) return { contextId: '', contentHash: '', sections: [] }
+    const stored = this.store.getActivationContext(leadSessionId, String(activation.contextSnapshotId))
+    if (stored === undefined) return null
+    const continuation = stored.continuationId === null ? null : this.store.getContinuation(leadSessionId, String(stored.continuationId)) ?? null
+    const repairs = stored.repairIds.flatMap((id) => {
+      const repair = this.store.listRepairSupplements(leadSessionId).find(candidate => candidate.supplementId === id)
+      return repair === undefined ? [] : [repair]
+    })
+    const rebuilt = assembleActivationContext({
+      contextId: stored.contextId,
+      leadSessionId: String(stored.leadSessionId),
+      activationId: String(stored.activationId),
+      requestedStrategy: stored.requestedStrategy,
+      effectiveStrategy: stored.effectiveStrategy,
+      fallbackReason: stored.fallbackReason as ContinuationFallbackReason | null,
+      continuation,
+      repairs,
+      budget: FUSION_BUDGET,
+      now: () => this.now(),
+    })
+    if (rebuilt.record.contentHash !== stored.contentHash) return null
+    return { contextId: stored.contextId, contentHash: stored.contentHash, sections: rebuilt.sections }
+  }
+
+  // ------------------------------------------------- view builders
+
+  /** Project one communication record for a model. */
+  private communicationView(scope: ReferenceScope, record: CommunicationRecord, complete: boolean): CommunicationRecordView {
+    const preview = record.contentBytes <= 512 ? record.content : record.content.slice(0, 512)
+    const text = complete ? record.content : preview
+    return {
+      ref: mintRef(scope, String(record.recordId)),
+      seq: record.seq,
+      sourceRole: record.sourceRole,
+      sourceSessionId: String(record.sourceSessionId),
+      userTaskId: record.userTaskId === null ? null : String(record.userTaskId),
+      batchId: record.batchId === null ? null : String(record.batchId),
+      content: text,
+      tags: record.tags,
+      createdAt: record.createdAt,
+      integrity: record.integrity,
+      bytes: record.contentBytes,
+      contentComplete: complete || text.length === record.content.length,
+    }
+  }
+  /** Project one evidence record for a search hit. */
+  private evidenceHit(scope: ReferenceScope, record: ToolEvidenceRecord): ToolEvidenceHit {
+    return {
+      ref: mintRef(scope, record.evidenceId),
+      toolName: record.toolName,
+      status: record.resultStatus,
+      completeness: record.completeness,
+      sourceRole: record.sourceRole,
+      nativeSessionId: String(record.nativeSessionId),
+      batchId: record.batchId === null ? null : String(record.batchId),
+      callEventSeq: record.callEventSeq,
+      resultEventSeq: record.resultEventSeq,
+      preview: previewOf(record),
+      bytes: record.bytes,
+    }
+  }
+
+  /** Project one evidence record for a full read. */
+  private evidenceView(scope: ReferenceScope, record: ToolEvidenceRecord): ToolEvidenceView {
+    return {
+      ref: mintRef(scope, record.evidenceId),
+      toolName: record.toolName,
+      nativeSessionId: String(record.nativeSessionId),
+      nativeCallId: record.nativeCallId,
+      rootCallId: record.rootCallId,
+      parentCallId: record.parentCallId,
+      subCallId: record.subCallId,
+      callEventSeq: record.callEventSeq,
+      resultEventSeq: record.resultEventSeq,
+      argumentsJson: record.argumentsJson,
+      resultJson: record.resultJson,
+      errorText: record.errorText,
+      status: record.resultStatus,
+      completeness: record.completeness,
+      contentHash: record.contentHash,
+      bytes: record.bytes,
+      sourceRole: record.sourceRole,
+      userTaskId: record.userTaskId === null ? null : String(record.userTaskId),
+      batchId: record.batchId === null ? null : String(record.batchId),
+      activationId: record.activationId === null ? null : String(record.activationId),
+      originKnown: record.originKnown,
+    }
+  }
+
+  /** Project one continuation for a model. */
+  private continuationView(scope: ReferenceScope, record: ContinuationRecord): ContinuationView {
+    return {
+      ref: mintRef(scope, String(record.continuationId)),
+      version: record.version,
+      batchId: record.batchId === null ? null : String(record.batchId),
+      sourceSessionId: String(record.sourceSessionId),
+      userTaskId: record.userTaskId === null ? null : String(record.userTaskId),
+      state: record.state,
+      prompt: record.prompt,
+      evidenceRefs: record.evidenceRefs,
+      createdAt: record.createdAt,
+      expiresAt: record.expiresAt,
+      integrity: record.integrity,
+      bytes: record.promptBytes,
+    }
+  }
+
+
+  /**
+   * Fit one page into the response byte budget.
+   * @param records - candidate records of this page.
+   * @param limit - configured record limit.
+   * @param cursorOf - cursor builder for the kept prefix.
+   * @param bytesOf - per-record byte measure, defaulting to the serialized size.
+   * @returns the page that fits.
+   */
+  private fitPage<T>(
+    records: readonly T[],
+    limit: number,
+    cursorOf: (kept: readonly T[]) => string | null,
+    bytesOf: (record: T) => number = (record) => utf8ByteLength(JSON.stringify(record)),
+  ): { readonly records: readonly T[]; readonly nextCursor: string | null; readonly scanned: number } {
+    const kept: T[] = []
+    let used = 0
+    let trimmed = false
+    for (const record of records) {
+      const size = bytesOf(record)
+      if (kept.length >= limit) { trimmed = true; break }
+      if (used + size > FUSION_BUDGET.queryResponseBytes) {
+        if (kept.length === 0) {
+          throw new FusionModeError('EVIDENCE_BUDGET_EXCEEDED', 'a single record exceeds the ' + String(FUSION_BUDGET.queryResponseBytes) + ' byte response budget; query it with a narrower filter')
+        }
+        trimmed = true
+        break
+      }
+      kept.push(record)
+      used += size
+    }
+    const hasMore = trimmed || kept.length < records.length
+    return { records: kept, nextCursor: hasMore ? cursorOf(kept) : null, scanned: records.length }
+  }
+
+  /** Refuse a batch whose serialized payload exceeds the response budget. */
+  private assertResponseBudget(records: readonly unknown[]): void {
+    const bytes = utf8ByteLength(JSON.stringify(records))
+    if (bytes > FUSION_BUDGET.queryResponseBytes) {
+      throw new FusionModeError('EVIDENCE_BUDGET_EXCEEDED', 'the response is ' + String(bytes) + ' bytes, over the ' + String(FUSION_BUDGET.queryResponseBytes) + ' byte budget; read fewer references per call')
+    }
+  }
+
+  /**
+   * Record one Lead repair supplement.
+   * @param tx - domain transaction.
+   * @param collaboration - current aggregate.
+   * @param binding - trusted Lead binding.
+   * @param batchId - batch the supplement applies to.
+   * @param userTaskId - user task attribution.
+   * @param submission - Lead-supplied facts and references.
+   */
+  private recordRepairSupplementTx(
+    tx: FusionTransaction,
+    collaboration: CollaborationRecord,
+    binding: RoleBindingRecord,
+    batchId: BatchId,
+    userTaskId: UserTaskId,
+    submission: RepairSupplementSubmission,
+  ): void {
+    const scope = this.scopeOf(collaboration)
+    const facts = submission.facts.trim()
+    if (facts.length === 0) throw new FusionModeError('INVALID_ARGUMENT', 'a repair supplement must state at least one fact')
+    const factsBytes = utf8ByteLength(facts)
+    if (factsBytes > FUSION_BUDGET.continuationBytes) {
+      throw new FusionModeError('EVIDENCE_BUDGET_EXCEEDED', 'the repair supplement is ' + String(factsBytes) + ' bytes, over the ' + String(FUSION_BUDGET.continuationBytes) + ' byte limit')
+    }
+    let base: ContinuationRecord | undefined
+    if (submission.baseContinuationRef !== undefined) {
+      const authorized = authorizeRef(submission.baseContinuationRef, 'cont', scope)
+      base = tx.continuation(authorized.rawId)
+      if (base === undefined) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'the base continuation does not exist in this collaboration domain')
+      if (base.state === 'revoked' || base.state === 'candidate') {
+        throw new FusionModeError('NOT_AUTHORIZED', 'a repair supplement may only refine a published continuation of this domain')
+      }
+    }
+    const evidenceRefs = this.resolveEvidenceRefs(tx, scope, submission.evidenceRefs)
+    const operationKey = deriveOperationKey({
+      kind: 'repair',
+      leadSessionId: String(collaboration.leadSessionId),
+      sourceSessionId: String(binding.nativeSessionId),
+      rootCallId: String(batchId),
+      callId: hashPayload(facts),
+    })
+    if (tx.repairSupplementByOperationKey(String(operationKey)) !== undefined) return
+    const stamp = this.nowIso()
+    tx.insertRepairSupplement({
+      leadSessionId: collaboration.leadSessionId,
+      supplementId: this.generateId('rep'),
+      batchId,
+      sourceSessionId: binding.nativeSessionId,
+      baseContinuationId: base === undefined ? null : base.continuationId,
+      userTaskId,
+      revision: tx.nextRepairRevision(String(batchId)),
+      facts,
+      evidenceRefs: evidenceRefs.map(ref => mintRef(scope, ref)),
+      baseContinuationVersion: base === undefined ? null : base.version,
+      operationKey,
+      scopeTag: scope.scopeTag,
+      factsBytes,
+      createdAt: stamp,
+    })
+    this.appendAudit(tx, 'repair-supplement.recorded', binding.nativeSessionId, null, {
+      batchId,
+      supplementId: this.generateId('audit-repair'),
+      baseContinuationId: base === undefined ? null : String(base.continuationId),
+    })
+  }
 }
 
+
+/** Whether one authorized reference may be treated as an in-domain miss. */
+function classifyMissOf(ref: { readonly scopeProven: boolean }): boolean {
+  return ref.scopeProven
+}
+
+/** Bounded single-line preview of one evidence occurrence. */
+function previewOf(record: { readonly toolName: string; readonly argumentsJson: string | null; readonly resultJson: string | null }): string {
+  const raw = record.toolName + " " + (record.argumentsJson ?? "")
+  const line = raw.replace(/\s+/g, " ").trim()
+  return line.length > 200 ? line.slice(0, 200) : line
+}
 /** Whether a handoff kind is one the role may emit through the model tool. */
 function handoffKindMatchesRole(role: FusionRole, kind: HandoffRecord['kind']): boolean {
   return role === 'lead'

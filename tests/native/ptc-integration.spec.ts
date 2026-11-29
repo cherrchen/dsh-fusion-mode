@@ -6,6 +6,7 @@ import { mountFusionHarness, nativeProbeTool, ask, until, type ProbeEffects } fr
 import { textResponse, toolCallResponse } from './support/mock-adapter.ts'
 import { brandAs } from '../../packages/contracts/src/index.ts'
 import { FusionDatabase } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
+import { FUSION_SCHEMA_VERSION } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
 import { FusionStore } from '../../packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts'
 
 /** Build one `run_code` call whose program body is the given TypeScript. */
@@ -124,13 +125,16 @@ describe('native PTC composition (E2)', () => {
     const database = FusionDatabase.open({ path: databasePath })
     try {
       const store = new FusionStore(database)
-      expect(database.schemaVersion()).toBe(3)
-      const rows = store.listEvidence(brandAs<'LeadSessionId'>('lead-evidence'))
+      expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
+      const rows = store.listToolEvidence(brandAs<'LeadSessionId'>('lead-evidence'))
       expect(rows.length).toBeGreaterThanOrEqual(1)
-      expect(rows[0]).toMatchObject({ toolName: 'fixture_native_probe', status: 'success', leadSessionId: 'lead-evidence' })
-      expect(rows.every(row => row.leadSessionId === 'lead-evidence')).toBe(true)
+      const probe = rows.find(row => row.toolName === 'fixture_native_probe')
+      expect(probe).toBeDefined()
+      expect(probe).toMatchObject({ resultStatus: 'success', leadSessionId: 'lead-evidence' })
+      expect(probe?.callEventSeq).not.toBeNull()
+      expect(probe?.resultEventSeq).not.toBeNull()
       // A different domain can never read these rows.
-      expect(store.listEvidence(brandAs<'LeadSessionId'>('another-lead'))).toHaveLength(0)
+      expect(store.listToolEvidence(brandAs<'LeadSessionId'>('another-lead'))).toHaveLength(0)
     } finally {
       database.close()
       await rm(root, { recursive: true, force: true })

@@ -24,6 +24,27 @@ export interface NativeReceipt {
   readonly dispose?: () => Promise<void>
 }
 
+/**
+ * A failure the native seam can prove happened without delivering the effect.
+ *
+ * Throwing this after publication keeps the attempt `failed` instead of
+ * `uncertain`: the seam has already cleaned up and no business authority moved.
+ */
+export class KnownEffectFailure extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'KnownEffectFailure'
+  }
+}
+
+/** Publication state of one native attempt. */
+export interface EffectPublication {
+  /** Record that the native seam may now have produced a side effect. */
+  markPublished(): void
+  /** Whether a side effect may already exist. */
+  readonly published: boolean
+}
+
 /** One effect dispatch attempt. */
 export interface EffectDispatch<TPrepared, TValidated> {
   /**
@@ -41,10 +62,16 @@ export interface EffectDispatch<TPrepared, TValidated> {
   finalize(prepared: TPrepared): TValidated | null
   /**
    * Start the native operation. Called synchronously after {@link finalize}.
+   *
+   * The implementation must call {@link EffectPublication.markPublished} at the
+   * exact point the native seam may already have produced a side effect, before
+   * awaiting it. An error raised afterwards cannot be proven side-effect-free
+   * and therefore becomes `uncertain` instead of `failed`.
    * @param validated - validated invocation.
    * @param prepared - preparation result the invocation parameters came from.
+   * @param publication - publication marker of this attempt.
    */
-  invoke(validated: TValidated, prepared: TPrepared): Promise<NativeReceipt>
+  invoke(validated: TValidated, prepared: TPrepared, publication: EffectPublication): Promise<NativeReceipt>
   /**
    * Record the native receipt.
    * @param receipt - receipt identity.
@@ -92,10 +119,25 @@ export async function dispatchNativeEffect<TPrepared, TValidated>(
     return 'failed'
   }
   if (validated === null) return 'refused'
+  let published = false
+  const publication: EffectPublication = {
+    markPublished: () => { published = true },
+    get published() { return published },
+  }
   let receipt: NativeReceipt
   try {
-    receipt = await dispatch.invoke(validated, prepared)
+    receipt = await dispatch.invoke(validated, prepared, publication)
   } catch (error) {
+    if (error instanceof KnownEffectFailure) {
+      await dispatch.failed(describe(error))
+      return 'failed'
+    }
+    if (publication.published) {
+      // The native seam may already have delivered the side effect; the
+      // outcome is unknown and must never be retried or recorded as a failure.
+      await dispatch.uncertain('the native outcome cannot be confirmed: ' + describe(error))
+      return 'uncertain'
+    }
     if (controller.signal.aborted) {
       // Local seams reject after cleaning unpublished resources: an aborted
       // attempt before publication is a known non-side-effect, not uncertainty.

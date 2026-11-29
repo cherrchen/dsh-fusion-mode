@@ -22,6 +22,7 @@ import type {
   CollabCommunicateInput,
   CollabHandoffInput,
   CommunicationRecord,
+  ContextSection,
   ContinuationRecord,
   EffectId,
   EffectRecord,
@@ -101,6 +102,16 @@ export interface PrepareHandoffRequest {
 export type ActivationPlan = ActivationStartPlan | ResumeActivationPlan
 
 /** The activation a delegation or return accepted. */
+/** The deterministic initialization material one activation must run under. */
+export interface ActivationContextPlan {
+  /** Durable snapshot identity. */
+  readonly contextId: string
+  /** Hash of the exact assembled material; a mismatch refuses the start. */
+  readonly contentHash: string
+  /** Sections to register into the child Session's system prompt, in render order. */
+  readonly sections: readonly ContextSection[]
+}
+
 export interface ActivationAcceptance {
   /** Activation identity. */
   readonly activationId: ActivationId
@@ -164,6 +175,8 @@ export interface ActivationStartPlan {
   readonly objective: string
   /** Selected same-domain communication records rendered for the target. */
   readonly materials: readonly string[]
+  /** Deterministic initialization material frozen by the handoff. */
+  readonly context: ActivationContextPlan
 }
 
 /** The native resume effect one committed same-batch handoff requires. */
@@ -283,6 +296,8 @@ export interface SidekickClaim {
   readonly activation: ActivationIntentRecord
   /** Continuation material of the activation, when any. */
   readonly continuation: string | null
+  /** Deterministic initialization material of the activation. */
+  readonly context: ActivationContextPlan
   /** Whether this claim resumed an existing binding instead of binding a new Session. */
   readonly resumed: boolean
 }
@@ -341,6 +356,10 @@ export interface DomainSnapshot {
   readonly communications: readonly CommunicationRecord[]
   /** Continuation snapshots. */
   readonly continuations: readonly ContinuationRecord[]
+  /** Indexed raw tool evidence. */
+  readonly toolEvidence: readonly import('@dsh-fusion-mode/contracts').ToolEvidenceRecord[]
+  /** Lead repair supplements. */
+  readonly repairSupplements: readonly import('@dsh-fusion-mode/contracts').RepairSupplementRecord[]
   /** Audit events. */
   readonly audit: readonly AuditEventRecord[]
 }
@@ -369,6 +388,14 @@ export interface FusionCoordinatorOptions {
   readonly routing?: FusionRoutingConfig
   /** Sidekick preset the host mounts for a fresh or resumed child. */
   readonly sidekickPreset?: string | null
+  /**
+   * Lifetime of a published continuation in milliseconds.
+   *
+   * `null` (the default) means the material does not expire on its own; the
+   * deployment opts in explicitly, and expiry is always judged against the
+   * trusted host clock rather than a model-reported time.
+   */
+  readonly continuationTtlMs?: number | null
 }
 
 /** Inputs of the Lead-only batch acceptance command. */

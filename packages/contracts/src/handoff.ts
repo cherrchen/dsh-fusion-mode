@@ -9,6 +9,7 @@
  * @module @dsh-fusion-mode/contracts/handoff
  */
 
+import type { ContinuationSubmission, RepairSupplementSubmission } from './continuation.ts'
 import type { FusionRole } from './domain.ts'
 
 /** Every model-autonomous handoff kind. `interrupt` and `forced` stay trusted-control paths. */
@@ -31,12 +32,6 @@ export type FusionDelegationStrategy = typeof FUSION_DELEGATION_STRATEGIES[numbe
 
 /** The activation context strategy recorded on an activation intent. */
 export type FusionActivationStrategy = FusionDelegationStrategy | 'resume'
-
-/** One continuation body submitted with a completion handoff. */
-export interface ContinuationSubmission {
-  /** Implementation knowledge the next Sidekick may receive as reference material. */
-  readonly prompt: string
-}
 
 /** The task facts a Lead hands back into an existing batch. */
 export interface BatchInstructionInput {
@@ -62,6 +57,8 @@ export interface CollabHandoffInput {
   readonly message: string
   /** Communication records selected for the target surface. */
   readonly communicationRefs?: readonly string[]
+  /** Raw tool evidence selected for the target surface. */
+  readonly toolCallRefs?: readonly string[]
   /** Continuation candidate submitted with `complete`. */
   readonly continuation?: ContinuationSubmission
 }
@@ -88,6 +85,8 @@ export interface CollabBatchAcceptInput {
   readonly batchId: string
   /** Optional Lead note retained with the acceptance. */
   readonly note?: string
+  /** Repair facts the Lead recorded after fixing a small gap itself. */
+  readonly repairSupplement?: RepairSupplementSubmission
 }
 
 /** Output of the Lead-only batch acceptance tool. */
@@ -138,6 +137,18 @@ export interface ReportTextInput {
   readonly sessionId: string
   /** The explicit handoff message. */
   readonly message: string
+  /** Selected communication record references, already scoped. */
+  readonly communicationRefs?: readonly string[]
+  /** Selected raw evidence references, already scoped. */
+  readonly evidenceRefs?: readonly string[]
+  /** Published continuation reference, when the completion submitted one. */
+  readonly continuationRef?: string | null
+  /** Version of that continuation. */
+  readonly continuationVersion?: number | null
+  /** Strategy that took effect for the successor batch, when one was resolved. */
+  readonly effectiveStrategy?: string | null
+  /** Why a requested strategy fell back, when it did. */
+  readonly fallbackReason?: string | null
 }
 
 /**
@@ -156,7 +167,22 @@ export function deriveReportText(input: ReportTextInput): string {
   const next = input.kind === 'escalate'
     ? 'Decide the escalation, then return_to_batch with the decision or abandon the batch.'
     : 'Review the work, then accept the batch or request rework of the same Sidekick.'
-  return [header, 'Batch: ' + input.batchId, 'Sidekick Session: ' + input.sessionId, '', input.message, '', next].join('\n')
+  const lines = [header, 'Batch: ' + input.batchId, 'Sidekick Session: ' + input.sessionId, '', input.message]
+  if (input.kind === 'complete' && input.continuationRef !== undefined && input.continuationRef !== null) {
+    lines.push(
+      '',
+      'Continuation: ' + input.continuationRef + (input.continuationVersion === undefined || input.continuationVersion === null ? '' : ' (version ' + String(input.continuationVersion) + ')'),
+      'The continuation body is not included. Read it with collab_query_continuation only when you actually need it; a later delegation may pass this reference with strategy "continue".',
+    )
+  }
+  if (input.communicationRefs !== undefined && input.communicationRefs.length > 0) {
+    lines.push('', 'Selected communication references:', ...input.communicationRefs.map(ref => '- ' + ref))
+  }
+  if (input.evidenceRefs !== undefined && input.evidenceRefs.length > 0) {
+    lines.push('', 'Selected raw tool evidence references:', ...input.evidenceRefs.map(ref => '- ' + ref))
+  }
+  lines.push('', next)
+  return lines.join('\n')
 }
 
 /**

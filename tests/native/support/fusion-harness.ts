@@ -37,6 +37,9 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-system-prompt'
+import TokenMeter from '@deepseek-ai/dsh-token-meter'
+import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
+import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
 import { FUSION_MODE_ID, type FusionRoutingConfig } from '@dsh-fusion-mode/contracts'
 import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
 import { mountCompat } from '../../support/compat.ts'
@@ -78,6 +81,16 @@ export interface FusionHarnessOptions {
   readonly approvalBridge?: 'native' | 'hold'
   /** Explicit private database path; defaults to a file inside the temporary workspace. */
   readonly databasePath?: string
+  /**
+   * Mount the shipped compaction backend so a test can trigger real native
+   * compaction. Off by default: the production Host composes compaction itself,
+   * and only the compaction evidence tier opts in.
+   */
+  readonly compaction?: boolean
+  /** Provider route the compaction summarizer runs under; defaults to the scripted adapter. */
+  readonly compactionProvider?: string
+  /** Model the compaction summarizer runs under. */
+  readonly compactionModel?: string
 }
 
 /** A mounted Fusion testkit with the context, adapter and agents it owns. */
@@ -98,6 +111,10 @@ export interface FusionHarness {
   createLead(id: string): Promise<Agent>
   /** Create one ordinary (non-Fusion) Agent that must stay unaffected. */
   createOrdinary(id: string): Promise<Agent>
+  /** Trigger one explicit native compaction of an idle Agent, when the backend is mounted. */
+  compact(agent: Agent, signal?: AbortSignal): Promise<CompactionResult | null>
+  /** Durable session events observed for one Session id. */
+  eventsOf(sessionId: string): readonly SessionEvent[]
   /** Dispose the context and remove the temporary workspace. */
   dispose(): Promise<void>
 }
@@ -140,6 +157,14 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   })
 
   const adapter = new MockAdapter(options.script, options.provider ?? 'mock')
+  if (options.compaction === true) {
+    await ctx.plugin(TokenMeter, {})
+    await ctx.plugin(BasicCompactionEngine, {
+      auto: false,
+      summarizationProvider: options.compactionProvider ?? adapter.providerName,
+      summarizationModel: options.compactionModel ?? 'mock-summary',
+    })
+  }
   ctx.llm.registerAdapter([adapter.providerName], adapter)
 
   for (const definition of options.fixtureTools ?? []) ctx.tools.register(definition)
@@ -182,6 +207,13 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
         agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
       })
       return handle.agent
+    },
+    eventsOf(sessionId: string): readonly SessionEvent[] {
+      return events.filter(entry => entry.sessionId === sessionId).map(entry => entry.event)
+    },
+    async compact(agent: Agent, signal?: AbortSignal): Promise<CompactionResult | null> {
+      const controller = signal ?? new AbortController().signal
+      return ctx.compaction.compactNow(agent as never, controller)
     },
     async dispose(): Promise<void> {
       await ctx.fiber.dispose()

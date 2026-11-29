@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 3
+export const FUSION_SCHEMA_VERSION = 4
 
 /** One schema migration step. */
 export interface Migration {
@@ -334,11 +334,125 @@ function applyV3(db: DatabaseSync): void {
   `)
 }
 
+/**
+ * Add the formal evidence index, budget accounting, scope tags and the
+ * deterministic activation-context snapshot.
+ *
+ * Every statement is additive: v1–v3 rows are preserved unchanged and the
+ * backfill only derives values the older rows already imply (byte lengths,
+ * continuation versions, requested/effective strategy). The M1
+ * `ptc_tool_calls` table stays untouched as history; `tool_evidence` becomes the
+ * single authority for evidence written from M4 on.
+ */
+function applyV4(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE communications ADD COLUMN content_bytes INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE communications ADD COLUMN integrity TEXT NOT NULL DEFAULT 'full';
+    ALTER TABLE communications ADD COLUMN scope_tag TEXT NOT NULL DEFAULT '';
+    UPDATE communications SET content_bytes = length(CAST(content AS BLOB));
+    CREATE INDEX IF NOT EXISTS communications_batch ON communications (lead_session_id, batch_id, seq);
+    CREATE INDEX IF NOT EXISTS communications_role ON communications (lead_session_id, source_role, seq);
+
+    CREATE TABLE IF NOT EXISTS tool_evidence (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      evidence_id TEXT NOT NULL,
+      native_session_id TEXT NOT NULL,
+      native_call_id TEXT NOT NULL,
+      root_call_id TEXT,
+      parent_call_id TEXT,
+      sub_call_id TEXT,
+      call_event_seq INTEGER,
+      result_event_seq INTEGER,
+      occurrence_seq INTEGER NOT NULL,
+      tool_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      arguments_json TEXT,
+      result_json TEXT,
+      error_text TEXT,
+      result_status TEXT NOT NULL,
+      completeness TEXT NOT NULL,
+      content_hash TEXT,
+      bytes INTEGER NOT NULL DEFAULT 0,
+      source_role TEXT,
+      user_task_id TEXT,
+      batch_id TEXT,
+      activation_id TEXT,
+      origin_known INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, evidence_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS tool_evidence_occurrence_unique
+      ON tool_evidence (lead_session_id, native_session_id, native_call_id, occurrence_seq);
+    CREATE INDEX IF NOT EXISTS tool_evidence_session ON tool_evidence (lead_session_id, native_session_id, occurrence_seq);
+    CREATE INDEX IF NOT EXISTS tool_evidence_batch ON tool_evidence (lead_session_id, batch_id, occurrence_seq);
+    CREATE INDEX IF NOT EXISTS tool_evidence_tool ON tool_evidence (lead_session_id, tool_name, occurrence_seq);
+    CREATE INDEX IF NOT EXISTS tool_evidence_status ON tool_evidence (lead_session_id, result_status, occurrence_seq);
+
+    ALTER TABLE handoffs ADD COLUMN selected_evidence_refs_json TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE handoffs ADD COLUMN requested_strategy TEXT;
+    ALTER TABLE handoffs ADD COLUMN effective_strategy TEXT;
+    ALTER TABLE handoffs ADD COLUMN fallback_reason TEXT;
+    ALTER TABLE handoffs ADD COLUMN context_snapshot_id TEXT;
+    ALTER TABLE handoffs ADD COLUMN selected_repair_ids_json TEXT NOT NULL DEFAULT '[]';
+    UPDATE handoffs SET requested_strategy = strategy, effective_strategy = strategy;
+
+    ALTER TABLE continuations ADD COLUMN state_reason TEXT;
+    ALTER TABLE continuations ADD COLUMN superseded_by TEXT;
+    ALTER TABLE continuations ADD COLUMN prompt_bytes INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE continuations ADD COLUMN integrity TEXT NOT NULL DEFAULT 'full';
+    ALTER TABLE continuations ADD COLUMN scope_tag TEXT NOT NULL DEFAULT '';
+    UPDATE continuations SET prompt_bytes = length(CAST(prompt AS BLOB));
+
+    ALTER TABLE repair_supplements ADD COLUMN base_continuation_version INTEGER;
+    ALTER TABLE repair_supplements ADD COLUMN operation_key TEXT;
+    ALTER TABLE repair_supplements ADD COLUMN scope_tag TEXT NOT NULL DEFAULT '';
+    ALTER TABLE repair_supplements ADD COLUMN facts_bytes INTEGER NOT NULL DEFAULT 0;
+    UPDATE repair_supplements SET facts_bytes = length(CAST(facts AS BLOB));
+    CREATE UNIQUE INDEX IF NOT EXISTS repair_supplements_operation_unique
+      ON repair_supplements (lead_session_id, operation_key) WHERE operation_key IS NOT NULL;
+
+    ALTER TABLE activation_intents ADD COLUMN context_snapshot_id TEXT;
+
+    CREATE TABLE IF NOT EXISTS activation_contexts (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      context_id TEXT NOT NULL,
+      activation_id TEXT NOT NULL,
+      requested_strategy TEXT NOT NULL,
+      effective_strategy TEXT NOT NULL,
+      fallback_reason TEXT,
+      continuation_id TEXT,
+      continuation_version INTEGER,
+      repair_ids_json TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      budget_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, context_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS activation_contexts_activation_unique
+      ON activation_contexts (lead_session_id, activation_id);
+
+    CREATE TABLE IF NOT EXISTS artifacts (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      artifact_id TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      relative_path TEXT NOT NULL,
+      media_type TEXT,
+      state TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, artifact_id)
+    );
+    CREATE INDEX IF NOT EXISTS artifacts_hash ON artifacts (lead_session_id, content_hash);
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
   { version: 2, description: 'durable collaboration domain', apply: applyV2 },
   { version: 3, description: 'multi-activation lifecycle and handoff strategy', apply: applyV3 },
+  { version: 4, description: 'formal evidence index, budgets, scope tags and activation context snapshots', apply: applyV4 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

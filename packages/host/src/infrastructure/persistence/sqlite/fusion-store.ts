@@ -15,8 +15,11 @@
 import type { SQLInputValue } from 'node:sqlite'
 import type {
   AcceptanceRecord,
+  ActivationContextRecord,
   ActivationIntentRecord,
   ActivationState,
+  ActivationStrategy,
+  ArtifactRecord,
   ApprovalRequestMetadata,
   AuditEventRecord,
   BatchRecord,
@@ -28,6 +31,9 @@ import type {
   EffectRecord,
   EffectState,
   EffectType,
+  EvidenceCategory,
+  EvidenceCompleteness,
+  EvidenceResultStatus,
   ExecutionPhase,
   FusionRole,
   GlobalPlanRecord,
@@ -44,6 +50,7 @@ import type {
   RepairSupplementRecord,
   RoleBindingRecord,
   RoleLifecycle,
+  ToolEvidenceRecord,
   UserTaskId,
   UserTaskRecord,
 } from '@dsh-fusion-mode/contracts'
@@ -149,6 +156,7 @@ function activationOf(row: Row): ActivationIntentRecord {
     batchId: maybeText(row, 'batch_id') as BatchRecord['batchId'] | null,
     handoffId: maybeText(row, 'handoff_id') as HandoffId | null,
     epoch: integer(row, 'epoch'),
+    contextSnapshotId: maybeText(row, 'context_snapshot_id'),
     state: text(row, 'state') as ActivationState,
     createdAt: text(row, 'created_at'),
     updatedAt: text(row, 'updated_at'),
@@ -172,6 +180,12 @@ function handoffOf(row: Row): HandoffRecord {
     payloadHash: text(row, 'payload_hash'),
     message: text(row, 'message'),
     communicationRefs: json<readonly string[]>(row, 'communication_refs_json') as CommunicationRecord['recordId'][],
+    selectedEvidenceRefs: json<readonly string[]>(row, 'selected_evidence_refs_json'),
+    requestedStrategy: maybeText(row, 'requested_strategy') as ActivationStrategy | null,
+    effectiveStrategy: maybeText(row, 'effective_strategy') as ActivationStrategy | null,
+    fallbackReason: maybeText(row, 'fallback_reason'),
+    contextSnapshotId: maybeText(row, 'context_snapshot_id'),
+    selectedRepairIds: json<readonly string[]>(row, 'selected_repair_ids_json'),
     phase: text(row, 'phase') as HandoffPhase,
     activationId: maybeText(row, 'activation_id') as ActivationIntentRecord['activationId'] | null,
     continuationId: maybeText(row, 'continuation_id') as ContinuationRecord['continuationId'] | null,
@@ -215,6 +229,9 @@ function communicationOf(row: Row): CommunicationRecord {
     seq: integer(row, 'seq'),
     content: text(row, 'content'),
     tags: json<readonly string[]>(row, 'tags_json'),
+    contentBytes: integer(row, 'content_bytes'),
+    integrity: text(row, 'integrity') as EvidenceCompleteness,
+    scopeTag: text(row, 'scope_tag'),
     createdAt: text(row, 'created_at'),
   }
 }
@@ -232,6 +249,11 @@ function continuationOf(row: Row): ContinuationRecord {
     evidenceRefs: json<readonly string[]>(row, 'evidence_refs_json'),
     createdByHandoffId: maybeText(row, 'created_by_handoff_id') as HandoffId | null,
     state: text(row, 'state') as ContinuationState,
+    stateReason: maybeText(row, 'state_reason'),
+    supersededBy: maybeText(row, 'superseded_by') as ContinuationRecord['continuationId'] | null,
+    promptBytes: integer(row, 'prompt_bytes'),
+    integrity: text(row, 'integrity') as EvidenceCompleteness,
+    scopeTag: text(row, 'scope_tag'),
     createdAt: text(row, 'created_at'),
     expiresAt: maybeText(row, 'expires_at'),
   }
@@ -358,6 +380,74 @@ function repairOf(row: Row): RepairSupplementRecord {
     revision: integer(row, 'revision'),
     facts: text(row, 'facts'),
     evidenceRefs: json<readonly string[]>(row, 'evidence_refs_json'),
+    baseContinuationVersion: row.base_continuation_version === null || row.base_continuation_version === undefined ? null : Number(row.base_continuation_version),
+    operationKey: maybeText(row, 'operation_key') as RepairSupplementRecord['operationKey'],
+    scopeTag: text(row, 'scope_tag'),
+    factsBytes: integer(row, 'facts_bytes'),
+    createdAt: text(row, 'created_at'),
+  }
+}
+
+/** Map one raw tool evidence row. */
+function toolEvidenceOf(row: Row): ToolEvidenceRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    evidenceId: text(row, 'evidence_id'),
+    nativeSessionId: brandAs<'NativeSessionId'>(text(row, 'native_session_id')),
+    nativeCallId: text(row, 'native_call_id'),
+    rootCallId: maybeText(row, 'root_call_id'),
+    parentCallId: maybeText(row, 'parent_call_id'),
+    subCallId: maybeText(row, 'sub_call_id'),
+    callEventSeq: row.call_event_seq === null || row.call_event_seq === undefined ? null : Number(row.call_event_seq),
+    resultEventSeq: row.result_event_seq === null || row.result_event_seq === undefined ? null : Number(row.result_event_seq),
+    occurrenceSeq: integer(row, 'occurrence_seq'),
+    toolName: text(row, 'tool_name'),
+    category: text(row, 'category') as EvidenceCategory,
+    argumentsJson: maybeText(row, 'arguments_json'),
+    resultJson: maybeText(row, 'result_json'),
+    errorText: maybeText(row, 'error_text'),
+    resultStatus: text(row, 'result_status') as EvidenceResultStatus,
+    completeness: text(row, 'completeness') as EvidenceCompleteness,
+    contentHash: maybeText(row, 'content_hash'),
+    bytes: integer(row, 'bytes'),
+    sourceRole: maybeText(row, 'source_role') as FusionRole | null,
+    userTaskId: maybeText(row, 'user_task_id') as UserTaskId | null,
+    batchId: maybeText(row, 'batch_id') as BatchRecord['batchId'] | null,
+    activationId: maybeText(row, 'activation_id') as ActivationIntentRecord['activationId'] | null,
+    originKnown: boolean(row, 'origin_known'),
+    createdAt: text(row, 'created_at'),
+    updatedAt: text(row, 'updated_at'),
+  }
+}
+
+/** Map one activation-context snapshot row. */
+function activationContextOf(row: Row): ActivationContextRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    contextId: text(row, 'context_id'),
+    activationId: brandAs<'ActivationId'>(text(row, 'activation_id')),
+    requestedStrategy: text(row, 'requested_strategy') as ActivationStrategy,
+    effectiveStrategy: text(row, 'effective_strategy') as ActivationStrategy,
+    fallbackReason: maybeText(row, 'fallback_reason'),
+    continuationId: maybeText(row, 'continuation_id') as ContinuationRecord['continuationId'] | null,
+    continuationVersion: row.continuation_version === null || row.continuation_version === undefined ? null : Number(row.continuation_version),
+    repairIds: json<readonly string[]>(row, 'repair_ids_json'),
+    contentHash: text(row, 'content_hash'),
+    budgetJson: text(row, 'budget_json'),
+    createdAt: text(row, 'created_at'),
+  }
+}
+
+/** Map one artifact row. */
+function artifactOf(row: Row): ArtifactRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    artifactId: text(row, 'artifact_id'),
+    contentHash: text(row, 'content_hash'),
+    bytes: integer(row, 'bytes'),
+    relativePath: text(row, 'relative_path'),
+    mediaType: maybeText(row, 'media_type'),
+    state: text(row, 'state') as ArtifactRecord['state'],
     createdAt: text(row, 'created_at'),
   }
 }
@@ -398,6 +488,50 @@ export interface StoredEvidenceRecord {
   readonly startedSeq: number
   /** Session sequence of the settle event. */
   readonly settledSeq: number | null
+}
+
+/** One bounded communication-pool page request. */
+export interface CommunicationPageRequest {
+  /** Case-insensitive substring filter. */
+  readonly query?: string
+  /** Batch attribution filter. */
+  readonly batchId?: string
+  /** User-task attribution filter. */
+  readonly userTaskId?: string
+  /** Author role filter. */
+  readonly sourceRole?: FusionRole
+  /** Exclusive lower bound of the domain sequence. */
+  readonly afterSeq: number
+  /** Maximum rows to return. */
+  readonly limit: number
+}
+
+/** One bounded raw tool evidence page request. */
+export interface ToolEvidencePageRequest {
+  /** Case-insensitive substring filter over tool name, arguments and result. */
+  readonly query?: string
+  /** Exact native tool name filter. */
+  readonly toolName?: string
+  /** Business result status filter. */
+  readonly status?: EvidenceResultStatus
+  /** Batch attribution filter. */
+  readonly batchId?: string
+  /** Issuing role filter. */
+  readonly sourceRole?: FusionRole
+  /** Exclusive keyset lower bound: `(occurrenceSeq, evidenceId)`. */
+  readonly afterSeq: number
+  /** Evidence identity tie-break of the keyset lower bound. */
+  readonly afterEvidenceId: string
+  /** Maximum rows to return. */
+  readonly limit: number
+}
+
+/** One page of stored rows plus whether the view may continue. */
+export interface StorePage<T> {
+  /** Rows of this page. */
+  readonly rows: readonly T[]
+  /** Rows examined while filling the page. */
+  readonly scanned: number
 }
 
 /**
@@ -615,8 +749,38 @@ export class FusionStore {
 
   /** Read one domain's repair supplements. */
   listRepairSupplements(leadSessionId: LeadSessionId): readonly RepairSupplementRecord[] {
-    const rows = this.database.prepare('SELECT * FROM repair_supplements WHERE lead_session_id = ?').all(leadSessionId) as Row[]
+    const rows = this.database.prepare('SELECT * FROM repair_supplements WHERE lead_session_id = ? ORDER BY created_at ASC, supplement_id ASC').all(leadSessionId) as Row[]
     return rows.map(repairOf)
+  }
+
+  /** Read one domain's indexed raw tool evidence in discovery order. */
+  listToolEvidence(leadSessionId: LeadSessionId): readonly ToolEvidenceRecord[] {
+    const rows = this.database.prepare('SELECT * FROM tool_evidence WHERE lead_session_id = ? ORDER BY occurrence_seq ASC, evidence_id ASC').all(leadSessionId) as Row[]
+    return rows.map(toolEvidenceOf)
+  }
+
+  /** Read one durable activation-context snapshot of one domain. */
+  getActivationContext(leadSessionId: LeadSessionId, contextId: string): ActivationContextRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM activation_contexts WHERE lead_session_id = ? AND context_id = ?').get(leadSessionId, contextId) as Row | undefined
+    return row === undefined ? undefined : activationContextOf(row)
+  }
+
+  /** Read one domain's large-object reference. */
+  getArtifact(leadSessionId: LeadSessionId, artifactId: string): ArtifactRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM artifacts WHERE lead_session_id = ? AND artifact_id = ?').get(leadSessionId, artifactId) as Row | undefined
+    return row === undefined ? undefined : artifactOf(row)
+  }
+
+  /** Find a stored large object of one domain by its content hash. */
+  findArtifactByHash(leadSessionId: LeadSessionId, contentHash: string): ArtifactRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM artifacts WHERE lead_session_id = ? AND content_hash = ? ORDER BY created_at ASC LIMIT 1').get(leadSessionId, contentHash) as Row | undefined
+    return row === undefined ? undefined : artifactOf(row)
+  }
+
+  /** Read one domain's large-object references. */
+  listArtifacts(leadSessionId: LeadSessionId): readonly ArtifactRecord[] {
+    const rows = this.database.prepare('SELECT * FROM artifacts WHERE lead_session_id = ? ORDER BY created_at ASC, artifact_id ASC').all(leadSessionId) as Row[]
+    return rows.map(artifactOf)
   }
 
   /**
@@ -902,6 +1066,160 @@ export class FusionTransaction {
     return rows.map(batchOf)
   }
 
+  /**
+   * Read one bounded, deterministic communication-pool page.
+   *
+   * The page is ordered by the domain sequence, which is unique per domain, so a
+   * keyset boundary never repeats or skips a record of the same view.
+   * @param request - filters and keyset boundary.
+   * @returns rows in ascending sequence order.
+   */
+  communicationPage(request: CommunicationPageRequest): readonly CommunicationRecord[] {
+    const predicates = ['lead_session_id = ?', 'seq > ?']
+    const values: SqlValue[] = [this.leadSessionId, request.afterSeq]
+    if (request.batchId !== undefined) { predicates.push('batch_id = ?'); values.push(request.batchId) }
+    if (request.userTaskId !== undefined) { predicates.push('user_task_id = ?'); values.push(request.userTaskId) }
+    if (request.sourceRole !== undefined) { predicates.push('source_role = ?'); values.push(request.sourceRole) }
+    if (request.query !== undefined && request.query.length > 0) {
+      predicates.push("instr(lower(content || ' ' || tags_json), lower(?)) > 0")
+      values.push(request.query)
+    }
+    values.push(request.limit)
+    const rows = this.database.prepare(
+      'SELECT * FROM communications WHERE ' + predicates.join(' AND ') + ' ORDER BY seq ASC LIMIT ?',
+    ).all(...values) as Row[]
+    return rows.map(communicationOf)
+  }
+
+  /**
+   * Read the named communications of this domain.
+   * @param recordIds - record identities to read.
+   * @returns the records that exist in this domain, in request order.
+   */
+  communicationsByRefs(recordIds: readonly string[]): readonly CommunicationRecord[] {
+    if (recordIds.length === 0) return []
+    const placeholders = recordIds.map(() => '?').join(', ')
+    const rows = this.database.prepare(
+      'SELECT * FROM communications WHERE lead_session_id = ? AND record_id IN (' + placeholders + ')',
+    ).all(this.leadSessionId, ...recordIds) as Row[]
+    const byId = new Map(rows.map(row => {
+      const record = communicationOf(row)
+      return [String(record.recordId), record] as const
+    }))
+    return recordIds.flatMap(id => {
+      const record = byId.get(id)
+      return record === undefined ? [] : [record]
+    })
+  }
+
+  /**
+   * Read one bounded, deterministic raw tool evidence page.
+   * @param request - filters and keyset boundary.
+   * @returns rows in ascending `(occurrence_seq, evidence_id)` order.
+   */
+  toolEvidencePage(request: ToolEvidencePageRequest): readonly ToolEvidenceRecord[] {
+    const predicates = ['lead_session_id = ?', "category = 'work'", '(occurrence_seq > ? OR (occurrence_seq = ? AND evidence_id > ?))']
+    const values: SqlValue[] = [this.leadSessionId, request.afterSeq, request.afterSeq, request.afterEvidenceId]
+    if (request.toolName !== undefined) { predicates.push('tool_name = ?'); values.push(request.toolName) }
+    if (request.status !== undefined) { predicates.push('result_status = ?'); values.push(request.status) }
+    if (request.batchId !== undefined) { predicates.push('batch_id = ?'); values.push(request.batchId) }
+    if (request.sourceRole !== undefined) { predicates.push('source_role = ?'); values.push(request.sourceRole) }
+    if (request.query !== undefined && request.query.length > 0) {
+      predicates.push("instr(lower(tool_name || ' ' || COALESCE(arguments_json, '') || ' ' || COALESCE(result_json, '') || ' ' || COALESCE(error_text, '')), lower(?)) > 0")
+      values.push(request.query)
+    }
+    values.push(request.limit)
+    const rows = this.database.prepare(
+      'SELECT * FROM tool_evidence WHERE ' + predicates.join(' AND ') + ' ORDER BY occurrence_seq ASC, evidence_id ASC LIMIT ?',
+    ).all(...values) as Row[]
+    return rows.map(toolEvidenceOf)
+  }
+
+  /**
+   * Read the named raw tool evidence records of this domain.
+   * @param evidenceIds - evidence identities to read.
+   * @returns the records that exist in this domain, in request order.
+   */
+  toolEvidenceByRefs(evidenceIds: readonly string[]): readonly ToolEvidenceRecord[] {
+    if (evidenceIds.length === 0) return []
+    const placeholders = evidenceIds.map(() => '?').join(', ')
+    const rows = this.database.prepare(
+      'SELECT * FROM tool_evidence WHERE lead_session_id = ? AND evidence_id IN (' + placeholders + ')',
+    ).all(this.leadSessionId, ...evidenceIds) as Row[]
+    const byId = new Map(rows.map(row => {
+      const record = toolEvidenceOf(row)
+      return [record.evidenceId, record] as const
+    }))
+    return evidenceIds.flatMap(id => {
+      const record = byId.get(id)
+      return record === undefined ? [] : [record]
+    })
+  }
+
+  /** Read one durable activation-context snapshot by its activation. */
+  activationContextOf(activationId: string): ActivationContextRecord | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM activation_contexts WHERE lead_session_id = ? AND activation_id = ?',
+    ).get(this.leadSessionId, activationId) as Row | undefined
+    return row === undefined ? undefined : activationContextOf(row)
+  }
+
+  /** Read one repair supplement by the real native operation that recorded it. */
+  repairSupplementByOperationKey(operationKey: string): RepairSupplementRecord | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM repair_supplements WHERE lead_session_id = ? AND operation_key = ?',
+    ).get(this.leadSessionId, operationKey) as Row | undefined
+    return row === undefined ? undefined : repairOf(row)
+  }
+
+  /**
+   * Read the unsettled occurrence of one native call inside the transaction.
+   *
+   * A late result must continue the attribution its call was recorded under,
+   * not the attribution the domain happens to have when the result arrives.
+   * @param nativeSessionId - Session that issued the call.
+   * @param nativeCallId - native call identity.
+   * @returns the call occurrence, or undefined when none is pending.
+   */
+  pendingEvidenceOf(nativeSessionId: string, nativeCallId: string): ToolEvidenceRecord | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM tool_evidence WHERE lead_session_id = ? AND native_session_id = ? AND native_call_id = ? AND result_event_seq IS NULL ORDER BY occurrence_seq ASC LIMIT 1',
+    ).get(this.leadSessionId, nativeSessionId, nativeCallId) as Row | undefined
+    return row === undefined ? undefined : toolEvidenceOf(row)
+  }
+
+  /** Read one repair supplement by its identity inside the transaction. */
+  repairSupplement(supplementId: string): RepairSupplementRecord | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM repair_supplements WHERE lead_session_id = ? AND supplement_id = ?',
+    ).get(this.leadSessionId, supplementId) as Row | undefined
+    return row === undefined ? undefined : repairOf(row)
+  }
+
+  /** Read every repair supplement that refines one continuation, in revision order. */
+  repairsOfBase(baseContinuationId: string): readonly RepairSupplementRecord[] {
+    const rows = this.database.prepare(
+      'SELECT * FROM repair_supplements WHERE lead_session_id = ? AND base_continuation_id = ? ORDER BY revision ASC, created_at ASC',
+    ).all(this.leadSessionId, baseContinuationId) as Row[]
+    return rows.map(repairOf)
+  }
+
+  /** Next monotonic repair revision of one batch. */
+  nextRepairRevision(batchId: string): number {
+    const row = this.database.prepare(
+      'SELECT MAX(revision) AS revision FROM repair_supplements WHERE lead_session_id = ? AND batch_id = ?',
+    ).get(this.leadSessionId, batchId) as { revision: number | null } | undefined
+    return (row?.revision ?? 0) + 1
+  }
+
+  /** Read one large-object reference inside the transaction. */
+  artifact(artifactId: string): ArtifactRecord | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM artifacts WHERE lead_session_id = ? AND artifact_id = ?',
+    ).get(this.leadSessionId, artifactId) as Row | undefined
+    return row === undefined ? undefined : artifactOf(row)
+  }
+
   /** Insert one collaboration aggregate. */
   insertCollaboration(record: CollaborationRecord): void {
     this.insert('collaborations', {
@@ -1021,6 +1339,7 @@ export class FusionTransaction {
       batch_id: orNull(record.batchId),
       handoff_id: orNull(record.handoffId),
       epoch: record.epoch,
+      context_snapshot_id: orNull(record.contextSnapshotId),
       state: record.state,
       created_at: record.createdAt,
       updated_at: record.updatedAt,
@@ -1059,6 +1378,12 @@ export class FusionTransaction {
       payload_hash: record.payloadHash,
       message: record.message,
       communication_refs_json: jsonText(record.communicationRefs),
+      selected_evidence_refs_json: jsonText(record.selectedEvidenceRefs),
+      requested_strategy: orNull(record.requestedStrategy),
+      effective_strategy: orNull(record.effectiveStrategy),
+      fallback_reason: orNull(record.fallbackReason),
+      context_snapshot_id: orNull(record.contextSnapshotId),
+      selected_repair_ids_json: jsonText(record.selectedRepairIds),
       phase: record.phase,
       activation_id: orNull(record.activationId),
       continuation_id: orNull(record.continuationId),
@@ -1077,6 +1402,11 @@ export class FusionTransaction {
       phase: record.phase,
       activation_id: orNull(record.activationId),
       continuation_id: orNull(record.continuationId),
+      requested_strategy: orNull(record.requestedStrategy),
+      effective_strategy: orNull(record.effectiveStrategy),
+      fallback_reason: orNull(record.fallbackReason),
+      context_snapshot_id: orNull(record.contextSnapshotId),
+      selected_repair_ids_json: jsonText(record.selectedRepairIds),
       reason: orNull(record.reason),
       updated_at: record.updatedAt,
     })
@@ -1131,6 +1461,9 @@ export class FusionTransaction {
       seq: record.seq,
       content: record.content,
       tags_json: jsonText(record.tags),
+      content_bytes: record.contentBytes,
+      integrity: record.integrity,
+      scope_tag: record.scopeTag,
       created_at: record.createdAt,
     })
   }
@@ -1148,14 +1481,29 @@ export class FusionTransaction {
       evidence_refs_json: jsonText(record.evidenceRefs),
       created_by_handoff_id: orNull(record.createdByHandoffId),
       state: record.state,
+      state_reason: orNull(record.stateReason),
+      superseded_by: orNull(record.supersededBy),
+      prompt_bytes: record.promptBytes,
+      integrity: record.integrity,
+      scope_tag: record.scopeTag,
       created_at: record.createdAt,
       expires_at: orNull(record.expiresAt),
     })
   }
 
-  /** Update one continuation state. */
-  updateContinuation(continuationId: string, state: ContinuationState): void {
-    this.update('continuations', { lead_session_id: this.leadSessionId, continuation_id: continuationId }, { state })
+  /**
+   * Update one continuation state.
+   * @param continuationId - continuation to update.
+   * @param state - new publication state.
+   * @param stateReason - why it left the previous state, when known.
+   * @param supersededBy - replacement version, when superseded.
+   */
+  updateContinuation(continuationId: string, state: ContinuationState, stateReason?: string | null, supersededBy?: string | null): void {
+    this.update('continuations', { lead_session_id: this.leadSessionId, continuation_id: continuationId }, {
+      state,
+      ...stateReason === undefined ? {} : { state_reason: orNull(stateReason) },
+      ...supersededBy === undefined ? {} : { superseded_by: orNull(supersededBy) },
+    })
   }
 
   /** Insert one audit event. */
@@ -1279,8 +1627,147 @@ export class FusionTransaction {
       revision: record.revision,
       facts: record.facts,
       evidence_refs_json: jsonText(record.evidenceRefs),
+      base_continuation_version: record.baseContinuationVersion,
+      operation_key: orNull(record.operationKey),
+      scope_tag: record.scopeTag,
+      facts_bytes: record.factsBytes,
       created_at: record.createdAt,
     })
+  }
+
+  /**
+   * Insert one indexed raw tool evidence occurrence.
+   *
+   * A repeated call event for the same occurrence is ignored, so a replayed or
+   * duplicated native event never rewrites what the first observation recorded.
+   * @param record - indexed occurrence.
+   */
+  insertToolEvidence(record: ToolEvidenceRecord): void {
+    this.database.prepare(`INSERT INTO tool_evidence (
+        lead_session_id, evidence_id, native_session_id, native_call_id, root_call_id, parent_call_id, sub_call_id,
+        call_event_seq, result_event_seq, occurrence_seq, tool_name, category, arguments_json, result_json, error_text,
+        result_status, completeness, content_hash, bytes, source_role, user_task_id, batch_id, activation_id,
+        origin_known, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (lead_session_id, native_session_id, native_call_id, occurrence_seq) DO NOTHING`).run(
+      record.leadSessionId,
+      record.evidenceId,
+      record.nativeSessionId,
+      record.nativeCallId,
+      orNull(record.rootCallId),
+      orNull(record.parentCallId),
+      orNull(record.subCallId),
+      record.callEventSeq,
+      record.resultEventSeq,
+      record.occurrenceSeq,
+      record.toolName,
+      record.category,
+      orNull(record.argumentsJson),
+      orNull(record.resultJson),
+      orNull(record.errorText),
+      record.resultStatus,
+      record.completeness,
+      orNull(record.contentHash),
+      record.bytes,
+      orNull(record.sourceRole),
+      orNull(record.userTaskId),
+      orNull(record.batchId),
+      orNull(record.activationId),
+      record.originKnown ? 1 : 0,
+      record.createdAt,
+      record.updatedAt,
+    )
+  }
+
+  /**
+   * Record the settle event of one evidence occurrence.
+   *
+   * The settle creates the occurrence when the result arrived before its call
+   * event, and otherwise fills the settlement exactly once: a repeated or late
+   * result never rewrites a recorded outcome, and a late call event never
+   * downgrades a settled occurrence back to `pending`.
+   * @param record - settled evidence record.
+   */
+  settleToolEvidence(record: ToolEvidenceRecord): void {
+    this.database.prepare(`INSERT INTO tool_evidence (
+        lead_session_id, evidence_id, native_session_id, native_call_id, root_call_id, parent_call_id, sub_call_id,
+        call_event_seq, result_event_seq, occurrence_seq, tool_name, category, arguments_json, result_json, error_text,
+        result_status, completeness, content_hash, bytes, source_role, user_task_id, batch_id, activation_id,
+        origin_known, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (lead_session_id, native_session_id, native_call_id, occurrence_seq) DO UPDATE SET
+        result_event_seq = excluded.result_event_seq,
+        result_json = excluded.result_json,
+        error_text = excluded.error_text,
+        result_status = excluded.result_status,
+        completeness = excluded.completeness,
+        content_hash = excluded.content_hash,
+        bytes = excluded.bytes,
+        updated_at = excluded.updated_at
+      WHERE tool_evidence.result_event_seq IS NULL`).run(
+      record.leadSessionId,
+      record.evidenceId,
+      record.nativeSessionId,
+      record.nativeCallId,
+      orNull(record.rootCallId),
+      orNull(record.parentCallId),
+      orNull(record.subCallId),
+      record.callEventSeq,
+      record.resultEventSeq,
+      record.occurrenceSeq,
+      record.toolName,
+      record.category,
+      orNull(record.argumentsJson),
+      orNull(record.resultJson),
+      orNull(record.errorText),
+      record.resultStatus,
+      record.completeness,
+      orNull(record.contentHash),
+      record.bytes,
+      orNull(record.sourceRole),
+      orNull(record.userTaskId),
+      orNull(record.batchId),
+      orNull(record.activationId),
+      record.originKnown ? 1 : 0,
+      record.createdAt,
+      record.updatedAt,
+    )
+  }
+  /** Insert one durable activation-context snapshot. */
+  insertActivationContext(record: ActivationContextRecord): void {
+    this.insert('activation_contexts', {
+      lead_session_id: record.leadSessionId,
+      context_id: record.contextId,
+      activation_id: record.activationId,
+      requested_strategy: record.requestedStrategy,
+      effective_strategy: record.effectiveStrategy,
+      fallback_reason: orNull(record.fallbackReason),
+      continuation_id: orNull(record.continuationId),
+      continuation_version: record.continuationVersion,
+      repair_ids_json: jsonText(record.repairIds),
+      content_hash: record.contentHash,
+      budget_json: record.budgetJson,
+      created_at: record.createdAt,
+    })
+  }
+
+  /** Insert one large-object reference. */
+  insertArtifact(record: ArtifactRecord): void {
+    this.insert('artifacts', {
+      lead_session_id: record.leadSessionId,
+      artifact_id: record.artifactId,
+      content_hash: record.contentHash,
+      bytes: record.bytes,
+      relative_path: record.relativePath,
+      media_type: orNull(record.mediaType),
+      state: record.state,
+      created_at: record.createdAt,
+    })
+  }
+
+  /** Update one large-object integrity state. */
+  updateArtifactState(artifactId: string, state: ArtifactRecord['state']): void {
+    this.update('artifacts', { lead_session_id: this.leadSessionId, artifact_id: artifactId }, { state })
   }
 
   /** Insert one row from a column map. Table and column names are code constants, never input. */

@@ -179,6 +179,18 @@ export interface HandoffRecord {
   readonly message: string
   /** Selected communication records. */
   readonly communicationRefs: readonly CommunicationId[]
+  /** Selected raw evidence references, as model-visible scoped refs. */
+  readonly selectedEvidenceRefs: readonly string[]
+  /** Strategy the caller requested, for cross-batch delegation. */
+  readonly requestedStrategy: ActivationStrategy | null
+  /** Strategy that actually took effect. */
+  readonly effectiveStrategy: ActivationStrategy | null
+  /** Why the effective strategy differs from the requested one. */
+  readonly fallbackReason: string | null
+  /** Activation context snapshot this handoff froze, when it froze one. */
+  readonly contextSnapshotId: string | null
+  /** Lead repair supplements assembled into the activation, oldest first. */
+  readonly selectedRepairIds: readonly string[]
   /** Current durable phase. */
   readonly phase: HandoffPhase
   /** Activation prepared by a delegation, when the kind delegates. */
@@ -222,6 +234,8 @@ export interface ActivationIntentRecord {
   readonly handoffId: HandoffId | null
   /** Execution generation the activation is valid under. */
   readonly epoch: number
+  /** Deterministic initialization snapshot the activation must run under. */
+  readonly contextSnapshotId: string | null
   /** Current lifecycle. */
   readonly state: ActivationState
   /** UTC ISO creation time. */
@@ -270,6 +284,15 @@ export interface EffectRecord {
   readonly updatedAt: string
 }
 
+/** Business outcome of one native tool call. `pending` and `cancelled` are never success. */
+export type EvidenceResultStatus = 'pending' | 'success' | 'failure' | 'cancelled' | 'unknown'
+
+/** Completeness of the retained copy of one native event payload. */
+export type EvidenceCompleteness = 'full' | 'truncated' | 'pruned' | 'preview' | 'unavailable'
+
+/** Whether an indexed native call is ordinary work evidence or a collaboration control call. */
+export type EvidenceCategory = 'work' | 'control'
+
 /** One communication-pool record, permanently scoped to one Lead Session. */
 export interface CommunicationRecord {
   /** Owning domain. */
@@ -292,6 +315,12 @@ export interface CommunicationRecord {
   readonly content: string
   /** Retained labels. */
   readonly tags: readonly string[]
+  /** UTF-8 byte length of the retained content. */
+  readonly contentBytes: number
+  /** Completeness of the retained copy. */
+  readonly integrity: EvidenceCompleteness
+  /** Scope tag of the owning domain, stamped at write time. */
+  readonly scopeTag: string
   /** UTC ISO creation time. */
   readonly createdAt: string
 }
@@ -321,6 +350,16 @@ export interface ContinuationRecord {
   readonly createdByHandoffId: HandoffId | null
   /** Publication state; only `valid` may be consumed by a later activation. */
   readonly state: ContinuationState
+  /** Why the snapshot left `candidate`, when it did. */
+  readonly stateReason: string | null
+  /** Version that replaced this one, when it was superseded. */
+  readonly supersededBy: ContinuationId | null
+  /** UTF-8 byte length of the stored prompt. */
+  readonly promptBytes: number
+  /** Completeness of the stored prompt. */
+  readonly integrity: EvidenceCompleteness
+  /** Scope tag of the owning domain, stamped at write time. */
+  readonly scopeTag: string
   /** UTC ISO creation time. */
   readonly createdAt: string
   /** Optional UTC ISO expiry. */
@@ -347,6 +386,14 @@ export interface RepairSupplementRecord {
   readonly facts: string
   /** Evidence references. */
   readonly evidenceRefs: readonly string[]
+  /** Version of the base continuation the supplement refines, when known. */
+  readonly baseContinuationVersion: number | null
+  /** Stable identity of the real native operation that recorded it, for idempotency. */
+  readonly operationKey: OperationKey | null
+  /** Scope tag of the owning domain, stamped at write time. */
+  readonly scopeTag: string
+  /** UTF-8 byte length of the recorded facts. */
+  readonly factsBytes: number
   /** UTC ISO creation time. */
   readonly createdAt: string
 }
@@ -533,4 +580,110 @@ export interface ExecutionAuthority {
   readonly stopRequested: boolean
   /** Aggregate version the projection was read at. */
   readonly stateVersion: number
+}
+/** One indexed real native tool call occurrence of one collaboration domain. */
+export interface ToolEvidenceRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Stable evidence identity derived from the real call occurrence. */
+  readonly evidenceId: string
+  /** Native Session that issued the call. */
+  readonly nativeSessionId: NativeSessionId
+  /** Native call identity inside that Session; never assumed globally unique. */
+  readonly nativeCallId: string
+  /** Root call identity of the execution tree. */
+  readonly rootCallId: string | null
+  /** Parent call identity of a nested PTC call. */
+  readonly parentCallId: string | null
+  /** Opaque nested call identity of a PTC call. */
+  readonly subCallId: string | null
+  /** Session sequence of the call event. */
+  readonly callEventSeq: number | null
+  /** Session sequence of the result event. */
+  readonly resultEventSeq: number | null
+  /** First observed event sequence; part of the occurrence identity. */
+  readonly occurrenceSeq: number
+  /** Native tool name. */
+  readonly toolName: string
+  /** Work or control classification. */
+  readonly category: EvidenceCategory
+  /** Raw arguments JSON. */
+  readonly argumentsJson: string | null
+  /** Raw result JSON. */
+  readonly resultJson: string | null
+  /** Native failure text. */
+  readonly errorText: string | null
+  /** Business result status. */
+  readonly resultStatus: EvidenceResultStatus
+  /** Completeness of the retained payloads. */
+  readonly completeness: EvidenceCompleteness
+  /** Content hash of the retained payloads. */
+  readonly contentHash: string | null
+  /** UTF-8 byte length of the retained payloads. */
+  readonly bytes: number
+  /** Role of the issuing Session, when trustworthy. */
+  readonly sourceRole: FusionRole | null
+  /** User task attribution, when trustworthy. */
+  readonly userTaskId: UserTaskId | null
+  /** Batch attribution, when trustworthy. */
+  readonly batchId: BatchId | null
+  /** Activation attribution, when trustworthy. */
+  readonly activationId: ActivationId | null
+  /** Whether the historical attribution could be recovered. */
+  readonly originKnown: boolean
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
+}
+
+/** Durable deterministic initialization snapshot of one activation. */
+export interface ActivationContextRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Snapshot identity. */
+  readonly contextId: string
+  /** Activation initialized by this snapshot. */
+  readonly activationId: ActivationId
+  /** Strategy the caller requested. */
+  readonly requestedStrategy: ActivationStrategy
+  /** Strategy that actually takes effect. */
+  readonly effectiveStrategy: ActivationStrategy
+  /** Why the effective strategy differs from the requested one. */
+  readonly fallbackReason: string | null
+  /** Continuation injected, when any. */
+  readonly continuationId: ContinuationId | null
+  /** Version of that continuation. */
+  readonly continuationVersion: number | null
+  /** Repair supplements assembled, oldest first. */
+  readonly repairIds: readonly string[]
+  /** Hash over the exact assembled material. */
+  readonly contentHash: string
+  /** Serialized budget accounting of the material. */
+  readonly budgetJson: string
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** Lifecycle of one plugin-private large object. */
+export type ArtifactState = 'stored' | 'missing' | 'corrupt'
+
+/** One content-addressed large object of one collaboration domain. */
+export interface ArtifactRecord {
+  /** Owning domain; content addressing is not an access grant. */
+  readonly leadSessionId: LeadSessionId
+  /** Artifact identity. */
+  readonly artifactId: string
+  /** SHA-256 of the exact stored bytes. */
+  readonly contentHash: string
+  /** Byte length of the stored object. */
+  readonly bytes: number
+  /** Path relative to the domain's artifact directory. */
+  readonly relativePath: string
+  /** IANA media type when known. */
+  readonly mediaType: string | null
+  /** Current integrity state. */
+  readonly state: ArtifactState
+  /** UTC ISO creation time. */
+  readonly createdAt: string
 }

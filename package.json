@@ -29,7 +29,9 @@
     "e2e:m2": "node scripts/m2/cross-process.mjs",
     "e2e:m3:lock": "node scripts/m3/lock-process.mjs",
     "e2e:m3": "node scripts/e2e/m3-web.mjs",
-    "e2e:m3:headless": "node scripts/e2e/m3-headless.mjs"
+    "e2e:m3:headless": "node scripts/e2e/m3-headless.mjs",
+    "e2e:m4": "node scripts/e2e/m4-web.mjs",
+    "e2e:m4:headless": "node scripts/e2e/m4-headless.mjs"
   },
   "license": "MIT",
   "devDependencies": {
@@ -110,6 +112,9 @@
     "tsdown": "^0.22.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.8",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.0",
+    "@deepseek-ai/dsh-compaction": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-compaction-basic": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-token-meter": "0.2.2-rc.5"
   }
 }

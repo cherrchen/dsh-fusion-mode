@@ -37,6 +37,7 @@ import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-app
 import {
   FUSION_MODE_ID,
   FUSION_SIDEKICK_MODE_ID,
+  FUSION_BUDGET,
   assertRoutingConfig,
   brandAs,
   type ActivationId,
@@ -50,6 +51,12 @@ import {
   type CollabHandoffOutput,
   type CollabTaskCompleteInput,
   type CollabTaskCompleteOutput,
+  type CommunicationQueryInput,
+  type CommunicationQueryOutput,
+  type CommunicationSearchInput,
+  type CommunicationSearchOutput,
+  type ContinuationQueryInput,
+  type ContinuationQueryOutput,
   type ExecutionPhase,
   type FusionModeReleaseInfo,
   type FusionModeView,
@@ -61,6 +68,11 @@ import {
   type ModelRoute,
   type NativeSessionId,
   type OperationKey,
+  type ToolEvidenceQueryInput,
+  type ToolEvidenceQueryOutput,
+  type ToolEvidenceRecord,
+  type ToolEvidenceSearchInput,
+  type ToolEvidenceSearchOutput,
 } from '@dsh-fusion-mode/contracts'
 import { FusionCoordinator } from './coordinator.ts'
 import type {
@@ -73,12 +85,13 @@ import type {
   ResumeActivationPlan,
   TrustedActor,
 } from './coordinator-types.ts'
-import { dispatchNativeEffect, type NativeReceipt } from './application/effect-executor.ts'
+import { dispatchNativeEffect, KnownEffectFailure, type EffectPublication, type NativeReceipt } from './application/effect-executor.ts'
 import { ActivationHandleRegistry } from './infrastructure/dsh/activation/handle-registry.ts'
 import { FusionDatabase, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
-import { FusionStore, type StoredEvidenceRecord } from './infrastructure/persistence/sqlite/fusion-store.ts'
+import { FusionStore } from './infrastructure/persistence/sqlite/fusion-store.ts'
 import type { RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
 import { PtcEvidenceIndex, type PtcToolCallEvidence } from './evidence.ts'
+import { normalizeEvidenceEvent } from './evidence/index.ts'
 import { FusionModeError } from './errors.ts'
 import { registerActivationSection } from './roles.ts'
 import { resolveFusionDatabasePath } from './storage-path.ts'
@@ -304,6 +317,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private readonly closingText = new Map<string, string>()
 
   private readonly settling = new Set<string>()
+
+  /** Domains frozen in this process because an uncertainty could not be persisted. */
+  private readonly frozen = new Set<string>()
 
   private readonly sidekickPreset: string | null
 
@@ -539,6 +555,56 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * Search the communication pool of one collaboration domain.
+   * @param actor - trusted caller.
+   * @param input - bounded filters and page request.
+   * @returns one page of records.
+   */
+  searchCommunications(actor: TrustedActor, input: CommunicationSearchInput): Promise<CommunicationSearchOutput> {
+    return this.requireCoordinator().searchCommunications(actor, input)
+  }
+
+  /**
+   * Read named communication records of one collaboration domain.
+   * @param actor - trusted caller.
+   * @param input - scoped references to read.
+   * @returns the records that exist.
+   */
+  queryCommunications(actor: TrustedActor, input: CommunicationQueryInput): Promise<CommunicationQueryOutput> {
+    return this.requireCoordinator().queryCommunications(actor, input.refs)
+  }
+
+  /**
+   * Search the raw tool evidence index of one collaboration domain.
+   * @param actor - trusted caller.
+   * @param input - bounded filters and page request.
+   * @returns one page of evidence hits.
+   */
+  searchToolCalls(actor: TrustedActor, input: ToolEvidenceSearchInput): Promise<ToolEvidenceSearchOutput> {
+    return this.requireCoordinator().searchToolCalls(actor, input)
+  }
+
+  /**
+   * Read named raw tool evidence records of one collaboration domain.
+   * @param actor - trusted caller.
+   * @param input - scoped references to read.
+   * @returns the records that exist.
+   */
+  queryToolCalls(actor: TrustedActor, input: ToolEvidenceQueryInput): Promise<ToolEvidenceQueryOutput> {
+    return this.requireCoordinator().queryToolCalls(actor, input.refs)
+  }
+
+  /**
+   * Read one continuation snapshot of one collaboration domain.
+   * @param actor - trusted caller.
+   * @param input - scoped continuation reference.
+   * @returns the continuation.
+   */
+  queryContinuation(actor: TrustedActor, input: ContinuationQueryInput): Promise<ContinuationQueryOutput> {
+    return this.requireCoordinator().queryContinuation(actor, input.ref)
+  }
+
+  /**
    * Stop an entire collaboration domain.
    *
    * The durable latch is written first in its own short transaction; the
@@ -702,6 +768,25 @@ export default class DshFusionModeService extends Service implements FusionModeR
     return this.handles.currentOf(sessionId) === undefined ? 'ended' : 'running'
   }
 
+  /**
+   * Persist one uncertainty freeze, or fail closed in-process when the database
+   * cannot record it.
+   *
+   * A database that cannot write the uncertainty must not be reported as a
+   * successful freeze: the domain stays frozen in this process and every Fusion
+   * business tool of it is refused until the host is restarted and recovery
+   * re-reads the durable state.
+   * @param leadSessionId - domain whose native outcome is unknown.
+   * @param write - durable write to attempt.
+   */
+  private async freezeUncertain(leadSessionId: LeadSessionId, write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch (error) {
+      this.frozen.add(String(leadSessionId))
+      this.note('fusion mode: could not persist an uncertain effect for domain ' + String(leadSessionId) + '; the domain is frozen in this process: ' + String(error))
+    }
+  }
   /** Install the native seams the domain depends on. */
   private install(): void {
     this.ctx.on('session/event', (session, event) => {
@@ -779,16 +864,38 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.coordinatorImpl?.markApprovalSettled(brandAs<'NativeSessionId'>(sessionId))
       return
     }
-    if (event.type !== 'tool/ptc-dispatch-start' && event.type !== 'tool/ptc-dispatch') return
-    const record = this.evidence.ingest(sessionId, event as never)
-    if (record === undefined) return
-    const leadSessionId = this.coordinatorImpl?.evidenceLeadOf(sessionId)
-    if (leadSessionId === undefined || this.store === null) return
-    try {
-      this.persistEvidence(this.store, record, leadSessionId)
-    } catch (error) {
-      this.note('fusion mode: could not persist PTC evidence: ' + String(error))
+    this.recordToolEvidenceEvent(sessionId, event)
+  }
+
+  /**
+   * Index one durable native tool event into the domain's evidence authority.
+   *
+   * Both event families are indexed: the outer `tool/call`/`tool/result` of the
+   * program transport and the inner `tool/ptc-dispatch*` of the PTC executor.
+   * The outer program return value is never consulted, and a collaboration
+   * control call is kept out of the work index because its own records already
+   * trace it.
+   * @param sessionId - Session the event belongs to.
+   * @param event - the durable event.
+   */
+  private recordToolEvidenceEvent(sessionId: string, event: { readonly type: string; readonly seq: number; readonly data: unknown }): void {
+    if (event.type === 'tool/ptc-dispatch-start' || event.type === 'tool/ptc-dispatch') {
+      // Derived in-process view retained for the M1 PTC pairing assertions; it is
+      // a cache, never the authority.
+      this.evidence.ingest(sessionId, event as never)
     }
+    const normalized = normalizeEvidenceEvent(
+      { sessionId, event: { type: event.type, seq: event.seq, data: event.data } },
+      FUSION_BUDGET.queryResponseBytes,
+    )
+    if (normalized === null || normalized.occurrence.category === 'control') return
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    const leadSessionId = coordinator.evidenceLeadOf(sessionId)
+    if (leadSessionId === undefined) return
+    void coordinator.recordToolOccurrence({ leadSessionId, phase: normalized.phase, occurrence: normalized.occurrence }).catch((error: unknown) => {
+      this.note('fusion mode: could not index native tool evidence: ' + String(error))
+    })
   }
 
   /** Open or keep the business UserTask for one trusted user message. */
@@ -815,29 +922,6 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
   }
 
-  /** Write one evidence record into the domain's authoritative store. */
-  private persistEvidence(store: FusionStore, record: PtcToolCallEvidence, leadSessionId: LeadSessionId): void {
-    const stored: StoredEvidenceRecord = {
-      sessionId: record.sessionId,
-      leadSessionId: String(leadSessionId),
-      rootCallId: record.rootCallId,
-      parentCallId: record.parentCallId,
-      subCallId: record.subCallId,
-      toolName: record.toolName,
-      status: record.status,
-      argumentsJson: record.arguments === undefined ? null : JSON.stringify(record.arguments),
-      contentJson: record.content === undefined ? null : JSON.stringify(record.content),
-      errorText: record.errorText ?? null,
-      startedSeq: record.startedSeq,
-      settledSeq: record.settledSeq ?? null,
-    }
-    if (record.settledSeq === undefined) {
-      store.insertEvidenceStart(stored, String(leadSessionId))
-    } else {
-      store.settleEvidence(stored, String(leadSessionId))
-    }
-  }
-
   /** Decide whether a tool call of this Agent must be refused before execution. */
   private executionDenial(agent: Agent): string | undefined {
     const sessionId = String(agent.session.id)
@@ -846,6 +930,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       return 'this turn already handed off; the host withdrew its execution authority'
     }
     const coordinator = this.coordinatorImpl
+    const domainOfSession = coordinator?.evidenceLeadOf(sessionId)
+    if (domainOfSession !== undefined && this.frozen.has(String(domainOfSession))) {
+      return 'an unknown native effect could not be persisted for this collaboration domain; it is frozen until the host is restarted'
+    }
     if (coordinator === null) {
       if (preset === FUSION_MODE_ID || preset === FUSION_SIDEKICK_MODE_ID) {
         return 'the Fusion collaboration state database is unavailable; business operations are disabled'
@@ -883,7 +971,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     })
     if (claim === undefined) return
     this.installGuard(agent)
-    if (!claim.resumed && claim.continuation !== null) registerActivationSection(agent.ctx, claim.continuation)
+    if (!claim.resumed) registerActivationSection(agent.ctx, claim.context.sections)
     await this.restoreApprovalPolicy(agent)
   }
 
@@ -1034,7 +1122,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
         return { subagents, params }
       },
       finalize: () => coordinator.markStartSentSync(plan.activationId),
-      invoke: async (validated, prepared) => {
+      invoke: async (validated, prepared, publication: EffectPublication) => {
+        publication.markPublished()
         const activation = await prepared.subagents.startActivation(prepared.params)
         return {
           id: String(activation.messageId ?? validated.sessionId),
@@ -1055,7 +1144,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
         await coordinator.activationStartFailed({ leadSessionId: plan.leadSessionId, activationId: plan.activationId, reason })
       },
       uncertain: async (reason) => {
-        await coordinator.activationStartFailed({ leadSessionId: plan.leadSessionId, activationId: plan.activationId, reason: 'uncertain: ' + reason })
+        await this.freezeUncertain(plan.leadSessionId, () => coordinator.activationUncertain({
+          leadSessionId: plan.leadSessionId,
+          activationId: plan.activationId,
+          reason,
+        }))
       },
     }, controller)
     this.pendingStarts.delete(String(plan.sessionId))
@@ -1098,7 +1191,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
         return { agents, message, route: plan.route }
       },
       finalize: () => coordinator.markResumeSentSync(plan.activationId),
-      invoke: async (_validated, prepared) => {
+      invoke: async (_validated, prepared, publication: EffectPublication) => {
+        publication.markPublished()
         const handle = await prepared.agents.resume({
           resumeSessionId: sessionIdOf(String(plan.sessionId)),
           agentOptions: {
@@ -1113,12 +1207,20 @@ export default class DshFusionModeService extends Service implements FusionModeR
           },
         })
         try {
-          if (controller.signal.aborted) {
-            await flushSession(this.ctx, handle.agent)
-            await handle.dispose()
-            throw new Error('the collaboration stopped before the resumed instruction was delivered')
-          }
+          // Every await that may take time happens BEFORE the final check: the
+          // authorization is not inherited from the earlier finalize, because
+          // resuming an Agent and delivering its instruction are two separate
+          // native side effects.
           await this.restoreApprovalPolicy(handle.agent)
+          if (controller.signal.aborted) {
+            throw new KnownEffectFailure('the collaboration stopped before the resumed instruction was delivered')
+          }
+          const confirmed = coordinator.confirmResumeDeliverySync(plan.activationId)
+          if (!confirmed.allowed) {
+            throw new KnownEffectFailure('the resume is no longer authorized: ' + (confirmed.reason ?? 'unknown reason'))
+          }
+          // Final synchronous block: no await may be introduced between this check
+          // and the native delivery.
           handle.agent.followup(prepared.message)
         } catch (error) {
           await flushSession(this.ctx, handle.agent).catch(() => undefined)
@@ -1146,7 +1248,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
         await coordinator.activationStartFailed({ leadSessionId: plan.leadSessionId, activationId: plan.activationId, reason })
       },
       uncertain: async (reason) => {
-        await coordinator.activationStartFailed({ leadSessionId: plan.leadSessionId, activationId: plan.activationId, reason: 'uncertain: ' + reason })
+        await this.freezeUncertain(plan.leadSessionId, () => coordinator.activationUncertain({
+          leadSessionId: plan.leadSessionId,
+          activationId: plan.activationId,
+          reason,
+        }))
       },
     }, controller)
     if (outcome !== 'accepted') await registered.release()
@@ -1238,7 +1344,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
         return { lead, message }
       },
       finalize: () => coordinator.markReportSentSync(plan.effectId),
-      invoke: (_validated, prepared) => {
+      invoke: (_validated, prepared, publication: EffectPublication) => {
+        publication.markPublished()
         prepared.lead.followup(prepared.message)
         return Promise.resolve({ id: 'lead-followup:' + String(plan.effectId) })
       },
@@ -1249,7 +1356,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
         await coordinator.reportDeliveryFailed({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, reason })
       },
       uncertain: async (reason) => {
-        await coordinator.reportDeliveryFailed({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, reason: 'uncertain: ' + reason })
+        await this.freezeUncertain(plan.leadSessionId, () => coordinator.reportDeliveryUncertain({
+          leadSessionId: plan.leadSessionId,
+          effectId: plan.effectId,
+          reason,
+        }))
       },
     }, controller)
     await registered.release()

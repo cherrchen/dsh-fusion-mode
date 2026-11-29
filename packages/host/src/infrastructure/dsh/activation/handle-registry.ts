@@ -40,8 +40,15 @@ export class ActivationHandleRegistry {
 
   private readonly currentBySession = new Map<string, string>()
 
+  private readonly failures: string[] = []
+
   /**
    * Register one activation attempt.
+   *
+   * The returned `bind` stays usable after the attempt was released: a native
+   * disposer that arrives only after Stop released the entry is invoked
+   * immediately, exactly once, so a late activation receipt never leaks its
+   * resource and a newer Activation of the same Session is unaffected.
    * @param handle - domain, identities, generation and controller.
    * @returns the registration handle used to bind a disposer and to release.
    */
@@ -56,10 +63,37 @@ export class ActivationHandleRegistry {
     this.currentBySession.set(handle.sessionId, handle.activationId)
     return {
       bind: (dispose) => {
+        if (entry.released) {
+          void this.disposeLate(entry, dispose)
+          return
+        }
         entry.dispose = dispose
       },
       release: () => this.release(handle.activationId),
     }
+  }
+
+  /**
+   * Run a disposer that arrived after its activation was already released.
+   * @param entry - the released registration the disposer belongs to.
+   * @param dispose - native disposer to run now.
+   */
+  private async disposeLate(entry: RegisteredHandle, dispose: () => Promise<void>): Promise<void> {
+    if (entry.dispose !== null) return
+    entry.dispose = dispose
+    try {
+      await dispose()
+    } catch (error) {
+      this.failures.push('late disposer for activation ' + entry.activationId + ' failed: ' + (error instanceof Error ? error.message : String(error)))
+    }
+  }
+
+  /**
+   * Diagnosable teardown failures of this process.
+   * @returns one line per failed native cleanup.
+   */
+  get diagnostics(): readonly string[] {
+    return this.failures
   }
 
   /**
@@ -122,8 +156,10 @@ export class ActivationHandleRegistry {
     if (entry.dispose !== null) {
       try {
         await entry.dispose()
-      } catch {
-        // Teardown failures are reported by the native seam; the registry entry must still be gone.
+      } catch (error) {
+        // The entry is gone either way, but a failed native cleanup must stay
+        // visible: claiming every resource was released would be a lie.
+        this.failures.push('disposer for activation ' + activationId + ' failed: ' + (error instanceof Error ? error.message : String(error)))
       }
     }
   }

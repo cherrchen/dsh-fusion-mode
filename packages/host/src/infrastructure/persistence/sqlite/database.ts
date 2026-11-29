@@ -17,7 +17,7 @@
  * @module @dsh-fusion-mode/host/infrastructure/persistence/sqlite/database
  */
 
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { fsyncSync, linkSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
@@ -167,76 +167,211 @@ function publishLock(lockPath: string, record: LockRecord): void {
   }
 }
 
-/** Acquire the takeover file that makes stale cleanup single-writer. */
-function claimTakeover(lockPath: string, now: () => Date): void {
-  const takeoverPath = `${lockPath}.takeover`
-  const record: TakeoverRecord = { pid: process.pid, nonce: randomUUID(), startedAt: now().toISOString() }
+/** One ownership record read back from a marker file. */
+interface OwnershipRecord {
+  /** Owning process id. */
+  readonly pid: number
+  /** Per-acquisition identity. */
+  readonly nonce: string
+}
+
+/** Read one marker file without modifying it. */
+function observeRecord(path: string): OwnershipRecord | undefined {
+  let raw: string
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch {
+    return undefined
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined
+  const record = parsed as Partial<OwnershipRecord>
+  if (typeof record.pid !== 'number' || !Number.isInteger(record.pid) || record.pid <= 0) return undefined
+  if (typeof record.nonce !== 'string' || record.nonce.length === 0) return undefined
+  return { pid: record.pid, nonce: record.nonce }
+}
+
+/** The takeover marker path of one lock path. */
+function takeoverOf(lockPath: string): string {
+  return lockPath + '.takeover'
+}
+
+/**
+ * Publish one complete marker record through a private temporary file and an
+ * atomic hard link, so a partially written record is never observable.
+ * @param path - destination marker path.
+ * @param record - record to publish.
+ * @param onExists - error to throw when the destination already exists.
+ */
+function publishRecord(path: string, record: object, onExists: () => StorageUnavailableError): void {
+  const temporary = path + '.tmp-' + randomUUID()
   let fd: number | undefined
   try {
-    fd = openSync(takeoverPath, 'wx', 0o600)
+    fd = openSync(temporary, 'wx', 0o600)
     writeSync(fd, JSON.stringify(record))
     fsyncSync(fd)
-    return
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    if (code !== 'EEXIST') {
-      throw new StorageUnavailableError('locked', `cannot claim the stale-lock cleanup at ${takeoverPath}`, { cause: error })
-    }
-    // Another process is cleaning the same stale lock. If its record says it is
-    // gone and is parseable, this attempt clears its marker; anything unclear
-    // must be reported instead of guessed.
-    let prior: TakeoverRecord | undefined
-    try {
-      const parsed = JSON.parse(readFileSync(takeoverPath, 'utf8')) as Partial<TakeoverRecord>
-      if (typeof parsed.pid === 'number' && typeof parsed.nonce === 'string') {
-        prior = { pid: parsed.pid, nonce: parsed.nonce, startedAt: String(parsed.startedAt ?? '') }
-      }
-    } catch {
-      prior = undefined
-    }
-    if (prior !== undefined && !processAlive(prior.pid)) {
-      try {
-        unlinkSync(takeoverPath)
-      } catch {
-        // A concurrent cleaner already removed the marker; the caller retries.
-      }
-      throw new StorageUnavailableError('locked', `another process is clearing the stale fusion-mode lock at ${lockPath}; retry the open`)
-    }
-    throw new StorageUnavailableError('locked', `another process is clearing the stale fusion-mode lock at ${lockPath}; retry the open`)
   } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd)
-      } catch {
-        // The record is written; a close failure is reported by the next observation.
-      }
+    if (fd !== undefined) closeSync(fd)
+  }
+  try {
+    linkSync(temporary, path)
+  } catch {
+    throw onExists()
+  } finally {
+    try {
+      unlinkSync(temporary)
+    } catch {
+      // A leftover private temp file is not an ownership record; the next open ignores it.
     }
+  }
+}
+
+/**
+ * Take a private witness link to one marker so its content can be read without
+ * ever freeing the marker path.
+ *
+ * The path keeps its record for the whole verification, so a competing
+ * publisher never loses an ownership record to a late cleaner: the cleaner
+ * holds a second name for the exact inode it is about to judge.
+ * @param path - marker path.
+ * @returns the witness path, or null when the marker was already gone.
+ */
+function witness(path: string): string | null {
+  const witnessed = path + '.witness-' + randomUUID()
+  try {
+    linkSync(path, witnessed)
+    return witnessed
+  } catch {
+    return null
+  }
+}
+
+/** Remove one private witness name. */
+function releaseWitness(witnessed: string): void {
+  try {
+    unlinkSync(witnessed)
+  } catch {
+    // A concurrent cleaner may have removed the extra name already.
+  }
+}
+
+/**
+ * Clear one marker that this process proved stale, without ever deleting a
+ * record it did not observe.
+ *
+ * The protocol is witness, verify, then a single unlink:
+ * 1. a hard link gives this process a second name for the current inode while
+ *    the marker path keeps its own;
+ * 2. the witnessed content must still be the record observed as stale;
+ * 3. the witnessed inode must still be the one the marker path holds at that
+ *    instant, and only then is the marker path removed by one unlink.
+ *
+ * A marker replaced by a competing publisher therefore never leaves the path:
+ * the mismatch is detected before any unlink and only the witness name is
+ * dropped. POSIX offers no compare-and-unlink, so the residual exposure is the
+ * single unlink syscall after the inode check, never an I/O or parse window.
+ * @param path - marker path.
+ * @param expected - record this process observed as stale.
+ * @returns whether the marker was cleared.
+ */
+function reapObserved(path: string, expected: OwnershipRecord): boolean {
+  const witnessed = witness(path)
+  if (witnessed === null) return false
+  const moved = observeRecord(witnessed)
+  const stillObserved = moved !== undefined && moved.pid === expected.pid && moved.nonce === expected.nonce
+  if (!stillObserved) {
+    releaseWitness(witnessed)
+    return false
+  }
+  let same = false
+  try {
+    same = statSync(witnessed).ino === statSync(path).ino
+  } catch {
+    same = false
+  }
+  if (!same) {
+    releaseWitness(witnessed)
+    return false
+  }
+  try {
+    unlinkSync(path)
+  } catch {
+    releaseWitness(witnessed)
+    return false
+  }
+  releaseWitness(witnessed)
+  return true
+}
+/** Build the refusal reported when a takeover cannot be proven safe. */
+function refuseTakeover(lockPath: string): StorageUnavailableError {
+  return new StorageUnavailableError(
+    'locked',
+    'the fusion-mode lock at ' + lockPath + ' cannot be taken over safely: its takeover marker ' + takeoverOf(lockPath) +
+      ' belongs to a cleanup whose owner is unreachable. Confirm that no Host process is running, then remove the lock and its takeover marker manually',
+  )
+}
+
+/** Acquire the takeover marker that makes stale cleanup single-writer. */
+function claimTakeover(lockPath: string, now: () => Date): TakeoverRecord {
+  const takeoverPath = takeoverOf(lockPath)
+  const record: TakeoverRecord = { pid: process.pid, nonce: randomUUID(), startedAt: now().toISOString() }
+  const busy = (): StorageUnavailableError => new StorageUnavailableError('locked', 'the stale-lock cleanup is already claimed')
+  try {
+    publishRecord(takeoverPath, record, busy)
+    return record
+  } catch (error) {
+    if (!(error instanceof StorageUnavailableError)) throw error
+  }
+  const prior = observeRecord(takeoverPath)
+  if (prior !== undefined && !processAlive(prior.pid) && reapObserved(takeoverPath, prior)) {
+    try {
+      publishRecord(takeoverPath, record, busy)
+      return record
+    } catch (error) {
+      if (!(error instanceof StorageUnavailableError)) throw error
+    }
+  }
+  throw refuseTakeover(lockPath)
+}
+
+/** Release the takeover marker only while this process still owns it. */
+function releaseTakeover(lockPath: string, nonce: string): void {
+  const takeoverPath = takeoverOf(lockPath)
+  const current = observeRecord(takeoverPath)
+  if (current === undefined || current.nonce !== nonce || current.pid !== process.pid) return
+  try {
+    unlinkSync(takeoverPath)
+  } catch {
+    // A concurrent cleaner already moved the marker this process owned.
   }
 }
 
 /** Clear one provably stale lock through the single-writer takeover protocol. */
 function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date): void {
-  claimTakeover(lockPath, now)
+  const takeover = claimTakeover(lockPath, now)
   try {
     const current = observeLock(lockPath)
     if (current.kind === 'absent') return
     if (current.kind === 'unreadable') {
       throw new StorageUnavailableError(
         'locked',
-        `the fusion-mode lock at ${lockPath} cannot be interpreted (${current.detail}); refusing to take it over. Remove it manually only when no Host process is running`,
+        'the fusion-mode lock at ' + lockPath + ' cannot be interpreted (' + current.detail + '); refusing to take it over. Remove it manually only when no Host process is running',
       )
     }
     if (current.record.nonce !== stale.nonce || current.record.pid !== stale.pid) {
       // Another process replaced the lock while this one prepared the cleanup.
-      throw new StorageUnavailableError('locked', `the fusion-mode lock at ${lockPath} changed owner during takeover; retry the open`)
+      throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' changed owner during takeover; retry the open')
     }
-    unlinkSync(lockPath)
+    if (reapObserved(lockPath, { pid: stale.pid, nonce: stale.nonce })) return
+    if (observeLock(lockPath).kind === 'absent') return
+    throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' changed owner during takeover; retry the open')
   } finally {
-    try {
-      unlinkSync(`${lockPath}.takeover`)
-    } catch {
-      // Another process may have cleared the marker after this cleanup settled.
-    }
+    releaseTakeover(lockPath, takeover.nonce)
   }
 }
 

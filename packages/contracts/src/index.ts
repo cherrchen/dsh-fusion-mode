@@ -17,6 +17,12 @@ export * from './errors.ts'
 export * from './lifecycle.ts'
 export * from './handoff.ts'
 export * from './routing.ts'
+export * from './budget.ts'
+export * from './references.ts'
+export * from './communication.ts'
+export * from './evidence.ts'
+export * from './continuation.ts'
+export * from './context.ts'
 
 import type { ExecutionPhase, FusionRole } from './domain.ts'
 
@@ -82,6 +88,21 @@ export const COLLAB_BATCH_ABANDON_TOOL = 'collab_batch_abandon'
 /** The Lead-only user-task completion entry. */
 export const COLLAB_TASK_COMPLETE_TOOL = 'collab_task_complete'
 
+/** Bounded communication-pool search. */
+export const COLLAB_SEARCH_COMMUNICATIONS_TOOL = 'collab_search_communications'
+
+/** Scope-checked communication-pool record read. */
+export const COLLAB_QUERY_COMMUNICATIONS_TOOL = 'collab_query_communications'
+
+/** Bounded raw tool evidence search. */
+export const COLLAB_SEARCH_TOOL_CALLS_TOOL = 'collab_search_tool_calls'
+
+/** Scope-checked raw tool evidence read. */
+export const COLLAB_QUERY_TOOL_CALLS_TOOL = 'collab_query_tool_calls'
+
+/** Scope-checked continuation read. */
+export const COLLAB_QUERY_CONTINUATION_TOOL = 'collab_query_continuation'
+
 /** Every collaboration tool this plugin may register. */
 export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_COMMUNICATE_TOOL,
@@ -89,6 +110,11 @@ export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_BATCH_ACCEPT_TOOL,
   COLLAB_BATCH_ABANDON_TOOL,
   COLLAB_TASK_COMPLETE_TOOL,
+  COLLAB_SEARCH_COMMUNICATIONS_TOOL,
+  COLLAB_QUERY_COMMUNICATIONS_TOOL,
+  COLLAB_SEARCH_TOOL_CALLS_TOOL,
+  COLLAB_QUERY_TOOL_CALLS_TOOL,
+  COLLAB_QUERY_CONTINUATION_TOOL,
 ] as const
 
 /** One collaboration tool name. */
