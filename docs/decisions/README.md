@@ -41,6 +41,12 @@ Architecture Decision Records（ADR），用于记录重要架构与工程决策
 - [ADR-0017-continuation-joint-submission-and-resolution.md](./ADR-0017-continuation-joint-submission-and-resolution.md) — Continuation 联合提交、版本生命周期与 Fresh/Continue 解析：仅原生安全边界后发布、Lead 只收引用、显式解析矩阵与激活上下文快照关闭 TOCTOU、存储异常不静默降级（M4 冻结）。
 - [ADR-0018-lead-repair-supplement-and-activation-context-snapshot.md](./ADR-0018-lead-repair-supplement-and-activation-context-snapshot.md) — Lead 修复补充与激活上下文快照：复用验收扩展、真实操作幂等、绑定基准 Continuation 版本、确定性装配（Continuation 在前、最新修复最后）与启动前哈希校验（M4 冻结）。
 - [ADR-0019-m3-effect-uncertainty-resume-stop-and-lock-fixes.md](./ADR-0019-m3-effect-uncertainty-resume-stop-and-lock-fixes.md) — M3 遗留四项工程修复：真正的 Uncertain 持久化与进程内 fail-closed、Resume 的最终同步 Stop 核验、迟到句柄清理与诊断、接管锁的 rename-quarantine 复核协议（M4 冻结）。
+- [ADR-0020-global-plan-criteria-and-revision.md](./ADR-0020-global-plan-criteria-and-revision.md) — 插件自有 Global Plan 与版本化 Criteria：每个（Lead Session、UserTask）唯一 Plan、单调 planRevision、Lead-only 修订与乐观并发、不可变 plan_revisions 快照与真实操作幂等、Plan 作用域 Task 身份/依赖校验与内容 revision（M5）。
+- [ADR-0021-batch-definition-and-delegation-snapshot.md](./ADR-0021-batch-definition-and-delegation-snapshot.md) — Batch 定义与不可变委派快照：Batch 是单个 Plan revision 的切片与默认控制权交接单位，Lead-only collab_batch_define 冻结快照但不启动任何 Agent，定义与委派分离、仅 planned 可修订，无 Plan 时保留有界轻量路径（M5）。
+- [ADR-0022-task-progress-and-local-planning-authority.md](./ADR-0022-task-progress-and-local-planning-authority.md) — Task 进度状态机与局部规划权限：collab_task_progress 双角色可用且被动，只在 pending/running/implemented/blocked 间移动，accepted 只由验收事务产生，真实操作 + 完整 payload 幂等，进度不唤醒、不转移控制权、不提升 planRevision（M5）。
+- [ADR-0023-criteria-evidence-and-formal-acceptance.md](./ADR-0023-criteria-evidence-and-formal-acceptance.md) — Criteria 证据资格与正式批次验收：Lead-only 验收逐条回答快照 Criterion，Runtime 校验结果全集、同域工作类工具证据与完整性；fail 持久化且保留 Sidekick，pass 单事务提交并绑定 Plan/Batch revision（M5）。
+- [ADR-0024-lead-self-fix-rework-and-global-acceptance.md](./ADR-0024-lead-self-fix-rework-and-global-acceptance.md) — Lead 自修复、同批返工与全局整体验收：失败可先持久化再由 Lead 自修或同批 rework 原 Sidekick，二者都不自动验收；collab_global_accept 独立于批次通过，collab_task_complete 收敛，最终交付由 Lead 输出（M5）。
+- [ADR-0025-single-writer-takeover-and-repair-binding.md](./ADR-0025-single-writer-takeover-and-repair-binding.md) — 单写者锁接管保守化与修复补充业务绑定：PF-05 已存在 takeover 标记永不自动接管、陈旧主锁删除前复核 pid/nonce；PF-06 修复补充绑定 Batch/UserTask/当前发布 Continuation 版本并按完整 payload 幂等；取代 ADR-0019 Decision 9–11（M5）。
 - 实施期其余架构决策（Runtime 兜底、客户端角色视图、打包发布等）仍未冻结；计划与编号映射见[路线图](../roadmap/README.md)。
 
 不要提前创建空的 ADR 文件；仅在做出真实决策时新增。

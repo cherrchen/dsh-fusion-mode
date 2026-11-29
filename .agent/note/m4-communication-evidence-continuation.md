@@ -23,7 +23,7 @@ M4（2026-11-29）在 M3 的原生双 Agent 主链、Schema v3 与统一 Effect 
 9. **激活上下文快照关闭 TOCTOU 窗口。** 委派事务内完成「解析策略 → 读取材料 → 装配 → 持久化快照」（`contentHash`、预算、`continuationId/version`、`repairIds`）；激活启动前从持久记录重新装配并比对 `contentHash`，不一致则 `CONTINUATION_PENDING` 拒绝启动，绝不注入与快照不同的内容；恢复路径执行同一校验。
 10. **修复补充是 Lead 的持久事实，不新增工具。** `collab_batch_accept` 以 `repairFacts/repairEvidenceRefs/repairBaseContinuationRef` 扩展记录修复，Lead-only、与验收同事务、按真实原生操作身份幂等（`operation_key` 唯一）、绑定 `baseContinuationVersion`；只有绑定基准的修复参与 `continue` 装配，顺序固定为 Continuation 在前、修复按 revision 升序且最新在最后；`fresh` 不加载任何材料。
 11. **预算只有一个真源，且按真实 UTF-8 字节计量。** 所有限制来自 `packages/contracts/src/budget.ts` 的 `FUSION_BUDGET`（search 默认 20/上限 100、单次响应 64 KiB、单条 communication 16 KiB、单条 continuation 32 KiB、单次交接材料 128 KiB、单次 Query 引用 64）；字节一律 `utf8ByteLength`，禁止用 `.length`；超限返回 `EVIDENCE_BUDGET_EXCEEDED`，绝不静默截断后仍标记 `full`。
-12. **PF-01～PF-04 的行为不可回退。** 发布标记区分「可证明未产生副作用」的已知失败与 uncertain；uncertain 永不恢复旧 owner、永不重放、永不投递，数据库无法记录时进程内 fail-closed 冻结且重启后以持久状态为准；resume 在末尾同步核验 Stop/owner/epoch/Handoff 后才在同一同步块投递 followup，失败安全释放已恢复 Agent；release 之后迟到的 disposer 仍执行且只执行一次、清理失败可诊断；锁与 takeover 标记一律「rename 到唯一 quarantine → 复核内容 → 必要时 link 还原」，绝不 `unlink` 未验证归属的记录。
+12. **PF-01～PF-04 的行为不可回退。** 发布标记区分「可证明未产生副作用」的已知失败与 uncertain；uncertain 永不恢复旧 owner、永不重放、永不投递，数据库无法记录时进程内 fail-closed 冻结且重启后以持久状态为准；resume 在末尾同步核验 Stop/owner/epoch/Handoff 后才在同一同步块投递 followup，失败安全释放已恢复 Agent；release 之后迟到的 disposer 仍执行且只执行一次、清理失败可诊断；锁与 takeover 标记通过「临时文件 + fsync + 排他硬链接」发布；只有成功发布当前 takeover 标记的进程可以清理陈旧主锁，删除前复核记录归属（pid+nonce 未变且 pid 不存活）；已存在的 takeover 标记永不自动删除或接管，否则 fail closed 并要求人工清理（完整合同见 ADR-0025，ADR-0019 的锁部分已被其替代）。
 13. **Artifact 内容地址不是访问授权。** 内容寻址只证明「字节就是记录声称的字节」；读取仍须先经作用域授权。发布是原子的（临时文件 + fsync + 排他硬链接），已存在对象只校验不覆盖；每次读取复核哈希；孤儿回收必须由掌握完整引用集的调用方发起。
 14. **Compaction 需要显式接线，且只能压缩空闲 Agent。** 组合需挂载 `@deepseek-ai/dsh-compaction` + `dsh-compaction-basic` + `dsh-token-meter`（devDependencies 固定同一 Pin，`compat:check` 仍须通过）；E2 组合里引擎 `auto: false`，测试用 `ctx.compaction.compactNow(agent, signal)` 显式触发，被压缩的 Agent 必须处于空闲（idle）状态。压缩不替换 Session 身份，早于压缩的证据仍可查询。M1～M3 从未装配原生 Compaction，不得把 M4 的压缩证据回溯为 M1～M3 的结论。
 
@@ -52,4 +52,4 @@ pnpm docs:check && git diff --check
 - **不要手写裸引用。** 模型或测试传入的引用必须带正确 `scopeTag`；外域 id、伪造标签或篡改 cursor 都会被 `NOT_AUTHORIZED`/`INVALID_ARGUMENT` 拒绝，无标签裸 id 只在同域命中时被接受。
 - **预算断言要按字节。** CJK 与辅助平面字符的 UTF-8 字节数大于 `.length`；用字符串长度写断言会放过真实超限。
 - **快照不一致导致拒绝启动是正确行为。** 不要为了「能跑」跳过重新装配或哈希校验，也不要手工改 `content_hash`；正确做法是重新发起委派。
-- **锁文件可能需要人工清理。** 崩溃后可能残留 `.quarantined-*` 或 `.takeover` 文件；先确认没有 Host 进程，再按状态参考给出的路径清理，绝不删除未经核验归属的记录。
+- **锁文件可能需要人工清理。** 清理者崩溃可能残留 `.lock.takeover`；此时任何自动接管都会 fail closed。先确认没有 Host 进程，再按错误提示删除 `.lock` 与 `.lock.takeover`，绝不删除活动 writer 的记录。

@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
+| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）；M5 提供 AC-02/03/09/12（只读投影）/17（正式验收与返工工作流）/S-07（无用户编辑入口、刷新零副作用）的机制与证据映射（见 [M5 验证报告](../reference/m5-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
 | 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
@@ -150,5 +150,20 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 | **AC-12（M4 部分）** | 作用域引用（外域标签在任何读取前 `NOT_AUTHORIZED`，不泄露存在性）、keyset 游标绑定作用域/条件/排序、同 Workspace 双域隔离、Artifact 内容寻址仍以 Lead Session 为作用域；无跨域查询/导出 API | E1 `m4-context`（外域 ref/cursor、跨域查询为空）、`m4-artifact-store`（内容寻址、路径穿越拒绝、域作用域）；E2 `m3-safety` 双域同 rootCallId（既有） | M6：审批与用户恢复的安全交互；M7：正式角色 UI；M8：发布级安全验收；留存期限与配额仍属 OQ-010 |
 | **AC-14（M4 部分）** | Fresh/Continue 解析矩阵全分支实现：合法有效 → `continue`；可证明同域缺失/过期/被替代 → `fresh` + 记录原因；`candidate` → `CONTINUATION_PENDING`；`revoked`/外域/无标签未命中 → `NOT_AUTHORIZED`；`fresh` 携带引用或 `continue` 无引用 → `INVALID_ARGUMENT`；存储异常中止委派而不静默回退 | E1 `m4-context`（矩阵全分支、`m4-chain` 真实查询）；E2 `m4-chain`（candidate 不可消费、valid 只在边界后）；请求/生效策略与回退原因持久化于 Handoff 与激活快照 | M5：与正式批次验收/返工流程的联合校验；M9：真实模型下对回退原因的观察与阈值 |
 | **AC-17（M4 部分）** | `collab_batch_accept` 记录 Lead 修复补充（`repairFacts`/`repairEvidenceRefs`/`repairBaseContinuationRef`）：Lead-only、按真实原生操作身份幂等、绑定基准 Continuation 版本；`continue` 装配为 Continuation 在前、最新修复最后并真实进入新 Sidekick 原生 System Prompt；`fresh` 不加载；不唤醒前任 | E2 `m4-chain`（continue 装配 Continuation + Lead 修复补充、fresh 均不加载）；E1 `m4-context`（装配顺序/哈希/预算） | M5：正式批次验收与全局验收工作流；M9：真实模型下修复事实的采纳质量 |
+
+本表不改变任何 AC/S 的最终判定，也不改变第 1 节验收条件与第 2 节安全门槛的措辞。
+## 5. M5 证据映射（G5，不是最终验收）
+
+> M5 以 G5 矩阵为 Global Plan、Batch 委派快照、Task Progress、正式 Batch Acceptance、Lead 自修复、同 Batch Rework、Global Acceptance 与最终交付提供机制与证据。真实模型选择质量（M9）、Steering/审批产品化（M6）、正式客户端 UI（M7）与发布级安全验收（M8）仍未完成。
+
+| 验收项 | M5 落地内容 | 证据 | 仍待完成 |
+| :--- | :--- | :--- | :--- |
+| **AC-02（M5 部分）** | 简单任务由 Lead 直接完成、复杂任务用插件自有 Plan；Plan 只由 Lead 创建/修订且有版本原因；用户没有编辑 Plan 的入口；最终交付由 Lead 基于真实证据输出 | E1 `m5-workflow`（无 Plan 轻量路径、只读投影）；E3 最终交付文本；S-07 投影只读断言 | M7：正式只读 Plan UI 的展示形态；M9：真实模型下的需求重述质量 |
+| **AC-03（M5 部分）** | 一个 Batch 含多 Task；Batch 内 Task Progress 与通信写入不唤醒 Lead、不产生 Handoff；Sidekick 可自主排序局部工作；简单任务不强制 Plan/Batch | E3 请求序列 `[lead, sidekick, lead, lead, sidekick, lead, sidekick, lead, lead]`；E2/E3 Batch–Task 快照；E1 `m5-workflow` | M9：真实模型下的局部规划效率 |
+| **AC-09（M5 部分）** | Batch 验收核对结构化 Criteria 与真实原始工具证据；失败结论持久化且 Batch 可恢复；Lead 可自修或同批返工；全局集成验收独立于批次通过；未验证/失败不得标通过 | E1 证据资格与拒绝矩阵；E2 `m5-chain` 两批两次失败 + 两种修复策略 + 全局验收；E3 两条真实 Host 主链 | M8：发布级安全复核；M9：真实模型下的漏检率 |
+| **AC-12（M5 补充）** | 只读投影只读派生自权威状态；无用户编辑 Plan、无客户端绕过 Coordinator 的写路径；刷新只重读投影 | E3 Web `refresh.json`（0 新请求/0 新 Session）、截图与 DOM 文本；E1 投影断言 | M6/M7：审批与 UI 安全交互；M8：发布级安全验收 |
+| **AC-14（M5 补充）** | Fresh/Continue 与正式验收/返工流程联合：返工生成新 Continuation 版本并失效旧版；通过结论绑定当前版本；Repair Supplement 绑定当前 valid 版本 | E1 `m5-workflow`（repair 基准/幂等/跨批拒绝）；E2/E3 continuation 版本状态与 Repair 绑定断言 | M9：真实模型下的回退与采纳质量 |
+| **AC-17（M5 部分）** | `collab_batch_accept` 升级为正式验收；Lead 自修复的 Repair Supplement 与验收同事务提交并绑定批次/UserTask/Sidekick 与当前 valid 版本；失败验收不结束 Sidekick；同批 rework 恢复原 Session | E1 `m5-workflow`；E2 `m5-chain`；E3 两条真实 Host 主链 | M9：真实模型下修复事实的采纳质量 |
+| **S-07（M5 部分）** | 无计划编辑入口；投影只读；刷新/重连零模型请求、零新 Session | E3 Web `refresh.json` 与 `checks.json`；E1 投影无写命令 | M6：审批 UI；M7：正式双角色 UI；M8：发布级复核 |
 
 本表不改变任何 AC/S 的最终判定，也不改变第 1 节验收条件与第 2 节安全门槛的措辞。

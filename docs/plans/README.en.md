@@ -43,7 +43,7 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- [2026-11-29-m4-communication-evidence-continuation.md](./active/2026-11-29-m4-communication-evidence-continuation.md) — M4: communication-pool Search/Query, the raw tool-evidence index, joint Continuation submission and version resolution, the Lead repair supplement and activation context snapshot, and dual-role Compaction verification (in progress; milestone and release status live in the [roadmap](../roadmap/README.md)).
+(none currently in progress)
 
 completed:
 
@@ -53,6 +53,8 @@ completed:
 - [2026-11-28-m1-native-integration.md](./completed/2026-11-28-m1-native-integration.md) — M1: native interface contracts, the independent Fusion mode (agent preset), native PTC integration, the M1-A–D verification, and the G1 evidence (completed; milestone and release state live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-m2-domain-state-and-persistence.md](./completed/2026-11-28-m2-domain-state-and-persistence.md) — M2: domain contracts, the SQLite v2 migration, session isolation and trusted actors, transactional state and the command queue, the handoff/effect journal, idempotency, cross-process recovery, and the G2 acceptance (completed; milestone and release state live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-m3-native-dual-agent-core.md](./completed/2026-11-28-m3-native-dual-agent-core.md) — M3: the native dual-agent main chain and control-handoff protocol, the Batch/Sidekick lifecycle, five handoff kinds, same-batch native resume, independent routing, unified effect dispatch, schema v3, the single-writer lock, and the G3 acceptance (completed; milestone and release state live in the [roadmap](../roadmap/README.md)).
+- [2026-11-29-m4-communication-evidence-continuation.md](./completed/2026-11-29-m4-communication-evidence-continuation.md) — M4: communication-pool Search/Query, the raw tool-evidence index, joint Continuation submission and version resolution, the Lead repair supplement and activation context snapshot, and dual-role Compaction verification (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
+- [2026-11-29-m5-global-plan-batch-acceptance.md](./completed/2026-11-29-m5-global-plan-batch-acceptance.md) — M5: the Global Plan, batch workflow, and overall acceptance (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 
 ## Naming Convention
 

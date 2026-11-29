@@ -139,7 +139,7 @@ flowchart TB
 
 ### 5.1 领域合同（TypeScript 类型定义）
 
-> 以下为领域合同，使用 Branded ID 防止混用；时间统一采用 UTC ISO 8601；事件顺序严格依赖域内单调递增的 `seq`；`stateVersion`（聚合 CAS）、`planRevision`（计划版本）、`batchRevision`（批次内容版本）与 `epoch`（执行/取消代际）各司其职，互不混用。M2 已在 `packages/contracts/src/{ids,domain}.ts` 落地实际类型，M3 在 `{handoff,lifecycle,routing}.ts` 扩展 Handoff/生命周期/路由，M4 在 `{references,budget,communication,evidence,continuation,context}.ts` 落定作用域引用、单一预算、证据两轴、续接/修复与激活快照（表结构、键与约束见 [M4 状态参考](../reference/m4-state-schema.md)）；Continuation 的完整生命周期属于 M4，GlobalPlan/PlanTask/Batch/Acceptance/Approval 的业务工作流属于 M5/M6。
+> 以下为领域合同，使用 Branded ID 防止混用；时间统一采用 UTC ISO 8601；事件顺序严格依赖域内单调递增的 `seq`；`stateVersion`（聚合 CAS）、`planRevision`（计划版本）、`batchRevision`（批次内容版本）与 `epoch`（执行/取消代际）各司其职，互不混用。M2 已在 `packages/contracts/src/{ids,domain}.ts` 落地实际类型，M3 在 `{handoff,lifecycle,routing}.ts` 扩展 Handoff/生命周期/路由，M4 在 `{references,budget,communication,evidence,continuation,context}.ts` 落定作用域引用、单一预算、证据两轴、续接/修复与激活快照（表结构、键与约束见 [M4 状态参考](../reference/m4-state-schema.md)）；Continuation 的完整生命周期属于 M4，GlobalPlan/PlanTask/Batch/Acceptance 的业务工作流属于 M5，Approval 产品化属于 M6。
 
 ```ts
 type Id<K extends string> = string & { readonly __brand: K }
@@ -597,7 +597,7 @@ sequenceDiagram
 
 ### 10.1 暴露给模型的原生工具（`collab_*`）
 
-> **M4 现状**：`collab_*` 仍只作为 `run_code` 内的 SDK 绑定出现。M1 冻结 `collab_communicate` 与 `collab_handoff`；M3 增加 Lead 验收/废弃/任务结束与 Sidekick 报告；M4 增加五个只读检索/读取工具，并扩展 `collab_handoff`（`toolCallRefs`、`continuationEvidenceRefs`）与 `collab_batch_accept`（Lead 修复补充参数）。Plan/Batch 工作流工具仍是 M5 设计目标。
+> **M5 现状**：`collab_*` 仍只作为 `run_code` 内的 SDK 绑定出现。M1 冻结 `collab_communicate` 与 `collab_handoff`；M3 增加 Lead 验收/废弃/任务结束与 Sidekick 报告；M4 增加五个只读检索/读取工具，并扩展 `collab_handoff`（`toolCallRefs`、`continuationEvidenceRefs`）与 `collab_batch_accept`（Lead 修复补充参数）；M5 注册 Global Plan/Batch/Task Progress/正式验收工具，并把 `collab_batch_accept` 升级为基于 Criteria 与真实原始证据的正式验收（旧扁平参数保留并规范化）。
 
 > 工具 Schema 保持稳定并按角色控制可见性；所有 `actor`、`scope` 与 `epoch` 均由 DSH 工具上下文注入，不信任模型传入的越权参数。
 >
@@ -611,15 +611,15 @@ sequenceDiagram
 | `collab_search_tool_calls` | Lead / Sidekick | M4 实现 | `{query?, toolName?, status?, batchId?, sourceRole?, cursor?, limit?}` → 有界原始证据摘要页 |
 | `collab_query_tool_calls` | Lead / Sidekick | M4 实现 | `{refs}` → 成对原始参数/结果/错误、调用与结果事件序、业务状态与完整性、归属；不伪造本地历史 |
 | `collab_query_continuation` | Lead / Sidekick | M4 实现 | `{ref}` → 同域 Continuation 正文、版本与完整性（Lead 默认只收 ref） |
-| `collab_handoff` | Lead：`delegate`/`return_to_batch`/`rework`；Sidekick：`escalate`/`complete` | M1 实现，M3/M4 扩展 | `HandoffInput`；声明 `exclusive`，成功后源 turn 不再产生模型请求 |
-| `collab_batch_accept` | Lead | M3 实现，M4 扩展 | `{batchId, note?, repairFacts?, repairEvidenceRefs?, repairBaseContinuationRef?}` → 验收并记录 Lead 修复补充 |
+| `collab_handoff` | Lead：`delegate`/`return_to_batch`/`rework`；Sidekick：`escalate`/`complete` | M1 实现，M3/M4/M5 扩展 | `HandoffInput`（M5 的 `delegate` 可携带已定义 `batchId`）；声明 `exclusive`，成功后源 turn 不再产生模型请求 |
+| `collab_batch_accept` | Lead | M3 实现，M4/M5 升级 | `{batchId, expectedBatchRevision, verdict, criteriaResults, note?, repairFacts?, repairEvidenceRefs?, repairBaseContinuationRef?}` → 正式批次验收；失败结论持久化，通过时原子提交 |
 | `collab_batch_abandon` | Lead | M3 实现 | `{batchId, reason}` → 废弃当前 Batch（先安全停止，不自动新建替代） |
-| `collab_task_complete` | Lead | M3 实现 | `{summary}` → 结束当前 UserTask；后续用户消息开启独立任务而非 Steering |
-| `collab_plan_get` | Lead / Sidekick | M5 设计目标（未注册） | `{}` → 获取当前作用域内的 Global Plan 与委派快照 |
-| `collab_plan_set` | Lead | M5 设计目标（未注册） | `{expectedRevision?, objective, constraints, criteria, tasks}` → 创建或修订 Plan |
-| `collab_batch_define` | Lead | M5 设计目标（未注册） | `{planRevision, taskIds, objective, constraints, criteria}` → 定义新 Batch（不立即启动） |
-| `collab_task_progress` | Lead / Sidekick | M5 设计目标（未注册） | `{taskId, status, evidenceRefs?, note?}` → 更新进度（Sidekick 仅限本批自身任务且不可标为 `accepted`） |
-| `collab_global_accept` | Lead | M5 设计目标（未注册） | `{planRevision, criteriaResults, verdict}` → 全局整体验收（简单任务支持无 Plan 最小验收） |
+| `collab_task_complete` | Lead | M3 实现，M5 收敛 | `{summary}` → 结束当前 UserTask；有 Global Plan 时必须先通过 Global Acceptance |
+| `collab_plan_get` | Lead / Sidekick | M5 实现 | `{batchId?}` → 当前作用域内的 Global Plan 与委派快照（Sidekick 只见本批任务） |
+| `collab_plan_set` | Lead | M5 实现 | `{expectedRevision?, objective, constraints, criteria, tasks, reason?}` → 创建或修订 Plan（修订必须带 `expectedRevision` 与原因） |
+| `collab_batch_define` | Lead | M5 实现 | `{batchId?, expectedBatchRevision?, planRevision, taskIds, objective?, constraints?, criteria?, reason?}` → 定义/修订 Batch，冻结委派快照但不启动 Agent |
+| `collab_task_progress` | Lead / Sidekick | M5 实现 | `{taskId, status, evidenceRefs?, note?, expectedBatchRevision?}` → 更新执行进度（Sidekick 仅限本批自身任务且不可标为 `accepted`） |
+| `collab_global_accept` | Lead | M5 实现 | `{planRevision?, verdict, criteriaResults, summary?}` → 全局整体验收（简单任务使用无 Plan 的最小验收） |
 | `collab_interrupt` | Lead（控制路径） | M6 设计目标（未注册） | `{batchId, reason}` → 发起同域中断请求（受 Stop/Guard 约束） |
 
 ```ts
@@ -633,6 +633,9 @@ type HandoffInput =
 
 type BatchAcceptInput = {
   batchId: BatchId
+  expectedBatchRevision: number
+  verdict: 'pass' | 'fail'
+  criteriaResults: { criterionId: string; result: 'pass' | 'fail' | 'unverified' | 'not-applicable'; evidenceRefs?: string[]; explanation?: string }[]
   note?: string
   repairFacts?: string
   repairEvidenceRefs?: string[]
@@ -1040,17 +1043,77 @@ M4 已于 2026-11-29 完成，实际形态见 §16。
 
 - **更正早期表述**：M1～M3 的组合中没有任何 Compaction 插件，仓库当时不存在双角色压缩正例；§12.2 的早期表述「双角色压缩已有正例」不正确，已按本节更正，历史验证报告不改写。
 - **M4 实际状态**：M4 在工作区根 `devDependencies` 增加 `@deepseek-ai/dsh-compaction`、`@deepseek-ai/dsh-compaction-basic`、`@deepseek-ai/dsh-token-meter`（pin 仍为 `0.2.2-rc.5`，`compat:check` 不变；不新增 bundle peer、不改变 allowlist）。E2 testkit 组合真实挂载 `TokenMeter` + `BasicCompactionEngine`，在角色空闲后调用 `ctx.compaction.compactNow(agent, signal)`：Lead 与 Sidekick 各自产生真实 `compaction/start`/`compaction/end`，Session 身份保持不变，压缩前写入的通信与持久化工具证据在压缩后仍可检索；辅助摘要请求独立计数，不与协作请求混淆。
-- **边界**：Compaction 组合只在测试装配中验证，生产 profile 不挂载该插件；真实 Web Host 的合法触发路径未取得证据，记录为环境限制。设计见 [M4 计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md) §4.13，证据见 [M4 证据索引](../reference/m4-evidence-index.md)。
+- **边界**：Compaction 组合只在测试装配中验证，生产 profile 不挂载该插件；真实 Web Host 的合法触发路径未取得证据，记录为环境限制。设计见 [M4 计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) §4.13，证据见 [M4 证据索引](../reference/m4-evidence-index.md)。
 
 ### 16.9 四项 M3 遗留修复（ADR-0019）
 
 - **PF-01 真正的 Uncertain 持久化**：新增 `activationUncertain`/`reportDeliveryUncertain` 领域入口与事务：Effect `sent → uncertain`、Activation `starting/started → uncertain`、激活路径 Handoff `prepared`/`committed → uncertain`、投递路径 Handoff `committed`/`delivered → uncertain`，域进入 `phase = uncertain`、`owner = null`、`epoch + 1`、`reasonCode = native-effect-uncertain`；**从不恢复旧 Owner、从不重放、从不投递**。已持久化 Stop 的域只补审计并标记 `suppressed: stop-latch`。`dispatchNativeEffect` 增加 `EffectPublication.markPublished()`：发布之前的 reject 才是已知失败（`failed`），发布之后或回执无法落库一律 `uncertain`；数据库无法记录不确定性时把域加入进程内冻结集合并 fail closed，重启后以持久状态重建。
 - **PF-02 Resume 的 Stop 窗口**：`resumeActivation` 重排为「所有可等待操作（`resume`、`restoreApprovalPolicy`、abort 检查）→ 同步最终核验 → 同一同步块投递」；最终核验在同步事务中重读 Scope/Activation 状态与 `epoch`/Owner/Handoff/Stop，全部通过才投递 `followup`。失效时安全释放已恢复 Agent（flush + dispose）、不投递、不恢复 Owner，以 `KnownEffectFailure` 结算并如实记录副作用。
 - **PF-03 迟到 Activation 句柄**：`register()` 返回的 `bind()` 在登记项已释放时立即执行 disposer 且只执行一次；正常路径仍由 `release`/`cancel` 释放；`currentBySession` 只指向该 Session 最新 Activation，旧 Activation 的迟到结算不影响新 Activation；`dispose` 的异步失败写入 registry `diagnostics`，不得静默宣称已释放。
-- **PF-04 保守接管锁**：陈旧主锁与陈旧 takeover 一律「`rename` 到唯一 quarantine 路径 → 复核内容 → 必要时用排他硬链接还原」，绝不 `unlink` 未验证归属的文件；归属不可确认（空文件、半写、非法 JSON、无效 pid）报告 `locked` 并给出人工清理说明；takeover 标记以「临时文件 + fsync + 排他硬链接」发布，任意时刻至多一个 writer 发布成功，接管竞争有界且可解释。锁与 Effect 语义的 Schema 沿革见 [M4 状态参考](../reference/m4-state-schema.md) §5。
+- **PF-04 保守接管锁（M4 历史实现）**：陈旧主锁与陈旧 takeover 一律保守处理，归属不可确认（空文件、半写、非法 JSON、无效 pid）报告 `locked` 并给出人工清理说明；takeover 标记以「临时文件 + fsync + 排他硬链接」发布，任意时刻至多一个 writer 发布成功。**M5 的 PF-05 已替代该锁合同**：已存在的 takeover 标记不再被自动 reap/接管，只有成功发布当前标记的进程可清理陈旧主锁，并在删除前复核 pid+nonce；详见 §17 与 ADR-0025。锁与 Effect 语义的 Schema 沿革见 [M4 状态参考](../reference/m4-state-schema.md) §5。
 
 ### 16.10 Schema v4、验证与限制
 
 - **Schema**：`FUSION_SCHEMA_VERSION = 4`，v1→v4 单调迁移只新增列/表并回填派生值（字节长度、策略字段），不重写历史业务语义；迁移、字段与引用/预算合同以 [M4 状态参考](../reference/m4-state-schema.md) 为唯一权威，v2/v3 历史见 [M2 状态参考](../reference/m2-state-schema.md)/[M3 状态参考](../reference/m3-state-schema.md)。
 - **验证层级**：E1 单元/真实 SQLite（Schema v4 迁移、作用域引用与游标、UTF-8 预算、证据发生身份、Artifact、PF-01～04 回归）；E2 原生 testkit（`tests/native/m4-chain.spec.ts`、`tests/native/m4-compaction.spec.ts`，以及既有 PTC/Handoff/Stop 回归）；E3 真实 Web Host 与无 UI Host 主链（`pnpm e2e:m4`、`pnpm e2e:m4:headless`）；E2P 跨进程恢复与锁回归。判定为 PASS WITH LIMITATIONS（G4），细节与断言见 [M4 验证报告](../reference/m4-verification-report.md)/[M4 证据索引](../reference/m4-evidence-index.md)。
-- **已知限制（不得隐藏）**：E4 真实 Provider 未授权未运行，模型自主选取通信/证据的质量、缓存收益与成本未验证；rc.5 未装配 `ctx.sessionQuery` 具体实现，原生历史无法全量枚举/回填，重启只恢复已持久化证据；证据查询路径尚未把超大载荷自动外置到 Artifact，超限仍以 `EVIDENCE_BUDGET_EXCEEDED` 拒绝；`dsh headless` 应用显式拒绝 preset 会话，无 UI 证据使用真实 Web-profile Host 组合；宿主嵌套沙箱使 PTC 只能在隔离临时环境的 `danger-full-access` 下验证；Windows/Linux/SSH/WSL/multi-root 未验证；M5～M9 仍未开始。
+- **已知限制（不得隐藏）**：E4 真实 Provider 未授权未运行，模型自主选取通信/证据的质量、缓存收益与成本未验证；rc.5 未装配 `ctx.sessionQuery` 具体实现，原生历史无法全量枚举/回填，重启只恢复已持久化证据；证据查询路径尚未把超大载荷自动外置到 Artifact，超限仍以 `EVIDENCE_BUDGET_EXCEEDED` 拒绝；`dsh headless` 应用显式拒绝 preset 会话，无 UI 证据使用真实 Web-profile Host 组合；宿主嵌套沙箱使 PTC 只能在隔离临时环境的 `danger-full-access` 下验证；Windows/Linux/SSH/WSL/multi-root 未验证；M5 已完成（G5，见 §17），M6～M9 未开始。
+
+## 17. M5 as-built：Global Plan、批次与整体验收
+
+> M5 把 §5.1 的 GlobalPlan/PlanTask/Batch/Acceptance 候选合同、§7.1 的规划与验收流程、§10.1 的工具合同落为实际实现。本节是实现合同；与早期正文的差异以实现为准。
+
+### 17.1 Global Plan 与 Criteria（ADR-0020）
+
+- 一个 UserTask 最多一份插件自有 Plan（`plans` 唯一键 `(lead_session_id, user_task_id)`）。Plan 属于 Lead Session 与 UserTask，不同 UserTask / 不同 Lead Session 永久隔离。
+- `collab_plan_set` 仅 Lead 可调用：创建从 revision 1 开始，修订必须提供当前 `expectedRevision` 与非空 `reason`；陈旧版本返回 `STALE_REVISION`。每次成功写入同时落 `plan_revisions` 不可变快照（目标/约束/Criteria/任务定义），并记录真实原生操作 Key 与完整 Payload Hash 作为幂等依据。
+- Task 身份在 Plan 内稳定（`plan_tasks` 主键含 `plan_id`），依赖必须存在、无自依赖、无环；已 accepted 任务内容冻结，cancelled 任务不可复活，修订遗漏的未终止任务转为 `superseded`。
+- Criteria 是版本化业务条件 `{criterionId, description, required, evidenceRequired, verificationHint?}`，同集合内 ID 唯一、描述非空；不存在可执行 DSL。可选（`evidenceRequired=false`）条件要求说明性核验。
+- Task 进度不改变 `planRevision`；Plan 内容版本、Task 内容版本、Batch 内容版本、`epoch` 与 `seq` 互不混用。
+
+### 17.2 Batch 定义与不可变委派快照（ADR-0021）
+
+- `collab_batch_define` 仅 Lead 可调用，把当前 Plan 修订中的若干 Task 组织成一个 Batch，写入 `batch_revisions` 快照与 `batch_tasks` 关系；它不启动任何原生 Agent。
+- 定义校验：Plan 修订为当前版本、Task 属于该 Plan、未终止且不在其他开放 Batch、非 Lead 分工、依赖存在且未终止、至少一条退出 Criterion。
+- `collab_handoff({kind:'delegate'})` 引用已定义 Batch：校验归属当前 UserTask、尚无 Sidekick、状态 `planned`、快照任务仍有效；首次委派把批次 move 到 `delegating`，安全边界后 `active` 并把被分配任务置为 `running`。
+- 无 Plan 的轻量路径仅当当前 UserTask 没有 Plan 时可用：生成 `definitionKind='minimal'` 的 Batch 与一条合成 `exit` Criterion（`evidenceRequired=false`）；存在 Plan 时委派必须引用正式 Batch。
+- 批次可以由 `collab_batch_define` 合法修订（仅 `planned` 状态，新 `batchRevision` 与新快照）；后续 Plan 修订不改变已冻结快照。轻量与正式快照都只读快照渲染，不读可变 Plan 当前内容。
+- 首次委派把快照渲染为确定性 Batch Brief 写入真实原生启动消息（目标、约束、任务、依赖、退出标准），后续不重复注入整个 Plan。
+
+### 17.3 Task Progress 与局部规划（ADR-0022）
+
+- `collab_task_progress` 对两种角色可见，状态限定 `pending/running/implemented/blocked`；`accepted` 只由正式验收事务产生，`cancelled/superseded` 只由计划修订产生。
+- Sidekick 只能更新自己开放 Batch 内的 Task；资源（Lead Session、epoch、Batch 归属）由宿主解析，模型不能伪造。
+- 状态转换见 `PLAN_TASK_TRANSITIONS`；`implemented → running` 是合法返工路径；终态不可被普通命令复活。
+- 幂等来自真实原生调用发生身份 + 完整 Payload Hash；过期 Epoch、错误 Actor、非本批任务、过期 `expectedBatchRevision` 一律拒绝且不写入。
+- 进度更新是被动业务状态：不唤醒 Lead、不触发 Handoff、不改变 owner/epoch、不重写委派快照。局部执行顺序与辅助工作由 Sidekick 自主决定，不需要逐项持久化；改变全局目标或验收标准必须由 Lead 决策。
+
+### 17.4 正式 Batch Acceptance 与证据资格（ADR-0023）
+
+- `collab_batch_accept` 是唯一正式批次验收入口：Lead-only，要求 `expectedBatchRevision`、`verdict` 与快照每条 Criterion 的唯一结果。
+- Runtime 机械校验：Criterion 全覆盖、无重复/未知 ID、required 不得 not-applicable、需要证据的通过必须携带原始证据、非证据条件必须给出说明、仍被未满足 required 条件阻塞时拒绝通过。
+- 证据资格：同域 `work` 类原始工具证据；通过要求 `success` 且未被 pruned/unavailable；pending/cancelled/unknown 不能支撑通过；工具调用成功不等于测试通过，内容判断由 Lead 完成。
+- 归因与复验：证据必须属于本 Batch、本 UserTask，或由本 Lead 在该 UserTask 开始后产生；另一 UserTask/更早任务的成功工具记录不是本次验收证据。若该 Batch 已有失败结论，新的通过必须引用至少一条在最近失败之后产生的原始证据——失败前的旧成功证据不能证明复验。Global Acceptance 对同一 UserTask 的历史失败结论执行同样的复验规则。
+- 失败结论是正常持久化结果：保存 `acceptances` 行（verdict=fail），Batch 保持 `awaiting-review`，Sidekick 保留可恢复身份，不激活任何 Agent。
+- 通过时同一短事务提交：Acceptance、Task `accepted`、依赖校验、Batch 终态、Sidekick 逻辑身份终止、Repair Supplement（可空）、Plan 状态推进、Audit 与幂等结果。结论绑定当时的 Plan/Batch Revision。
+- 没有 Criteria 的旧 Batch 不能被正式验收通过；`legacy` Acceptance 不被当作正式证据。
+
+### 17.5 Lead 自修复、同批返工、Global Acceptance 与交付（ADR-0024）
+
+- Lead 自修复路径：持久化诚实的失败结论 → 用普通原生工具修复 → 只复验受影响 Criteria → 通过验收并在同一事务记录 Lead Repair Supplement。Repair Supplement 必须绑定本批次当前 `valid` Continuation 版本（同一 UserTask、同一 Sidekick）；无 Continuation 时允许记录不参与续接装配的修复事实；幂等来自真实调用身份 + 完整修复 Payload。
+- 同 Batch Rework 使用 `collab_handoff({kind:'rework'})`：原 Sidekick Session 不变、新 Activation、新 `epoch`、原批次继续；返工完成产生新版 Continuation，旧版转 `superseded`；只有 Lead 重新验收通过后才终止原 Sidekick 逻辑身份。
+- `collab_global_accept` 是独立的整体验收：要求当前 `planRevision`、无开放 Batch、全部 Plan Task 终止、全局 Criteria 全部有真实集成证据；局部 Batch 通过不会自动产生全局通过。失败结论持久化并保持任务未完成。
+- `collab_task_complete` 收敛为合法结束动作：有 Plan 的 UserTask 只有在 Global Acceptance 通过后才可结束；无 Plan 的简单任务保留轻量结束能力，但仍要求没有活动 Batch。
+- 最终交付由 Lead 基于真实证据自行组织；不引入第三个 Summary/Reviewer Agent。Task Progress、通信写入、证据查询、Plan Get 均不产生额外模型请求。
+
+### 17.6 Schema v5、只读投影与验证
+
+- Schema v5 见 [M5 状态参考](../reference/m5-state-schema.md)：新增 `plan_revisions`、`batch_revisions`、`batch_tasks`、`task_progress`，扩展 `plans`/`plan_tasks`/`batches`/`acceptances`/`repair_supplements`；`plan_tasks` 在同一迁移内重建以把 `plan_id` 纳入主键，历史行原样保留。
+- 只读投影 `FusionModeView.plan` 提供 UserTask、Plan、Task、Batch、Acceptance 摘要；它是权威状态的派生视图，不提供任何用户编辑 Plan 或绕过 Coordinator 的写入入口，刷新不触发 Agent。
+- 验证：M5 E1 领域/真实 SQLite 测试、E2 `tests/native/m5-chain.spec.ts`（真实 testkit + 真实 Git 工作区 + 独立 oracle）、E3 `pnpm e2e:m5:headless` 与 `pnpm e2e:m5`（真实 Host，54/54 与 65/65），以及 M1～M4 回归；详见 [M5 验证报告](../reference/m5-verification-report.md) 与 [M5 证据索引](../reference/m5-evidence-index.md)。
+
+### 17.7 与早期正文的差异清单
+
+- §5.1 的 `criteria: readonly unknown[]` 占位被 `CriterionRecord` / `CriterionResultRecord` 替换；`AcceptanceRecord` 增加 `kind/planId/planRevision/batchRevision/operationKey/payloadHash/note/summary`。
+- §6.1 状态机的 Batch/Plan 实际转移以 `packages/contracts/src/lifecycle.ts` 与 §17 为准。
+- §10.1 的工具状态与输入合同以本节与实现为准；`collab_interrupt` 等 M6 工具仍未注册。
+- §12.1 的 Runtime 兜底（停滞检测、Ping-Pong 防护、Forced Handoff）仍属 M6，M5 不实现。

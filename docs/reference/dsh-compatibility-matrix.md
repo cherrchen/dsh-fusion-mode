@@ -1,6 +1,6 @@
 # DSH 版本兼容矩阵
 
-> 状态：M1～M4 基线（2026-11-29）
+> 状态：M1～M5 基线（2026-11-29）
 >
 > 本文档记录 `dsh-fusion-mode` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
 
@@ -65,6 +65,7 @@ DSH_CLI=/path/to/rc1/node_modules/@deepseek-ai/dsh/lib/bin.js pnpm smoke:packed
 - 工程边界：四包依赖方向、无循环依赖、单一发布包、bundle 不引用私有 workspace 包。
 - M3 真实 Host：浏览器 E3 52 项、无 UI Host 驱动 33 项、单写者锁跨进程 12/12、M1/M2 回归通过；Schema v3 迁移、多 Activation、Effect Dispatch 与独立路由均有正负例。
 - M4：Schema v4 迁移、作用域引用授权、UTF-8 预算、原始工具证据索引、Continuation 联合提交与解析矩阵、激活上下文快照、双角色原生 Compaction 与四项 M3 遗留修复；运行清单与证据见 [M4 证据索引](./m4-evidence-index.md)。
+- M5：Schema v5 迁移（含 `plan_tasks` 重建）、Global Plan 修订快照、Batch 委派快照与 Batch–Task 关系、Task Progress、正式 Acceptance 与证据资格、Lead 自修复/同 Batch Rework/Global Acceptance、只读投影；PF-05 单写者接管与 PF-06 修复补充关联/幂等；真实 Host 两层证据 54/54 与 65/65、跨进程锁 28/28。运行清单与证据见 [M5 证据索引](./m5-evidence-index.md)。
 
 ## 原生接口兼容矩阵（M1 实测，DSH `0.2.2-rc.5`）
 
@@ -143,3 +144,15 @@ M4 未新增 DSH peer 依赖，未修改 allowlist；`@deepseek-ai/dsh-compactio
 - 版本差异只放在 `packages/host/src/compat/`；业务代码不做版本判断。
 - 提升支持版本必须同时更新：`SUPPORTED_DSH_RELEASES`、`packages/bundle/package.json` 的每个 DSH peer、根 `devDependencies` 的开发 Pin、`pnpm-workspace.yaml` 的 release-age 豁免，以及本矩阵。`pnpm compat:check` 在漂移时失败。
 - 未实测的版本不得仅因“版本号满足下限”而加入 allowlist；升级车道的绿灯只是“可以支持”的证据，不是授权。
+## M5 计划、批次与验收（同一 pin，未改变 allowlist）
+
+| 原生接口 / 行为 | M5 判定 | 证据 |
+| :--- | :--- | :--- |
+| 原生 PTC SDK 绑定扩增（`collab_plan_get/set`、`collab_batch_define`、`collab_task_progress`、`collab_batch_accept` 升级、`collab_global_accept`） | 已验证 | E1 `contracts`/`m5-workflow`；E2/E3 真实成功与拒绝路径 |
+| 真实原生启动消息携带不可变 Batch Brief | 已验证 | E2/E3 捕获的 Sidekick 首次请求文本（目标/约束/任务/依赖/退出标准） |
+| 原生文件/命令工具（`write`/`bash`）在 Fusion preset 内的真实执行 | 已验证 | E3 真实工作树变化与真实 oracle 输出进入 `tool_evidence` |
+| 真实原生调用发生身份 + Payload Hash 幂等（Plan/Batch/Progress/Acceptance/Repair） | 已验证 | E1 重放/冲突用例；E3 数据库 `operation_key`/`payload_hash` |
+| 单写者锁保守接管（不自动 reap 已存在 takeover；清理前复核） | 已验证 | `tests/unit/m4-pf.spec.ts` 12/12；`pnpm e2e:m5:lock` 28/28；`pnpm e2e:m2` 19/19 |
+| 只读投影 `FusionModeView.plan`（无写入入口、刷新零副作用） | 已验证 | E3 Web 刷新前后 0 新请求 / 0 新 Session、截图与 DOM 文本 |
+
+版本基线未改变：仍为 `0.2.2-rc.1`（最低）与 `0.2.2-rc.5`（开发 Pin）；M5 未新增 DSH peer 依赖，也未修改 allowlist。真实 Provider（E4）仍未授权。

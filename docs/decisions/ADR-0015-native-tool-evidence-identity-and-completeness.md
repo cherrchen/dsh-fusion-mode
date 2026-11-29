@@ -9,7 +9,7 @@
 | 关联 | ADR-0005、ADR-0007、ADR-0016；DEC-014、DEC-043、DEC-050；AC-04、AC-06、AC-12 |
 | 需求基线 | [REQ-007、REQ-008、REQ-015、REQ-020](../requirements/dsh-fusion-mode.md) |
 | 架构设计 | [ADD §8.1、§10.1](../architecture/dsh-fusion-mode.md) |
-| 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md) |
+| 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 
 ## Context
@@ -52,5 +52,5 @@ M4-B 要把证据升级为持久的唯一权威：以原生 Session 日志为来
 - [ADR-0005：PTC 原始证据与 SQLite](./ADR-0005-ptc-evidence-and-sqlite.md)
 - [ADR-0014：通信池检索与永久作用域引用](./ADR-0014-communication-pool-search-and-permanent-scope.md)
 - [ADR-0016：引用授权、预算与大对象 Artifact 存储](./ADR-0016-reference-authorization-budget-and-artifacts.md)
-- [M4 实施计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md)
+- [M4 实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md)
 - [验收标准 AC-04、AC-06](../requirements/dsh-fusion-mode-acceptance.md)

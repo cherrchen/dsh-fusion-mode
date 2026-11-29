@@ -38,6 +38,9 @@
 - [m4-state-schema.md](./m4-state-schema.md) — M4 协作状态与 SQLite v4 Schema：`tool_evidence` 唯一证据权威、作用域引用合同、Continuation 版本关系、激活上下文快照与 Artifact 存储。
 - [m4-verification-report.md](./m4-verification-report.md) — M4 通信池、工具证据与续接组装的验证报告：PF-01～04 修复、G4-01～14 验收矩阵、E2/E3/E2P 证据与已知限制；[证据索引](./m4-evidence-index.md) 为其复现命令与原始断言目录。
 - [m4-evidence-index.md](./m4-evidence-index.md) — M4 可复现命令、run-id、断言摘要与限制。
+- [m5-state-schema.md](./m5-state-schema.md) — M5 协作状态与 SQLite v5 Schema：Global Plan 修订快照与 Task 进度、Batch 定义与不可变委派快照、Criteria 与正式验收结果、修复补充基准绑定与迁移规则。
+- [m5-verification-report.md](./m5-verification-report.md) — M5 Global Plan、批次工作流与整体验收的验证报告：PF-05/PF-06 修复、G5 验收矩阵、E2/E3/E2P 证据与已知限制；[证据索引](./m5-evidence-index.md) 为其复现命令与原始断言目录。
+- [m5-evidence-index.md](./m5-evidence-index.md) — M5 可复现命令、run-id、断言摘要与限制。
 
 ## 推荐命名
 

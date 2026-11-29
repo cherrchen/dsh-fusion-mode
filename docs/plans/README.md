@@ -43,7 +43,7 @@ completed/
 
 active：
 
-- [2026-11-29-m4-communication-evidence-continuation.md](./active/2026-11-29-m4-communication-evidence-continuation.md) — M4：通信池 Search/Query、原始工具证据索引、Continuation 联合提交与版本解析、Lead 修复补充与激活上下文快照、双角色 Compaction 验证（进行中；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+（暂无进行中的计划）
 
 completed：
 
@@ -53,6 +53,8 @@ completed：
 - [2026-11-28-m1-native-integration.md](./completed/2026-11-28-m1-native-integration.md) — M1：原生接口合同、独立 Fusion Mode（agent preset）、原生 PTC 集成、M1-A～D 验证与 G1 证据（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-m2-domain-state-and-persistence.md](./completed/2026-11-28-m2-domain-state-and-persistence.md) — M2：领域合同、SQLite v2 迁移、Session 隔离与可信 Actor、事务状态/命令队列、Handoff/Effect Journal、幂等与跨进程恢复、G2 验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-m3-native-dual-agent-core.md](./completed/2026-11-28-m3-native-dual-agent-core.md) — M3：原生双 Agent 主链与控制权协议，Batch/Sidekick 生命周期、五类 Handoff、同批原生 resume、独立路由、统一 Effect Dispatch、Schema v3 与单写者锁、G3 验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-29-m4-communication-evidence-continuation.md](./completed/2026-11-29-m4-communication-evidence-continuation.md) — M4：通信池 Search/Query、原始工具证据索引、Continuation 联合提交与版本解析、Lead 修复补充与激活上下文快照、双角色 Compaction 验证（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-29-m5-global-plan-batch-acceptance.md](./completed/2026-11-29-m5-global-plan-batch-acceptance.md) — M5：Global Plan、批次工作流与整体验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 
 ## 推荐命名
 

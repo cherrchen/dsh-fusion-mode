@@ -9,7 +9,7 @@
 | 关联 | ADR-0007、ADR-0008、ADR-0014、ADR-0015；DEC-014、DEC-015、DEC-043；AC-04、AC-06、AC-12、AC-14 |
 | 需求基线 | [REQ-006、REQ-007、REQ-008、REQ-015](../requirements/dsh-fusion-mode.md) |
 | 架构设计 | [ADD §4、§5、§8](../architecture/dsh-fusion-mode.md) |
-| 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md) |
+| 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 
 ## Context
@@ -55,4 +55,4 @@ M4 把 Communication、Tool Evidence、Continuation 与 Repair Supplement 都暴
 - [ADR-0008：存储迁移与生命周期](./ADR-0008-storage-migration-and-lifecycle.md)
 - [ADR-0014：通信池检索与永久作用域引用](./ADR-0014-communication-pool-search-and-permanent-scope.md)
 - [ADR-0015：原生工具证据的发生身份与完整性](./ADR-0015-native-tool-evidence-identity-and-completeness.md)
-- [M4 实施计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md)
+- [M4 实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md)

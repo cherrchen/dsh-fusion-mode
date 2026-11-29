@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | RDR-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 文档状态 | 需求基线（产品决策不变；M1～M4 已实现并验证，M5～M9 待推进，立项治理事项见 DEP-005） |
+| 文档状态 | 需求基线（产品决策不变；M1～M5 已实现并验证，M6～M9 待推进，立项治理事项见 DEP-005） |
 | 负责人 | 待指定（产品 / 项目负责人） |
 | 需求确认人 | 项目需求提出与决策确认方 |
 | 验收标准 | [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) |
@@ -52,7 +52,7 @@
 | :--- | :--- |
 | 最低目标兼容版本 | DSH `0.2.2-rc.1`（含） |
 | 开发 Pin | DSH `0.2.2-rc.5` |
-| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
+| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；M5 插件自有 Global Plan 与版本化 Criteria（Schema v5）、不可变 Batch 委派快照、Task Progress、基于真实原始证据的正式 Batch Acceptance、Lead 自修复与同 Batch Rework、独立 Global Acceptance，以及 PF-05 单写者接管与 PF-06 修复补充关联/幂等修复（见 [M5 验证报告](../reference/m5-verification-report.md) 与 [M5 状态参考](../reference/m5-state-schema.md)）；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
 | 运行环境 | Node.js `>=24.9.0`；Cordis `4.1.0` |
 | 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
 

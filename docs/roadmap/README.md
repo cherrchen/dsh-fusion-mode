@@ -14,7 +14,7 @@
 
 ## 项目状态
 
-- **当前阶段**：文档基线、工程初始化、**M1（2026-11-28）**、**M2（2026-11-28）**、**M3（2026-11-28）** 与 **M4（2026-11-29）** 已完成：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复）；M3 交付原生双 Agent 主链、同批原生恢复与 Schema v3；M4 交付通信池 Search/Query、原始工具证据索引（Schema v4 `tool_evidence`）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction，并修复四项 M3 遗留问题，G4 通过（含明示限制）。M5（Global Plan、批次与整体验收）是下一阶段；完整协作行为仍在 M5～M9；仓库版本仍为 `v0.0.0`（未发版）。
+- **当前阶段**：文档基线、工程初始化、**M1（2026-11-28）**、**M2（2026-11-28）**、**M3（2026-11-28）**、**M4（2026-11-29）** 与 **M5（2026-11-29）** 已完成：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复）；M3 交付原生双 Agent 主链、同批原生恢复与 Schema v3；M4 交付通信池 Search/Query、原始工具证据索引（Schema v4 `tool_evidence`）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction，并修复四项 M3 遗留问题，G4 通过（含明示限制）；M5 交付插件自有的 Global Plan 与版本化 Criteria（不可变 Plan/Batch 修订快照）、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收（失败可持久化）、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复，G5 通过（含明示限制）。M6（用户控制、独立审批与 Runtime 兜底）是下一阶段；完整协作行为仍在 M6～M9；仓库版本仍为 `v0.0.0`（未发版）。
 - **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
@@ -27,8 +27,8 @@
 | M1 | 原生接口合同、独立 Fusion Mode、PTC 集成与 M1-A～D 风险 Spike | 完成（2026-11-28，G1 通过含限制） | 未发版（`v0.0.0`） | [M1 验证报告](../reference/m1-verification-report.md)；[证据索引](../reference/m1-evidence-index.md)；[计划](../plans/completed/2026-11-28-m1-native-integration.md) |
 | M2 | 领域状态与事务持久化 | 完成（2026-11-28，G2 通过含限制） | 未发版（`v0.0.0`） | [M2 验证报告](../reference/m2-verification-report.md)；[证据索引](../reference/m2-evidence-index.md)；[计划](../plans/completed/2026-11-28-m2-domain-state-and-persistence.md) |
 | M3 | 原生双 Agent 主链与控制权协议 | 已完成（2026-11-28，G3 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | G3 |
-| M4 | 通信池、工具证据与续接组装 | 已完成（2026-11-29，G4 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M4 验证报告](../reference/m4-verification-report.md)；[证据索引](../reference/m4-evidence-index.md)；[计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md) |
-| M5 | Global Plan、批次与整体验收 | 未开始 | 未发版（`v0.0.0`） | G5 |
+| M4 | 通信池、工具证据与续接组装 | 已完成（2026-11-29，G4 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M4 验证报告](../reference/m4-verification-report.md)；[证据索引](../reference/m4-evidence-index.md)；[计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
+| M5 | Global Plan、批次与整体验收 | 已完成（2026-11-29，G5 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M5 验证报告](../reference/m5-verification-report.md)；[证据索引](../reference/m5-evidence-index.md)；[计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | M6 | 用户控制、独立审批与 Runtime 兜底 | 未开始 | 未发版（`v0.0.0`） | G6 |
 | M7 | 客户端集成、角色视图与发布包构建 | 未开始 | 未发版（`v0.0.0`） | G7 |
 | M8 | 集成回归与安全发布验收 | 未开始 | 未发版（`v0.0.0`） | G8；[AC / S](../requirements/dsh-fusion-mode-acceptance.md) 全量核对 |
@@ -95,10 +95,11 @@ flowchart TD
 - **核心任务**：实现会话级 `collab_communicate` 与 Search/Query、原生 `session/event` 自动配对与完整性/预算管理、Completion 与 Continuation 联合提交、版本失效回退 `Fresh`、Lead 修复增量补充（delta）及 System Prompt 装配；重跑双角色原生 Compaction 保留测试。
 - **退出门槛（G4）**：语义重复允许且事务去重；同响应普通工具 + `communicate` 不唤醒 Lead；跨 Lead Session（含同 Workspace）查询严格拒绝；`Continue` 有效、缺失/过期自动 `Fresh`、`pending` 拒绝、未授权拒绝；返工后生成新版 Continuation 且 Lead delta 真实注入。
 
-### M5 — Global Plan、批次与整体验收
+### M5 — Global Plan、批次与整体验收（已完成）
 - **进入条件**：通过 G3 与 G4。
 - **核心任务**：实现 Lead 创建/修订 Global Plan、Batch 委派快照、Sidekick 任务进度与局部调整、批次轻量验收（亲自修复或回交返工）与全局整体验收及最终交付说明；确保简单任务无需强建复杂 Plan，且永久无用户编辑入口。
-- **退出门槛（G5）**：在真实 Git 测试仓库上完成“两批多 Task + 故意植入错误 → 验收拒绝 → 分别测试原 Sidekick 返工与 Lead 自修复验 → 全局集成验收”闭环；进度更新不唤醒 Lead；最终由 Lead 输出交付说明。
+- **退出门槛（G5，2026-11-29 判定：PASS WITH LIMITATIONS）**：在真实 Git 测试仓库上完成“两批多 Task + 故意植入错误 → 验收拒绝 → 分别测试原 Sidekick 返工与 Lead 自修复验 → 全局集成验收”闭环；进度更新不唤醒 Lead；最终由 Lead 输出交付说明。
+- **实施结果（2026-11-29，G5 = PASS WITH LIMITATIONS）**：插件自有 Global Plan 与正式 Batch 工作流落地——Criteria 版本化，每次 Plan/Batch 修订写入不可变快照；Batch 以不可变委派快照定义并在首次委派时渲染确定性 Batch Brief；Sidekick 通过 `collab_task_progress` 维护 Task 进度且不唤醒 Lead；正式批次验收逐条核对 Criteria 结果与真实原始工具证据，证据不足或错误时持久化失败结论并保留可修复状态；Lead 可自修复并记录修复补充，或同批返工原 Sidekick 后复验；全局整体验收独立于批次通过，通过后由 Lead 输出最终交付说明；无 Plan 的简单任务走有界轻量路径；Schema v5 单调迁移新增 Plan/Batch 修订、Batch–Task 关系与验收/修复绑定，并完成 PF-05（单写者接管保守化）与 PF-06（修复补充基准绑定与完整 Payload 幂等）两项工程修复。验证：E2 `tests/native/m5-chain.spec.ts` 覆盖真实 Git 工作区两批多 Task 闭环；E3 `pnpm e2e:m5:headless` 54/54、`pnpm e2e:m5` 65/65（刷新后零模型请求、零新 Session）；E2P `pnpm e2e:m5:lock` 28/28 与 `pnpm e2e:m2` 19/19 回归通过；详见 [M5 验证报告](../reference/m5-verification-report.md) 与[证据索引](../reference/m5-evidence-index.md)。
 
 ### M6 — 用户控制、独立审批与 Runtime 兜底
 - **进入条件**：通过 G3/G4/G5，且 M1-A/B 路径可用（若某项未通，独立模块可继续推进，但不得宣称整体完成）。

@@ -38,6 +38,9 @@ Only established, relatively stable factual reference content belongs here.
 - [m4-state-schema.md](./m4-state-schema.md) — M4 collaboration state and SQLite v4 schema: the `tool_evidence` authority, the scope-bound reference contract, Continuation version relationships, activation context snapshots, and artifact storage.
 - [m4-verification-report.md](./m4-verification-report.md) — the verification report for the M4 communication pool, tool evidence, and continuation assembly: the PF-01–04 fixes, the G4-01–14 acceptance matrix, E2/E3/E2P evidence, and known limitations; the [evidence index](./m4-evidence-index.md) catalogues its reproduction commands and raw assertions.
 - [m4-evidence-index.md](./m4-evidence-index.md) — M4 reproducible commands, run ids, assertion summaries, and limitations.
+- [m5-state-schema.md](./m5-state-schema.md) — M5 collaboration state and SQLite v5 schema: Global Plan revision snapshots and task progress, batch definitions with immutable delegation snapshots, criteria and formal acceptance results, repair-supplement base binding, and migration rules.
+- [m5-verification-report.md](./m5-verification-report.md) — the verification report for the M5 Global Plan, batch workflow, and overall acceptance: the PF-05/PF-06 fixes, the G5 acceptance matrix, E2/E3/E2P evidence, and known limitations; the [evidence index](./m5-evidence-index.md) catalogues its reproduction commands and raw assertions.
+- [m5-evidence-index.md](./m5-evidence-index.md) — M5 reproducible commands, run ids, assertion summaries, and limitations.
 
 ## Naming Convention
 

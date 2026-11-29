@@ -9,7 +9,7 @@
 | 关联 | ADR-0007、ADR-0016；DEC-012、DEC-013、DEC-014、DEC-043；AC-04 |
 | 需求基线 | [REQ-006、REQ-007、REQ-015](../requirements/dsh-fusion-mode.md) |
 | 架构设计 | [ADD §4、§8.1、§10.1](../architecture/dsh-fusion-mode.md) |
-| 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md) |
+| 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 
 ## Context
