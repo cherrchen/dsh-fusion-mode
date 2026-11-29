@@ -30,6 +30,7 @@ The core test:
 - [m3-native-dual-agent-contracts.md](./m3-native-dual-agent-contracts.en.md) — non-negotiable facts of the M3 native dual-agent main chain: multi-Activation lifecycle, five handoff kinds, native resume, effect dispatch, route snapshots, schema v3 and real-Host evidence.
 - [m4-communication-evidence-continuation.md](./m4-communication-evidence-continuation.en.md) — non-negotiable facts of the M4 communication pool, tool evidence and continuation assembly: the schema v4 authority switch, occurrence identity, scope references, the two evidence axes, continuation boundaries, repair supplements and activation snapshots.
 - [m5-global-plan-batch-acceptance.md](./m5-global-plan-batch-acceptance.en.md) — non-negotiable facts of the M5 Global Plan, batch delegation snapshots, task progress, formal acceptance, Lead self-fix/same-batch rework, global acceptance, and the PF-05/PF-06 fixes: version separation, snapshot immutability, evidence qualification, idempotency, and the manual lock-cleanup boundary.
+- [m6-user-control-approval-fallback.md](./m6-user-control-approval-fallback.en.md) — non-negotiable facts of M6 user control, independent approvals and the runtime fallback: the native command seam, generation withdrawal and honest convergence, approval records and two-phase decisions, recovery cases, PF-07/PF-08 event scoping, the low-memory build and the rc.5 compatibility baseline.
 
 ## What Does Not Belong Here
 

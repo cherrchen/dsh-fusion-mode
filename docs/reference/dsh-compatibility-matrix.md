@@ -1,17 +1,20 @@
 # DSH 版本兼容矩阵
 
-> 状态：M1～M5 基线（2026-11-29）
+> 状态：M6 final closeout 基线（2026-11-29，ADR-0033）
 >
 > 本文档记录 `dsh-fusion-mode` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
 
 ## 结论
 
+> **当前合同（2026-11-29，ADR-0033）**：正式支持与最低支持版本均为精确版本 `0.2.2-rc.5`；`0.2.2-rc.1`～`0.2.2-rc.4` 已退出正式支持。下文 rc.1～rc.4 的调查、安装阻塞与历史验证记录全部保留为历史证据，不再构成当前支持承诺。
+
+
 | DSH 版本 | 角色 | 实际验证 | 结果 | 证据范围与限制 |
 | :--- | :--- | :--- | :--- | :--- |
-| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；lint / 四包 typecheck / build / M4 单元与真实 SQLite 套件（数量以 [M4 证据索引](./m4-evidence-index.md) 的 m4-unit 行为准）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19）/ M4 通信池、证据索引、续接与双角色 Compaction 见下节与 [M4 证据索引](./m4-evidence-index.md) |
-| `0.2.2-rc.1` | 最低目标兼容版本 | 在独立的 DSH `0.2.2-rc.1` 环境中执行完整 `pnpm verify:all`，并对打包产物执行 `smoke:packed` | **PASS** | lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项；真实 Web 与原生 Agent 行为仍未验证；M2～M4 完整行为矩阵未在 rc.1 重跑 |
-| 其他 `0.2.2` 版本 | 未验证 | 运行时门禁判定为 `unsupported` | **拒绝启动** | 精确 allowlist，不做范围推断 |
-| `0.2.1` 及更早 | 不支持 | 门禁拒绝 | **拒绝启动** | 低于最低目标 |
+| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；M6-Final 重新执行完整工程门禁（37 测试文件、252 passed/1 skipped、compose 32/32、pack/types/packed smoke 通过），并保留 M1～M6/M6-R/M6-S 的分层证据；历史 lint / 四包 typecheck / build / M4 单元与真实 SQLite 套件（数量以 [M4 证据索引](./m4-evidence-index.md) 的 m4-unit 行为准）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19）/ M4 通信池、证据索引、续接与双角色 Compaction 见下节与 [M4 证据索引](./m4-evidence-index.md) |
+| `0.2.2-rc.1` | 已退出正式支持的历史最低目标 | 在独立的 DSH `0.2.2-rc.1` 环境中执行完整 `pnpm verify:all`，并对打包产物执行 `smoke:packed` | **RETIRED（2026-11-29，ADR-0033）**：历史 M1～M5 曾 PASS；但 rc.1 正式开发车道受根 `devDependencies` 中未在 rc.1 发布的 `@deepseek-ai/dsh-error` 阻塞，且未完成 M1～M6 完整运行时与安全矩阵，维护者据此将其退出正式支持 | lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项；真实 Web 与原生 Agent 行为仍未验证；M2～M4 完整行为矩阵未在 rc.1 重跑 |
+| 其他未列入 allowlist 的版本 | 未验证 | 运行时门禁判定为 `unsupported` | **拒绝启动** | 精确 allowlist，不做范围推断 |
+| `0.2.2-rc.4` 及更早 | 不支持 | 门禁拒绝 | **拒绝启动** | 低于当前最低支持版本 |
 | `0.2.3-alpha.2` | 历史 P0 基线 | 早期 P0 调研与 Spike | **仅历史证据** | 不属于当前开发基线，不改变支持清单；不得把其结论当作当前版本的验证结果 |
 
 ## 环境与依赖基线
@@ -22,10 +25,10 @@
 | pnpm | `11.25.0` |
 | 验证平台 | macOS arm64、Node `24.18.0`（本地）；CI 使用 Node `24.9.0` |
 | Cordis | `4.1.0`（DSH `0.2.2` 声明 `~4.1.0`） |
-| 最低目标 DSH | `0.2.2-rc.1` |
+| 最低支持 DSH | `0.2.2-rc.5` |
 | 开发 Pin | `0.2.2-rc.5` |
-| 运行时门禁 | `packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES = ['0.2.2-rc.1', '0.2.2-rc.5']` |
-| peer 声明 | 每个 DSH peer 均为 `0.2.2-rc.1 \|\| 0.2.2-rc.5`，不写宽范围 |
+| 运行时门禁 | `packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES = ['0.2.2-rc.5']` |
+| peer 声明 | 每个 DSH peer 均为精确版本 `0.2.2-rc.5`，不写宽范围 |
 
 ## 验证方法
 
@@ -39,7 +42,7 @@ pnpm verify:all
 
 其中 `pnpm verify:all` 覆盖 lint、四包 typecheck、四包 build、单测、组合/生命周期冒烟、打包门禁与打包冒烟。
 
-### 最低版本（`0.2.2-rc.1`）
+### 历史最低目标（`0.2.2-rc.1`，已退役）
 
 在一个独立的临时目录安装 DSH `0.2.2-rc.1`，把仓库复制为该基线的工作副本（devDependencies 与 release-age 豁免改为 `0.2.2-rc.1`），然后执行完整门禁：
 
@@ -96,7 +99,7 @@ DSH_CLI=/path/to/rc1/node_modules/@deepseek-ai/dsh/lib/bin.js pnpm smoke:packed
 | 跨进程 SQLite 恢复（两个真实进程共享同一数据目录） | 已验证（进程级；不恢复 Native Agent） | `pnpm e2e:m2` 19/19（M3 复跑） |
 | 生产数据库不可用 → Fusion fail closed，非 Fusion 不受影响 | 已验证 | E1/E2 fail-closed 用例 |
 
-版本基线未改变：仍为 `0.2.2-rc.1`（最低）与 `0.2.2-rc.5`（开发 Pin）；M2 未新增 DSH peer 依赖，也未修改 allowlist。
+当时版本基线为 `0.2.2-rc.1`（历史最低目标）与 `0.2.2-rc.5`（开发 Pin）；M2 未新增 DSH peer 依赖，也未修改当时 allowlist。该基线已由 ADR-0033 替代。
 
 ## M3 原生双 Agent 主链（同一 pin，未改变 allowlist）
 
@@ -126,12 +129,28 @@ M3 未新增 DSH peer 依赖，未修改 allowlist。
 
 M4 未新增 DSH peer 依赖，未修改 allowlist；`@deepseek-ai/dsh-compaction`、`@deepseek-ai/dsh-compaction-basic`、`@deepseek-ai/dsh-token-meter` 只作为根 `devDependencies` 进入测试组合，pin 不变，`pnpm compat:check` 仍通过。M4 的运行清单、逐项断言与限制以 [M4 证据索引](./m4-evidence-index.md) 和 [M4 验证报告](./m4-verification-report.md) 为准，本文不重复抄录逐项通过数（M3 的 52/52、33/33、12/12 保留为历史基线）。
 
+
+
+## M6-S rc.1～rc.5 发布事实核验（2026-11-29）
+
+本轮使用隔离 npm cache 重新核验，排除了早期 `~/.npm/_cacache` 重命名错误造成的假阴性：当前 bundle 正式 peer 在 `0.2.2-rc.1`～`0.2.2-rc.5` 均有对应发布。E0 类型检查还确认 rc.1 已存在 M6 所需关键公开接口：`Session.snapshotEvents()/ownEvents()`、`approval/policy` override 的 `source?: 'delegation'`、命令注册 `register(definition)` 与 `remote.commands.execute(...)`。
+
+| 版本 | 正式 peer 可安装性 | 运行时必要 API | 真实验证 | 建议 |
+| :--- | :--- | :--- | :--- | :--- |
+| `0.2.2-rc.1` | npm 元数据存在；仓库 rc.1 开发车道仍被根 devDependency `@deepseek-ai/dsh-error@0.2.2-rc.1` 未发布阻塞 | 关键接口在 rc.1 类型中存在（E0） | **未完成安装/运行时矩阵** | 已退役（ADR-0033）：不作为支持版本；记录仅用于说明决策依据 |
+| `0.2.2-rc.2` | npm 元数据存在 | 未逐项差分 | 未实测 | 不扩大 allowlist |
+| `0.2.2-rc.3` | npm 元数据存在 | 未逐项差分 | 未实测 | 不扩大 allowlist |
+| `0.2.2-rc.4` | npm 元数据存在 | 未逐项差分 | 未实测 | 不扩大 allowlist |
+| `0.2.2-rc.5` | 已安装并作为开发 Pin | 已验证 | M1～M6/M6-R/M6-S 门禁与 E3 证据 | 当前唯一有完整证据的版本 |
+
+原始事实：`evidence/m6-s/compatibility/npm-peer-matrix.json`。本核验不宣称 rc.1 源码兼容等于实测通过；它是 ADR-0033 的输入事实之一。当前最低版本、allowlist 与 peerDependencies 已按 ADR-0033 调整为仅 rc.5。
+
 ## 尚未验证
 
 - Windows、Linux、SSH/WSL、multi-root 等工作区/平台差异。
 - `dsh headless` 内置应用不能承载 preset 会话（上游 `assertAdoptable` 显式拒绝）；M3/M4 以 Web profile 的真实 Host 组合 + `ctx.sessionController` 无 UI 驱动取证，未修改上游。
 - 浏览器内原生审批卡片跨会话聚合、自绘角色视图与整体 Stop 控件（M6/M7）；真实模型 E4 未授权（M9）。
-- PTC 的 `workspace-write`/沙箱强制路径（宿主嵌套沙箱限制；需非嵌套环境重跑）。
+- PTC `workspace-write` 在 Windows/Linux/SSH/WSL 等平台的强制路径；macOS arm64 非嵌套证据已在 M6-S 取得。
 - 原生历史回填：rc.5 工作区未装配 `ctx.sessionQuery` 具体实现，M4 只恢复已持久化证据，不宣称全量回填。
 - 真实 Web Host 的原生 Compaction 触发路径：M4 只在 E2 testkit 组合中真实触发，Host 侧路径未取证。
 - 证据查询路径的超大载荷尚未自动外置到 Artifact（超限以 `EVIDENCE_BUDGET_EXCEEDED` 明确拒绝）。
@@ -142,7 +161,7 @@ M4 未新增 DSH peer 依赖，未修改 allowlist；`@deepseek-ai/dsh-compactio
 ## 维护规则
 
 - 版本差异只放在 `packages/host/src/compat/`；业务代码不做版本判断。
-- 提升支持版本必须同时更新：`SUPPORTED_DSH_RELEASES`、`packages/bundle/package.json` 的每个 DSH peer、根 `devDependencies` 的开发 Pin、`pnpm-workspace.yaml` 的 release-age 豁免，以及本矩阵。`pnpm compat:check` 在漂移时失败。
+- 提升支持版本是人工决策，必须同时更新：`SUPPORTED_DSH_RELEASES`、`packages/bundle/package.json` 的每个 DSH peer、根 `devDependencies` 的开发 Pin、`pnpm-workspace.yaml` 的 release-age 豁免、CI/Release 合同以及本矩阵，并新增 ADR。`pnpm compat:check` 在漂移时失败。
 - 未实测的版本不得仅因“版本号满足下限”而加入 allowlist；升级车道的绿灯只是“可以支持”的证据，不是授权。
 ## M5 计划、批次与验收（同一 pin，未改变 allowlist）
 
@@ -155,4 +174,4 @@ M4 未新增 DSH peer 依赖，未修改 allowlist；`@deepseek-ai/dsh-compactio
 | 单写者锁保守接管（不自动 reap 已存在 takeover；清理前复核） | 已验证 | `tests/unit/m4-pf.spec.ts` 12/12；`pnpm e2e:m5:lock` 28/28；`pnpm e2e:m2` 19/19 |
 | 只读投影 `FusionModeView.plan`（无写入入口、刷新零副作用） | 已验证 | E3 Web 刷新前后 0 新请求 / 0 新 Session、截图与 DOM 文本 |
 
-版本基线未改变：仍为 `0.2.2-rc.1`（最低）与 `0.2.2-rc.5`（开发 Pin）；M5 未新增 DSH peer 依赖，也未修改 allowlist。真实 Provider（E4）仍未授权。
+当时版本基线为 `0.2.2-rc.1`（历史最低目标）与 `0.2.2-rc.5`（开发 Pin）；M5 未新增 DSH peer 依赖，也未修改当时 allowlist。该基线已由 ADR-0033 替代。真实 Provider（E4）仍未授权。

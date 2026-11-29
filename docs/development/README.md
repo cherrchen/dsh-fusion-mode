@@ -6,6 +6,8 @@
 
 </div>
 
+- [构建与发布流水线（低内存）](./build-pipeline.md)：JS Bundling + 模块化 tsc 声明装配、串行低内存构建、声明闭包与独立消费者类型门禁。
+
 ## 这里存放什么
 
 - 环境搭建（environment setup）；

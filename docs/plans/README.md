@@ -55,6 +55,7 @@ completed：
 - [2026-11-28-m3-native-dual-agent-core.md](./completed/2026-11-28-m3-native-dual-agent-core.md) — M3：原生双 Agent 主链与控制权协议，Batch/Sidekick 生命周期、五类 Handoff、同批原生 resume、独立路由、统一 Effect Dispatch、Schema v3 与单写者锁、G3 验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-29-m4-communication-evidence-continuation.md](./completed/2026-11-29-m4-communication-evidence-continuation.md) — M4：通信池 Search/Query、原始工具证据索引、Continuation 联合提交与版本解析、Lead 修复补充与激活上下文快照、双角色 Compaction 验证（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-29-m5-global-plan-batch-acceptance.md](./completed/2026-11-29-m5-global-plan-batch-acceptance.md) — M5：Global Plan、批次工作流与整体验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-29-m6-user-control-approval-runtime-fallback.md](./completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) — M6：用户控制（Stop/Pause/Steering）、独立审批安全、保守恢复与事件驱动 Runtime 兜底、低内存构建与 DSH `0.2.2-rc.5` 兼容基线，以及 G6 验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 
 ## 推荐命名
 

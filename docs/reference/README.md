@@ -27,7 +27,7 @@
 
 ## 当前状态
 
-- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — DSH `0.2.2-rc.1` / `0.2.2-rc.5` 的实际验证结果、环境基线与未验证范围。
+- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — DSH `0.2.2-rc.5` 当前支持合同、rc.1～rc.4 退休历史、实际验证结果与未验证范围。
 - [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — 需求（REQ）、决策（DEC）、开放问题（OQ）、里程碑（M1～M9）与验收（AC / S）的端到端追踪矩阵；条目正文分散在需求基线、决策基线与验收标准中。
 - [m1-verification-report.md](./m1-verification-report.md) — M1 原生集成与独立 Fusion Mode 的验证报告：M1-A～D 判定、门禁结果、证据与已知限制；[证据索引](./m1-evidence-index.md) 为其可复现命令与原始断言目录。
 - [m2-state-schema.md](./m2-state-schema.md) — M2 领域状态、SQLite v2 Schema、身份/授权合同、执行与 Handoff 状态机、事务边界与恢复矩阵。
@@ -41,6 +41,9 @@
 - [m5-state-schema.md](./m5-state-schema.md) — M5 协作状态与 SQLite v5 Schema：Global Plan 修订快照与 Task 进度、Batch 定义与不可变委派快照、Criteria 与正式验收结果、修复补充基准绑定与迁移规则。
 - [m5-verification-report.md](./m5-verification-report.md) — M5 Global Plan、批次工作流与整体验收的验证报告：PF-05/PF-06 修复、G5 验收矩阵、E2/E3/E2P 证据与已知限制；[证据索引](./m5-evidence-index.md) 为其复现命令与原始断言目录。
 - [m5-evidence-index.md](./m5-evidence-index.md) — M5 可复现命令、run-id、断言摘要与限制。
+- [m6-state-schema.md](./m6-state-schema.md) — M6 协作状态与 SQLite v6 Schema：控制命令、审批、Steering、Recovery Case、Runtime Intervention 与收敛合同。
+- [m6-verification-report.md](./m6-verification-report.md) — M6 用户控制、独立审批与 Runtime 兜底的最终验证报告：FC-01～06、G6-01～15 验收矩阵、M6/M6-R/M6-S/M6-Final 证据与限制；[证据索引](./m6-evidence-index.md) 为复现命令与原始断言目录。
+- [m6-evidence-index.md](./m6-evidence-index.md) — M6/M6-R/M6-S/M6-Final 可复现命令、run-id、断言摘要与证据边界。
 
 ## 推荐命名
 

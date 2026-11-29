@@ -47,7 +47,15 @@ Architecture Decision Records（ADR），用于记录重要架构与工程决策
 - [ADR-0023-criteria-evidence-and-formal-acceptance.md](./ADR-0023-criteria-evidence-and-formal-acceptance.md) — Criteria 证据资格与正式批次验收：Lead-only 验收逐条回答快照 Criterion，Runtime 校验结果全集、同域工作类工具证据与完整性；fail 持久化且保留 Sidekick，pass 单事务提交并绑定 Plan/Batch revision（M5）。
 - [ADR-0024-lead-self-fix-rework-and-global-acceptance.md](./ADR-0024-lead-self-fix-rework-and-global-acceptance.md) — Lead 自修复、同批返工与全局整体验收：失败可先持久化再由 Lead 自修或同批 rework 原 Sidekick，二者都不自动验收；collab_global_accept 独立于批次通过，collab_task_complete 收敛，最终交付由 Lead 输出（M5）。
 - [ADR-0025-single-writer-takeover-and-repair-binding.md](./ADR-0025-single-writer-takeover-and-repair-binding.md) — 单写者锁接管保守化与修复补充业务绑定：PF-05 已存在 takeover 标记永不自动接管、陈旧主锁删除前复核 pid/nonce；PF-06 修复补充绑定 Batch/UserTask/当前发布 Continuation 版本并按完整 payload 幂等；取代 ADR-0019 Decision 9–11（M5）。
-- 实施期其余架构决策（Runtime 兜底、客户端角色视图、打包发布等）仍未冻结；计划与编号映射见[路线图](../roadmap/README.md)。
+- [ADR-0026-user-control-seam-and-approval-holding.md](./ADR-0026-user-control-seam-and-approval-holding.md) — 用户控制复用原生命令注册表（`ctx.commands` + `remote.commands.execute`）；Sidekick 审批由 Host 在 `approval/request` waterfall 上持有并以可信决议结算；不新增 Remote endpoint（M6）。
+- [ADR-0027-control-convergence-and-steering.md](./ADR-0027-control-convergence-and-steering.md) — Stop/Pause/Steering 共用一个代际撤回事务；Stop 永久 Latch、Pause 可逆；原生收敛作为独立维度诚实报告（M6）。
+- [ADR-0028-sidekick-approval-records-and-trusted-decisions.md](./ADR-0028-sidekick-approval-records-and-trusted-decisions.md) — 审批关联身份、两阶段可信决议（CAS/幂等/错域）、原生结算与重启不重放（M6）。
+- [ADR-0029-criterion-reverification-and-event-scoping.md](./ADR-0029-criterion-reverification-and-event-scoping.md) — Criterion 级复验边界与调用发生新鲜度（PF-07）；Fusion 证据/检测流只消费可信作用域事件（PF-08）。
+- [ADR-0030-conservative-recovery-cases-and-confirmation.md](./ADR-0030-conservative-recovery-cases-and-confirmation.md) — 启动恢复后把不确定域 Case 化、经可信控制确认；不重放旧 Effect、不解除 Stop Latch、不把未知改写为 confirmed（M6）。
+- [ADR-0031-runtime-fallback-and-recovery-wiring.md](./ADR-0031-runtime-fallback-and-recovery-wiring.md) — 事件驱动 Runtime 兜底：故障分类、保守等价失败提醒（注入下一次正常请求）、客观 Forced Handoff、Ping-Pong 防护与用户控制优先（M6；阈值校准留待 M9）。
+- [ADR-0032-low-memory-modular-declarations.md](./ADR-0032-low-memory-modular-declarations.md) — 低内存构建——模块化声明装配替代 DTS Bundling：JS Bundling + 模块化 tsc 声明装配、串行低内存调度、声明闭包与 `types:packed` 独立消费者门禁，拒绝声明 Bundler 与提高内存（M6-R）。
+- [ADR-0033-dsh-rc5-minimum-compatibility-baseline.md](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md) — 正式最低兼容基线提升为精确版本 `0.2.2-rc.5`；rc.1～rc.4 退出正式支持但历史证据保留；严格 allowlist 与升级车道继续 fail-closed（M6 收尾）。
+- 实施期其余架构决策（客户端角色视图、正式审批/恢复 UI 等）仍未冻结；计划与编号映射见[路线图](../roadmap/README.md)。
 
 不要提前创建空的 ADR 文件；仅在做出真实决策时新增。
 

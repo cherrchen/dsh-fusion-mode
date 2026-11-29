@@ -14,8 +14,8 @@
 
 ## 项目状态
 
-- **当前阶段**：文档基线、工程初始化、**M1（2026-11-28）**、**M2（2026-11-28）**、**M3（2026-11-28）**、**M4（2026-11-29）** 与 **M5（2026-11-29）** 已完成：四包 pnpm workspace、单一发布包、DSH `0.2.2` 基线与生命周期冒烟就绪；独立 `Fusion` 模式（原生 agent preset）与 PTC 工具调用集成落地；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威（v2 领域 Schema、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复）；M3 交付原生双 Agent 主链、同批原生恢复与 Schema v3；M4 交付通信池 Search/Query、原始工具证据索引（Schema v4 `tool_evidence`）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction，并修复四项 M3 遗留问题，G4 通过（含明示限制）；M5 交付插件自有的 Global Plan 与版本化 Criteria（不可变 Plan/Batch 修订快照）、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收（失败可持久化）、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复，G5 通过（含明示限制）。M6（用户控制、独立审批与 Runtime 兜底）是下一阶段；完整协作行为仍在 M6～M9；仓库版本仍为 `v0.0.0`（未发版）。
-- **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
+- **当前阶段**：文档基线、工程初始化与 **M1～M6** 已完成。M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。**G6 = PASS WITH LIMITATIONS，M6 = COMPLETED，Commit Readiness = READY，M7 Readiness = READY**。剩余限制归属明确：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型行为与 Runtime 阈值校准属 M9/OQ-025；真实 Provider E4 未授权且不是 G6 阻塞项。仓库版本仍为 `v0.0.0`（未发版）。
+- **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
 ## 进度总账
@@ -29,8 +29,8 @@
 | M3 | 原生双 Agent 主链与控制权协议 | 已完成（2026-11-28，G3 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | G3 |
 | M4 | 通信池、工具证据与续接组装 | 已完成（2026-11-29，G4 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M4 验证报告](../reference/m4-verification-report.md)；[证据索引](../reference/m4-evidence-index.md)；[计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | M5 | Global Plan、批次与整体验收 | 已完成（2026-11-29，G5 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M5 验证报告](../reference/m5-verification-report.md)；[证据索引](../reference/m5-evidence-index.md)；[计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
-| M6 | 用户控制、独立审批与 Runtime 兜底 | 未开始 | 未发版（`v0.0.0`） | G6 |
-| M7 | 客户端集成、角色视图与发布包构建 | 未开始 | 未发版（`v0.0.0`） | G7 |
+| M6 | 用户控制、独立审批与 Runtime 兜底 | 已完成（2026-11-29，G6 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M6 验证报告](../reference/m6-verification-report.md)；[证据索引](../reference/m6-evidence-index.md)；[计划](../plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) |
+| M7 | 客户端集成、角色视图与发布包构建 | 未开始（进入条件 READY） | 未发版（`v0.0.0`） | G7 |
 | M8 | 集成回归与安全发布验收 | 未开始 | 未发版（`v0.0.0`） | G8；[AC / S](../requirements/dsh-fusion-mode-acceptance.md) 全量核对 |
 | M9 | 真实模型基准与阈值校准（独立授权） | 未开始（待独立授权） | 未发版（`v0.0.0`） | G9 |
 
@@ -63,7 +63,7 @@ flowchart TD
 > **推进策略**：主线推荐按依赖顺序串行推进，确保接口合同清晰稳定。**M1 阶段必须优先跑通四个高风险技术验证（Spike）**，避免开发到中后期才发现原生接口不可用。**M9（真实模型基准测试）** 可在 M6 完成适用安全门槛并获得独立预算授权后，与 M7/M8 并行开展；不得因等待真实模型预算而阻塞不涉及收费请求的独立工程模块，但未完成真实模型烟雾测试与授权前，不宣称任何性能收益或满足完整发布条件。
 
 ### M1 — 原生接口合同、独立 Fusion Mode、PTC 集成与风险 Spike（已完成）
-- **进入条件**：完成架构评审，确认 DSH `0.2.2-rc.5` 开发基线（最低 `0.2.2-rc.1`）与代码仓库位置。
+- **进入条件**：完成架构评审，确认 DSH `0.2.2-rc.5` 开发基线（最低支持版本 `0.2.2-rc.5`）与代码仓库位置。
 - **核心任务**：锁定 Node/pnpm、peer 依赖与许可证；搭建 `contracts`/`host`/`client`/`bundle` 工作区与测试运行器；完成下述**基础工程任务**与四个最小验证实验（每个实验须附源码引用、真实断言与可复现结果）。基础工程任务编号不占用 M1-A～D。
 
 | 基础工程任务 | 目标 | 退出证据 |
@@ -100,14 +100,15 @@ flowchart TD
 - **核心任务**：实现 Lead 创建/修订 Global Plan、Batch 委派快照、Sidekick 任务进度与局部调整、批次轻量验收（亲自修复或回交返工）与全局整体验收及最终交付说明；确保简单任务无需强建复杂 Plan，且永久无用户编辑入口。
 - **退出门槛（G5，2026-11-29 判定：PASS WITH LIMITATIONS）**：在真实 Git 测试仓库上完成“两批多 Task + 故意植入错误 → 验收拒绝 → 分别测试原 Sidekick 返工与 Lead 自修复验 → 全局集成验收”闭环；进度更新不唤醒 Lead；最终由 Lead 输出交付说明。
 - **实施结果（2026-11-29，G5 = PASS WITH LIMITATIONS）**：插件自有 Global Plan 与正式 Batch 工作流落地——Criteria 版本化，每次 Plan/Batch 修订写入不可变快照；Batch 以不可变委派快照定义并在首次委派时渲染确定性 Batch Brief；Sidekick 通过 `collab_task_progress` 维护 Task 进度且不唤醒 Lead；正式批次验收逐条核对 Criteria 结果与真实原始工具证据，证据不足或错误时持久化失败结论并保留可修复状态；Lead 可自修复并记录修复补充，或同批返工原 Sidekick 后复验；全局整体验收独立于批次通过，通过后由 Lead 输出最终交付说明；无 Plan 的简单任务走有界轻量路径；Schema v5 单调迁移新增 Plan/Batch 修订、Batch–Task 关系与验收/修复绑定，并完成 PF-05（单写者接管保守化）与 PF-06（修复补充基准绑定与完整 Payload 幂等）两项工程修复。验证：E2 `tests/native/m5-chain.spec.ts` 覆盖真实 Git 工作区两批多 Task 闭环；E3 `pnpm e2e:m5:headless` 54/54、`pnpm e2e:m5` 65/65（刷新后零模型请求、零新 Session）；E2P `pnpm e2e:m5:lock` 28/28 与 `pnpm e2e:m2` 19/19 回归通过；详见 [M5 验证报告](../reference/m5-verification-report.md) 与[证据索引](../reference/m5-evidence-index.md)。
+- **实施结果（2026-11-29，G6 = PASS WITH LIMITATIONS）**：M6 用户控制、独立审批、Stop/Pause/Steering、Recovery Case 与 Runtime 兜底均完成；M6-R 解除低内存声明构建阻塞；M6-S 取得非嵌套 macOS `workspace-write` 44/44、Pause/Resume 41/41 等安全证据；M6-Final 将兼容基线收敛为 rc.5，证明审批策略保护不覆盖更新的用户限制、非 Fusion 原生审批不被接管、重启后旧 Approval 明确不可结算。最终门禁 `verify:all` exit 0（37 测试文件，252 passed / 1 skipped），新鲜 allow/deny/restart 为 36/36、38/38、39/39。详见 [M6 验证报告](../reference/m6-verification-report.md) 与[证据索引](../reference/m6-evidence-index.md)。
 
 ### M6 — 用户控制、独立审批与 Runtime 兜底
 - **进入条件**：通过 G3/G4/G5，且 M1-A/B 路径可用（若某项未通，独立模块可继续推进，但不得宣称整体完成）。
 - **核心任务**：实现用户整体 Stop、暂停、中途纠正（同批修订或废弃新建）、`epoch` 失效与审批取消、Sidekick 独立审批 Remote 结算、保守恢复确认与事件驱动 Runtime 兜底（异常退出处理、保守等价失败提醒、Ping-Pong 防护与客观 `forced` 交接）。
-- **退出门槛（G6）**：真实 Web 端核心 Stop、独立审批、中途纠正与安全负例全部通过；若独立审批仍受上游接口阻塞，须在提交上游 ADR/补丁评审后再关闭 G6。
+- **退出门槛（G6，2026-11-29 判定：PASS WITH LIMITATIONS）**：真实 Web 端核心 Stop、独立审批、中途纠正与安全负例已通过；重启后旧 Approval 明确不可结算，非 Fusion 审批保持原生路径，macOS 原生 Sandbox 强制证据有效。限制：M7 正式 UI、M8 其他平台 Sandbox、M9 真实模型校准。
 
 ### M7 — 客户端集成、角色视图与发布包构建
-- **进入条件**：通过 G6（或明确分支集成，未过 G6 前仅测试不涉及审批与真实任务的 UI 能力）。
+- **进入条件**：G6 已通过（PASS WITH LIMITATIONS），M7 Readiness = READY。
 - **核心任务**：实现 Session Projection 与 Remote、Lead/Sidekick 分离输出流与视觉活动状态、Sidekick 独立审批面板、整体 Stop 控件、模型对配置与断线重连；构建发布候选安装包并在干净 profile 下验证安装、禁用与卸载回归。
 - **退出门槛（G7）**：真实浏览器中角色活动/等待审批/停止状态与 Host 事件严格一致；刷新与重连不触发模型请求；无源码硬编码绝对路径；已卸载插件不残留后台运行。
 

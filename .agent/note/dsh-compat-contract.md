@@ -12,7 +12,7 @@
 
 `packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES`。它、每个 `@deepseek-ai/dsh*` 的 `peerDependencies`（`a || b` 精确或）、`devDependencies` 的开发 pin、以及 `node_modules` 实际安装的树，**四处必须一致**；`pnpm compat:check`（`scripts/check-dsh-compat.mjs`）在漂移时失败，CI 把它放在 lint 之前。
 
-当前 allowlist 为 `['0.2.2-rc.1', '0.2.2-rc.5']`：`0.2.2-rc.1` 是最低目标（仅打包产物的安装/加载/禁用/卸载冒烟），`0.2.2-rc.5` 是开发 Pin（完整矩阵）。Node 下限 `>=24.9.0`，Cordis `4.1.0`。证据与限制见 [`docs/reference/dsh-compatibility-matrix.md`](../../docs/reference/dsh-compatibility-matrix.md)。
+当前 allowlist 为 `['0.2.2-rc.5']`：`0.2.2-rc.5` 既是最低支持版本也是开发 Pin（完整矩阵）；rc.1～rc.4 已退出正式支持，历史调查保留。Node 下限 `>=24.9.0`，Cordis `4.1.0`。证据与限制见 [`docs/reference/dsh-compatibility-matrix.md`](../../docs/reference/dsh-compatibility-matrix.md)。
 
 ## 门禁对测试的影响
 

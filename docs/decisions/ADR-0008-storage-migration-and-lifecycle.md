@@ -29,7 +29,7 @@ M1-D 用一个占位数据库验证了 `node:sqlite`、`schema_migrations`、WAL
 - **复用 v1 编号改写 Schema**：会让既有 M1 数据库被误读为新结构；否决。
 - **删除旧库重新初始化**：丢失 M1 证据；否决。
 - **按 Workspace/时间推断旧证据归属**：无可靠证据，且会违反永久隔离；否决。
-- **使用 `dsh-storage-domain` 承载迁移**：该抽象没有迁移执行器与跨表事务（见 [存储调查](../../evidence/m2/e0/storage-investigation.md)）；否决。
+- **使用 `dsh-storage-domain` 承载迁移**：该抽象没有迁移执行器与跨表事务（见 `evidence/m2/e0/storage-investigation.md`（原始调查记录，写入 Git 忽略的 `evidence/` 树；关键结论已内联））；否决。
 - **分布式租约 / 多写者**：超出单 Host 假设且无收益；否决。
 
 ## Consequences

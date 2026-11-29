@@ -6,7 +6,7 @@
 
 </div>
 
-该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化、**M1**、**M2**、**M3**、**M4** 与 **M5** 已完成：M1 验证了独立 Fusion preset 与原生 PTC 集成；M2 落地了以 Lead Session 为作用域的私有 SQLite 领域状态、事务/命令队列、Handoff/Effect Journal、幂等与保守恢复；M3 落地了原生双 Agent 主链、同批原生恢复与 Schema v3；M4 落地了通信池 Search/Query、原始工具证据索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction，并以 G4 通过（含明示限制）；M5 落地了插件自有的 Global Plan、版本化 Criteria 与不可变 Plan/Batch 修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收（失败可持久化）、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收与简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复，并以 G5 通过（含明示限制）。M6～M9 的架构、接口与业务规则仍是目标设计，须在锁定的 DSH 源码上继续验证。
+该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化与 **M1～M6** 已完成：M1～M5 分别交付原生集成、持久化、双 Agent 主链、通信/证据/续接与 Global Plan/Batch 验收；M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据。G6 = PASS WITH LIMITATIONS；正式审批/恢复 UI 属 M7，其他平台 Sandbox 覆盖属 M8，真实模型校准属 M9。
 
 ## 文档地图
 
@@ -37,9 +37,13 @@
 | M4 验证报告与证据索引 | [`reference/m4-verification-report.md`](./reference/m4-verification-report.md) / [`reference/m4-evidence-index.md`](./reference/m4-evidence-index.md) |
 | M5 状态、SQLite v5 Schema 与 Plan/Batch/验收合同 | [`reference/m5-state-schema.md`](./reference/m5-state-schema.md) |
 | M5 验证报告与证据索引 | [`reference/m5-verification-report.md`](./reference/m5-verification-report.md) / [`reference/m5-evidence-index.md`](./reference/m5-evidence-index.md) |
+| M6 状态、控制/审批 Schema 与收敛合同 | [`reference/m6-state-schema.md`](./reference/m6-state-schema.md) |
+| M6 验证报告与证据索引 | [`reference/m6-verification-report.md`](./reference/m6-verification-report.md) / [`reference/m6-evidence-index.md`](./reference/m6-evidence-index.md) |
+| M6 实施计划 | [`plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md`](./plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) |
 | DSH 版本兼容矩阵 | [`reference/dsh-compatibility-matrix.md`](./reference/dsh-compatibility-matrix.md) |
 | 需求、决策与里程碑追踪矩阵 | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | 实施与验证工作流 | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
+| 构建与发布流水线（低内存声明装配） | [`development/build-pipeline.md`](./development/build-pipeline.md) |
 | 文档迁移记录 | [`plans/completed/2026-11-28-docs-migration.md`](./plans/completed/2026-11-28-docs-migration.md) |
 
 ## 建议阅读顺序
@@ -48,8 +52,8 @@
 
 ## 当前边界与状态
 
-- **技术基线**：最低目标 DSH `0.2.2-rc.1`，开发 Pin `0.2.2-rc.5`；工程结构为 `contracts` / `host` / `client` / `bundle` 四包 pnpm workspace，对外只发布 `dsh-fusion-mode`。已验证范围、证据与限制见[版本兼容矩阵](./reference/dsh-compatibility-matrix.md)。文档中的插件工具名、TypeScript 类型与数据库表结构是工程设计合同，并非 DSH 官方内置 API 签名，实现前须在锁定源码上验证。
-- **已验证与未验证边界**：M1 已实测独立 Fusion preset、原生 PTC 工具面、Sidekick 审批（原生 `ask` 恢复）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止；M2 已实测领域事务权威、迁移/故障注入、Session 隔离、幂等与跨进程恢复；M3 已实测原生双 Agent 主链、多 Activation、五类 Handoff、独立路由与单写者锁；M4 已实测通信池 Search/Query、原始工具证据索引、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction；M5 已实测插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。仍未验证/未实现：用户控制与 Runtime 兜底、审批产品化、正式 UI、真实模型行为（M6～M9）。
+- **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`；工程结构为 `contracts` / `host` / `client` / `bundle` 四包 pnpm workspace，对外只发布 `dsh-fusion-mode`。已验证范围、证据与限制见[版本兼容矩阵](./reference/dsh-compatibility-matrix.md)。文档中的插件工具名、TypeScript 类型与数据库表结构是工程设计合同，并非 DSH 官方内置 API 签名，实现前须在锁定源码上验证。
+- **已验证与未验证边界**：M1 已实测独立 Fusion preset、原生 PTC 工具面、Sidekick 审批（原生 `ask` 恢复）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止；M2 已实测领域事务权威、迁移/故障注入、Session 隔离、幂等与跨进程恢复；M3 已实测原生双 Agent 主链、多 Activation、五类 Handoff、独立路由与单写者锁；M4 已实测通信池 Search/Query、原始工具证据索引、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction；M5 已实测插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。仍未验证/未实现：审批产品化正式 UI、其他平台 Sandbox 覆盖、发布级安全验收、真实模型行为（M7～M9）。
 - **待立项确认事项**：仓库实际可用性、各模块负责人、UI 最终布局与只读计划展示策略、历史数据留存期限、真实模型测试预算与发布支持矩阵。
 - **不修改上游**：本项目的全部产物为外部 DSH 插件/bundle，不得修改 `deepseek-harness` 仓库中的任何包。
 

@@ -10,7 +10,7 @@
 | 验收标准 | [../requirements/dsh-fusion-mode-acceptance.md](../requirements/dsh-fusion-mode-acceptance.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
-| 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低 `0.2.2-rc.1`）与前期原生接口调研结果 |
+| 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低支持版本同为 rc.5）与前期原生接口调研结果 |
 | 文档状态 | 工程架构设计稿 + M1～M4 实测合同；已实现部分以 [M1 验证报告](../reference/m1-verification-report.md)、[M2 验证报告](../reference/m2-verification-report.md)、[M3 验证报告](../reference/m3-verification-report.md) 与 [M4 验证报告](../reference/m4-verification-report.md) 为准，未验证项仍是设计目标 |
 
 ---
@@ -1117,3 +1117,53 @@ M4 已于 2026-11-29 完成，实际形态见 §16。
 - §6.1 状态机的 Batch/Plan 实际转移以 `packages/contracts/src/lifecycle.ts` 与 §17 为准。
 - §10.1 的工具状态与输入合同以本节与实现为准；`collab_interrupt` 等 M6 工具仍未注册。
 - §12.1 的 Runtime 兜底（停滞检测、Ping-Pong 防护、Forced Handoff）仍属 M6，M5 不实现。
+
+
+## 18. M6 as-built：用户控制、独立审批与确定性 Runtime 兜底
+
+> 本节记录 M6（2026-11-29，G6 = PASS WITH LIMITATIONS）的实际交付形态。产品决策见 [ADR-0026](../decisions/ADR-0026-user-control-seam-and-approval-holding.md)～[ADR-0031](../decisions/ADR-0031-runtime-fallback-and-recovery-wiring.md)，状态合同见 [M6 状态参考](../reference/m6-state-schema.md)，验证见 [M6 验证报告](../reference/m6-verification-report.md)。
+
+### 18.1 真实 Web 用户控制接缝
+
+- 控制通道复用 rc.5 公开的原生命令注册表：Host 注册 `/fusion`（`status|stop|pause|resume|approve <id>|deny <id>|recover <caseId>`），客户端用既有 `ctx.remote.commands.execute` 提交；命令以 `command/run {source:{kind:'user'}}` 审计、不进入模型上下文、不产生模型请求。
+- 信任来自 Host 解析的 `Agent`（`preset=fusion`、无 parent、已是本域 Lead 绑定），客户端 `sessionId` 仅定位；不新增 Remote endpoint / forwarded 事件 / HTTP 路由 / RPC 前缀。
+- Sidekick 审批由 Host 在原生 `approval/request` waterfall 上 `prepend` 持有（`approvalBridge:'hold'`），写入正式关联记录；用户以 `/fusion approve|deny` 决议，Host 校验后在安全边界调用原生 settle。原生 ApprovalService/Sandbox 仍是唯一执行权威。
+
+### 18.2 Stop / Pause / Steering 与收敛
+
+- `withdrawGenerationTx` 是三种控制动作共用的代际撤回：拒绝未提交 Handoff、取消 prepared/starting Activation、started→`uncertain`、intended Effect→failed、sent Effect→uncertain；Stop 另终止 UserTask/Batch/Sidekick 身份并撤销 Continuation，Pause/Steering 只把开放 Batch 置 `interrupted`、Sidekick 绑定置 `retained`。
+- `CollaborationRecord.convergence`（`idle|cancel-requested|settled|uncertain`）与相位分离：相位表达控制动作已生效，收敛只在真实 Activation 结束事件计数为零时置 `settled`，否则保持请求中或显式 `uncertain`；不使用固定 sleep 证明安全。
+- Steering 属于同一 UserTask：单调 ordinal、epoch 递增、相位 `interrupting`、owner 交回 Lead；收敛后回 `lead-active`。中断期间 Lead 可执行业务工具但禁止新 Handoff；Batch 为 `interrupted` 时允许 `return_to_batch`/`rework` 恢复原 Sidekick Session（新 Activation/Epoch，Session 与 Batch ID 不变）。
+- Pause 是可逆 Latch（`/fusion resume` 复位）；Stop 永久 Latch，Pause/Resume/Recovery 一律拒绝。
+
+### 18.3 独立审批与可信决议
+
+- `approvals` 行记录 approval ID、native request 身份、source Session/Role、Activation、Batch/UserTask、Epoch、Operation Fingerprint、工具名、状态时间与决议 Command ID；数据库状态不是授权令牌。
+- 决议两阶段：`beginApprovalDecision` 校验域/角色/Approval 状态/用户所见的 State 与 Epoch/未冻结并经 Journal 后置 `resolving`；原生 settle 在事务外；`finishApprovalDecision` 依据原生结果写 `allowed`/`denied`。错域、旧代际、已决、同 Command 不同 Payload 均拒绝。
+- 审批策略保护：只为本 delegation 新建的 Sidekick、且该 Session 最新 `approval/policy` 事件证明 `never` 来源为 `delegation` 时恢复 `ask`；用户后续限制不会被旧 delegation 事件覆盖，Resume 路径不重写策略；ApprovalService 缺失、来源不可证明或恢复失败时域记录 `approvalChannel=unavailable` 并在 `/fusion status` 显式报告，不假设审批可用。
+
+### 18.4 确定性 Runtime 兜底（M6-F）
+
+- 模块 `packages/host/src/fallback/`：`ScopedFailureDetector`（工具名 + 规范化参数指纹 + 稳定错误签名 + Batch/Activation，作用域隔离、有界窗口、每 scope 只提醒一次）、`HandoffOscillationDetector`（escalate→return 同一阻塞指纹计为一次 cycle）、`classifyFault`（用户控制/审批等待优先，网络/限流/预算/Compaction 与无解释异常结束分流，用户控制与审批等待永不当作认知停滞）、`buildForcedHandoffText`（只含客观触发事实与检索入口）。
+- 提醒机制：仅在**下一次正常原生请求**中以 scoped `systemPrompt` section 注入一次（provider 读取后清空），不创建模型请求、不改固定前缀、不重复注入。
+- Forced Handoff：仅在 Sidekick 异常结束且无合法 Handoff、且分类为 `abnormal-end` 时自动发生；在异常结束事务内写 `kind='forced'` Handoff + 交付 Effect + Intervention，随后由既有报告投递唤醒 Lead。报告只含触发类型、原生结束原因、错误签名、Batch/Activation 身份与证据检索入口；不伪造 Completion、不产生 Continuation、不自动验收、不唤醒源 Sidekick。
+- Ping-Pong 防护：`observe → nudge → suspend`；同一阻塞反复 cycle 时先提醒 Lead，超过阈值后以显式 Pause 暂停协作域并记录 `suspend` 干预，不无限唤醒。
+- 阈值全部为服务行 `fallback` 配置（默认保守值），真实模型校准仍属 M9/OQ-025；默认 `nudgeEnabled=true`。
+
+### 18.5 保守恢复（M6-E）
+
+- 启动恢复在既有 `recovery.ts` 之上补齐 `convergence`：uncertain 域显式 `uncertain`，已请求取消且成功收敛的域置 `settled`；Service 在恢复后为每个 uncertain 域打开 Recovery Case（客观摘要、无自动恢复）。
+- 用户确认走可信控制路径（`/fusion recover <caseId>`）：精确 StateVersion、Stop 优先、不重放旧 Effect、不把未知改写为 confirmed；确认后域回到合法 Lead 代际。原生 Session 历史不自动回放；rc.5 的 `ctx.sessionQuery` 已在 base profile 可用，接入其存在性核验属后续工作。
+- E2 证据：`tests/native/m6-recovery.spec.ts`（sent-without-receipt 崩溃态 → 新进程冻结、开 Case、零模型请求、确认后不回放）。
+
+### 18.6 Schema v6 与验证
+
+- Schema v6 详见 [M6 状态参考](../reference/m6-state-schema.md)：`collaborations` +4 列、`approvals` +7 列、新增 `control_commands`/`steering_records`/`recovery_cases`/`runtime_interventions`。
+- 验证：E1/E2 覆盖控制、审批、恢复、Runtime fallback、PF-07/PF-08；M6-Final 新增审批策略来源负例与非 Fusion 原生审批对照；E2P 锁与真实 SIGKILL 崩溃恢复通过；真实 Web 覆盖 allow/deny/Stop/Steering/Pause/Stop-active/Restart/Abandon，macOS 非嵌套 Sandbox 44/44。M6-Final `verify:all` exit 0（37 测试文件，252 passed / 1 skipped），新鲜 allow/deny/restart 为 36/36、38/38、39/39。
+- **保留限制**：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型阈值校准属 M9/OQ-025。
+
+### 18.7 与早期正文的差异清单
+
+- §6.1 的 `paused`/`interrupting` 现由 `convergence` 细分；`Stopping → Uncertain` 的具体判定以 §18.2 与 ADR-0027 为准。
+- §10.1 的 `collab_interrupt` 仍未注册：M6 的中断由可信用户控制（Steering/Stop 命令）与 Runtime Forced Handoff 承担；Lead 主动中断留待后续里程碑。
+- §12.1 的 Runtime 兜底已按本节实现（Detector/Nudge/Forced Handoff/防震荡），阈值校准仍属 M9。

@@ -12,7 +12,7 @@
 
 ## Context
 
-M1 为验证原生接口引入了 `FusionCoordinator`：协作域、激活、通信、交接与 Stop 全部保存在进程内 Map 中，执行撤回是一个 `Set`。[M2 源码审计](../../evidence/m2/e0/m2a-state-source-audit.md)确认了由此带来的问题：Host 重启后业务状态全部丢失；`domainOf` 把未绑定 Session 当作自身根域；`actorOf` 在无绑定时信任调用方声明的角色；`delegate`/`complete` 在工具回调内就标记 committed；外层程序失败后仍会启动目标；执行撤回是永久内存标记且没有恢复路径；证据数据库打开失败会静默降级为内存。
+M1 为验证原生接口引入了 `FusionCoordinator`：协作域、激活、通信、交接与 Stop 全部保存在进程内 Map 中，执行撤回是一个 `Set`。`evidence/m2/e0/m2a-state-source-audit.md`（原始审计记录，写入 Git 忽略的 `evidence/` 树；关键结论已内联）确认了由此带来的问题：Host 重启后业务状态全部丢失；`domainOf` 把未绑定 Session 当作自身根域；`actorOf` 在无绑定时信任调用方声明的角色；`delegate`/`complete` 在工具回调内就标记 committed；外层程序失败后仍会启动目标；执行撤回是永久内存标记且没有恢复路径；证据数据库打开失败会静默降级为内存。
 
 M2 的合同（DEC-043 永久隔离、DEC-045 保守恢复、REQ-015 可靠持久化）要求业务状态在重启后仍可恢复、故障时 fail closed，且原生运行句柄永远不能成为业务权威。
 
@@ -29,7 +29,7 @@ M2 的合同（DEC-043 永久隔离、DEC-045 保守恢复、REQ-015 可靠持�
 ## Alternatives Considered
 
 - **继续使用内存状态 + 定期快照**：无法提供跨实体原子性、唯一约束与重启恢复，且会把 M1 的不变量缺陷带入后续里程碑；否决。
-- **接入 `@deepseek-ai/dsh-storage-domain`**：定向调查确认目标安装树只提供 JSON backend，且该抽象明确不提供跨表事务与迁移执行器（见 [存储调查](../../evidence/m2/e0/storage-investigation.md)）；无法满足“PTC Handoff 与 continuation/owner 联合提交”的合同；否决。
+- **接入 `@deepseek-ai/dsh-storage-domain`**：定向调查确认目标安装树只提供 JSON backend，且该抽象明确不提供跨表事务与迁移执行器（见 `evidence/m2/e0/storage-investigation.md`（原始调查记录，写入 Git 忽略的 `evidence/` 树；关键结论已内联））；无法满足“PTC Handoff 与 continuation/owner 联合提交”的合同；否决。
 - **引入 ORM / Redis / 独立服务**：违反工程约束与单 Host 部署假设；否决。
 - **JSONL 双写**：查询、事务与唯一约束能力不足，且与“消息权威在 DSH Session 日志、业务权威在插件库”的划分冲突；否决。
 

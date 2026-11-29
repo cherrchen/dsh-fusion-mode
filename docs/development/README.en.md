@@ -6,6 +6,8 @@
 
 </div>
 
+- [Low-memory build and release pipeline](./build-pipeline.md): JS bundling plus modular tsc declaration assembly, a serial low-memory build, the declaration closure, and the independent-consumer type gate.
+
 ## What Belongs Here
 
 - Environment setup;

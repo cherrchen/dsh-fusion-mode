@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）；M5 提供 AC-02/03/09/12（只读投影）/17（正式验收与返工工作流）/S-07（无用户编辑入口、刷新零副作用）的机制与证据映射（见 [M5 验证报告](../reference/m5-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
+| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）；M5 提供 AC-02/03/09/12（只读投影）/17（正式验收与返工工作流）/S-07（无用户编辑入口、刷新零副作用）的机制与证据映射（见 [M5 验证报告](../reference/m5-verification-report.md)）；M6 提供 AC-07/S-02（Stop 与纠正收敛）、AC-10/AC-16/S-08（Runtime 兜底）、AC-13（同批修订与废弃替代）、S-03（独立审批安全）与 S-06（保守恢复）的机制与证据映射（见 [M6 验证报告](../reference/m6-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
 | 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
@@ -154,7 +154,7 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 本表不改变任何 AC/S 的最终判定，也不改变第 1 节验收条件与第 2 节安全门槛的措辞。
 ## 5. M5 证据映射（G5，不是最终验收）
 
-> M5 以 G5 矩阵为 Global Plan、Batch 委派快照、Task Progress、正式 Batch Acceptance、Lead 自修复、同 Batch Rework、Global Acceptance 与最终交付提供机制与证据。真实模型选择质量（M9）、Steering/审批产品化（M6）、正式客户端 UI（M7）与发布级安全验收（M8）仍未完成。
+> M5 以 G5 矩阵为 Global Plan、Batch 委派快照、Task Progress、正式 Batch Acceptance、Lead 自修复、同 Batch Rework、Global Acceptance 与最终交付提供机制与证据。真实模型选择质量（M9）、正式客户端 UI（M7）与发布级安全验收（M8）仍未完成；M6 已补齐 Steering、审批安全交互、恢复确认与 Runtime 兜底。
 
 | 验收项 | M5 落地内容 | 证据 | 仍待完成 |
 | :--- | :--- | :--- | :--- |
@@ -165,5 +165,19 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 | **AC-14（M5 补充）** | Fresh/Continue 与正式验收/返工流程联合：返工生成新 Continuation 版本并失效旧版；通过结论绑定当前版本；Repair Supplement 绑定当前 valid 版本 | E1 `m5-workflow`（repair 基准/幂等/跨批拒绝）；E2/E3 continuation 版本状态与 Repair 绑定断言 | M9：真实模型下的回退与采纳质量 |
 | **AC-17（M5 部分）** | `collab_batch_accept` 升级为正式验收；Lead 自修复的 Repair Supplement 与验收同事务提交并绑定批次/UserTask/Sidekick 与当前 valid 版本；失败验收不结束 Sidekick；同批 rework 恢复原 Session | E1 `m5-workflow`；E2 `m5-chain`；E3 两条真实 Host 主链 | M9：真实模型下修复事实的采纳质量 |
 | **S-07（M5 部分）** | 无计划编辑入口；投影只读；刷新/重连零模型请求、零新 Session | E3 Web `refresh.json` 与 `checks.json`；E1 投影无写命令 | M6：审批 UI；M7：正式双角色 UI；M8：发布级复核 |
+
+本表不改变任何 AC/S 的最终判定，也不改变第 1 节验收条件与第 2 节安全门槛的措辞。
+
+## 6. M6 证据映射（G6，不是最终验收）
+
+> M6 以 G6 矩阵为用户控制、独立审批、Stop/Pause/Steering、保守恢复与事件驱动 Runtime 兜底提供机制与证据。真实模型阈值校准（M9）、正式审批/恢复 UI（M7）、其他平台 Sandbox 覆盖（M8）与发布级安全验收（M8）仍未完成。
+
+| 项 | M6 证据 | 剩余限制 |
+| :--- | :--- | :--- |
+| AC-07 / S-02 Stop 与纠正收敛 | 真实 Web Stop 38/38、活跃执行 Stop 38/38、Steering 36/36；`convergence` 与 epoch/latch 持久化 | 极端迟到事件主要由 E1/E2 覆盖 |
+| AC-10 / AC-16 / S-08 Runtime 兜底 | E1/E2 分类、等价失败一次性 nudge、客观 forced handoff、ping-pong suspend；用户控制/审批等待优先 | 真实模型阈值校准属 M9/OQ-025 |
+| AC-13 同批修订与废弃替代 | Steering 同批修订、Abandon/replacement 36/36 | 无 |
+| S-03 独立审批安全 | 新鲜 allow 36/36、deny 38/38、restart 39/39；非 Fusion 审批对照通过；macOS workspace-write 44/44 | 正式审批 UI 属 M7，其他平台 Sandbox 属 M8 |
+| S-06 保守恢复 | 真实 SIGKILL 11/11；Recovery Case + 精确 StateVersion 用户确认；重启旧 approval durable `uncertain` | 正式恢复 UI 属 M7 |
 
 本表不改变任何 AC/S 的最终判定，也不改变第 1 节验收条件与第 2 节安全门槛的措辞。

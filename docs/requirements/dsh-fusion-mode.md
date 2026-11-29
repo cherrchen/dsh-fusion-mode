@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | RDR-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 文档状态 | 需求基线（产品决策不变；M1～M5 已实现并验证，M6～M9 待推进，立项治理事项见 DEP-005） |
+| 文档状态 | 需求基线（产品决策不变；M1～M6 已实现并验证，M7～M9 待推进，立项治理事项见 DEP-005） |
 | 负责人 | 待指定（产品 / 项目负责人） |
 | 需求确认人 | 项目需求提出与决策确认方 |
 | 验收标准 | [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) |
@@ -35,7 +35,7 @@
 | 编号 | 资源 | 用途与证据边界 |
 | :--- | :--- | :--- |
 | **SRC-01** | 前期需求与架构连续讨论记录（见第 14 节索引） | 主要需求与决策来源 |
-| **SRC-02** | [DSH 官方源码](https://github.com/deepseek-ai/deepseek-harness) | 原生 Agent、Session、工具、权限及事件机制参考；当前工程基线为 DSH `0.2.2-rc.5`（最低 `0.2.2-rc.1`）。早期 P0 调研锁定 `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`），其结论仅作历史证据 |
+| **SRC-02** | [DSH 官方源码](https://github.com/deepseek-ai/deepseek-harness) | 原生 Agent、Session、工具、权限及事件机制参考；当前工程基线为 DSH `0.2.2-rc.5`（最低支持版本同为 rc.5）。早期 P0 调研锁定 `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`），其结论仅作历史证据 |
 | **SRC-03** | [dsh-model-fusion](https://github.com/aa2246740/dsh-model-fusion) | 独立子 Agent、模型路由、持久化与原生测试基础设施参考，不整体照搬 |
 | **SRC-04** | [Fusion 静态审查快照](https://github.com/aa2246740/dsh-model-fusion/tree/e4f02836d7392dbeb063ac4e10f35be53809eba4) | 静态参考快照（当时依赖 DSH 0.2.2-rc.5，与目标版本存在 peer 差异） |
 | **SRC-05** | [实验性动态标题 bundle](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/experimental/session-titles-bundle) | Profile 装配与默认 Provider 替换机制参考 |
@@ -50,13 +50,13 @@
 
 | 项 | 值 |
 | :--- | :--- |
-| 最低目标兼容版本 | DSH `0.2.2-rc.1`（含） |
+| 最低支持兼容版本 | DSH `0.2.2-rc.5`（精确版本；rc.1～rc.4 已退出正式支持） |
 | 开发 Pin | DSH `0.2.2-rc.5` |
-| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；M5 插件自有 Global Plan 与版本化 Criteria（Schema v5）、不可变 Batch 委派快照、Task Progress、基于真实原始证据的正式 Batch Acceptance、Lead 自修复与同 Batch Rework、独立 Global Acceptance，以及 PF-05 单写者接管与 PF-06 修复补充关联/幂等修复（见 [M5 验证报告](../reference/m5-verification-report.md) 与 [M5 状态参考](../reference/m5-state-schema.md)）；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
+| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；M5 插件自有 Global Plan 与版本化 Criteria（Schema v5）、不可变 Batch 委派快照、Task Progress、基于真实原始证据的正式 Batch Acceptance、Lead 自修复与同 Batch Rework、独立 Global Acceptance，以及 PF-05 单写者接管与 PF-06 修复补充关联/幂等修复（见 [M5 验证报告](../reference/m5-verification-report.md) 与 [M5 状态参考](../reference/m5-state-schema.md)）；`0.2.2-rc.1`：仅保留打包产物安装、加载、禁用与卸载的历史记录，已退出正式支持 |
 | 运行环境 | Node.js `>=24.9.0`；Cordis `4.1.0` |
 | 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
 
-版本支持采用精确 allowlist（`0.2.2-rc.1 \|\| 0.2.2-rc.5`），不因为版本号高于下限就推断兼容。验证证据与限制见[DSH 版本兼容矩阵](../reference/dsh-compatibility-matrix.md)。
+版本支持采用精确 allowlist（当前仅 `0.2.2-rc.5`），不因为版本号高于下限就推断兼容。验证证据与限制见[DSH 版本兼容矩阵](../reference/dsh-compatibility-matrix.md)。
 
 ---
 
@@ -462,11 +462,11 @@ flowchart TD
 
 | 问题编号 | 描述 | 影响 | 当前状态 |
 | :--- | :--- | :--- | :--- |
-| **OQ-001** | 在 DSH `0.2.2-rc.5` 基线上验证原生子 Agent 生命周期与逻辑 Lead 绑定；`0.2.2-rc.1` 目前仅完成打包产物的组合/生命周期冒烟 | 架构可行性、恢复 | 已验证（M3，rc.5） |
+| **OQ-001** | 在 DSH `0.2.2-rc.5` 基线上验证原生子 Agent 生命周期与逻辑 Lead 绑定；rc.1 仅有历史组合/生命周期记录，当前不作为支持依据 | 架构可行性、恢复 | 已验证（M3，rc.5） |
 | **OQ-002** | 跨 Provider 路由、推理强度、同响应多工具调用能力及 `communicate` 实际轮次成本 | 通信成本、兼容性 | 已验证（脚本化 Adapter）；真实 Provider 留 M9 |
 | **OQ-003** | `concludeTurn`/`exclusive` 行为、同批未完成工具处理及源 Turn 安全结束边界 | 交接关键路径 | 已验证（M1+M3 真实 Host） |
 | **OQ-004** | `collab_*` 工具最小命名与 Schema、同批调用与失败重试语义 | 接口复杂度、容错 | 待讨论 |
-| **OQ-005** | 用户纠正到中断生效前在途操作（模型/工具/审批）的安全收敛机制 | 一致性、时延、安全 | 待讨论 |
+| **OQ-005** | 用户纠正到中断生效前在途操作（模型/工具/审批）的安全收敛机制 | 一致性、时延、安全 | 已验证（M6；真实 Web Steering/Stop/Pause） |
 | **OQ-006** | 原生 Session 事件留存、剪枝后真实证据可用性与历史回填机制 | 证据完整性、存储 | 部分验证（M4）：真实 `tool/call`/`tool/result` 与 `tool/ptc-dispatch*` 已持久索引，重启后可查询已持久化证据，截断/剪枝/不可用以显式完整性标识；原生全量历史回填受 rc.5 未装配 `ctx.sessionQuery` 限制，留存与清理策略仍待 OQ-010 |
 | **OQ-007** | 非直接前任及更早 Turn 的续接引用范围、查询分页与预算超限处理（跨 Session 已永久禁止） | 上下文成本、权限 | 部分验证（M4）：作用域引用、keyset 分页与单一 UTF-8 预算已实现，`continue` 只接受可证明的同域合法材料；更早历史通过检索工具按需读取，非直接前任/更早 Turn 的接受口径与真实模型选取质量仍待评审与 M9 |
 | **OQ-008** | Global Plan 最小字段、任务快照、更新原子性与防过期写入机制 | 任务状态一致性 | 待讨论 |
@@ -477,7 +477,7 @@ flowchart TD
 | **OQ-013** | 强制 Handoff 上下文策略（已确认仅提供客观触发证据与 Pool 检索入口） | 兜底证据成本 | **已关闭** |
 | **OQ-014** | 量化成功阈值、真实模型组合、基准任务、预算与同等对照条件 | 性能结论可信度 | 待讨论 |
 | **OQ-015** | 实际支持的 Host/OS/Provider 矩阵（SSH/WSL/multi-root）与许可证合规范围 | 兼容性、实施成本 | 待讨论 |
-| **OQ-016** | 共享写入协调机制与权限撤销的保守处理 | 严重安全与竞态 | 单写者锁已验证（M3）；权限撤销留 M6/M8 |
+| **OQ-016** | 共享写入协调机制与权限撤销的保守处理 | 严重安全与竞态 | 单写者锁与 M6 权限撤回/审批取消已验证；发布级平台覆盖留 M8 |
 | **OQ-017** | 批次验收失败返工策略（已确认恢复原 Sidekick） | 生命周期、状态机 | **已关闭** |
 | **OQ-018** | 新独立 Turn 续接策略（已确认默认 `fresh`，允许显式 `continue`） | Turn 隔离、迁移 | **已关闭** |
 | **OQ-019** | 最终交付说明输出方（已确认由 Lead 输出） | 用户交互出口 | **已关闭** |
@@ -486,10 +486,10 @@ flowchart TD
 | **OQ-022** | 用户中断废弃 Batch 后的处理（已确认安全结束原 Sidekick 并新建替代） | 生命周期一致性 | **已关闭** |
 | **OQ-023** | 失效续接处理与返工重生成（已确认回退 `fresh` 与重生成） | 知识迁移、权限 | **已关闭** |
 | **OQ-024** | 角色活动状态展示方式（已确认视图分离与视觉区分） | 用户交互与 UI | **已关闭** |
-| **OQ-025** | Runtime 停滞检测机制、等价失败指纹与触发阈值校准 | 兜底准确性与成本 | 待验证 |
+| **OQ-025** | Runtime 停滞检测机制、等价失败指纹与触发阈值校准 | 兜底准确性与成本 | 机制已验证（M6）；真实模型阈值校准留 M9 |
 | **OQ-026** | Lead 修复后知识同步（已确认增量补充追加；历史引用范围归 OQ-007/010） | 知识一致性 | **已关闭（产品规则）** |
 | **OQ-027** | 角色分离视图的具体布局、视觉状态、并发与工具流展示粒度 | UI 设计与集成 | 延后决策 |
-| **OQ-028** | 原生审批面板对后台子会话的跨会话聚合方式（原生 `ui-approval` 只按发起会话渲染） | 独立审批可用性 | M6/M7 前置 |
+| **OQ-028** | 原生审批面板对后台子会话的跨会话聚合方式（原生 `ui-approval` 只按发起会话渲染） | 独立审批可用性 | M6 以 `/fusion status` 命令投影提供最小可用路径；正式面板留 M7 |
 | **OQ-029** | 正式 Fusion UI（角色视图、Stop 控件、审批入口）的布局与交互；out-of-tree 客户端不能新增 Remote endpoint | 客户端集成 | 延后至 M7 |
 | **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 的关系及 M2 领域 Schema 迁移路径 | 持久化架构 | M2 决定 |
 
@@ -508,7 +508,7 @@ flowchart TD
 | **ASM-005** | 原生事件与 Projection 可支持自有数据与可靠引用 | 需构建最小额外持久化层 | M3：SQLite 状态权威 + 原生 Session 事件双权威投影已验证（视图/刷新） |
 | **ASM-006** | 原生压缩后仍可检索持久化通信及保留的原始工具证据 | 证据丢失，需额外 artifact 存储 | M4：E2 双角色真实原生 Compaction（`compaction/start`/`compaction/end`）后 Session 身份不变，压缩前持久化的通信与原始工具证据仍可检索；剪枝后原文不可恢复但显式标识为 `pruned`/`unavailable`；真实模型轨迹下的留存与成本仍待 M9 |
 | **ASM-007** | 用户纠正时可安全中断同 Batch Sidekick 并由 Lead 接管 | 中断语义或 Host 集成需调整 | M3：Stop Latch、在途取消与不自动恢复已验证；正式控件留 M7 |
-| **ASM-008** | 原生权限与 Provider 可作为安全基础且无需修改上游 | 存在安全阻塞或需上游提议 | M1 接口已通（原生 ask + answerer），M3 未回归破坏；生产聚合 UI 留 M6/M7，不再是阻塞 |
+| **ASM-008** | 原生权限与 Provider 可作为安全基础且无需修改上游 | 存在安全阻塞或需上游提议 | M1 接口已通（原生 ask + answerer），M3 未回归破坏；M6 命令式最小操作面已可用；正式聚合 UI 留 M7，不再是阻塞 |
 | **ASM-009** | `continue` 换 Agent 在 Batch 边界的冷启动开销可接受 | 速度、成本或质量退化 | M4：`continue` 解析、激活上下文快照与 System Prompt 装配机制已验证（E2 真实请求含 Continuation 与 Lead 修复补充）；冷启动耗时、Token 成本与质量无对照数据，待 M9 |
 | **ASM-010** | 模型在 Handoff 时能自主选取足够的 Pool 与原始证据 | 关键证据可能遗漏 | M4：通信池与原始证据的 Search/Query 工具、作用域引用、状态/完整性区分已可用；真实模型任务中的漏检率与选择质量仍待 M9 |
 | **ASM-011** | 固定工具 Schema 与 System Prompt 能维持相对稳定的缓存前缀 | 缓存命中下降、成本增加 | M4：激活材料以固定 `fusion:activation-context` 段（`order` 9010）在首次请求前注册一次，内容哈希固定、同批 resume 不重复注入；真实 Provider 的 cache read/write 仍待 M9 |

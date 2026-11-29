@@ -17,21 +17,21 @@
 - **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
 - **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
 
-> **当前状态：M1、M2、M3、M4 与 M5 已完成（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；M1 落地独立 `Fusion` 模式（原生 agent preset）、原生 PTC 集成、Sidekick 独立审批、整体 Stop 与两阶段 Handoff；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威；M3 交付原生双 Agent 主链——Lead 跨任务持久身份、按 Batch 新建/同批恢复 Sidekick（多 Activation）、五类正式 Handoff、独立模型路由、统一 Effect Dispatch、Schema v3 与单写者锁；M4 交付通信池 Search/Query、原始工具证据索引（Schema v4 `tool_evidence`）、Continuation 联合提交与版本解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction，并修复四项 M3 遗留问题；M5 交付插件自有的 **Global Plan → Batch → Task 进度 → 正式批次验收 → 全局整体验收 → Lead 交付** 工作流：版本化 Criteria 与不可变 Plan/Batch 修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收（失败可持久化）、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 两项工程修复；G4 与 G5 均以真实 Web Host、无 UI 真实 Host、原生测试链与跨进程证据通过（PASS WITH LIMITATIONS），E4 真实 Provider 未授权。用户控制与 Runtime 兜底、审批产品化与正式 UI 仍属 M6～M8，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
+> **当前状态：M1～M6 已完成（`v0.0.0`，未发布）。** M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复与事件驱动 Runtime 兜底；M6-R 交付低内存 JS Bundling + 模块化声明构建；M6-S 取得非嵌套 macOS 原生 `workspace-write` 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。G6 = PASS WITH LIMITATIONS；正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型校准属 M9。详见[路线图](./docs/roadmap/README.md)与[M6 验证报告](./docs/reference/m6-verification-report.md)。
 
 ## 当前边界
 
 - **工程结构**：小型 pnpm workspace，分为 `packages/contracts`、`packages/host`、`packages/client` 与 `packages/bundle`；对外只发布一个包 `dsh-fusion-mode`（`packages/bundle`）。
-- **DSH 基线**：最低目标兼容版本为 `0.2.2-rc.1`（含），开发 Pin 为 `0.2.2-rc.5`。两者都只按**精确版本**声明；`0.2.2-rc.5` 已跑完整构建/测试/组合/打包链，`0.2.2-rc.1` 已完成打包产物的安装、加载、禁用与卸载冒烟。详见[版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md)。
+- **DSH 基线**：最低兼容版本与开发 Pin 均为 `0.2.2-rc.5`（精确版本，不是范围）。rc.5 已跑完整构建/测试/组合/打包链；rc.1～rc.4 已退出正式支持，其历史调查与验证记录保留为历史证据。详见[版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md)。
 - **历史证据**：此前基于 `0.2.3-alpha.2` 的 P0 调研与 Spike 结论保留为历史技术证据，不代表当前基线上的验证结果，也不改变本仓库的 DSH 支持清单。
-- **M1～M5 已验证状态**：独立 Fusion preset、仅原生 PTC 的工具面、Sidekick 审批（原生 `ask`）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止已实测；M2 增加私有 SQLite 领域权威、迁移、作用域事务、可信 Actor、Handoff/Effect Journal、幂等、fail-closed 与跨进程恢复；M3 增加持久 Lead 生命周期、按 Batch 的 Sidekick 与多 Activation、五类 Handoff、带持久快照的独立路由、统一 Effect Dispatch、Schema v3 与加固的单写者锁；M4 增加 Schema v4 的 `tool_evidence` 权威、读取前校验的作用域引用、单一 UTF-8 字节预算、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、Artifact 存储、PF-01～04 修复与双角色原生 Compaction；M5 增加插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。证据：[M5 验证报告](./docs/reference/m5-verification-report.md)、[M4 验证报告](./docs/reference/m4-verification-report.md)、[M3 验证报告](./docs/reference/m3-verification-report.md)、[M2 验证报告](./docs/reference/m2-verification-report.md)。
+- **M1～M6 已验证状态**：独立 Fusion preset、仅原生 PTC 的工具面、Sidekick 审批（原生 `ask`）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止已实测；M2 增加私有 SQLite 领域权威、迁移、作用域事务、可信 Actor、Handoff/Effect Journal、幂等、fail-closed 与跨进程恢复；M3 增加持久 Lead 生命周期、按 Batch 的 Sidekick 与多 Activation、五类 Handoff、带持久快照的独立路由、统一 Effect Dispatch、Schema v3 与加固的单写者锁；M4 增加 Schema v4 的 `tool_evidence` 权威、读取前校验的作用域引用、单一 UTF-8 字节预算、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、Artifact 存储、PF-01～04 修复与双角色原生 Compaction；M5 增加插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。证据：[M6 验证报告](./docs/reference/m6-verification-report.md)、[M5 验证报告](./docs/reference/m5-verification-report.md)、[M4 验证报告](./docs/reference/m4-verification-report.md)、[M3 验证报告](./docs/reference/m3-verification-report.md)、[M2 验证报告](./docs/reference/m2-verification-report.md)。
 - **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整清单见[需求基线](./docs/requirements/dsh-fusion-mode.md)。
 
 ## 环境要求
 
 | 场景 | 要求 |
 | --- | --- |
-| 作为插件使用者 | DSH `0.2.2-rc.1` 或 `0.2.2-rc.5`（精确匹配，不是范围）；由 `dsh plugin` 安装，无需本地 Node 工具链 |
+| 作为插件使用者 | DSH `0.2.2-rc.5`（精确匹配，不是范围）；由 `dsh plugin` 安装，无需本地 Node 工具链 |
 | 从源码开发 | Node.js `>=24.9.0`（DSH `0.2.2` 的 engines 下限）；pnpm `11.25.0`（建议经 corepack 启用） |
 
 ## 快速开始
@@ -159,12 +159,12 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 ## 已知限制
 
-- **协作业务尚未完成**：M5 已交付插件自有的 Global Plan、Batch 定义与不可变委派快照、Task 进度、基于 Criteria 与真实原始工具证据的正式批次验收、Lead 修复补充与同批返工，以及独立于批次通过的全局整体验收；纠错兜底与用户恢复交互、审批产品化、正式 UI 与发布打包仍分别属于 M6～M8。
+- **协作产品化尚未完成**：M6 已完成用户控制、独立审批与 Runtime 兜底；正式审批/恢复面板、角色视图、 reconnect UX 与发布打包仍属 M7～M8。
 - **E4 真实 Provider 未授权未运行**：M4 与 M5 的模型请求全部由脚本化 Provider 响应，只证明检索、引用、装配、压缩与 Plan/Batch/验收机制；模型自主选择通信/证据/计划并判断验收的能力、缓存收益与真实成本尚未验证，在获得 Provider、模型、预算与数据边界授权前保持阻塞。
-- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux/SSH/WSL、远端/多根工作区与真实模型尚未验证。M1 继承限制（嵌套 seatbelt 使 PTC 只能以 `danger-full-access` 在隔离临时环境运行、`workspace-write` 强制路径未验证、跨会话审批 UI、out-of-tree 客户端无新增 Remote endpoint）保持开放。
+- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux/SSH/WSL、远端/多根工作区与真实模型尚未验证。macOS 非嵌套 `workspace-write` 强制路径已由 M6-S 验证；跨会话审批 UI 与 out-of-tree 客户端无新增 Remote endpoint 仍是 M7 边界。
 - **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
 - **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`），`fusion` preset 无法用它直接运行；M3～M5 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
-- **`0.2.2-rc.1` 证据范围**：仅完成打包产物的安装、加载、禁用与卸载冒烟，未跑完整单测/原生行为矩阵。
+- **退役 RC 证据边界**：`0.2.2-rc.1` 仅有历史打包产物安装/加载/禁用/卸载与部分工程记录，rc.1～rc.4 均不再是支持版本。
 - **尚未发布**：npm 包未发布，未创建 GitHub Release；版本保持 `v0.0.0`。
 - **源码安装需要先构建**：`packages/bundle` 没有 `prepare` 脚本，`dsh plugin add` 前必须先在仓库执行 `pnpm build`；从 GitHub 直接安装源码的路径尚未支持。
 
