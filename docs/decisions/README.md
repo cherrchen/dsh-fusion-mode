@@ -35,7 +35,13 @@ Architecture Decision Records（ADR），用于记录重要架构与工程决策
 - [ADR-0011-formal-handoff-kinds-and-native-resume.md](./ADR-0011-formal-handoff-kinds-and-native-resume.md) — 五类模型自主 Handoff 共用两阶段状态机；同批升级/返工通过原生 Agent resume 恢复原 Sidekick Session；Completion 后保留、终态后终止（M3）。
 - [ADR-0012-unified-native-effect-dispatch.md](./ADR-0012-unified-native-effect-dispatch.md) — 统一 Effect Dispatch：prepare 可等待、finalize+invoke 同一同步块、取消句柄先登记、回执按代际核验（M3）。
 - [ADR-0013-schema-v3-and-single-writer-lock.md](./ADR-0013-schema-v3-and-single-writer-lock.md) — Schema v3 单调迁移与单写者锁修正：原子发布、不可确认即拒绝接管、单写者陈旧接管、身份校验释放（M3）。
-- 实施期其余架构决策（通信池、Continuation 装配、Runtime 兜底、打包发布等）仍未冻结；计划与编号映射见[路线图](../roadmap/README.md)。
+- [ADR-0014-communication-pool-search-and-permanent-scope.md](./ADR-0014-communication-pool-search-and-permanent-scope.md) — 通信池 Search/Query 与永久域隔离：`<scopeTag>~<rawId>` 作用域引用、读取前授权、keyset 游标、UTF-8 字节预算与语义重复/事务幂等（M4 冻结）。
+- [ADR-0015-native-tool-evidence-identity-and-completeness.md](./ADR-0015-native-tool-evidence-identity-and-completeness.md) — 原生工具证据的发生身份与完整性：v4 `tool_evidence` 唯一权威、四元组发生身份、call/result 事件序号分离、业务状态与内容完整性分离、控制类工具不入索引（M4 冻结）。
+- [ADR-0016-reference-authorization-budget-and-artifacts.md](./ADR-0016-reference-authorization-budget-and-artifacts.md) — 引用授权、统一预算与大对象 Artifact 存储：读取前作用域比对、单一 UTF-8 字节预算真源、内容寻址 Artifact 的原子发布/哈希复核/孤儿回收，且内容地址不构成访问授权（M4 冻结）。
+- [ADR-0017-continuation-joint-submission-and-resolution.md](./ADR-0017-continuation-joint-submission-and-resolution.md) — Continuation 联合提交、版本生命周期与 Fresh/Continue 解析：仅原生安全边界后发布、Lead 只收引用、显式解析矩阵与激活上下文快照关闭 TOCTOU、存储异常不静默降级（M4 冻结）。
+- [ADR-0018-lead-repair-supplement-and-activation-context-snapshot.md](./ADR-0018-lead-repair-supplement-and-activation-context-snapshot.md) — Lead 修复补充与激活上下文快照：复用验收扩展、真实操作幂等、绑定基准 Continuation 版本、确定性装配（Continuation 在前、最新修复最后）与启动前哈希校验（M4 冻结）。
+- [ADR-0019-m3-effect-uncertainty-resume-stop-and-lock-fixes.md](./ADR-0019-m3-effect-uncertainty-resume-stop-and-lock-fixes.md) — M3 遗留四项工程修复：真正的 Uncertain 持久化与进程内 fail-closed、Resume 的最终同步 Stop 核验、迟到句柄清理与诊断、接管锁的 rename-quarantine 复核协议（M4 冻结）。
+- 实施期其余架构决策（Runtime 兜底、客户端角色视图、打包发布等）仍未冻结；计划与编号映射见[路线图](../roadmap/README.md)。
 
 不要提前创建空的 ADR 文件；仅在做出真实决策时新增。
 

@@ -35,6 +35,9 @@ Only established, relatively stable factual reference content belongs here.
 - [m3-verification-report.md](./m3-verification-report.md) — M3 native dual-agent main chain: pre-fixes, G3-01–13 matrix, real Web Host/UI-less Host/cross-process evidence, source-integrity audit, and commit readiness.
 - [m3-evidence-index.md](./m3-evidence-index.md) — reproducible commands, run ids, assertion summaries, and limitations.
 - [m2-verification-report.md](./m2-verification-report.md) — the verification report for M2 domain state and transactional persistence: the G2-01–11 acceptance matrix, migrations and fault injection, cross-process positive/negative recovery, gates, and known limitations; the [evidence index](./m2-evidence-index.md) catalogues its reproduction commands and raw assertions.
+- [m4-state-schema.md](./m4-state-schema.md) — M4 collaboration state and SQLite v4 schema: the `tool_evidence` authority, the scope-bound reference contract, Continuation version relationships, activation context snapshots, and artifact storage.
+- [m4-verification-report.md](./m4-verification-report.md) — the verification report for the M4 communication pool, tool evidence, and continuation assembly: the PF-01–04 fixes, the G4-01–14 acceptance matrix, E2/E3/E2P evidence, and known limitations; the [evidence index](./m4-evidence-index.md) catalogues its reproduction commands and raw assertions.
+- [m4-evidence-index.md](./m4-evidence-index.md) — M4 reproducible commands, run ids, assertion summaries, and limitations.
 
 ## Naming Convention
 

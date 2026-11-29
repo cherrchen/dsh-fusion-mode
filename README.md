@@ -13,11 +13,11 @@
 核心设计原则：
 
 - **按认知能力分工，而非固定工种**：Lead 负责需求对齐、复杂决策、全局任务组织、验收与最终交付，也可直接执行或修复；Sidekick 在委派批次内自主规划、探索、实现、调试与测试。双方均受 DSH 原生权限约束。
-- **上下文隔离与按需传递**：两个 Agent 使用独立的原生 Session 与上下文边界；日常通信进入按 Lead Session 隔离的通信池，仅在交接时由模型按需选择通信记录与真实工具证据注入接收方。
+- **上下文隔离与按需传递**：两个 Agent 使用独立的原生 Session 与上下文边界；日常通信进入按 Lead Session 永久隔离的通信池，模型可通过 Search/Query 按需检索通信记录与原始工具证据；交接时以作用域引用选择材料，Continuation 与 Lead 修复补充经确定性装配注入接收方，续接正文默认不进入 Lead 上下文。
 - **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
 - **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
 
-> **当前状态：M1、M2 与 M3 已完成（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；M1 落地独立 `Fusion` 模式（原生 agent preset）、原生 PTC 集成、Sidekick 独立审批、整体 Stop 与两阶段 Handoff；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威；M3 交付原生双 Agent 主链——Lead 跨任务持久身份、按 Batch 新建/同批恢复 Sidekick（多 Activation）、五类正式 Handoff、独立模型路由、统一 Effect Dispatch、Schema v3 与单写者锁，并以真实 Web Host、无 UI 真实 Host 与跨进程证据验证。通信池/证据检索、Continuation 完整机制、Plan/Batch、纠错兜底、审批产品化与正式 UI 仍属 M4～M7，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
+> **当前状态：M1、M2、M3 与 M4 已完成（`v0.0.0`，未发布）。** 文档体系、pnpm workspace 工程结构与 DSH `0.2.2` 基线已就绪；M1 落地独立 `Fusion` 模式（原生 agent preset）、原生 PTC 集成、Sidekick 独立审批、整体 Stop 与两阶段 Handoff；M2 把协作域状态迁移为以 Lead Session 为作用域的私有 SQLite 权威；M3 交付原生双 Agent 主链——Lead 跨任务持久身份、按 Batch 新建/同批恢复 Sidekick（多 Activation）、五类正式 Handoff、独立模型路由、统一 Effect Dispatch、Schema v3 与单写者锁；M4 交付通信池 Search/Query、原始工具证据索引（Schema v4 `tool_evidence`）、Continuation 联合提交与版本解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction，并修复四项 M3 遗留问题；G4 以真实 Web Host、无 UI 真实 Host、真实原生 Compaction 与跨进程证据通过（PASS WITH LIMITATIONS），E4 真实 Provider 未授权。Global Plan/Batch、纠错兜底、审批产品化与正式 UI 仍属 M5～M7，实现顺序与阶段门槛见[路线图](./docs/roadmap/README.md)。
 
 ## 当前边界
 
@@ -120,7 +120,9 @@ pnpm e2e:m2             # 跨进程持久化恢复正例 + Uncertain/Stop 负例
 pnpm e2e:m3             # 真实 Web Host + 浏览器 M3 双批主链（脚本化 Provider）
 pnpm e2e:m3:headless    # 无 UI 的真实 Host 主链（同一组合，sessionController 驱动）
 pnpm e2e:m3:lock        # 单写者锁跨进程正负例
-pnpm verify:all         # 上面除 compat:check 外的完整链
+pnpm e2e:m4             # 真实 Web Host + 浏览器 M4 通信池/证据/续接主链（脚本化 Provider）
+pnpm e2e:m4:headless    # 无 UI 的真实 Host M4 主链（同一组合，sessionController 驱动）
+pnpm verify:all         # 上面除 compat:check 与 e2e 证据层外的完整链
 ```
 
 单独验证某个包：
@@ -145,6 +147,9 @@ pnpm --filter dsh-fusion-mode run build
 - [M3 验证报告](./docs/reference/m3-verification-report.md) — 原生双 Agent 主链的 G3 验收、真实 Host/无 UI Host/锁证据、完整性审计与限制
 - [M3 状态与 Schema 参考](./docs/reference/m3-state-schema.md) — SQLite v3 Schema、多 Activation、当前 Activation 与锁格式
 - [M3 证据索引](./docs/reference/m3-evidence-index.md) — 可复现命令、run-id 与断言摘要
+- [M4 验证报告](./docs/reference/m4-verification-report.md) — 通信池、工具证据与续接组装的 G4 验收、PF-01～04 修复、E2/E3 证据与限制
+- [M4 状态与 Schema 参考](./docs/reference/m4-state-schema.md) — SQLite v4 Schema、作用域引用、证据完整性、Continuation 版本关系与激活上下文快照
+- [M4 证据索引](./docs/reference/m4-evidence-index.md) — 可复现命令、run-id 与断言摘要
 - [DSH 版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) — 已验证版本、证据与限制
 - [追踪矩阵](./docs/reference/dsh-fusion-mode-traceability.md)
 - [实施与验证工作流](./docs/development/implementation-workflow.md)
@@ -153,10 +158,11 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 ## 已知限制
 
-- **协作业务尚未完成**：M3 已交付原生双 Agent 主链与同批恢复；通信池/工具证据检索、Continuation 完整机制、Global Plan/Batch、纠错兜底、审批产品化、用户恢复交互与正式 UI 分别属于 M4～M7。
-- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux、真实模型与远端/多根工作区尚未验证。M1 继承限制（嵌套 seatbelt 下 PTC workspace-write 强制路径、跨会话审批 UI、out-of-tree 客户端无新增 Remote endpoint）保持开放。
+- **协作业务尚未完成**：M4 已交付通信池检索、原始工具证据索引、Continuation 与修复补充装配，以及双角色原生 Compaction；Global Plan/Batch 与整体验收、纠错兜底与用户恢复交互、审批产品化、正式 UI 与发布打包仍分别属于 M5～M8。
+- **E4 真实 Provider 未授权未运行**：M4 的模型请求全部由脚本化 Provider 响应，只证明检索、引用、装配与压缩机制；模型自主选择通信/证据的能力、缓存收益与真实成本尚未验证，在获得 Provider、模型、预算与数据边界授权前保持阻塞。
+- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux/SSH/WSL、远端/多根工作区与真实模型尚未验证。M1 继承限制（嵌套 seatbelt 使 PTC 只能以 `danger-full-access` 在隔离临时环境运行、`workspace-write` 强制路径未验证、跨会话审批 UI、out-of-tree 客户端无新增 Remote endpoint）保持开放。
 - **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
-- **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`）；M3 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
+- **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`），`fusion` preset 无法用它直接运行；M3/M4 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
 - **`0.2.2-rc.1` 证据范围**：仅完成打包产物的安装、加载、禁用与卸载冒烟，未跑完整单测/原生行为矩阵。
 - **尚未发布**：npm 包未发布，未创建 GitHub Release；版本保持 `v0.0.0`。
 - **源码安装需要先构建**：`packages/bundle` 没有 `prepare` 脚本，`dsh plugin add` 前必须先在仓库执行 `pnpm build`；从 GitHub 直接安装源码的路径尚未支持。

@@ -28,6 +28,7 @@
 - [dsh-compat-contract.md](./dsh-compat-contract.md) — DSH 兼容性契约：allowlist 的唯一真源、`dshFusionModeCompat` 门禁对测试的影响、`packages/host/src/compat/` 适配层规则、升级车道用法与容易踩的安静坑。
 - [m2-durable-state-contracts.md](./m2-durable-state-contracts.md) — M2 持久化状态核心的必守事实：作用域、事务边界、Effect 写前日志、幂等键、Stop/恢复语义与常用验证入口。
 - [m3-native-dual-agent-contracts.md](./m3-native-dual-agent-contracts.md) — M3 原生双 Agent 主链的必守事实：多 Activation 生命周期、五类 Handoff、原生 resume、Effect Dispatch、路由快照、Schema v3 与真实 Host 证据。
+- [m4-communication-evidence-continuation.md](./m4-communication-evidence-continuation.md) — M4 通信池、工具证据与续接组装的必守事实：Schema v4 权威切换、发生身份、作用域引用、Fresh/Continue 矩阵、激活上下文快照、单一预算真源、PF-01～PF-04 修复与双角色 Compaction 接线。
 
 ## 不应该存放什么
 

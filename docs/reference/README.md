@@ -35,6 +35,9 @@
 - [m3-state-schema.md](./m3-state-schema.md) — M3 协作状态与 SQLite v3 Schema：多 Activation 约束、当前 Activation 确定性读取、Effect 三态、单写者锁格式与迁移规则。
 - [m3-verification-report.md](./m3-verification-report.md) — M3 原生双 Agent 主链的验证报告：前置修复、G3-01～13 矩阵、真实 Web Host/无 UI Host/跨进程证据、源码完整性审计与 Commit Readiness。
 - [m3-evidence-index.md](./m3-evidence-index.md) — M3 可复现命令、run-id、断言摘要与限制。
+- [m4-state-schema.md](./m4-state-schema.md) — M4 协作状态与 SQLite v4 Schema：`tool_evidence` 唯一证据权威、作用域引用合同、Continuation 版本关系、激活上下文快照与 Artifact 存储。
+- [m4-verification-report.md](./m4-verification-report.md) — M4 通信池、工具证据与续接组装的验证报告：PF-01～04 修复、G4-01～14 验收矩阵、E2/E3/E2P 证据与已知限制；[证据索引](./m4-evidence-index.md) 为其复现命令与原始断言目录。
+- [m4-evidence-index.md](./m4-evidence-index.md) — M4 可复现命令、run-id、断言摘要与限制。
 
 ## 推荐命名
 

@@ -14,7 +14,9 @@
 
 ## 1. 判定摘要
 
-G3 的全部硬门槛成立：四项前置工程问题修复并有针对性回归；Lead 跨 UserTask 保持原生身份；新 Batch 新建 Sidekick；Escalate/Return/Rework 恢复原 Sidekick；同 Session 多 Activation 模型可靠；Completion 后保留、终态后终止；双角色独立路由与推理强度有真实 Adapter 请求证据；Sidekick 执行期间 Lead 零额外协作请求；PTC Handoff 安全边界与 Effect Dispatch 成立；Headless（E2）与真实 Web Host（E3）主链通过；M1/M2 回归与工程门禁通过。
+G3 的全部硬门槛成立：四项前置工程问题修复并有针对性回归；Lead 跨 UserTask 保持原生身份；新 Batch 新建 Sidekick；Escalate/Return/Rework 恢复原 Sidekick；同 Session 多 Activation 模型可靠；Completion 后保留、终态后终止；双角色独立路由与推理强度有真实 Adapter 请求证据；Sidekick 执行期间 Lead 零额外协作请求；PTC Handoff 安全边界与 Effect Dispatch 成立；原生 Testkit（E2）与真实 Web-profile Host 组合（E3，含浏览器 Web Host 与无 UI Host）主链通过；M1/M2 回归与工程门禁通过。
+
+> **证据层级口径**：E1 = 进程内单元测试与真实 SQLite；E2 = Native Testkit（AgentLoop/tools/PTC/审批/subagent 真实，模型为 Scripted Provider）；E2P = 跨进程；E3 = 真实 Web-profile Host 组合（浏览器 Web 与无 UI 两种驱动，模型仍为 Scripted Provider）；E4 = 真实 Provider，未授权、未运行。**E2 不是真实 Host 证据，E3 不是真实模型证据，两者不得互相替代或混写。**
 
 限制项全部属于 M4～M9 范围、E4 未授权或明确的平台/环境限制，未被用来掩盖硬门槛失败（见 §9）。
 
@@ -142,4 +144,4 @@ M4 需要新增：Continuation 版本失效/回退/解析、Lead Repair Suppleme
 
 ### 11.4 判定
 
-**Commit Readiness = READY（evidence level: E1/E2/E2P/E3 + limited real-model）**。工作树只包含 M3 计划内变更与新增测试/脚本/文档；人工复核后可按 conventional commits 提交，建议提交信息：`feat: complete M3 native dual-agent core and handoff protocol`。提交正文需保留 G3 限制声明与证据路径，且不得包含 AI 署名。
+**Commit Readiness = READY（evidence level: E1/E2/E2P/E3；E4 真实 Provider 未获授权、未运行，E3 中的模型请求全部由 Scripted Provider 响应）**。工作树只包含 M3 计划内变更与新增测试/脚本/文档；人工复核后可按 conventional commits 提交，建议提交信息：`feat: complete M3 native dual-agent core and handoff protocol`。提交正文需保留 G3 限制声明与证据路径，且不得包含 AI 署名。

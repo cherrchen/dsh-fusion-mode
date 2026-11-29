@@ -5,8 +5,8 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | RDR-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-28 |
-| 文档状态 | 需求基线（待立项评审；插件尚未实现） |
+| 更新日期 | 2026-11-29 |
+| 文档状态 | 需求基线（产品决策不变；M1～M4 已实现并验证，M5～M9 待推进，立项治理事项见 DEP-005） |
 | 负责人 | 待指定（产品 / 项目负责人） |
 | 需求确认人 | 项目需求提出与决策确认方 |
 | 验收标准 | [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) |
@@ -52,7 +52,7 @@
 | :--- | :--- |
 | 最低目标兼容版本 | DSH `0.2.2-rc.1`（含） |
 | 开发 Pin | DSH `0.2.2-rc.5` |
-| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
+| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；`0.2.2-rc.1`：打包产物的安装、加载、禁用与卸载 |
 | 运行环境 | Node.js `>=24.9.0`；Cordis `4.1.0` |
 | 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
 
@@ -467,11 +467,11 @@ flowchart TD
 | **OQ-003** | `concludeTurn`/`exclusive` 行为、同批未完成工具处理及源 Turn 安全结束边界 | 交接关键路径 | 已验证（M1+M3 真实 Host） |
 | **OQ-004** | `collab_*` 工具最小命名与 Schema、同批调用与失败重试语义 | 接口复杂度、容错 | 待讨论 |
 | **OQ-005** | 用户纠正到中断生效前在途操作（模型/工具/审批）的安全收敛机制 | 一致性、时延、安全 | 待讨论 |
-| **OQ-006** | 原生 Session 事件留存、剪枝后真实证据可用性与历史回填机制 | 证据完整性、存储 | 待验证 |
-| **OQ-007** | 非直接前任及更早 Turn 的续接引用范围、查询分页与预算超限处理（跨 Session 已永久禁止） | 上下文成本、权限 | 待讨论 |
+| **OQ-006** | 原生 Session 事件留存、剪枝后真实证据可用性与历史回填机制 | 证据完整性、存储 | 部分验证（M4）：真实 `tool/call`/`tool/result` 与 `tool/ptc-dispatch*` 已持久索引，重启后可查询已持久化证据，截断/剪枝/不可用以显式完整性标识；原生全量历史回填受 rc.5 未装配 `ctx.sessionQuery` 限制，留存与清理策略仍待 OQ-010 |
+| **OQ-007** | 非直接前任及更早 Turn 的续接引用范围、查询分页与预算超限处理（跨 Session 已永久禁止） | 上下文成本、权限 | 部分验证（M4）：作用域引用、keyset 分页与单一 UTF-8 预算已实现，`continue` 只接受可证明的同域合法材料；更早历史通过检索工具按需读取，非直接前任/更早 Turn 的接受口径与真实模型选取质量仍待评审与 M9 |
 | **OQ-008** | Global Plan 最小字段、任务快照、更新原子性与防过期写入机制 | 任务状态一致性 | 待讨论 |
 | **OQ-009** | 简单任务免建 Global Plan 的判定边界与延期验收项政策 | 过度规划与验收 | 待讨论 |
-| **OQ-010** | 历史数据留存期限、配额、敏感数据清理、续接版本有效性及重启恢复细节 | 数据、审计、恢复 | 待讨论 |
+| **OQ-010** | 历史数据留存期限、配额、敏感数据清理、续接版本有效性及重启恢复细节 | 数据、审计、恢复 | 部分验证（M4）：Continuation 版本有效性（candidate/valid/superseded/expired/revoked）、默认无期限（可配置 TTL）与重启后的持久状态已实现；留存期限、配额与敏感数据清理仍未决策，真实长期运行行为留待 M9 |
 | **OQ-011** | 是否在界面提供只读 Global Plan 展示（编辑功能永久排除） | UI 范围与交互 | 延后决策 |
 | **OQ-012** | Model Pair Profile 是否纳入当前范围及默认值设定 | 配置范围与性能 | 待讨论 |
 | **OQ-013** | 强制 Handoff 上下文策略（已确认仅提供客观触发证据与 Pool 检索入口） | 兜底证据成本 | **已关闭** |
@@ -503,15 +503,15 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **ASM-001** | 原生独立 Agent 能以不同模型/effort 运行并维持 Session 隔离 | 需调整生命周期或路由方案 | M3：双角色独立 model/effort 由真实 Adapter 请求与持久快照验证；真实模型行为留 M9 |
 | **ASM-002** | Lead 可休眠并在 Handoff 后恢复，保持逻辑 Session 身份 | 休眠收益或同 Session 体验受损 | M3：Lead 跨 UserTask/重载身份、Sidekick 同批 resume 与休眠零请求已验证 |
-| **ASM-003** | 可选 `communicate` 与普通工具可在同一响应批次执行 | 可能增加额外模型轮次 | mock 可行，真实模型主动同批使用率未知 |
+| **ASM-003** | 可选 `communicate` 与普通工具可在同一响应批次执行 | 可能增加额外模型轮次 | M4：E2 中同一 `run_code` 程序内先调用普通工具再 `collab_communicate`，两者均产生真实结果且不唤醒 Lead；真实模型主动同批使用率仍待 M9 |
 | **ASM-004** | `concludeTurn`/`exclusive` 支持正常 Handoff 且无额外发送方请求 | 需设计替代控制流 | M3：E2/E3 断言安全边界后启动目标、源不再发请求、失败不切权 |
 | **ASM-005** | 原生事件与 Projection 可支持自有数据与可靠引用 | 需构建最小额外持久化层 | M3：SQLite 状态权威 + 原生 Session 事件双权威投影已验证（视图/刷新） |
-| **ASM-006** | 原生压缩后仍可检索持久化通信及保留的原始工具证据 | 证据丢失，需额外 artifact 存储 | 已有压缩保留正例，剪枝与留存策略待完善 |
+| **ASM-006** | 原生压缩后仍可检索持久化通信及保留的原始工具证据 | 证据丢失，需额外 artifact 存储 | M4：E2 双角色真实原生 Compaction（`compaction/start`/`compaction/end`）后 Session 身份不变，压缩前持久化的通信与原始工具证据仍可检索；剪枝后原文不可恢复但显式标识为 `pruned`/`unavailable`；真实模型轨迹下的留存与成本仍待 M9 |
 | **ASM-007** | 用户纠正时可安全中断同 Batch Sidekick 并由 Lead 接管 | 中断语义或 Host 集成需调整 | M3：Stop Latch、在途取消与不自动恢复已验证；正式控件留 M7 |
 | **ASM-008** | 原生权限与 Provider 可作为安全基础且无需修改上游 | 存在安全阻塞或需上游提议 | M1 接口已通（原生 ask + answerer），M3 未回归破坏；生产聚合 UI 留 M6/M7，不再是阻塞 |
-| **ASM-009** | `continue` 换 Agent 在 Batch 边界的冷启动开销可接受 | 速度、成本或质量退化 | 尚无真实模型对照数据 |
-| **ASM-010** | 模型在 Handoff 时能自主选取足够的 Pool 与原始证据 | 关键证据可能遗漏 | 尚无真实模型任务漏检率实测 |
-| **ASM-011** | 固定工具 Schema 与 System Prompt 能维持相对稳定的缓存前缀 | 缓存命中下降、成本增加 | 尚无真实 Provider cache read/write 实测 |
+| **ASM-009** | `continue` 换 Agent 在 Batch 边界的冷启动开销可接受 | 速度、成本或质量退化 | M4：`continue` 解析、激活上下文快照与 System Prompt 装配机制已验证（E2 真实请求含 Continuation 与 Lead 修复补充）；冷启动耗时、Token 成本与质量无对照数据，待 M9 |
+| **ASM-010** | 模型在 Handoff 时能自主选取足够的 Pool 与原始证据 | 关键证据可能遗漏 | M4：通信池与原始证据的 Search/Query 工具、作用域引用、状态/完整性区分已可用；真实模型任务中的漏检率与选择质量仍待 M9 |
+| **ASM-011** | 固定工具 Schema 与 System Prompt 能维持相对稳定的缓存前缀 | 缓存命中下降、成本增加 | M4：激活材料以固定 `fusion:activation-context` 段（`order` 9010）在首次请求前注册一次，内容哈希固定、同批 resume 不重复注入；真实 Provider 的 cache read/write 仍待 M9 |
 | **ASM-012** | 普通通信工具业务错误可作为 Tool Result 返回而不终止主循环 | 容错与协议需修订 | M3：投递/边界失败与非法 Handoff 负例已验证 |
 | **ASM-013** | Lead 轻量验收与全局整体验收能在减少复审的同时维持质量 | 需调整审查深度与测试策略 | M3：脚本化验收主链可运行；真实模型质量评估留 M9 |
 | **ASM-014** | 模型组合默认画像能提供有效策略倾向（若采用） | 配置无益或误导委派 | 候选假设，延后评估 |

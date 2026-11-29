@@ -47,3 +47,4 @@ pnpm docs:check && git diff --check
 - **Sidekick 名称必须唯一**（`sidekick-<activation 后缀>`），否则原生 subagent 命名冲突。
 - **锁不可确认时拒绝接管**；崩溃后可能需人工清理锁文件，这是保守策略的代价。
 - **大文件工具读取有上限。** 对超过约 50KB 的源文件不要 read→write 全量往返；使用定向 edit/追加并检查 `wc -lc`。
+- **M1～M3 从未装配原生 Compaction。** ADD §12.2 的「双角色压缩已有正例」在仓库中没有证据：M1～M3 的组合从未挂载 compaction 插件，也没有 `compaction/*` 事件的实测记录；原生 Compaction 到 M4 才真正接线并在 E2/E3 组合中验证。不得把 M4 的压缩证据回溯为 M1～M3 的结论，也不得据此声称双角色压缩在 M3 已通过。

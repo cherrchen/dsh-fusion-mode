@@ -5,8 +5,8 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-28 |
-| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
+| 更新日期 | 2026-11-29 |
+| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
 | 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
@@ -17,6 +17,8 @@
 > **M2 证据映射（不是最终验收）**：S-01（会话域永久隔离，状态层）、S-04（交接事务与幂等的状态层）、S-06（保守故障恢复的状态层）与 AC-05/AC-12 的持久化基础已由 M2 的 G2 矩阵提供证据；真实模型、完整审批/恢复交互与正式 UI 仍分别由 M6/M7/M9 验证。映射与限制见 [M2 验证报告](../reference/m2-verification-report.md)。
 
 > **M3 证据映射（不是最终验收）**：M3 以 G3 矩阵补齐 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（双 Agent 生命周期、五类 Handoff、同批恢复与终态、真实 Host 主链与失败负例）；AC-04/06/07/09/14/17 的通信池、证据检索、Plan/Batch 与续接完整机制仍属 M4～M9。映射见 [M3 验证报告](../reference/m3-verification-report.md)。
+
+> **M4 证据映射（不是最终验收）**：M4 以 G4 矩阵为 AC-04（通信/证据选择）、AC-06（Compaction 保留）、AC-08（Continue 资产 Lead 仅收引用）、AC-12（留存/隔离）、AC-14（续接解析矩阵）与 AC-17（Lead 修复增量）提供机制与证据；真实模型选择质量（M9）、审批与用户恢复产品化（M6）、正式客户端 UI（M7）、留存策略与全量安全发布验收（M8）仍未完成。详见 [M4 验证报告](../reference/m4-verification-report.md) 与本文第 4 节。
 
 ---
 
@@ -136,4 +138,17 @@ Runtime 仅将选定记录与 `continuationRef: "cont_B2"` 交给 Lead（不注�
 | S-04（M3 补充） | 五类 Handoff 幂等；崩溃后不重放；Effect 三态 | E1 `m3-core`；E2P `e2e:m2` 19/19 |
 | S-06（M3 补充） | Stop/Uncertain 不清除；历史回执不恢复资格；锁恢复 12/12 | E1 `m3-core`；E2P |
 
-AC-04/06/07/09/14/17 的通信池、证据检索、Plan/Batch 与 Continuation 完整机制仍属 M4～M9；本表不改变任何 AC/S 的最终判定。
+AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4 补齐（见第 4 节）；AC-07/09 及正式 Plan/Batch 验收工作流仍属 M5～M9。本表不改变任何 AC/S 的最终判定。
+
+## 4. M4 证据映射（不是最终验收）
+
+| 验收项 | M4 落地内容 | 证据 | 仍待完成 |
+| :--- | :--- | :--- | :--- |
+| **AC-04（M4 部分）** | 会话级 Communication Pool 写入/检索/读取；语义重复允许、事务按真实原生操作键幂等、Payload 冲突拒绝；Handoff 只注入模型选定的通信与成对原始证据引用，未选记录仍可检索；原始证据来自真实事件而非 `run_code` 返回值 | E1 `m4-context`/`m4-chain`（引用、预算、去重、分页）；E2 `m4-chain`（同一 PTC 程序内普通工具 + `collab_communicate`）、`ptc-integration`；E3 M4 主链 | M9：真实模型自主选取通信/证据的质量、同响应批次使用率与漏检率 |
+| **AC-06（M4 部分）** | 双角色真实原生 Compaction（`compaction/start`/`compaction/end`）后 Session 身份保持，压缩前持久化的通信与原始工具证据仍可查询；截断/剪枝/不可用以显式完整性标识，不以摘要冒充原文 | E2 `m4-compaction`（Lead 与 Sidekick 各 1 例）；E1 证据完整性与配对用例 | M9：真实模型轨迹下的压缩/剪枝成本与保留策略；真实 Web Host 的压缩触发路径未取证（已记录为环境限制）；M8 发布级复核 |
+| **AC-08（M4 部分）** | Completion 与 Continuation 联合提交，仅原生安全边界后发布 `valid`；Lead 报告只含 `continuationRef` 与版本，正文经 `collab_query_continuation` 按需读取；`continue` 直接组装注入新 Sidekick 的 System Prompt，`fresh` 不注入；同批 rework 使旧版失效并生成新版本 | E1 `m4-context`（解析矩阵）；E2 `m4-chain`（valid/v1、报告只含 Ref、continue 装配、fresh 不加载）；E2 `m3-chain`（rework 恢复原 Session） | M5：正式批次验收工作流中的返工/版本衔接；M9：真实模型下的知识迁移质量 |
+| **AC-12（M4 部分）** | 作用域引用（外域标签在任何读取前 `NOT_AUTHORIZED`，不泄露存在性）、keyset 游标绑定作用域/条件/排序、同 Workspace 双域隔离、Artifact 内容寻址仍以 Lead Session 为作用域；无跨域查询/导出 API | E1 `m4-context`（外域 ref/cursor、跨域查询为空）、`m4-artifact-store`（内容寻址、路径穿越拒绝、域作用域）；E2 `m3-safety` 双域同 rootCallId（既有） | M6：审批与用户恢复的安全交互；M7：正式角色 UI；M8：发布级安全验收；留存期限与配额仍属 OQ-010 |
+| **AC-14（M4 部分）** | Fresh/Continue 解析矩阵全分支实现：合法有效 → `continue`；可证明同域缺失/过期/被替代 → `fresh` + 记录原因；`candidate` → `CONTINUATION_PENDING`；`revoked`/外域/无标签未命中 → `NOT_AUTHORIZED`；`fresh` 携带引用或 `continue` 无引用 → `INVALID_ARGUMENT`；存储异常中止委派而不静默回退 | E1 `m4-context`（矩阵全分支、`m4-chain` 真实查询）；E2 `m4-chain`（candidate 不可消费、valid 只在边界后）；请求/生效策略与回退原因持久化于 Handoff 与激活快照 | M5：与正式批次验收/返工流程的联合校验；M9：真实模型下对回退原因的观察与阈值 |
+| **AC-17（M4 部分）** | `collab_batch_accept` 记录 Lead 修复补充（`repairFacts`/`repairEvidenceRefs`/`repairBaseContinuationRef`）：Lead-only、按真实原生操作身份幂等、绑定基准 Continuation 版本；`continue` 装配为 Continuation 在前、最新修复最后并真实进入新 Sidekick 原生 System Prompt；`fresh` 不加载；不唤醒前任 | E2 `m4-chain`（continue 装配 Continuation + Lead 修复补充、fresh 均不加载）；E1 `m4-context`（装配顺序/哈希/预算） | M5：正式批次验收与全局验收工作流；M9：真实模型下修复事实的采纳质量 |
+
+本表不改变任何 AC/S 的最终判定，也不改变第 1 节验收条件与第 2 节安全门槛的措辞。

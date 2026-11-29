@@ -28,6 +28,7 @@ The core test:
 - [dsh-compat-contract.md](./dsh-compat-contract.md) — the DSH compatibility contract: the allowlist's single source of truth, how the `dshFusionModeCompat` gate affects tests, the `packages/host/src/compat/` adapter-layer rules, the upgrade lane, and the quiet pitfalls.
 - [m2-durable-state-contracts.md](./m2-durable-state-contracts.md) — the invariants of the M2 durable state core: scope, transaction boundaries, the write-ahead effect journal, idempotency keys, Stop/recovery semantics, and the common verification entries.
 - [m3-native-dual-agent-contracts.md](./m3-native-dual-agent-contracts.en.md) — non-negotiable facts of the M3 native dual-agent main chain: multi-Activation lifecycle, five handoff kinds, native resume, effect dispatch, route snapshots, schema v3, and real-Host evidence.
+- [m4-communication-evidence-continuation.md](./m4-communication-evidence-continuation.en.md) — non-negotiable facts of the M4 communication pool, tool evidence, and continuation assembly: the schema v4 authority switch, occurrence identity, scope-bound references, the Fresh/Continue matrix, activation context snapshots, the single byte budget, the PF-01–PF-04 fixes, and dual-role Compaction wiring.
 
 ## What Does Not Belong Here
 

@@ -47,3 +47,4 @@ pnpm docs:check && git diff --check
 - **Sidekick names must be unique** (`sidekick-<activation suffix>`) or the native subagent name collides.
 - **An unverifiable lock is never taken over**; after a crash a lock file may need manual cleanup, which is the price of the conservative policy.
 - **Agent file tools cap large reads.** Do not read-write whole source files above roughly 50KB; use targeted edits/appends and verify `wc -lc`.
+- **M1–M3 never composed native Compaction.** ADD §12.2's "dual-role compaction positive case" has no evidence in the repository: the M1–M3 compositions never mounted the compaction plugin, and no `compaction/*` event was ever measured; native Compaction was actually wired and verified only in M4's E2/E3 compositions. Never backdate M4's compaction evidence to M1–M3, and never claim that dual-role compaction passed in M3.

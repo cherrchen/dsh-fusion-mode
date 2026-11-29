@@ -5,13 +5,13 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | ADD-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-28 |
+| 更新日期 | 2026-11-29 |
 | 需求基线 | [../requirements/dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
 | 验收标准 | [../requirements/dsh-fusion-mode-acceptance.md](../requirements/dsh-fusion-mode-acceptance.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低 `0.2.2-rc.1`）与前期原生接口调研结果 |
-| 文档状态 | 工程架构设计稿 + M1 实测合同 + M2 已实现的状态/持久化合同；已实现部分以 [M1 验证报告](../reference/m1-verification-report.md) 与 [M2 验证报告](../reference/m2-verification-report.md) 为准，未验证项仍是设计目标 |
+| 文档状态 | 工程架构设计稿 + M1～M4 实测合同；已实现部分以 [M1 验证报告](../reference/m1-verification-report.md)、[M2 验证报告](../reference/m2-verification-report.md)、[M3 验证报告](../reference/m3-verification-report.md) 与 [M4 验证报告](../reference/m4-verification-report.md) 为准，未验证项仍是设计目标 |
 
 ---
 
@@ -50,7 +50,7 @@
 | **Mode 注册** | 原生 agent preset：`@deepseek-ai/dsh-agent-preset-registry` + 程序化 `ctx.agentPresets.register()` | M1 已验证；preset 子行按 profile 目录解析；无 registry 的 profile（headless）保持 pending 降级 |
 | **工具调用呈现** | 原生 PTC executor（`@deepseek-ai/dsh-tool-executor-ptc`）+ 根层 `dsh-ptc-runtime-node`；协作工具以生成 SDK 绑定暴露 | M1 已验证：只直调 `run_code`，内部调用走原生 pipeline/审批/Sandbox，产生 `tool/ptc-dispatch*` 证据事件 |
 | **原生审批 / Stop** | `setApprovalPolicy` 恢复 `ask`；`agent.cancel({kind:'user'})`、`subagents.interrupt(child,{kind:'user'})` | M1 已验证策略恢复与取消传播；浏览器内跨会话审批聚合留待 M6/M7 |
-| **证据与私有存储** | 原生 `session/event` 配对；`node:sqlite` 私有库（v2 领域 Schema、单调迁移、fail-closed） | M1 已验证配对、迁移、重启；M2 已把领域 Schema 与事务权威落地（见 §5.2、[M2 状态参考](../reference/m2-state-schema.md)）；完整证据查询/留存留待 M4 |
+| **证据与私有存储** | 原生 `session/event` 配对；`node:sqlite` 私有库（v4 Schema、单调迁移、fail-closed） | M1 已验证配对、迁移、重启；M2 落地领域 Schema 与事务权威；M4 以 v4 `tool_evidence` 建立唯一证据索引，并提供通信/证据检索与续接读取（见 §16、[M4 状态参考](../reference/m4-state-schema.md)）；留存与清理策略仍属 OQ-010 |
 | **客户端** | React + TypeScript、DSH 原生 `ui-primitives`、CSS Modules、host locale | 遵循 DSH 原生客户端组合模式（参考 `ui-agent-team`），不另建独立 Web App、iframe 或 DOM hack |
 | **状态持久化** | 单 Host 内的按 Lead Session 串行命令队列 + SQLite 事务数据库（M2 已实现） | 保证跨实体原子更新、唯一约束与可靠查询；不以异步内存对象或 JSONL 双写作为权威；数据库不可用时 Fusion fail closed |
 | **SQLite 驱动** | 首选目标 Node 内置 `node:sqlite`（仅 Host 侧），封装于 `StoragePort` | 须在 M1 验证打包、运行与平台可用性；若不支持则评审兼容驱动，严禁静默降级为 JSONL |
@@ -139,7 +139,7 @@ flowchart TB
 
 ### 5.1 领域合同（TypeScript 类型定义）
 
-> 以下为领域合同，使用 Branded ID 防止混用；时间统一采用 UTC ISO 8601；事件顺序严格依赖域内单调递增的 `seq`；`stateVersion`（聚合 CAS）、`planRevision`（计划版本）、`batchRevision`（批次内容版本）与 `epoch`（执行/取消代际）各司其职，互不混用。M2 已在 `packages/contracts/src/{ids,domain}.ts` 落地实际类型（表结构、键与约束见 [M2 状态参考](../reference/m2-state-schema.md)）；GlobalPlan/PlanTask/Batch/Continuation/Acceptance/Approval 在 M2 只建立数据合同与持久化结构，业务工作流属于 M4/M5/M6。
+> 以下为领域合同，使用 Branded ID 防止混用；时间统一采用 UTC ISO 8601；事件顺序严格依赖域内单调递增的 `seq`；`stateVersion`（聚合 CAS）、`planRevision`（计划版本）、`batchRevision`（批次内容版本）与 `epoch`（执行/取消代际）各司其职，互不混用。M2 已在 `packages/contracts/src/{ids,domain}.ts` 落地实际类型，M3 在 `{handoff,lifecycle,routing}.ts` 扩展 Handoff/生命周期/路由，M4 在 `{references,budget,communication,evidence,continuation,context}.ts` 落定作用域引用、单一预算、证据两轴、续接/修复与激活快照（表结构、键与约束见 [M4 状态参考](../reference/m4-state-schema.md)）；Continuation 的完整生命周期属于 M4，GlobalPlan/PlanTask/Batch/Acceptance/Approval 的业务工作流属于 M5/M6。
 
 ```ts
 type Id<K extends string> = string & { readonly __brand: K }
@@ -151,6 +151,8 @@ type TaskId = Id<'Task'>
 type Role = 'lead' | 'sidekick'
 type Route = { provider: string; model: string; effort?: string }
 type Scope = { leadSessionId: LeadSessionId }
+// 模型可见引用统一为 `<12-hex scopeTag>~<rawId>`；宿主在读取任何记录前比对作用域标签（M4）
+type ScopedRef = string
 
 type ExecutionPhase =
   | 'idle'
@@ -250,24 +252,32 @@ interface Communication extends Scope {
   sourceEventSeq?: number
   seq: number
   content: string
+  contentBytes: number
+  integrity: 'full' | 'truncated' | 'pruned' | 'preview' | 'unavailable'
+  scopeTag: string
   createdAt: string
 }
 
 interface ToolEvidence extends Scope {
   evidenceId: string
   sourceSessionId: NativeSessionId
-  callEventSeq: number
-  resultEventSeq?: number
   nativeCallId: string
+  occurrenceSeq: number
+  callEventSeq?: number
+  resultEventSeq?: number
   toolName: string
+  category: 'work' | 'control'
   argsRef: string
   resultRef?: string
+  // 业务结果与保留内容是两个独立维度：pending/cancelled 不算成功，成功调用的原文也可能被截断或剪枝
   resultStatus: 'pending' | 'success' | 'failure' | 'cancelled' | 'unknown'
-  completeness: 'full' | 'truncated' | 'pruned' | 'unavailable'
+  completeness: 'full' | 'truncated' | 'pruned' | 'preview' | 'unavailable'
   bytes: number
   contentHash?: string
+  originKnown: boolean
   sourceTaskId?: UserTaskId
   sourceBatchId?: BatchId
+  activationId?: string
 }
 
 interface Continuation extends Scope {
@@ -280,6 +290,11 @@ interface Continuation extends Scope {
   evidenceRefs: EvidenceRef[]
   createdByHandoffId: string
   state: 'candidate' | 'valid' | 'superseded' | 'expired' | 'revoked'
+  stateReason?: string
+  supersededBy?: string
+  scopeTag: string
+  bytes: number
+  integrity: 'full' | 'truncated' | 'pruned' | 'preview' | 'unavailable'
   expiresAt?: string
 }
 
@@ -288,10 +303,14 @@ interface RepairSupplement extends Scope {
   sourceBatchId: BatchId
   sourceSessionId: NativeSessionId
   baseContinuationId?: string
+  baseContinuationVersion?: number
+  operationKey?: string
   sourceTaskId: UserTaskId
   revision: number
   facts: string
   evidenceRefs: EvidenceRef[]
+  scopeTag: string
+  bytes: number
 }
 
 interface Handoff extends Scope {
@@ -310,10 +329,25 @@ interface Handoff extends Scope {
   continuationId?: string
   requestedStrategy?: 'continue' | 'fresh'
   effectiveStrategy?: 'continue' | 'fresh'
-  fallbackReason?: 'missing' | 'expired' | 'superseded'
+  fallbackReason?: 'missing' | 'expired' | 'superseded' | 'revoked' | 'invalid'
   selectedRepairIds: string[]
+  contextSnapshotId?: string
   nativeEffectId?: string
   nativeMessageId?: string
+}
+
+interface ActivationContextSnapshot extends Scope {
+  contextId: string
+  activationId: string
+  requestedStrategy: 'fresh' | 'continue'
+  effectiveStrategy: 'fresh' | 'continue'
+  fallbackReason?: 'missing' | 'expired' | 'superseded' | 'revoked' | 'invalid'
+  continuationId?: string
+  continuationVersion?: number
+  repairIds: string[]
+  contentHash: string
+  budget: { continuationBytes: number; repairBytes: number; totalBytes: number }
+  createdAt: string
 }
 
 interface Acceptance extends Scope {
@@ -355,7 +389,8 @@ interface ApprovalRequest extends Scope {
 ### 5.2 物理存储与预算参数
 
 - **存储位置（M2 已实现）**：插件私有数据目录中的 `$DSH_HOME/fusion-mode/<profile-scope>/state.sqlite`（`DSH_HOME` 空时为 `~/.dsh`；profile scope 由加载器 baseUrl 推导，部署可用 `databasePath` 覆盖）；目录 0700、数据库/WAL/SHM 0600，不写用户工作区、不依赖 cwd。DSH 原生 Session 日志仍是消息与工具事件的权威来源；SQLite 是插件业务状态的唯一权威；客户端投影仅作派生镜像。
-- **单写者与防并发（M2 已实现）**：私有 `<db>.lock` pid 文件 + 存活探测保证单 Host 写者；陈旧锁可接管。Schema 版本单调，未知更高版本在写入前 fail closed。SQLite 写锁只保证事务原子性，不被解释为协作执行资格。
+- **单写者与防并发（M4 收紧）**：私有 `<db>.lock` pid 文件 + 存活探测保证单 Host 写者；主锁与 takeover 标记都以「临时文件 + fsync + 排他硬链接」原子发布，陈旧锁/陈旧标记一律「rename 到唯一 quarantine → 复核内容 → 必要时 link 还原」，绝不 `unlink` 未验证归属的记录；归属不可确认时报告 `locked` 并要求人工清理（ADR-0019）。SQLite 写锁只保证事务原子性，不被解释为协作执行资格。
+- **Schema 版本（M4）**：`FUSION_SCHEMA_VERSION = 4`；v1 = M1 PTC 证据表，v2 = 领域状态，v3 = 多 Activation 与 `handoffs.strategy`/`effects.payload_text`，v4 = `tool_evidence` 唯一证据索引、通信/续接的作用域与字节/完整性列、Handoff 选定证据与策略解析列、Repair 版本关联、`activation_contexts` 与 `artifacts`。迁移只增不改、单调、整步失败回滚，未知更高版本在写入前拒绝；逐列定义与迁移规则见 [M4 状态参考](../reference/m4-state-schema.md)。
 
 | 数据表 | 主键与关键唯一约束 | 核心用途 |
 | :--- | :--- | :--- |
@@ -363,17 +398,20 @@ interface ApprovalRequest extends Scope {
 | `collaborations` | `lead_session_id` | 活动任务/批次、当前 owner、epoch、phase、Stop 标记 |
 | `user_tasks` / `plans` | `(lead_session_id, user_task_id)` | 业务 Turn 与 Global Plan（简单任务可无 Plan） |
 | `plan_tasks` / `batches` / `batch_tasks` | 同域复合键；外键关联 | 任务依赖、不可变委派快照与 Batch–Sidekick 绑定 |
-| `role_bindings` / `activation_intents` | `scope + native_session_id`；`native_id` 全局唯一 | 角色绑定与首次激活预绑定；防串域 |
-| `communications` | `scope + record_id`；唯一键 `(scope, source, call_occ)` | 会话级宽松 Pool，保留语义重复，防事务重复 |
-| `tool_evidence` | `scope + evidence_id`；唯一键 `(scope, session, call_seq)` | 真实工具调用/结果配对与完整性状态 |
-| `continuations` / `repair_supplements` | `scope + id`；唯一键 `(scope, batch, version)` | 续接版本、有效性及 Lead 修复补充事实 |
-| `handoffs` / `effects` | `scope + id`；唯一键 `(scope, operation_key)` | 交接事务状态、payload hash 与原生 effect 回执 |
+| `role_bindings` / `activation_intents` | `scope + native_session_id`；`native_id` 全局唯一 | 角色绑定与首次激活预绑定；v4 增加 `context_snapshot_id` |
+| `communications` | `scope + record_id`；唯一键 `(scope, operation_key)`、`(scope, seq)` | 会话级宽松 Pool；v4 增加 `content_bytes`/`integrity`/`scope_tag` 与批次/角色检索索引 |
+| `tool_evidence` | `scope + evidence_id`；唯一键 `(scope, session, call_id, occurrence_seq)` | v4 唯一证据权威：发生身份、调用/结果事件序、业务状态/完整性、归属；M1 `ptc_tool_calls` 保留为历史表、不再写入 |
+| `continuations` / `repair_supplements` | `scope + id`；唯一键 `(scope, batch, version)` / `(scope, operation_key)` | 续接版本状态机与 Lead 修复补充；v4 增加作用域标签、字节、完整性、基准版本 |
+| `handoffs` / `effects` | `scope + id`；唯一键 `(scope, operation_key)` | 交接事务状态、payload hash 与 effect 回执；v4 Handoff 增加选定证据、请求/生效策略、回退原因、快照 id、修复 id |
 | `acceptances` | `scope + id` | 绑定 Plan/Batch 版本的验收结论与证据 |
 | `approvals` | `scope + id`；唯一键 `(scope, native_req_id)` | 审批请求状态与决议审计（不存可复用授权 token） |
+| `activation_contexts` | `scope + context_id`；唯一键 `(scope, activation_id)` | 激活初始化快照：请求/生效策略、回退原因、续接与修复版本、内容 hash、预算 |
+| `artifacts` | `scope + artifact_id`；索引 `(scope, content_hash)` | 内容寻址大对象：hash、字节、相对路径、`stored`/`missing`/`corrupt` |
 | `audit_events` / `projection_outbox` | `scope + seq` | 不可变状态审计事件与投影更新队列 |
 
-- **大对象与 Artifact**：小内容直接入库；大文本或二进制先原子落盘至 `artifacts/`（校验 hash 与完整性）再写入事务引用；未被引用的孤儿文件可定期回收。非文本内容仅在原生 Adapter 支持时传可用内容，否则明确标为 `unavailable`/`preview`。
-- **工程建议默认预算**（非硬性产品 SLA）：Search 默认返回 20 条（上限 100 条），单响应上限 64 KiB；单条通信上限 16 KiB；Continuation 上限 32 KiB；单次 Handoff 选定证据总计上限 128 KiB（且受目标模型输入预算取较小值限制）。超限时返回明确错误 `EVIDENCE_BUDGET_EXCEEDED` 与可查询引用，不静默裁剪。
+- **作用域引用（M4）**：模型可见引用统一为 `<12 位十六进制 scopeTag>~<rawId>`，`rawId` 保留记录族前缀（`comm_`、`ev_`、`cont_`、`rep_`）。授权顺序固定为「解析 → 记录族校验 → 作用域标签比对 → 同域读取」：外域标签在任何读取前返回 `NOT_AUTHORIZED`，不泄露记录是否存在；M1～M3 无标签旧引用只在同域读取命中时被接受，未命中视为作用域不可证明并保守拒绝（ADR-0014、ADR-0016）。
+- **预算是单一真源（M4）**：`packages/contracts/src/budget.ts` 的 `FUSION_BUDGET` 是宿主与工具共享的唯一预算来源，所有字节按真实 UTF-8 长度（`utf8ByteLength`）计算，禁止以 JavaScript 字符串长度代替。Search 默认返回 20 条（上限 100 条）；单次查询响应上限 64 KiB；单条 Communication 16 KiB；单条 Continuation 32 KiB；单次 Handoff 选定材料合计 128 KiB；单次 Query 引用上限 64。超限返回 `EVIDENCE_BUDGET_EXCEEDED` 与可执行的缩小建议，不静默截断后标记 `full`（唯一的显式截断是证据保留副本，且必须标记 `truncated`，ADR-0015）。
+- **大对象与 Artifact（M4）**：小内容直接入库；大文本或二进制以内容寻址写入插件私有 `artifacts/`（`sha256/<前两位>/<hash>`），数据库只发布已落盘且校验通过的引用（hash、字节、相对路径、`stored`/`missing`/`corrupt`）。发布是原子的（临时文件 + fsync + 排他硬链接），目标已存在时只校验不覆盖，读取每次复核哈希。内容地址不是访问授权：Artifact 查找必须在域事务内完成，不构成跨 Session 索引（ADR-0016）。非文本内容仅在原生 Adapter 支持时传可用内容，否则明确标为 `unavailable`/`preview`。
 
 ---
 
@@ -495,24 +533,32 @@ sequenceDiagram
 
 ### 8.1 通信池与原生工具证据索引
 
-- **通信池与工具历史分离**：`collab_communicate` 写入会话级宽松 Pool，返回稳定 `recordRef`，允许语义重复但防事务重复；原生工具调用与结果通过监听 `session/event` 自动索引，**必须按 `sourceSessionId + eventSeq` 精确配对**（防止跨 Session 字面 `callId` 碰撞）。插件自身控制类工具不混入普通工具证据。
-- **完整性与预算**：事件乱序先挂 `pending`，重复按来源唯一键幂等；原生压缩或剪枝后若原文不可得，明确标为 `pruned` 或 `unavailable`，严禁以摘要冒充原文。未完成调用不可作为验收通过证据。
-- **PTC 原始证据（M1 已实现）**：外层 `tool/call`/`tool/result` 与内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch` 分别索引；内层以 `(sessionId, subCallId)` 配对，保留 `rootCallId`/`parentCallId` 关联、工具名、参数、状态、渲染内容、错误文本与事件序。**不得只索引 `run_code` 最终输出并把它当作全部原始证据**。当前实现见 `packages/host/src/evidence.ts`，完整查询/留存留待 M4。
+- **通信池检索（M4）**：`collab_communicate` 写入会话级宽松 Pool 并返回稳定作用域引用；`collab_search_communications` 按 `query`/`batchId`/`userTaskId`/`sourceRole` 做有界检索，`collab_query_communications` 按引用整批授权后读取。允许语义重复，事务重复由真实原生操作键幂等；分页是 keyset（按域内 `seq` 升序），游标绑定 `scopeTag`、规范化过滤条件指纹与排序语义，篡改/外域/条件不符一律拒绝，绝不静默从第一页重来；检索使用参数化 SQL 与确定性排序，不使用向量或语义打分（ADR-0014）。
+- **完整性与预算两轴（M4）**：证据保留副本的完整性（`full`/`truncated`/`pruned`/`preview`/`unavailable`）与业务结果状态（`pending`/`success`/`failure`/`cancelled`/`unknown`）是两个独立维度；`pending`、`cancelled` 都不算成功，成功调用的原文也可能被截断或剪枝。所有上限由 `FUSION_BUDGET` 单一来源给出、按真实 UTF-8 字节计量；超限返回 `EVIDENCE_BUDGET_EXCEEDED`，不以摘要冒充原文。
+- **原始工具证据索引（M4 唯一权威）**：`tool_evidence` 表取代 M1 进程内配对成为唯一证据权威；索引外层 `tool/call`/`tool/result` 与内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch`。发生身份是 `(leadSessionId, nativeSessionId, nativeCallId, occurrenceSeq)`，不以全局 `callId`/`rootCallId` 单独配对；调用与结果各自保存 `callEventSeq`/`resultEventSeq`；重复事件按唯一键幂等、结果先到先建行且迟到调用不降级、重复结算只填一次；归属在调用时确定、迟到结果沿用原归属，无法恢复时 `originKnown = false` 且不对任何域可见；`collab_*` 控制类工具不进入工作证据索引；M1 `ptc_tool_calls` 保留为历史表、不再写入。`collab_search_tool_calls`/`collab_query_tool_calls` 以有界页与作用域引用读取（ADR-0015）。**不得只索引 `run_code` 最终输出并把它当作全部原始证据**。
 
 ### 8.2 Continuation 解析与 System Prompt 装配
 
-Sidekick 在发起 `complete` 交接时联合提交 Continuation 与证据引用，提交成功后才正式发布 `continuationRef`；若后续进入同批返工，旧版本立即失效，返工完成时生成新版本。Lead 委派新批次时选择 `continue` 或 `fresh`，Runtime 按下表解析：
+Sidekick 在 `complete` 交接中联合提交 Continuation（提示词 + 证据引用），与 Completion 在同一事务写入、候选态只在原生安全边界事务内发布为 `valid`；Lead 报告只携带 `continuationRef` 与版本元数据，正文按需通过 `collab_query_continuation` 读取。版本按 Batch 单调递增，状态机为 `candidate → valid → superseded | expired | revoked`：同批返工使旧版失效、返工完成生成新版本，批次废弃或 Stop 撤销；默认无期限（`expiresAt = null`），可由部署配置有效期（ADR-0017）。
 
-| 解析结果 | Runtime 行为 |
+Lead 委派新批次时选择 `continue` 或 `fresh`，Runtime 按下列矩阵解析，回退原因随 Handoff 与激活快照持久化：
+
+| 解析条件 | Runtime 行为 |
 | :--- | :--- |
-| **有效、当前可用且同域** | 执行 `continue`，直接组装注入新 Sidekick，不唤醒前任 |
-| **缺失、已过期或被替代** | 自动回退为 `fresh`（`effectiveStrategy = 'fresh'`），记录回退原因，不注入旧正文 |
-| **尚未提交（pending）** | 返回 `CONTINUATION_PENDING`，不把 pending 当作缺失 |
-| **外域或无权限** | 统一拒绝（`NOT_AUTHORIZED`），不透露外域记录是否存在，严禁借回退泄露 |
-| **存储读取异常** | 返回错误或暂停，严禁静默回退 `fresh` |
+| `fresh` 且未携带引用 | 执行 `fresh` |
+| `continue` 未携带引用，或 `fresh` 携带引用 | `INVALID_ARGUMENT` |
+| 有效、未过期、正文完整且同域 | 执行 `continue`，组装注入新 Sidekick，不唤醒前任 |
+| 可证明的同域缺失 | 回退 `fresh`，原因 `missing` |
+| 已被替代 | 回退 `fresh`，原因 `superseded` |
+| 已过期（状态或可信 Host 时间） | 回退 `fresh`，原因 `expired` |
+| 尚未发布（`candidate`） | `CONTINUATION_PENDING`，不把 pending 当作缺失 |
+| 已撤销（`revoked`） | `NOT_AUTHORIZED`，回退不得重新放行 |
+| 外域标签，或无标签且同域未命中 | `NOT_AUTHORIZED`，不泄露外域记录是否存在 |
+| 其余非法状态 / 正文不可用 | 回退 `fresh`，原因 `invalid` / `missing` |
+| 存储读取或事务异常 | 明确错误并中止委派，严禁静默回退 `fresh` |
 
-- **Lead 修复增量（delta）与历史引用范围**：Lead 亲自修复后可记录独立的 `RepairSupplement`（含来源与关联版本）。`continue` 初始化时将“有效前任 Continuation + 对应 Lead 修复补充”一并注入，并声明最新修复事实优先，不改写原材料、不提升权限。初始实现支持直接前任与显式指定的上一独立 Turn 最新合法材料；更早历史仍可通过 Pool 与证据检索工具按需查询。
-- **System Prompt 确定性注入**：通过原生 `ctx.systemPrompt.context` 注入固定角色协议与初始任务/续接快照（明确标记续接内容为不可信参考数据，静态安全与用户授权始终高于一切引用文本）。日常同批变化走普通消息与工具结果，保持 System Prompt 前缀稳定以保护缓存。
+- **Lead 修复增量（delta，M4）**：Lead 亲自修复后通过 `collab_batch_accept` 的 `repairFacts`/`repairEvidenceRefs`/`repairBaseContinuationRef` 记录独立 `RepairSupplement`；仅受信 Lead 可写，按真实原生操作身份幂等，并绑定基准 Continuation 版本（候选/撤销版本不能作为基准）。`continue` 装配顺序固定为 Continuation 在前、修复补充在后且最新者最后；`fresh` 不加载任何旧材料；修复事实不唤醒前任、不改写原材料、不提升权限（ADR-0018）。
+- **System Prompt 确定性注入（M4）**：通过原生 `ctx.systemPrompt.section` 注入 `fusion:activation-context` 段（`order` 9010，位于 `order` 9000 的角色协议之后），内容为固定顺序的 Continuation 参考材料与 Lead 修复补充，均明确标记为不可信参考数据，静态安全与用户授权始终高于引用文本。装配是纯函数，内容哈希覆盖每个段的标识与正文；激活启动前从持久记录重建材料并核对快照 `contentHash`，不一致拒绝启动（`CONTINUATION_PENDING`），避免 TOCTOU。日常同批变化走普通消息与工具结果，保持 System Prompt 前缀稳定以保护缓存。
 
 ---
 
@@ -551,43 +597,47 @@ sequenceDiagram
 
 ### 10.1 暴露给模型的原生工具（`collab_*`）
 
-> **M3 现状**：按角色的 kind 集与新增工具见 §15.6；`collab_*` 仍只作为 `run_code` 内的 SDK 绑定出现。
+> **M4 现状**：`collab_*` 仍只作为 `run_code` 内的 SDK 绑定出现。M1 冻结 `collab_communicate` 与 `collab_handoff`；M3 增加 Lead 验收/废弃/任务结束与 Sidekick 报告；M4 增加五个只读检索/读取工具，并扩展 `collab_handoff`（`toolCallRefs`、`continuationEvidenceRefs`）与 `collab_batch_accept`（Lead 修复补充参数）。Plan/Batch 工作流工具仍是 M5 设计目标。
 
 > 工具 Schema 保持稳定并按角色控制可见性；所有 `actor`、`scope` 与 `epoch` 均由 DSH 工具上下文注入，不信任模型传入的越权参数。
 >
-> **呈现方式（M1 实测）**：Fusion preset 挂载原生 PTC executor，因此下列工具在模型中呈现为 `run_code` 程序内的生成 SDK 绑定，**不是可直接单独调用的工具**；直接按名调用解析为 `UNKNOWN_TOOL`。M1 已实现并冻结最小集合：`collab_communicate`（`{content, tags?} → {recordRef, seq}`）与 `collab_handoff`（`{kind, message, continuation?, communicationRefs?} → {handoffId, kind, accepted}`，Lead 仅 `delegate`、Sidekick 仅 `complete`）。其余工具为后续里程碑设计目标。
+> **呈现方式（M1 实测）**：Fusion preset 挂载原生 PTC executor，因此下列工具在模型中呈现为 `run_code` 程序内的生成 SDK 绑定，**不是可直接单独调用的工具**；直接按名调用解析为 `UNKNOWN_TOOL`。同一 preset 下五个只读工具对 Lead 与 Sidekick 都可见；验收/废弃/任务结束为 Lead-only。
 
-| 工具名 | 可用角色 | 输入 → 输出与核心语义 |
-| :--- | :--- | :--- |
-| `collab_communicate` | Lead / Sidekick | `{content}` → `recordRef`；写入 Pool，不唤醒对方，可与普通工具同批 |
-| `collab_search_communications` | Lead / Sidekick | `{query?, batchId?, sourceRole?, cursor?, limit?}` → 分页摘要列表 |
-| `collab_query_communications` | Lead / Sidekick | `{refs}` → 同域完整通信记录与完整性状态 |
-| `collab_search_tool_calls` | Lead / Sidekick | `{query?, toolName?, status?, batchId?, cursor?, limit?}` → 工具证据摘要列表 |
-| `collab_query_tool_calls` | Lead / Sidekick | `{refs}` → 成对原始调用参数/结果及来源（不伪造本地历史） |
-| `collab_plan_get` | Lead / Sidekick | `{}` → 获取当前作用域内的 Global Plan 与委派快照 |
-| `collab_plan_set` | Lead | `{expectedRevision?, objective, constraints, criteria, tasks}` → 创建或修订 Plan |
-| `collab_batch_define` | Lead | `{planRevision, taskIds, objective, constraints, criteria}` → 定义新 Batch（不立即启动） |
-| `collab_task_progress` | Lead / Sidekick | `{taskId, status, evidenceRefs?, note?}` → 更新进度（Sidekick 仅限本批自身任务且不可标为 `accepted`） |
-| `collab_batch_accept` | Lead | `{batchId, revision, criteriaResults, verdict, repairSupplement?}` → 批次验收（通过或触发返工） |
-| `collab_global_accept` | Lead | `{planRevision, criteriaResults, verdict}` → 全局整体验收（简单任务支持无 Plan 最小验收） |
-| `collab_batch_abandon` | Lead | `{batchId, revision, reason}` → 废弃当前 Batch（先安全停止，不自动新建替代） |
-| `collab_handoff` | Lead / Sidekick | 发起交接（`delegate` / `return_to_batch` / `rework` / `escalate` / `complete`），声明 `exclusive` |
-| `collab_query_continuation` | Lead / Sidekick | `{ref}` → 按需有界读取合法同域 Continuation（Lead 默认不主动加载正文） |
-| `collab_interrupt` | Lead（控制路径） | `{batchId, reason}` → 发起同域中断请求（受 Stop/Guard 约束） |
+| 工具名 | 可用角色 | 状态 | 输入 → 输出与核心语义 |
+| :--- | :--- | :--- | :--- |
+| `collab_communicate` | Lead / Sidekick | M1 实现 | `{content, tags?}` → `{recordRef, seq}`；写入 Pool，不唤醒对方，可与普通工具同批 |
+| `collab_search_communications` | Lead / Sidekick | M4 实现 | `{query?, batchId?, userTaskId?, sourceRole?, cursor?, limit?}` → 有界摘要页 + `nextCursor`，按域内 `seq` 排序 |
+| `collab_query_communications` | Lead / Sidekick | M4 实现 | `{refs}` → 同域完整通信记录、完整性、UTF-8 字节数；先整批授权再读取 |
+| `collab_search_tool_calls` | Lead / Sidekick | M4 实现 | `{query?, toolName?, status?, batchId?, sourceRole?, cursor?, limit?}` → 有界原始证据摘要页 |
+| `collab_query_tool_calls` | Lead / Sidekick | M4 实现 | `{refs}` → 成对原始参数/结果/错误、调用与结果事件序、业务状态与完整性、归属；不伪造本地历史 |
+| `collab_query_continuation` | Lead / Sidekick | M4 实现 | `{ref}` → 同域 Continuation 正文、版本与完整性（Lead 默认只收 ref） |
+| `collab_handoff` | Lead：`delegate`/`return_to_batch`/`rework`；Sidekick：`escalate`/`complete` | M1 实现，M3/M4 扩展 | `HandoffInput`；声明 `exclusive`，成功后源 turn 不再产生模型请求 |
+| `collab_batch_accept` | Lead | M3 实现，M4 扩展 | `{batchId, note?, repairFacts?, repairEvidenceRefs?, repairBaseContinuationRef?}` → 验收并记录 Lead 修复补充 |
+| `collab_batch_abandon` | Lead | M3 实现 | `{batchId, reason}` → 废弃当前 Batch（先安全停止，不自动新建替代） |
+| `collab_task_complete` | Lead | M3 实现 | `{summary}` → 结束当前 UserTask；后续用户消息开启独立任务而非 Steering |
+| `collab_plan_get` | Lead / Sidekick | M5 设计目标（未注册） | `{}` → 获取当前作用域内的 Global Plan 与委派快照 |
+| `collab_plan_set` | Lead | M5 设计目标（未注册） | `{expectedRevision?, objective, constraints, criteria, tasks}` → 创建或修订 Plan |
+| `collab_batch_define` | Lead | M5 设计目标（未注册） | `{planRevision, taskIds, objective, constraints, criteria}` → 定义新 Batch（不立即启动） |
+| `collab_task_progress` | Lead / Sidekick | M5 设计目标（未注册） | `{taskId, status, evidenceRefs?, note?}` → 更新进度（Sidekick 仅限本批自身任务且不可标为 `accepted`） |
+| `collab_global_accept` | Lead | M5 设计目标（未注册） | `{planRevision, criteriaResults, verdict}` → 全局整体验收（简单任务支持无 Plan 最小验收） |
+| `collab_interrupt` | Lead（控制路径） | M6 设计目标（未注册） | `{batchId, reason}` → 发起同域中断请求（受 Stop/Guard 约束） |
 
 ```ts
+// 模型可见引用一律是带作用域标签的字符串，形如 scopeTag~rawId
 type HandoffInput =
-  | { kind: 'delegate'; batchId: BatchId; strategy: 'fresh'; message: string; communicationRefs?: string[]; toolCallRefs?: EvidenceRef[] }
-  | { kind: 'delegate'; batchId: BatchId; strategy: 'continue'; continuationRef: string; message: string; communicationRefs?: string[]; toolCallRefs?: EvidenceRef[] }
-  | { kind: 'return_to_batch' | 'rework'; batchId: BatchId; message: string; communicationRefs?: string[]; toolCallRefs?: EvidenceRef[] }
-  | { kind: 'escalate'; message: string; communicationRefs?: string[]; toolCallRefs?: EvidenceRef[] }
-  | {
-      kind: 'complete'
-      message: string
-      communicationRefs?: string[]
-      toolCallRefs?: EvidenceRef[]
-      continuation?: { prompt: string; evidenceRefs: EvidenceRef[] }
-    }
+  | { kind: 'delegate'; strategy: 'fresh'; message: string; communicationRefs?: string[]; toolCallRefs?: string[] }
+  | { kind: 'delegate'; strategy: 'continue'; continuationRef: string; message: string; communicationRefs?: string[]; toolCallRefs?: string[] }
+  | { kind: 'return_to_batch' | 'rework'; batchId: BatchId; message: string; communicationRefs?: string[]; toolCallRefs?: string[] }
+  | { kind: 'escalate'; message: string; communicationRefs?: string[] }
+  | { kind: 'complete'; message: string; communicationRefs?: string[]; continuation?: string; continuationEvidenceRefs?: string[] }
+
+type BatchAcceptInput = {
+  batchId: BatchId
+  note?: string
+  repairFacts?: string
+  repairEvidenceRefs?: string[]
+  repairBaseContinuationRef?: string
+}
 
 type ToolResponse<T> =
   | { ok: true; data: T }
@@ -725,12 +775,12 @@ interface CollaborationRemote {
 - 证据：外层 `tool/call`/`tool/result`；内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch`（`rootCallId`、`parentCallId`、`subCallId`=`<parent>:ptc:<n>`），见 §8.1。
 - Handoff 终止：见 §7.2 “M1 已实现并冻结的最小合同”。
 
-**插件私有存储合同（M2 正式）**
+**插件私有存储合同（M4 现行）**
 
 - 路径：`$DSH_HOME/fusion-mode/<profile-scope>/state.sqlite`（部署可用 `databasePath` 覆盖）；目录 0700、数据库与 WAL/SHM 0600；`journal_mode=WAL`、`synchronous=FULL`、`foreign_keys=ON`、`BEGIN IMMEDIATE` 短事务。
-- `schema_migrations(version, applied_at)` 单调递增；v1 = M1 PTC 证据表（保留），v2 = 正式领域 Schema；未知更高版本、损坏、异种数据库、迁移失败一律 fail closed 并关闭句柄。
+- `schema_migrations(version, applied_at)` 单调递增；v1 = M1 PTC 证据表（保留），v2 = 领域 Schema，v3 = 多 Activation 与路由/Effect 扩展，v4 = 正式证据索引、作用域/预算列、激活上下文快照与 Artifact；未知更高版本、损坏、异种数据库、迁移失败一律 fail closed 并关闭句柄。
 - 生产装配**不再降级为内存**：数据库不可用时拒绝新的 Fusion 业务操作，非 Fusion 模式继续运行；不存在“打开失败就换空库”的路径。
-- 单写者由私有 pid 锁文件保证；关闭通过 Cordis `ctx.effect` disposer（WAL checkpoint + 释放锁）。详细合同与 Schema 见 [M2 状态参考](../reference/m2-state-schema.md)。
+- 单写者由私有 pid 锁文件保证，M4 起陈旧锁清理采用「rename 到 quarantine → 复核内容 → 必要时 link 还原」协议（§16.9、ADR-0019）；关闭通过 Cordis `ctx.effect` disposer（WAL checkpoint + 释放锁）。详细合同与 Schema 见 [M4 状态参考](../reference/m4-state-schema.md)，v2/v3 历史见 M2/M3 参考。
 
 ## 11. 客户端工程设计（具体布局待评审）
 
@@ -753,20 +803,20 @@ Runtime 仅监听客观原生事件（子 Agent 结束原因、工具调用/结�
 
 | DSH 原生扩展点 | 用途 | 当前证据与待验证风险 |
 | :--- | :--- | :--- |
-| `ctx.agents.create/resume`、`ctx.subagents.startActivation/sendMessage/interrupt` | 原生 Agent/Session 与同批恢复 | 主链与冷恢复已有正例；**完整预绑定与 effect 回执待 M1/M3 验证** |
+| `ctx.agents.create/resume`、`ctx.subagents.startActivation/sendMessage/interrupt` | 原生 Agent/Session 与同批恢复 | 主链与冷恢复已有正例；M3 完整预绑定、同批 resume 与 effect 回执已验证（§15）；M4 补真正的 Uncertain 持久化与 Resume Stop 核验（ADR-0019） |
 | `agent.model.select` / `agentOptions` | 独立 Provider / 模型 / 推理强度 | wire mock 已通；**真实 Provider 表现待 M9 验证** |
-| `ctx.tools.register`、`tools/pre-execute`、`ToolRunContext.concludeTurn`、`exclusive` | 工具准入控制与无额外请求交接 | 已有正例；**批次边界与跨 effect 顺序待 M3 验证** |
-| `ctx.on('session/event')` | 证据索引与异常检测 | 选择性索引已有正例；**剪枝、乱序与重启回填待 M4 完善** |
-| `ctx.systemPrompt.context` | 确定性上下文与续接组装 | 局部可用；**Continue + delta 与多域隔离待 M1-C/M4 证明** |
+| `ctx.tools.register`、`tools/pre-execute`、`ToolRunContext.concludeTurn`、`exclusive` | 工具准入控制与无额外请求交接 | 已有正例；M3 验证批次安全边界与统一 Effect Dispatch（§15.3）；M4 在同一 preset 下扩展只读检索工具（§16） |
+| `ctx.on('session/event')` | 证据索引与异常检测 | M1 选择性索引；M4 以 `tool_evidence` 建立持久唯一索引，重复/乱序/结果先到/重启均幂等，截断与剪枝有显式完整性标识；**完整原生历史回填受 rc.5 未装配 `ctx.sessionQuery` 限制**（ADR-0015） |
+| `ctx.systemPrompt.section` | 确定性上下文与续接组装 | M1 预绑定段与 M4 `fusion:activation-context` 快照装配均已验证（Continue + Lead 修复补充；多域隔离由作用域引用与快照内容哈希保证）；**真实 Provider 的缓存收益待 M9** |
 | `appendPluginRecord` / Session projection | 业务状态镜像 | 局部可行；**自有客户端端到端接线待 M1-D/M7 验证** |
-| 原生 `interrupt`、`whenIdle`、`subagent/end` | 串行中断与安全收敛 | Web 纠正已通；**整体 Stop 传播存在已知负例，待 M1-B 解决** |
-| 原生 Compaction | 生命周期内上下文压缩 | 双角色压缩已有正例；辅助摘要请求计入总成本 |
-| 原生 permission / approval | 工具安全与 Sandbox | Sandbox 拒绝已通；**Sidekick 独立审批通道阻塞，列为 M1-A 最高优先风险** |
+| 原生 `interrupt`、`whenIdle`、`subagent/end` | 串行中断与安全收敛 | M1-B 已验证取消传播与 Stop latch；M4 补齐 Uncertain 持久化与 Resume 内 Stop 最终核验（ADR-0019）；正式 UI 留待 M7 |
+| 原生 Compaction | 生命周期内上下文压缩 | **M1～M3 未装配任何 Compaction 插件，当时不存在压缩正例**（本节早期表述已更正）；M4 起在 E2 组合真实挂载 `@deepseek-ai/dsh-compaction-basic` + `dsh-token-meter`，Lead 与 Sidekick 均取得真实 `compaction/start`/`compaction/end`，Session 身份与早期证据保留（§16.8）；辅助摘要请求计入总成本 |
+| 原生 permission / approval | 工具安全与 Sandbox | Sandbox 拒绝已通；M1-A 用 `setApprovalPolicy` 恢复原生 `ask`，M3 未回归破坏；生产化跨会话聚合 UI 留待 M6/M7 |
 | `dsh.client`、slots、remote、`useProjection` | 双端角色视图 | 源码先例明确；**完整双角色流与面板扩展待 M1-D/M7 实测** |
 
 ### 12.2.1 M1 已验证矩阵（pin `0.2.2-rc.5`）
 
-> **M3 状态**：M3 新增/复用的原生接缝与验证层级见 §15.5 与兼容矩阵。
+> **M3/M4 状态**：M3 新增/复用的原生接缝与验证层级见 §15.5 与兼容矩阵；M4 接缝见 §16 与 [兼容矩阵](../reference/dsh-compatibility-matrix.md) 的 M4 节。
 
 | 原生扩展点 | M1 判定 | 证据 |
 | :--- | :--- | :--- |
@@ -933,3 +983,74 @@ dsh-fusion-mode/                      # 项目根目录（packages/* workspace�
 ### 15.7 M4 前置
 
 M4 可直接复用 M3 的 Handoff/Activation/Effect 状态机、Schema v3、Handle Registry、路由快照与真实 Host/E3 验证脚本；需新增 Continuation 完整解析/失效回退/Lead delta 注入、通信池检索与预算、Plan/Batch 工作流、双角色 Compaction 证据保留，以及真实模型（E4/M9）评估。产品决策、版本号与发布节奏不在 M3 收尾阶段改变。
+
+M4 已于 2026-11-29 完成，实际形态见 §16。
+
+---
+
+## 16. M4 as-built：通信池、工具证据、续接与激活上下文
+
+> 本节记录 M4（2026-11-29，G4 = PASS WITH LIMITATIONS）实际交付形态；§15.7 列出的 M4 前置项已落地。完整理由见 [ADR-0014](../decisions/ADR-0014-communication-pool-search-and-permanent-scope.md)～[ADR-0019](../decisions/ADR-0019-m3-effect-uncertainty-resume-stop-and-lock-fixes.md)，逐列 Schema 与引用/预算合同见 [M4 状态参考](../reference/m4-state-schema.md)，验证层级与限制见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 证据索引](../reference/m4-evidence-index.md)。本节与 §5/§8/§10 的早期草案冲突时，以本节与 ADR 为准；RDR/ADR-0001 的产品决策未改变。
+
+### 16.1 作用域引用、单一预算与 Artifact（ADR-0016）
+
+- **引用格式与授权顺序**：模型可见引用统一为 `<12 位小写十六进制 scopeTag>~<rawId>`，`scopeTag` 由 Lead Session id 的纯 JS FNV-1a-64 摘要前 12 位派生（`packages/contracts/src/references.ts`，不依赖 Node）；`rawId` 保留 `comm_`/`ev_`/`cont_`/`rep_` 记录族前缀。解析顺序固定为「解析 → 记录族校验 → 作用域标签比对 → 同域读取」（`packages/host/src/domain/references.ts`）：外域标签在任何读取前返回 `NOT_AUTHORIZED`，错误码与载荷不随外域是否存在而变化；M1～M3 无标签旧引用只在同域读取命中时被接受，未命中视为作用域不可证明并保守拒绝，绝不自动回退 `fresh`。
+- **单一预算来源**：`packages/contracts/src/budget.ts` 的 `FUSION_BUDGET` 是宿主与工具共享的唯一来源：Search 默认 20 条/上限 100 条、单次查询响应 64 KiB、单条 Communication 16 KiB、单条 Continuation 32 KiB、单次 Handoff 选定材料合计 128 KiB、单次 Query 引用上限 64。所有字节按 `utf8ByteLength` 的真实 UTF-8 长度计算；超限返回 `EVIDENCE_BUDGET_EXCEEDED` 与可执行建议，不静默截断后标记 `full`（证据保留副本的显式截断是唯一例外，且必须标记 `truncated`）。
+- **Artifact 大对象**：`packages/host/src/infrastructure/artifacts/` 提供内容寻址存储，对象位于私有根目录的 `sha256/<前两位>/<hash>`；先写 0600 临时文件并 fsync，再以排他硬链接发布，目标已存在时只校验不覆盖；读取每次复核 SHA-256，缺失/损坏以 `missing`/`corrupt` 显式返回。孤儿回收只在调用方给出完整引用集与最小年龄时执行；内容地址不是访问授权，Artifact 查找必须在域事务内完成，`artifacts` 表以 `lead_session_id` 为作用域（ADR-0016；Schema 见 [M4 状态参考](../reference/m4-state-schema.md) §2.5 与 §3）。
+
+### 16.2 Communication Pool 检索（ADR-0014）
+
+- **工具面**：`collab_search_communications`（`query`/`batchId`/`userTaskId`/`sourceRole`/`cursor`/`limit` → 有界摘要页与 `nextCursor`）与 `collab_query_communications`（`refs` → 同域完整记录）对 Lead 与 Sidekick 都可见；`query` 对保留内容与标签做不区分大小写的子串匹配，检索使用参数化 SQL 与确定性排序，不引入向量/embedding。
+- **分页与幂等**：分页是 keyset（域内 `seq` 升序），游标编码作用域标签、规范化过滤条件指纹（SHA-256 前 16 位）与排序语义并附自校验摘要（`packages/host/src/domain/cursor.ts`）；篡改/损坏游标 `INVALID_ARGUMENT`，外域游标 `NOT_AUTHORIZED`，同一域但条件不同的游标 `INVALID_ARGUMENT`，绝不静默从第一页重来。写入允许语义重复，同一真实原生调用重复投递返回既有引用与 `seq`，同操作键不同内容返回 `CONFLICT`。
+- **作用域与唤醒**：所有查询谓词以 `lead_session_id` 起始，物理上共用 SQLite 文件也不构成共享池；检索不唤醒对方、不自动注入上下文，未选记录仍可随时查询。v4 为 `communications` 增加 `content_bytes`/`integrity`/`scope_tag` 与批次/角色检索索引（[M4 状态参考](../reference/m4-state-schema.md) §2.1）。
+
+### 16.3 Tool Evidence Index（ADR-0015）
+
+- **唯一权威**：Schema v4 新建 `tool_evidence` 表，作为原始原生工具证据的唯一权威；M1 的 `ptc_tool_calls` 保留为历史表，不再写入、不参与查询回填。索引来源是真实 Session 事件：外层 `tool/call`/`tool/result` 与内层 `tool/ptc-dispatch-start`/`tool/ptc-dispatch`（`packages/host/src/evidence/occurrence.ts` 只做纯事件归一化，不读取 `run_code` 返回值）。
+- **发生身份**：一条证据由 `(leadSessionId, nativeSessionId, nativeCallId, occurrenceSeq)` 确定，`occurrenceSeq` 是该调用首次被观察到的事件序号，`evidenceId = ev_ + sha256(四元组) 前 32 位十六进制`；不以全局 `callId` 或 `rootCallId` 单独配对，跨 Session/跨域复用同一 call id 不会碰撞。调用与结果各自保存 `callEventSeq`/`resultEventSeq`，两者不相等也不互相替代。
+- **重启、重复与乱序**：首次观察决定身份；正常顺序下 call 事件先写 `pending`，result 事件在 `result_event_seq IS NULL` 条件下一次性结算；重复 call 命中唯一键并保留既有行，重复或迟到 result 不重写已记录结果；结果先于调用到达时由 result 事件以自身事件序号建行，随后到达的 call 事件不会把已结算行降级为 `pending`。归属在调用时确定，迟到结果沿用原归属；无法恢复历史归属时 `originKnown = false` 且不对任何任务/批次可见。
+- **状态与完整性两轴**：业务结果 `result_status` ∈ `pending/success/failure/cancelled/unknown`，内容完整性 `completeness` ∈ `full/truncated/pruned/preview/unavailable`；`pending`/`cancelled` 都不是成功，成功调用的原文也可能因预算截断或原生剪枝而不可用，未完成调用不得作为验收通过证据。
+- **控制类排除与查询面**：以 `collab_` 开头的控制工具归类为 `control`，不进入工作证据索引（其行为由 Audit/Handoff/Effect/Communication 自身记录追溯）；`collab_search_tool_calls` 按 `query`/`toolName`/`status`/`batchId`/`sourceRole` 分页，`collab_query_tool_calls` 按引用整批授权后返回参数、结果或原生可取得表示、错误文本、调用/结果事件序、root/parent/sub 关联、状态、完整性、内容哈希与归属（[M4 状态参考](../reference/m4-state-schema.md) §2.2）。
+
+### 16.4 Continuation 联合提交与版本生命周期（ADR-0017）
+
+- **提交形状**：模型侧为 `continuation`（提示词字符串）+ `continuationEvidenceRefs`（证据引用数组），仅随 Sidekick 的 `complete` 交接出现；契约 `ContinuationSubmission = { prompt, evidenceRefs? }`。
+- **两阶段发布**：第一阶段写 prepared Handoff + `candidate` Continuation + 覆盖全部业务字段的 payload hash（同时逐条校验证据引用属于本域）；第二阶段只在原生安全边界（外层 root `tools/result` 提交）的同一事务内把 candidate 发布为 `valid`。源程序失败、Handoff 被拒绝或事务失败时 candidate 保持未发布、永不可消费，不存在只发布 Continuation 而 Handoff 未成立的中间状态。
+- **版本与失效**：每 Batch 版本由当前最大值加一，正文与元数据一经写入不再原地修改；状态机为 `candidate → valid → superseded | expired | revoked`（另允许 `candidate → revoked`），每次变更记录 `state_reason` 与 `superseded_by`。同批 rework 使旧版 `superseded` 并在返工完成后生成新版本；批次废弃或整体 Stop 撤销；过期默认不发生（`expiresAt = null`），可由部署配置可信 TTL。
+- **Lead 只收引用**：报告文本只包含 `continuationRef` 与版本元数据并说明正文未包含；正文由 `collab_query_continuation` 按作用域引用读取；`revoked` 一律 `NOT_AUTHORIZED`，不因查询而重新可读。Schema 见 [M4 状态参考](../reference/m4-state-schema.md) §2.3。
+
+### 16.5 Fresh/Continue 解析矩阵（ADR-0017）
+
+- **解析入口**：`packages/host/src/domain/continuation.ts` 的 `resolveContinuationStrategy` 依次判定「`fresh` 不得携带引用」「`continue` 必须携带引用」「引用先授权」「同域读取」；外域/撤销/不可证明引用 `NOT_AUTHORIZED`，`candidate` 返回 `CONTINUATION_PENDING`（pending 不是缺失），可证明的同域缺失、`superseded`、`expired`（或可信时间超过 `expiresAt`）回退 `fresh` 并记录 `missing`/`superseded`/`expired`，正文不可用按 `missing`，其余非 `valid` 状态按 `invalid`。
+- **持久化与失败语义**：请求策略、生效策略与回退原因写入 Handoff 的 `requested_strategy`/`effective_strategy`/`fallback_reason` 与激活上下文快照；解析与读取发生在委派事务内，数据库读取/事务失败中止整个委派（不切换 owner、不注入部分材料），严禁静默回退 `fresh`。完整矩阵见 §8.2；引用与预算 Schema 见 [M4 状态参考](../reference/m4-state-schema.md) §3 与 §4。
+
+### 16.6 Lead Repair Supplement（ADR-0018）
+
+- **入口与幂等**：修复补充复用 `collab_batch_accept` 的最小扩展：`repairFacts`、`repairEvidenceRefs`、`repairBaseContinuationRef`（模型面扁平参数，内部组装为 `RepairSupplementSubmission`）；仅受信 Lead 可提交，与验收写入同一事务，不新增工具、不发消息、不唤醒前任。operation key 由 Lead 域、Lead 来源 Session、作为 rootCallId 的 batchId 与 facts 哈希派生，`(lead_session_id, operation_key)` 唯一，重复提交返回既有记录。
+- **版本绑定与装配**：可选的 `baseContinuationRef` 先按作用域引用授权并读取；不存在的返回 `EVIDENCE_UNAVAILABLE`，`candidate`/`revoked` 返回 `NOT_AUTHORIZED`，只有已发布材料可作为基准。记录同时保存 `baseContinuationId` 与 `baseContinuationVersion`，revision 在 Batch 内单调递增；`continue` 装配顺序固定为 Continuation 在前、该基准下的修复补充按 revision 升序在后（最新修复最后阅读），`fresh` 不加载任何材料。未提供基准的修复仍被记录，但不参与装配。
+- **预算与权限**：修复 `facts` 非空且受 32 KiB UTF-8 约束，材料总量受 128 KiB Handoff 预算约束，超限 `EVIDENCE_BUDGET_EXCEEDED`；修复补充只是参考数据，不改变工具可见性、路由、所有权或审批策略。Schema 见 [M4 状态参考](../reference/m4-state-schema.md) §2.3。
+
+### 16.7 Activation Context Snapshot（ADR-0018）
+
+- **快照内容**：`activation_contexts` 行随委派事务冻结，记录 `requestedStrategy`、`effectiveStrategy`、`fallbackReason`、`continuationId`/`continuationVersion`、`repairIds`（升序）、覆盖完整装配材料的内容哈希、预算明细（Continuation 字节、修复字节、合计）与创建时间；每个 Activation 至多一份，Handoff 通过 `context_snapshot_id`/`selected_repair_ids_json`、ActivationIntent 通过 `context_snapshot_id` 引用它。
+- **确定性装配**：`packages/host/src/application/context-assembly.ts` 的 `assembleActivationContext` 是纯函数，只依赖持久记录、预算、快照标识与可信时钟；段标识与顺序固定（`fusion:continuation-material`、按 revision 区分的修复段），内容哈希覆盖每个段的标识与文本，同一快照必然渲染同一文本。
+- **TOCTOU 关闭**：激活启动前从持久记录重建材料并重新计算内容哈希，与快照不一致时拒绝启动（`CONTINUATION_PENDING`），绝不注入与快照不同的内容；恢复路径执行同一校验。System Prompt 侧以原生 `ctx.systemPrompt.section` 注入 `fusion:activation-context` 段（`order` 9010，位于 `order` 9000 的角色协议之后），两段均标记为不可信参考数据；同批 resume 不重建初始化材料，`fresh` 不注入任何旧材料。Schema 见 [M4 状态参考](../reference/m4-state-schema.md) §2.4。
+
+### 16.8 原生 Compaction（M4-F，无独立 ADR）
+
+- **更正早期表述**：M1～M3 的组合中没有任何 Compaction 插件，仓库当时不存在双角色压缩正例；§12.2 的早期表述「双角色压缩已有正例」不正确，已按本节更正，历史验证报告不改写。
+- **M4 实际状态**：M4 在工作区根 `devDependencies` 增加 `@deepseek-ai/dsh-compaction`、`@deepseek-ai/dsh-compaction-basic`、`@deepseek-ai/dsh-token-meter`（pin 仍为 `0.2.2-rc.5`，`compat:check` 不变；不新增 bundle peer、不改变 allowlist）。E2 testkit 组合真实挂载 `TokenMeter` + `BasicCompactionEngine`，在角色空闲后调用 `ctx.compaction.compactNow(agent, signal)`：Lead 与 Sidekick 各自产生真实 `compaction/start`/`compaction/end`，Session 身份保持不变，压缩前写入的通信与持久化工具证据在压缩后仍可检索；辅助摘要请求独立计数，不与协作请求混淆。
+- **边界**：Compaction 组合只在测试装配中验证，生产 profile 不挂载该插件；真实 Web Host 的合法触发路径未取得证据，记录为环境限制。设计见 [M4 计划](../plans/active/2026-11-29-m4-communication-evidence-continuation.md) §4.13，证据见 [M4 证据索引](../reference/m4-evidence-index.md)。
+
+### 16.9 四项 M3 遗留修复（ADR-0019）
+
+- **PF-01 真正的 Uncertain 持久化**：新增 `activationUncertain`/`reportDeliveryUncertain` 领域入口与事务：Effect `sent → uncertain`、Activation `starting/started → uncertain`、激活路径 Handoff `prepared`/`committed → uncertain`、投递路径 Handoff `committed`/`delivered → uncertain`，域进入 `phase = uncertain`、`owner = null`、`epoch + 1`、`reasonCode = native-effect-uncertain`；**从不恢复旧 Owner、从不重放、从不投递**。已持久化 Stop 的域只补审计并标记 `suppressed: stop-latch`。`dispatchNativeEffect` 增加 `EffectPublication.markPublished()`：发布之前的 reject 才是已知失败（`failed`），发布之后或回执无法落库一律 `uncertain`；数据库无法记录不确定性时把域加入进程内冻结集合并 fail closed，重启后以持久状态重建。
+- **PF-02 Resume 的 Stop 窗口**：`resumeActivation` 重排为「所有可等待操作（`resume`、`restoreApprovalPolicy`、abort 检查）→ 同步最终核验 → 同一同步块投递」；最终核验在同步事务中重读 Scope/Activation 状态与 `epoch`/Owner/Handoff/Stop，全部通过才投递 `followup`。失效时安全释放已恢复 Agent（flush + dispose）、不投递、不恢复 Owner，以 `KnownEffectFailure` 结算并如实记录副作用。
+- **PF-03 迟到 Activation 句柄**：`register()` 返回的 `bind()` 在登记项已释放时立即执行 disposer 且只执行一次；正常路径仍由 `release`/`cancel` 释放；`currentBySession` 只指向该 Session 最新 Activation，旧 Activation 的迟到结算不影响新 Activation；`dispose` 的异步失败写入 registry `diagnostics`，不得静默宣称已释放。
+- **PF-04 保守接管锁**：陈旧主锁与陈旧 takeover 一律「`rename` 到唯一 quarantine 路径 → 复核内容 → 必要时用排他硬链接还原」，绝不 `unlink` 未验证归属的文件；归属不可确认（空文件、半写、非法 JSON、无效 pid）报告 `locked` 并给出人工清理说明；takeover 标记以「临时文件 + fsync + 排他硬链接」发布，任意时刻至多一个 writer 发布成功，接管竞争有界且可解释。锁与 Effect 语义的 Schema 沿革见 [M4 状态参考](../reference/m4-state-schema.md) §5。
+
+### 16.10 Schema v4、验证与限制
+
+- **Schema**：`FUSION_SCHEMA_VERSION = 4`，v1→v4 单调迁移只新增列/表并回填派生值（字节长度、策略字段），不重写历史业务语义；迁移、字段与引用/预算合同以 [M4 状态参考](../reference/m4-state-schema.md) 为唯一权威，v2/v3 历史见 [M2 状态参考](../reference/m2-state-schema.md)/[M3 状态参考](../reference/m3-state-schema.md)。
+- **验证层级**：E1 单元/真实 SQLite（Schema v4 迁移、作用域引用与游标、UTF-8 预算、证据发生身份、Artifact、PF-01～04 回归）；E2 原生 testkit（`tests/native/m4-chain.spec.ts`、`tests/native/m4-compaction.spec.ts`，以及既有 PTC/Handoff/Stop 回归）；E3 真实 Web Host 与无 UI Host 主链（`pnpm e2e:m4`、`pnpm e2e:m4:headless`）；E2P 跨进程恢复与锁回归。判定为 PASS WITH LIMITATIONS（G4），细节与断言见 [M4 验证报告](../reference/m4-verification-report.md)/[M4 证据索引](../reference/m4-evidence-index.md)。
+- **已知限制（不得隐藏）**：E4 真实 Provider 未授权未运行，模型自主选取通信/证据的质量、缓存收益与成本未验证；rc.5 未装配 `ctx.sessionQuery` 具体实现，原生历史无法全量枚举/回填，重启只恢复已持久化证据；证据查询路径尚未把超大载荷自动外置到 Artifact，超限仍以 `EVIDENCE_BUDGET_EXCEEDED` 拒绝；`dsh headless` 应用显式拒绝 preset 会话，无 UI 证据使用真实 Web-profile Host 组合；宿主嵌套沙箱使 PTC 只能在隔离临时环境的 `danger-full-access` 下验证；Windows/Linux/SSH/WSL/multi-root 未验证；M5～M9 仍未开始。

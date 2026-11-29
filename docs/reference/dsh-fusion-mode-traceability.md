@@ -5,7 +5,7 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | TRC-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-28（M3 完成后更新） |
+| 更新日期 | 2026-11-29（M4 完成后更新） |
 | 文档状态 | 追踪基线（随需求、决策与里程碑变更同步） |
 | 需求基线 | [dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
@@ -14,7 +14,9 @@
 
 本文档提供端到端的追踪视图，用于快速核对每项需求（REQ）、设计决策（DEC）、开放问题（OQ）在当前工程架构与实施里程碑（M1～M9）中的落地位置与当前状态。
 
-> **M3 进度说明（2026-11-28）**：REQ-001/004/005/007/009/010/011/014/019/020 的原生双 Agent 主链、五类 Handoff、同批多 Activation、独立路由、Effect Dispatch 与真实 Host 证据已由 M3 落地；M4 起补齐通信池/证据检索、Continuation 完整机制与 Plan/Batch 工作流，M6 起补齐纠错/兜底与用户恢复，M7 交付正式 UI。验收证据见 [M3 验证报告](./m3-verification-report.md)；M2 的持久化基础见 [M2 验证报告](./m2-verification-report.md)。
+> **M3 进度说明（2026-11-28）**：REQ-001/004/005/007/009/010/011/014/019/020 的原生双 Agent 主链、五类 Handoff、同批多 Activation、独立路由、Effect Dispatch 与真实 Host 证据已由 M3 落地；验收证据见 [M3 验证报告](./m3-verification-report.md)；M2 的持久化基础见 [M2 验证报告](./m2-verification-report.md)。
+
+> **M4 进度说明（2026-11-29）**：REQ-006/007/008/011/015 的通信池 Search/Query、原始工具证据唯一索引、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与 Activation Context Snapshot 已由 M4 落地，Schema 升级到 v4；OQ-006、OQ-007、OQ-010 转为部分验证。证据见 [M4 验证报告](./m4-verification-report.md) 与 [M4 证据索引](./m4-evidence-index.md)；M5 起补齐 Plan/Batch 与验收工作流，M6 补齐纠错/兜底/恢复，M7 交付正式 UI，M9 完成真实模型评估。
 
 - 需求、业务规则、开放问题与技术假设的正文见[需求基线](../requirements/dsh-fusion-mode.md)。
 - 决策（DEC）正文与效力状态见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
@@ -32,16 +34,16 @@
 | **REQ-003** | 插件自有 Global Plan | 已确认 | DEC-006, 007 | OQ-008, 009, 011 | M2, M5 | AC-03 |
 | **REQ-004** | Batch 委派与局部规划 | 已确认（M3 委派/生命周期已验） | DEC-008, 009 | OQ-009, 012 | M3, M5 | AC-03 |
 | **REQ-005** | Hybrid 调度及默认休眠 | 已确认（M3 休眠/唤醒已验） | DEC-010, 011, 034, 038, 041 | OQ-003, 005, 013, 025 | M3, M6 | AC-03, AC-05, AC-10 |
-| **REQ-006** | 原生通信工具与宽松 Pool | 已确认 | DEC-012, 013, 014, 043 | OQ-002, 004, 006, 007 | M4 | AC-04, S-01 |
-| **REQ-007** | Handoff 与选择性原始证据 | 已确认 | DEC-012, 013, 015, 034, 038 | OQ-003, 004, 006, 007, 025 | M3, M4, M6 | AC-04, AC-05, AC-10 |
-| **REQ-008** | 历史检索与原生 Compaction | 已确认 | DEC-014, 018 | OQ-006, 007, 010 | M4 | AC-06 |
+| **REQ-006** | 原生通信工具与宽松 Pool | 已确认（M4 检索/预算/隔离已验） | DEC-012, 013, 014, 043 | OQ-002, 004, 006, 007 | M4（完成） | AC-04, S-01 |
+| **REQ-007** | Handoff 与选择性原始证据 | 已确认（M4 证据索引已验） | DEC-012, 013, 015, 034, 038 | OQ-003, 004, 006, 007, 025 | M3（完成）, M4（完成）, M6 | AC-04, AC-05, AC-10 |
+| **REQ-008** | 历史检索与原生 Compaction | 已确认（M4 检索与 Compaction 保留已验） | DEC-014, 018 | OQ-006, 007, 010 | M4（完成） | AC-06 |
 | **REQ-009** | Interrupt Handoff 与控制收敛 | 已确认 | DEC-016, 017, 031, 034, 035, 038, 041, 042 | OQ-005, 013, 016, 022, 025 | M3, M6, M7 | AC-07, AC-13, S-02 |
 | **REQ-010** | Lead 与 Sidekick 生命周期 | 已确认（M3 主链已验） | DEC-018, 019, 031, 032, 035 | OQ-001, 010, 017, 018, 022, 023 | M2, M3, M5 | AC-01, AC-08, AC-13 |
-| **REQ-011** | Continue / Fresh 与续接提示词 | 已确认（M3 合同已验，完整机制 M4） | DEC-019, 020, 032, 036, 039, 044 | OQ-006, 010, 017, 018, 023, 026 | M3, M4 | AC-08, AC-14, AC-17 |
+| **REQ-011** | Continue / Fresh 与续接提示词 | 已确认（M4 联合提交/解析已验） | DEC-019, 020, 032, 036, 039, 044 | OQ-006, 010, 017, 018, 023, 026 | M3（完成）, M4（完成） | AC-08, AC-14, AC-17 |
 | **REQ-012** | 批次轻量验收与全局验收 | 已确认 | DEC-021, 022, 031, 033, 036, 039 | OQ-009, 017, 021, 022, 026 | M5 | AC-09, AC-17 |
 | **REQ-013** | Runtime 兜底与故障分流 | 已确认 | DEC-010, 011, 023, 034, 038, 045, 046 | OQ-005, 013, 014, 025 | M6, M9 | AC-10, AC-16 |
 | **REQ-014** | Model Pair Profile 与策略适配 | 待确认 | DEC-024 | OQ-012, 014 | M3（基础路由）, M9（研究） | AC-11 |
-| **REQ-015** | 权限、可靠持久化与审计 | 已确认 | DEC-014, 015, 016, 025, 035, 036, 039, 043, 045, 047 | OQ-005, 006, 007, 008, 010, 015, 016, 026 | M1～M8 | AC-05, AC-07, AC-12, AC-14, S-01～S-08 |
+| **REQ-015** | 权限、可靠持久化与审计 | 已确认（M4 隔离/预算/证据完整性与 v4 持久化已验） | DEC-014, 015, 016, 025, 035, 036, 039, 043, 045, 047 | OQ-005, 006, 007, 008, 010, 015, 016, 026 | M1～M8 | AC-05, AC-07, AC-12, AC-14, S-01～S-08 |
 | **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 已确认 | DEC-004, 005, 007, 033, 037, 040, 047 | OQ-011, 015, 019, 024, 027 | M1, M6, M7 | AC-12, AC-15, AC-18, S-03 |
 | **REQ-017** | 性能与兼容性验证目标 | 待确认 | DEC-025, 026, 027, 038, 040, 048 | OQ-001, 002, 003, 005, 006, 014, 015, 020, 025 | M1, M8, M9 | AC-11, AC-16, AC-18 |
 | **REQ-018** | 明确排除用户计划编辑 | 已确认（不做） | DEC-005 | OQ-011 | 全部模块 | AC-02, AC-15, S-07 |
@@ -120,11 +122,11 @@
 | **OQ-003** | `concludeTurn`/`exclusive` 行为及源 Turn 安全结束边界 | 已验证（M1） | M1 实测：concludeTurn 只标记成功结果且不中止 PTC 程序；已用两阶段提交 + 单调 guard 建立合同（ADR-0003） |
 | **OQ-004** | `collab_*` 工具最小 Schema、同批调用与错误语义 | 待讨论 | M1/M3/M4 评审后冻结工具合同 |
 | **OQ-005** | 中途纠正到中断生效前的在途操作收敛与审批取消 | 待讨论 | M6 集成原生中断与安全边界 |
-| **OQ-006** | 原生 Session 事件留存、剪枝后证据可用性与回填 | 待验证 | M4/M7 实现事件索引与回填 |
-| **OQ-007** | 非直接前任 Continuation 引用范围、预算限制与分页 | 待讨论 | M4 与架构评审（跨 Session 已永久禁止） |
+| **OQ-006** | 原生 Session 事件留存、剪枝后证据可用性与回填 | 部分验证（M4） | M4 落地 `tool_evidence` 持久索引、重启恢复已持久化证据与显式完整性标识；全量原生历史回填受 rc.5 未装配 `ctx.sessionQuery` 限制，留存/清理策略转 OQ-010 |
+| **OQ-007** | 非直接前任 Continuation 引用范围、预算限制与分页 | 部分验证（M4） | M4 落地作用域引用、keyset 分页与单一 UTF-8 预算；非直接前任/更早 Turn 的接受口径待评审，真实模型选取质量留 M9 |
 | **OQ-008** | Global Plan 最小字段、快照与防过期写入机制 | 待讨论 | M2/M5 评审 Schema 与事务方案 |
 | **OQ-009** | 简单任务免建 Plan 标准与延期验收项政策 | 待讨论 | M5 评审确认 |
-| **OQ-010** | 历史数据留存期限、配额、清理与重启恢复细节 | 待讨论 | M2/M4/M8 定义最小留存与迁移策略 |
+| **OQ-010** | 历史数据留存期限、配额、清理与重启恢复细节 | 部分验证（M4） | M4 落地 Continuation 版本有效性、默认无期限（可配置 TTL）与重启持久状态；留存期限、配额与敏感数据清理仍待决策，长期行为留 M9 |
 | **OQ-011** | 是否提供只读 Global Plan UI（编辑功能永久排除） | 延后决策 | M7 UI 评审时确定 |
 | **OQ-012** | Model Pair Profile 是否纳入当前范围与默认值 | 待讨论 | M3 实现基础配置，复杂画像延后至 M9 |
 | **OQ-013** | 强制交接上下文内容（已确认仅给客观触发证据与检索入口） | 已关闭 | M6 实施验收；阈值问题转 OQ-025 |
@@ -161,4 +163,22 @@
 | DEC-044 | continuation candidate→valid/revoked/superseded | E1 `m3-core`；E2 `m3-chain` |
 | DEC-051 | 两阶段边界 + 统一 Effect Dispatch | E1 `m3-core`；E2 `handoff`/`stop` |
 
-M4 起补齐通信池/证据检索、Continuation 完整机制、Plan/Batch 与验收工作流。
+M5 起补齐 Plan/Batch 与验收工作流，M6 补齐纠错/兜底/用户恢复，M7 交付正式 UI，M9 完成真实模型评估。
+
+---
+
+## 5. M4 落地对照（2026-11-29）
+
+| 需求 / 决策 | M4 实现 | 证据 |
+| :--- | :--- | :--- |
+| REQ-006 原生通信工具与宽松 Pool | `collab_search_communications`/`collab_query_communications`；作用域引用、keyset 分页、UTF-8 预算；语义重复允许、操作键幂等、Payload 冲突拒绝 | E1 `m4-context`/`m4-chain`；E2 `m4-chain`；E3 M4 主链 |
+| REQ-007 Handoff 与选择性原始证据 | Schema v4 `tool_evidence` 唯一证据权威；外层 `tool/call`/`tool/result` 与内层 `tool/ptc-dispatch*` 配对；`collab_handoff` 的 `toolCallRefs` 选定证据；`collab_search_tool_calls`/`collab_query_tool_calls` | E1 `m4-evidence-occurrence`/`m4-chain`；E2 `ptc-integration`/`m4-chain` |
+| REQ-008 历史检索与原生 Compaction | 通信/证据按需检索与显式完整性；E2 组合真实 `dsh-compaction-basic` + `dsh-token-meter`，双角色原生 Compaction 后身份与证据保留 | E2 `m4-compaction`；E1 完整性用例；E3 限制记录 |
+| REQ-011 Continue / Fresh 与续接提示词 | Completion 与 Continuation 联合提交、安全边界后发布 `valid`；Fresh/Continue 解析矩阵；Lead 仅收 `continuationRef` + 版本；`collab_query_continuation` 按需读取 | E1 `m4-context`；E2 `m4-chain` |
+| REQ-015 权限、可靠持久化与审计 | 作用域引用先校验后读取；单一 UTF-8 预算；Schema v4 迁移与 Artifact 内容寻址；四项 M3 遗留修复（Uncertain 持久化、Resume Stop 窗口、迟到句柄、接管锁） | E1 `m4-context`/`m4-artifact-store`/`m4-pf`/`sqlite.spec`；E2P 回归 |
+| DEC-012/013/014/043 | 通信收敛为原生工具；Pool 非全量投递；检索与作用域隔离；永久按 Lead Session 隔离 | E1 `m4-context`；E2 `m4-chain` |
+| DEC-020/036/044 | Continuation 联合提交与稳定引用；缺失/过期回退 Fresh；candidate→valid→superseded/expired/revoked | E1 `m4-context`；E2 `m4-chain` |
+| DEC-039 | Lead 修复增量经 `collab_batch_accept` 记录并装配到后任 System Prompt | E2 `m4-chain`；E1 `m4-context` |
+| DEC-045 | Uncertain 成为持久状态且不恢复旧 Owner；数据库不可写时进程内 fail closed | E1 `m4-pf`；E2 `stop`/`m3-chain` |
+
+OQ 移动：OQ-006、OQ-007、OQ-010 由待验证/待讨论转为部分验证（M4）；OQ-018/OQ-023/OQ-026 的 M4 机制侧已具备，正式验收工作流仍属 M5，真实模型侧仍属 M9。
