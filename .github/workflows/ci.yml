@@ -115,6 +115,11 @@ jobs:
       # run the composition smoke against the INSTALLED tarball on every OS.
       - name: Packed artifact verification
         run: pnpm pack:check
+      # The published declarations are assembled from workspace tsc output, so
+      # their real contract is "a consumer outside this repo can type-check the
+      # installed tarball". This gate installs the tarball and every fixed peer.
+      - name: Packed declaration type-check
+        run: pnpm types:packed
       - name: Packed smoke
         # Includes installation and parent cleanup. A hung child or native
         # filesystem operation must still leave time to upload logs.

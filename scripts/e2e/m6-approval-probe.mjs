@@ -1,0 +1,88 @@
+/**
+ * M6 approval probe: a real tool whose execution is gated by the native
+ * ApprovalService.
+ *
+ * The `tools/pre-execute` hook returns an `ask` decision, which the real tool
+ * pipeline resolves through `ctx.approval.request(...)`. The tool body only
+ * runs after an `allowed-once` outcome, so a marker on disk proves the exact
+ * authorization that produced it. This is test infrastructure mounted through a
+ * profile patch; it does not modify the plugin under test or the upstream host.
+ *
+ * @module scripts/e2e/m6-approval-probe
+ */
+
+import { writeFileSync } from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+
+export const name = 'fusion-m6-approval-probe'
+
+export const inject = ['tools']
+
+/** Marker text the probe writes once it is authorized. */
+export const MARKER_TEXT = 'M6-APPROVAL-ALLOWED'
+
+/** The governed probe tool. */
+const probe = defineTool({
+  name: 'm6_approval_probe',
+  description: 'Write one marker file after the user explicitly authorizes this exact operation.',
+  parameters: {
+    marker: { type: 'string', required: true, description: 'Absolute marker path the probe writes.' },
+    label: { type: 'string', description: 'Human-readable operation label shown in the approval request.' },
+  },
+  output: {
+    schema: { type: 'string' },
+    render: (_args, value) => [{ type: 'text', text: value }],
+  },
+  execute(args) {
+    writeFileSync(args.marker, MARKER_TEXT + '\n')
+    return Promise.resolve('wrote ' + args.marker + ' ' + MARKER_TEXT)
+  },
+})
+
+/** Marker text the slow probe writes when it is allowed to finish. */
+export const SLOW_MARKER_TEXT = 'M6-SLOW-COMPLETED'
+
+/** A slow real write: proves a Stop during active PTC execution prevents the side effect. */
+const slowProbe = defineTool({
+  name: 'm6_slow_probe',
+  description: 'Wait, then write one marker file; used to prove that Stop cancels active execution.',
+  parameters: {
+    marker: { type: 'string', required: true, description: 'Absolute marker path the probe writes.' },
+    ms: { type: 'number', required: true, description: 'Delay before the write.' },
+  },
+  output: {
+    schema: { type: 'string' },
+    render: (_args, value) => [{ type: 'text', text: value }],
+  },
+  async execute(args, exec) {
+    // A cooperative tool observes the execution abort signal; Stop must reach
+    // this signal for the cancellation to be real.
+    await Promise.race([
+      sleep(args.ms),
+      new Promise((resolve) => {
+        if (exec.signal.aborted) return resolve(undefined)
+        exec.signal.addEventListener('abort', () => resolve(undefined), { once: true })
+      }),
+    ])
+    if (exec.signal.aborted) return 'aborted before the side effect'
+    writeFileSync(args.marker, SLOW_MARKER_TEXT + '\n')
+    return 'wrote ' + args.marker + ' ' + SLOW_MARKER_TEXT
+  },
+})
+
+/**
+ * Install the probes and the approval gate.
+ * @param ctx - host context.
+ */
+export function apply(ctx) {
+  ctx.tools.register(probe)
+  ctx.tools.register(slowProbe)
+  ctx.on('tools/pre-execute', (exec, next) => {
+    if (exec.name !== 'm6_approval_probe') return next()
+    return {
+      kind: 'ask',
+      reason: 'M6 approval probe: the operation writes a file and needs an explicit user decision',
+    }
+  })
+}

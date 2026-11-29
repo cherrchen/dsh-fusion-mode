@@ -153,6 +153,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
     ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
     ...options.routing === undefined ? {} : { routing: options.routing },
+    ...options.fallback === undefined ? {} : { fallback: options.fallback },
     databasePath,
   })
 

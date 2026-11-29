@@ -10,6 +10,9 @@
  */
 
 import type {
+  ApprovalRequestMetadata,
+  RuntimeFaultClass,
+  RuntimeInterventionRecord,
   AcceptanceRecord,
   ActivationId,
   ActivationIntentRecord,
@@ -241,8 +244,8 @@ export interface ReportDeliveryPlan {
   readonly activationId: ActivationId
   /** Execution generation the delivery is valid under. */
   readonly expectedEpoch: number
-  /** Report kind. */
-  readonly reportKind: 'escalate' | 'complete'
+  /** Report kind. A forced report is an objective runtime fallback, never an acceptance. */
+  readonly reportKind: 'escalate' | 'complete' | 'forced'
   /** Batch attribution. */
   readonly batchId: BatchId | null
   /** Durable text delivered to the Lead. */
@@ -280,6 +283,16 @@ export interface StopOutcome {
   readonly liveActivations: readonly StoppedActivation[]
   /** Why the durable latch could not be written, when it could not. */
   readonly failure: string | null
+}
+
+/** Objective facts the runtime observed before a forced handoff. */
+export interface ForcedFallbackFacts {
+  /** Classified fault of the abnormal end. */
+  readonly fault: RuntimeFaultClass
+  /** Stable signature of the native error, when one was observed. */
+  readonly errorSignature: string
+  /** Bounded evidence references of the activation, for retrieval. */
+  readonly evidenceRefs: readonly string[]
 }
 
 /** Evaluation of one Session's business execution authority. */
@@ -425,6 +438,14 @@ export interface DomainSnapshot {
   readonly acceptances: readonly AcceptanceRecord[]
   /** Recorded task-progress transitions. */
   readonly taskProgress: readonly TaskProgressRecord[]
+  /** Open recovery cases that still need the user's confirmation. */
+  readonly recoveryCases: readonly import('@dsh-fusion-mode/contracts').RecoveryCaseRecord[]
+  /** Recorded user corrections of this domain. */
+  readonly steering: readonly import('@dsh-fusion-mode/contracts').SteeringRecord[]
+  /** Recorded control commands of this domain. */
+  readonly controlCommands: readonly import('@dsh-fusion-mode/contracts').ControlCommandRecord[]
+  /** Recorded runtime observations and interventions of this domain. */
+  readonly interventions: readonly RuntimeInterventionRecord[]
   /** Audit events. */
   readonly audit: readonly AuditEventRecord[]
 }
@@ -555,4 +576,148 @@ export interface UserInputObservation {
   readonly sessionId: NativeSessionId
   /** Short objective recorded from the input. */
   readonly text: string
+}
+
+/** Identity of one trusted user control command. */
+export interface ControlCommandRequest {
+  /** Host-assigned command identity used as the domain idempotency key. */
+  readonly commandId: string
+  /** Hash of the complete user request. */
+  readonly payloadHash: string
+}
+
+/** Outcome of one Pause request. */
+export interface PauseOutcome {
+  /** Whether the durable Pause latch committed. */
+  readonly persisted: boolean
+  /** Whether the domain was already paused. */
+  readonly alreadyPaused: boolean
+  /** Whether the request was refused because the domain is stopped. */
+  readonly stopped: boolean
+  /** Authority after the write. */
+  readonly authority: ExecutionAuthority | null
+  /** Activations the host must cancel natively. */
+  readonly liveActivations: readonly StoppedActivation[]
+  /** Why the durable latch could not be written, when it could not. */
+  readonly failure: string | null
+}
+
+/** Native Lead wake-up one accepted Resume must deliver. */
+export interface ResumeDeliveryPlan {
+  /** Discriminant: this plan delivers trusted resume control state to the Lead. */
+  readonly kind: 'deliver-resume'
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Journaled interrupt effect that must be confirmed with the native receipt. */
+  readonly effectId: EffectId
+  /** Trusted interrupt handoff. */
+  readonly handoffId: HandoffId
+  /** Execution generation the delivery is valid under. */
+  readonly expectedEpoch: number
+  /** Batch attribution. */
+  readonly batchId: BatchId | null
+  /** Durable control text delivered to the Lead. */
+  readonly text: string
+}
+
+/** Outcome of one Resume request. */
+export interface ResumeOutcome {
+  /** Whether the domain returned to an active phase. */
+  readonly resumed: boolean
+  /** Whether the request replayed an already applied command. */
+  readonly replayed: boolean
+  /** Whether the domain is stopped and can never resume this way. */
+  readonly stopped: boolean
+  /** Authority after the write. */
+  readonly authority: ExecutionAuthority | null
+  /** Why the request was refused. */
+  readonly reason: string | null
+  /** Journaled Lead wake-up the host must deliver after the latch write. */
+  readonly delivery?: ResumeDeliveryPlan
+}
+
+/** Outcome of one steering correction. */
+export interface SteeringOutcome {
+  /** Steering identity. */
+  readonly steeringId: string
+  /** User task the correction belongs to. */
+  readonly userTaskId: UserTaskId
+  /** Order of the correction inside the task. */
+  readonly ordinal: number
+  /** Execution generation the correction invalidated. */
+  readonly previousEpoch: number
+  /** Execution generation the correction established. */
+  readonly epoch: number
+  /** Native activations the host must cancel. */
+  readonly liveActivations: readonly StoppedActivation[]
+  /** Whether a new user task was opened instead (a non-steering input). */
+  readonly openedTask: boolean
+}
+
+/** One request to settle a held approval with a user decision. */
+export interface ApprovalDecisionRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Approval identity shown to the user. */
+  readonly approvalId: string
+  /** Decision the user made. */
+  readonly decision: 'allow-once' | 'deny'
+  /** Approval state the user was looking at. */
+  readonly expectedState: ApprovalRequestMetadata['state']
+  /** Execution generation the user was looking at. */
+  readonly expectedEpoch: number
+  /** Command identity of the user action. */
+  readonly command: ControlCommandRequest
+  /** Optional note retained for audit. */
+  readonly note?: string
+}
+
+/** One approval decision prepared for native settlement. */
+export interface ApprovalDecisionOutcome {
+  /** Whether the in-process hold exists and may be settled now. */
+  readonly settle: boolean
+  /** Whether this call replayed an already decided approval. */
+  readonly replayed: boolean
+  /** Durable state after the decision transaction. */
+  readonly state: ApprovalRequestMetadata['state']
+  /** Why the decision was refused, when it was. */
+  readonly reason: string | null
+}
+
+/** One request to confirm an open recovery case. */
+export interface RecoveryConfirmationRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Recovery case identity. */
+  readonly caseId: string
+  /** Aggregate version the user was looking at. */
+  readonly expectedStateVersion: number
+  /** Command identity of the user action. */
+  readonly command: ControlCommandRequest
+  /** What the user confirmed, bounded. */
+  readonly note: string
+}
+
+/** Outcome of one recovery confirmation. */
+export interface RecoveryConfirmationOutcome {
+  /** Whether the case moved to confirmed. */
+  readonly confirmed: boolean
+  /** Whether this call replayed an already confirmed case. */
+  readonly replayed: boolean
+  /** Why the confirmation was refused, when it was. */
+  readonly reason: string | null
+}
+
+/** One observed Runtime fault candidate. */
+export interface RuntimeObservationRequest {
+  /** Domain the observation belongs to. */
+  readonly leadSessionId: LeadSessionId
+  /** Fault class the classifier decided. */
+  readonly fault: RuntimeFaultClass
+  /** Scope key of the detection state (batch, activation generation). */
+  readonly scopeKey: string
+  /** Bounded objective trigger facts. */
+  readonly trigger: Record<string, unknown>
+  /** Action the coordinator decided to take, when it acts. */
+  readonly action: RuntimeInterventionRecord['action']
 }

@@ -111,8 +111,8 @@ export interface CollabTaskCompleteOutput {
 
 /** Inputs of the deterministic report text a settlement delivers to the Lead. */
 export interface ReportTextInput {
-  /** Report kind. */
-  readonly kind: 'escalate' | 'complete'
+  /** Report kind. A forced report carries objective runtime fallback facts. */
+  readonly kind: 'escalate' | 'complete' | 'forced'
   /** Batch the report belongs to. */
   readonly batchId: string
   /** Sidekick Session that produced the report. */
@@ -145,10 +145,14 @@ export interface ReportTextInput {
 export function deriveReportText(input: ReportTextInput): string {
   const header = input.kind === 'escalate'
     ? '[Fusion escalation — the Sidekick needs a Lead decision]'
-    : '[Fusion completion — the Sidekick finished the batch]'
+    : input.kind === 'forced'
+      ? '[Fusion runtime fallback — objective trigger facts, not a completion]'
+      : '[Fusion completion — the Sidekick finished the batch]'
   const next = input.kind === 'escalate'
     ? 'Decide the escalation, then return_to_batch with the decision or abandon the batch.'
-    : 'Review the work, then accept the batch or request rework of the same Sidekick.'
+    : input.kind === 'forced'
+      ? 'The Sidekick ended without a legal handoff. Query its raw tool calls and the workspace, then return_to_batch, request rework or abandon the batch; this is never an acceptance.'
+      : 'Review the work, then accept the batch or request rework of the same Sidekick.'
   const lines = [header, 'Batch: ' + input.batchId, 'Sidekick Session: ' + input.sessionId, '', input.message]
   if (input.kind === 'complete' && input.continuationRef !== undefined && input.continuationRef !== null) {
     lines.push(

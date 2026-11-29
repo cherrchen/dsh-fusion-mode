@@ -29,7 +29,10 @@ import {
 import { FusionModeError } from '../errors.ts'
 
 /** Batch statuses in which a Sidekick may start or resume work for the batch. */
-const ACTIVATABLE_BATCH: readonly BatchStatus[] = ['planned', 'delegating', 'active', 'awaiting-decision', 'awaiting-review', 'rework']
+// An interrupted batch is not terminal: a user steering correction withdraws
+// its generation, and the Lead may revise the same batch by resuming the
+// original Sidekick Session (ADR-0027).
+const ACTIVATABLE_BATCH: readonly BatchStatus[] = ['planned', 'delegating', 'active', 'awaiting-decision', 'awaiting-review', 'rework', 'interrupted']
 
 /**
  * Assert one legal handoff transition.

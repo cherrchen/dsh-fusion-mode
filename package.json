@@ -9,7 +9,8 @@
     "node": ">=24.9.0"
   },
   "scripts": {
-    "build": "pnpm run build:meta && pnpm -r run build",
+    "build": "pnpm run build:meta && pnpm run clean && pnpm -r --workspace-concurrency=1 run build",
+    "clean": "node scripts/clean-artifacts.mjs",
     "build:meta": "node scripts/sync-bundle-metadata.mjs",
     "bundle": "pnpm --filter dsh-fusion-mode run build",
     "typecheck": "pnpm -r run typecheck",
@@ -20,10 +21,11 @@
     "docs:check": "node scripts/check-docs.mjs",
     "release": "node scripts/bump-version.mjs",
     "pack:check": "node scripts/check-pack.mjs",
+    "types:packed": "node scripts/check-packed-types.mjs",
     "smoke": "pnpm smoke:compose",
     "smoke:compose": "node scripts/smoke-compose.mjs",
     "smoke:packed": "node scripts/smoke-packed.mjs",
-    "verify:all": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm smoke && pnpm pack:check && pnpm smoke:packed",
+    "verify:all": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm smoke && pnpm pack:check && pnpm types:packed && pnpm smoke:packed",
     "hooks:install": "node scripts/install-lefthook.mjs",
     "e2e:m1": "node scripts/e2e/m1-web.mjs",
     "e2e:m2": "node scripts/m2/cross-process.mjs",
@@ -34,7 +36,17 @@
     "e2e:m4:headless": "node scripts/e2e/m4-headless.mjs",
     "e2e:m5": "node scripts/e2e/m5-web.mjs",
     "e2e:m5:headless": "node scripts/e2e/m5-headless.mjs",
-    "e2e:m5:lock": "node scripts/m3/lock-process.mjs"
+    "e2e:m5:lock": "node scripts/m3/lock-process.mjs",
+    "e2e:m6": "node scripts/e2e/m6-web.mjs",
+    "e2e:m6:stop": "M6_SCENARIO=stop node scripts/e2e/m6-web.mjs",
+    "e2e:m6:deny": "M6_SCENARIO=deny node scripts/e2e/m6-web.mjs",
+    "e2e:m6:steer": "M6_SCENARIO=steer node scripts/e2e/m6-web.mjs",
+    "e2e:m6:pause": "M6_SCENARIO=pause node scripts/e2e/m6-web.mjs",
+    "e2e:m6:stop-active": "M6_SCENARIO=stop-active node scripts/e2e/m6-web.mjs",
+    "e2e:m6:crash": "node scripts/e2e/m6-crash-recovery.mjs",
+    "e2e:m6:restart": "M6_SCENARIO=restart node scripts/e2e/m6-web.mjs",
+    "e2e:m6:abandon": "M6_SCENARIO=abandon node scripts/e2e/m6-web.mjs",
+    "e2e:m6:sandbox": "M6_SCENARIO=sandbox node scripts/e2e/m6-web.mjs"
   },
   "license": "MIT",
   "devDependencies": {

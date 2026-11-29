@@ -72,7 +72,7 @@ describe('private durable database (E1)', () => {
     const path = join(dir, 'state.sqlite')
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5])
+    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6])
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(statSync(dir).mode & 0o777).toBe(0o700)
     // The domain tables are queried through the scoped store only.
@@ -87,7 +87,7 @@ describe('private durable database (E1)', () => {
     createV1Database(path)
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([2, 3, 4, 5])
+    expect(database.appliedMigrations).toEqual([2, 3, 4, 5, 6])
     const row = database.prepare('SELECT COUNT(*) AS count FROM ptc_tool_calls').get() as { count: number }
     expect(row.count).toBe(1)
     const legacy = database.prepare('SELECT session_id, lead_session_id FROM ptc_tool_calls').get() as { session_id: string; lead_session_id: string | null }
@@ -102,7 +102,7 @@ describe('private durable database (E1)', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
     const first = FusionDatabase.open({ path })
-    expect(first.appliedMigrations).toEqual([1, 2, 3, 4, 5])
+    expect(first.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6])
     first.close()
     const second = open(path)
     expect(second.appliedMigrations).toEqual([])
@@ -282,7 +282,11 @@ describe('private durable database (E1)', () => {
         activeBatchId: null,
         pendingHandoffId: null,
         stopRequested: false,
+        pauseRequested: false,
         stopReason: null,
+        pauseReason: null,
+        convergence: 'idle',
+        convergenceReason: null,
         reasonCode: null,
         createdAt: 'now',
         updatedAt: 'now',

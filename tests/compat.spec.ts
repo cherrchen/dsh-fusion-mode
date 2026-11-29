@@ -212,6 +212,14 @@ describe('an unsupported release', () => {
   it('is refused for a release BELOW the allowlist too, not just above it', () => {
     expect(classifyInstallation(reader('0.2.2-alpha.1')).verdict).toBe('unsupported')
   })
+
+  it('refuses every retired 0.2.2 release candidate even when the tree is coherent', () => {
+    for (const retired of ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4']) {
+      const report = classifyInstallation(reader(retired))
+      expect(report.verdict, retired).toBe('unsupported')
+      expect(report.release, retired).toBe(retired)
+    }
+  })
 })
 
 describe('the gate policy', () => {

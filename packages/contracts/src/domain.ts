@@ -44,6 +44,16 @@ export type ExecutionPhase =
   | 'stopped'
   | 'uncertain'
 
+/**
+ * Native convergence of one control action.
+ *
+ * A Stop or Pause is durable before any native call: `cancel-requested` means
+ * the domain is frozen and cancellation was issued, `settled` means every live
+ * native activation reported its end, and `uncertain` means an operation could
+ * not be confirmed. The phase never claims more than this field proves.
+ */
+export type ConvergenceStatus = 'idle' | 'cancel-requested' | 'settled' | 'uncertain'
+
 /** The collaboration roles. */
 export type FusionRole = 'lead' | 'sidekick'
 
@@ -124,8 +134,16 @@ export interface CollaborationRecord {
   readonly pendingHandoffId: HandoffId | null
   /** The permanent user Stop latch. */
   readonly stopRequested: boolean
+  /** The reversible user Pause latch. */
+  readonly pauseRequested: boolean
   /** Operator-facing stop reason retained for audit. */
   readonly stopReason: string | null
+  /** Operator-facing pause reason retained for audit. */
+  readonly pauseReason: string | null
+  /** Whether the native cancellation of the last control action is confirmed. */
+  readonly convergence: ConvergenceStatus
+  /** Why the convergence ended in its current state, when it did. */
+  readonly convergenceReason: string | null
   /** Machine-readable reason the domain is frozen, when it is. */
   readonly reasonCode: string | null
   /** UTC ISO creation time. */
@@ -456,6 +474,14 @@ export interface ApprovalRequestMetadata {
   readonly approvalId: string
   /** Native approval request identity. */
   readonly nativeApprovalId: string
+  /** Activation that issued the request, when it belongs to one. */
+  readonly activationId: ActivationId | null
+  /** Native tool the request is about. */
+  readonly toolName: string
+  /** Native tool-call identity of the request, when the asker had one. */
+  readonly callId: string | null
+  /** Native turn the request was issued in, when the harness exposes it. */
+  readonly nativeTurn: string | null
   /** Session that asked. */
   readonly sourceSessionId: NativeSessionId
   /** Role of the asking Session. */
@@ -476,6 +502,12 @@ export interface ApprovalRequestMetadata {
   readonly summary: string
   /** UTC ISO creation time. */
   readonly createdAt: string
+  /** UTC ISO last state change time. */
+  readonly stateUpdatedAt: string
+  /** Control command identity of the user decision, when one settled it. */
+  readonly decisionCommandId: string | null
+  /** UTC ISO time the user decision was applied. */
+  readonly decidedAt: string | null
 }
 
 /** Status of one Global Plan. */

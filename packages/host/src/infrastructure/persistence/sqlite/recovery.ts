@@ -135,6 +135,18 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
     unknownEffects += 1
   }
 
+  // 1a. Approval requests are native callbacks owned by the dead Host process.
+  //     A persisted `pending`/`resolving` row is therefore not an actionable
+  //     request after restart. Its real native outcome cannot be proven from
+  //     the database, so converge it to `uncertain` rather than pretending it
+  //     was denied or leaving it operable forever. The row keeps its original
+  //     identity for audit; a later legal operation must create a fresh native
+  //     request.
+  for (const approval of [...tx.approvalsInState('pending'), ...tx.approvalsInState('resolving')]) {
+    tx.updateApprovalState(approval.approvalId, 'uncertain', stamp)
+    actions.push(`approval ${approval.approvalId} frozen as uncertain (native callback lost)`)
+  }
+
   // 2. Handoff intents that never reached their safety boundary cannot have
   //    started a target, because the target starts only from the committed row.
   for (const handoff of tx.handoffsInPhase('prepared')) {
@@ -246,11 +258,19 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
     ? brandAs<'NativeSessionId'>(String(current.leadSessionId))
     : null
   const bumpEpoch = phaseChanged
+  // Recovery observes the domain after a real restart: a frozen domain never
+  // claims its native work converged, and a recovered Lead never claims a
+  // cancellation it did not observe.
+  const nextConvergence: CollaborationRecord['convergence'] = nextPhase === 'uncertain'
+    ? 'uncertain'
+    : current.convergence === 'cancel-requested' ? 'settled' : current.convergence
   const next: CollaborationRecord = {
     ...current,
     phase: nextPhase,
     ownerSessionId: owner,
     reasonCode,
+    convergence: nextConvergence,
+    convergenceReason: nextPhase === 'uncertain' ? reasonCode : current.convergenceReason,
     epoch: bumpEpoch ? current.epoch + 1 : current.epoch,
     pendingHandoffId: null,
     seq: current.seq + 1,

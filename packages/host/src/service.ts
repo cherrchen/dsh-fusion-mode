@@ -38,9 +38,14 @@ import {
   FUSION_MODE_ID,
   FUSION_SIDEKICK_MODE_ID,
   FUSION_BUDGET,
+  FUSION_RUNTIME_NUDGE_SECTION,
+  FUSION_RUNTIME_NUDGE_SECTION_ORDER,
   assertRoutingConfig,
   brandAs,
   type ActivationId,
+  type ApprovalDecisionInput,
+  type ApprovalView,
+  type CollaborationControlView,
   type BatchDefineInput,
   type BatchDefineOutput,
   type CollabBatchAbandonInput,
@@ -86,12 +91,15 @@ import {
 import { FusionCoordinator } from './coordinator.ts'
 import type {
   ActivationStartPlan,
+  ControlCommandRequest,
+  ForcedFallbackFacts,
   DomainSnapshot,
   FusionLogger,
   HandoffOperationContext,
   LeadSessionObservation,
   ReportDeliveryPlan,
   ResumeActivationPlan,
+  ResumeDeliveryPlan,
   TrustedActor,
 } from './coordinator-types.ts'
 import { dispatchNativeEffect, KnownEffectFailure, type EffectPublication, type NativeReceipt } from './application/effect-executor.ts'
@@ -102,7 +110,19 @@ import type { RecoveryReport } from './infrastructure/persistence/sqlite/recover
 import { PtcEvidenceIndex, type PtcToolCallEvidence } from './evidence.ts'
 import { normalizeEvidenceEvent } from './evidence/index.ts'
 import { FusionModeError } from './errors.ts'
+import { hashPayload } from './domain/identity.ts'
+import {
+  DEFAULT_FALLBACK_CONFIG,
+  HandoffOscillationDetector,
+  ScopedFailureDetector,
+  classifyFault,
+  errorSignatureOf,
+  parseFallbackConfig,
+  type FallbackConfig,
+} from './fallback/index.ts'
 import { registerActivationSection } from './roles.ts'
+import { controlCommandDefinitions, type ControlCommandOutcome } from './control-commands.ts'
+import type {} from '@deepseek-ai/dsh-commands'
 import { resolveFusionDatabasePath } from './storage-path.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -160,6 +180,16 @@ export interface PendingApproval {
   readonly callId?: string
   /** The asker's explanation. */
   readonly reason?: string
+  /** Execution generation the request was issued under. */
+  readonly epoch: number
+  /** Batch the asking Sidekick belongs to, when known. */
+  readonly batchId: string | null
+  /** Activation that issued the request, when known. */
+  readonly activationId: string | null
+  /** Native request identity derived from the real call occurrence. */
+  readonly nativeApprovalId: string
+  /** Fingerprint of the operation being approved. */
+  readonly operationFingerprint: string
   /** UTC ISO creation time. */
   readonly createdAt: string
 }
@@ -222,6 +252,12 @@ export interface Config {
    * the Sidekick route selected before its first activation.
    */
   readonly routing?: FusionRoutingConfig
+  /**
+   * Deterministic runtime fallback detection. Omitted uses the conservative
+   * defaults; the thresholds are configuration because their real calibration
+   * belongs to M9 (OQ-025).
+   */
+  readonly fallback?: FallbackConfig
 }
 
 /**
@@ -235,7 +271,7 @@ export function parseConfig(raw: unknown): Config {
   if (raw === undefined || raw === null) return {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-mode-service: config must be a mapping')
   const record = raw as Record<string, unknown>
-  const config: { sidekickPreset?: string | null; approvalBridge?: 'native' | 'hold'; databasePath?: string; routing?: FusionRoutingConfig } = {}
+  const config: { sidekickPreset?: string | null; approvalBridge?: 'native' | 'hold'; databasePath?: string; routing?: FusionRoutingConfig; fallback?: FallbackConfig } = {}
   const preset = record.sidekickPreset
   if (preset !== undefined) {
     if (preset !== null && (typeof preset !== 'string' || preset.length === 0)) {
@@ -253,6 +289,8 @@ export function parseConfig(raw: unknown): Config {
     if (typeof databasePath !== 'string' || databasePath.length === 0) throw new TypeError('dsh-fusion-mode-service: config.databasePath must be a non-empty string')
     config.databasePath = databasePath
   }
+  const fallback = record.fallback
+  if (fallback !== undefined) config.fallback = parseFallbackConfig(fallback)
   const routing = record.routing
   if (routing !== undefined) {
     if (typeof routing !== 'object' || routing === null || Array.isArray(routing)) {
@@ -330,6 +368,27 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Domains frozen in this process because an uncertainty could not be persisted. */
   private readonly frozen = new Set<string>()
 
+  /** Activation identities whose native end settles a pending control action, per domain. */
+  private readonly converging = new Map<string, Set<string>>()
+
+  /** Deterministic runtime fallback configuration of this composition. */
+  private readonly fallbackConfig: FallbackConfig
+  /** Bounded equivalent-failure detection state. */
+  private readonly failureDetector: ScopedFailureDetector
+  /** Bounded handoff-oscillation detection state. */
+  private readonly oscillationDetector: HandoffOscillationDetector
+  /** Nudge text waiting for the next normal request of one Session. */
+  private readonly pendingNudges = new Map<string, string>()
+  /** Sessions whose nudge section is already registered. */
+  private readonly nudgeSections = new Set<string>()
+  /** Latest observable failure signature per domain, used as a block signature. */
+  private readonly lastFailureSignature = new Map<string, string>()
+
+  /** Sessions whose approval policy this process already restored (never rewritten). */
+  private readonly policyRestored = new Set<string>()
+  /** Domains whose approval channel could not be restored, with the reason. */
+  private readonly approvalUnavailable = new Map<string, string>()
+
   private readonly sidekickPreset: string | null
 
   private readonly approvalBridge: 'native' | 'hold'
@@ -346,6 +405,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.sidekickPreset = config.sidekickPreset === undefined ? FUSION_SIDEKICK_MODE_ID : config.sidekickPreset
     this.approvalBridge = config.approvalBridge ?? 'native'
     this.routing = config.routing ?? {}
+    this.fallbackConfig = config.fallback ?? DEFAULT_FALLBACK_CONFIG
+    this.failureDetector = new ScopedFailureDetector(this.fallbackConfig)
+    this.oscillationDetector = new HandoffOscillationDetector(this.fallbackConfig)
     const path = resolveFusionDatabasePath(config.databasePath, ctx.baseUrl)
     const logger = this.storageLogger()
     let database: FusionDatabase | null = null
@@ -369,6 +431,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         opened.close()
       }, 'fusion-mode.database')
       recovery = coordinator.recover()
+      this.openRecoveryCases(coordinator, recovery)
       if (recovery.uncertain > 0 || recovery.unknownEffects > 0) {
         this.ctx.logger.warn('fusion mode: recovery froze ' + recovery.uncertain + ' domain(s) and ' + recovery.unknownEffects + ' unknown effect(s); user review is required')
       }
@@ -511,6 +574,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.requireCoordinator()
     const route = input.kind === 'delegate' ? coordinator.sidekickRouteFor(actor.leadSessionId) : {}
     const acceptance = await coordinator.prepareHandoff({ actor, input, context, route })
+    if (input.kind === 'return_to_batch' || input.kind === 'rework') {
+      this.observeHandoffCycle(String(actor.leadSessionId), input.kind, input.batchId === undefined ? null : String(input.batchId))
+    }
     const epoch = coordinator.authorityOf(String(actor.leadSessionId))?.epoch ?? 0
     this.staged.set(this.stagedKey(String(actor.leadSessionId), String(actor.sessionId), context.rootCallId), {
       leadSessionId: actor.leadSessionId,
@@ -689,9 +755,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param reason - operator-facing reason retained for audit.
    * @returns the durable outcome.
    */
-  stop(leadSessionId: string, reason: string): FusionStopResult {
+  stop(leadSessionId: string, reason: string, control?: ControlCommandRequest): FusionStopResult {
     const coordinator = this.coordinatorImpl
-    const outcome = coordinator === null ? null : coordinator.stop(brandAs<'NativeSessionId'>(leadSessionId), reason)
+    const outcome = coordinator === null ? null : coordinator.stop(brandAs<'NativeSessionId'>(leadSessionId), reason, control)
     for (const [approvalId, heldApproval] of this.held) {
       if (heldApproval.record.leadSessionId !== leadSessionId) continue
       heldApproval.abort()
@@ -714,6 +780,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.turnLatch.add(String(staged.sourceAgent.session.id))
       this.staged.delete(key)
     }
+    this.trackConvergence(coordinator, leadSessionId, outcome?.liveActivations ?? [])
     const authority = coordinator?.authorityOf(leadSessionId) ?? null
     return {
       persisted: outcome?.persisted ?? false,
@@ -723,6 +790,258 @@ export default class DshFusionModeService extends Service implements FusionModeR
         : { phase: authority.phase, stopRequested: authority.stopRequested, epoch: authority.epoch },
       failure: outcome === null ? (this.storage.reason ?? 'storage unavailable') : outcome.failure,
     }
+  }
+
+  /**
+   * Pause or resume an entire collaboration domain.
+   * @param leadSessionId - the domain to pause or resume.
+   * @param action - control action to apply.
+   * @param reason - operator-facing reason retained for audit.
+   * @param control - trusted command identity.
+   * @returns the durable outcome; native cancellation is issued after it.
+   */
+  pause(
+    leadSessionId: string,
+    reason: string,
+    control?: ControlCommandRequest,
+  ): { readonly persisted: boolean; readonly alreadyPaused: boolean; readonly stopped: boolean; readonly failure: string | null } {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return { persisted: false, alreadyPaused: false, stopped: false, failure: this.storage.reason ?? 'storage unavailable' }
+    const outcome = coordinator.pause(brandAs<'NativeSessionId'>(leadSessionId), reason, control)
+    this.convergeControl(leadSessionId, outcome.liveActivations)
+    return { persisted: outcome.persisted, alreadyPaused: outcome.alreadyPaused, stopped: outcome.stopped, failure: outcome.failure }
+  }
+
+  /**
+   * Resume one paused collaboration domain from an explicit user decision.
+   * @param leadSessionId - the domain to resume.
+   * @param reason - operator-facing reason retained for audit.
+   * @param control - trusted command identity.
+   * @returns the durable outcome.
+   */
+  resume(leadSessionId: string, reason: string, control?: ControlCommandRequest): { readonly resumed: boolean; readonly replayed: boolean; readonly stopped: boolean; readonly reason: string | null } {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return { resumed: false, replayed: false, stopped: false, reason: this.storage.reason ?? 'storage unavailable' }
+    const outcome = coordinator.resume(brandAs<'NativeSessionId'>(leadSessionId), reason, control)
+    if (outcome.resumed && !outcome.replayed) {
+      this.cancelDomainNativeWork(leadSessionId)
+      if (outcome.delivery !== undefined) void this.deliverResume(outcome.delivery)
+    }
+    return { resumed: outcome.resumed, replayed: outcome.replayed, stopped: outcome.stopped, reason: outcome.reason }
+  }
+
+  /**
+   * Run one `/fusion` control action for the exact Agent that received it.
+   *
+   * The command path is Lead-only: the receiving Session must be the
+   * user-visible Fusion root of a live collaboration domain. The command line is
+   * never forwarded to a model.
+   * @param agent - host-resolved Agent that received the command.
+   * @param input - parsed action and arguments.
+   * @param commandId - host-minted command identity of this invocation.
+   * @returns the model-free outcome text.
+   */
+  async runControlCommand(agent: Agent, input: { readonly action: string; readonly args: readonly string[] }, commandId: string): Promise<ControlCommandOutcome> {
+    const target = this.controlTarget(agent)
+    if (target.error !== undefined) return { ok: false, text: target.error }
+    const leadSessionId = String(target.leadSessionId)
+    const control = (action: string): ControlCommandRequest => ({
+      commandId: commandId + ':' + action,
+      payloadHash: hashPayload({ commandId, action, args: input.args }),
+    })
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return { ok: false, text: 'the Fusion collaboration state database is unavailable' }
+    const reason = input.args.length === 0 ? 'the user issued /fusion ' + input.action : input.args.join(' ').slice(0, 500)
+    if (input.action === 'status') {
+      const unavailable = this.approvalUnavailable.get(leadSessionId)
+      return {
+        ok: true,
+        text: renderControlView(this.controlView(leadSessionId)) + (unavailable === undefined ? '' : '; approvalChannel=unavailable (' + unavailable.slice(0, 160) + ')'),
+      }
+    }
+    if (input.action === 'stop') {
+      const outcome = this.stop(leadSessionId, reason, control('stop'))
+      return {
+        ok: outcome.persisted,
+        text: outcome.persisted
+          ? 'collaboration stopped' + (outcome.alreadyStopped ? ' (already stopped)' : '') + '; the Stop latch is permanent and native cancellation is converging'
+          : 'the Stop latch could not be persisted: ' + String(outcome.failure ?? 'unknown reason'),
+      }
+    }
+    if (input.action === 'pause') {
+      const outcome = this.pause(leadSessionId, reason, control('pause'))
+      if (outcome.stopped) return { ok: false, text: 'a stopped collaboration domain cannot be paused' }
+      return { ok: outcome.persisted, text: outcome.persisted ? 'collaboration paused; a later /fusion resume returns control' : 'the Pause latch could not be persisted: ' + String(outcome.failure ?? 'unknown reason') }
+    }
+    if (input.action === 'resume') {
+      const outcome = this.resume(leadSessionId, reason, control('resume'))
+      if (!outcome.resumed) return { ok: false, text: outcome.reason ?? 'the collaboration domain could not be resumed' }
+      return { ok: true, text: outcome.replayed ? 'the resume was already applied' : 'collaboration resumed' }
+    }
+    if (input.action === 'approve' || input.action === 'deny') {
+      const approvalId = input.args[0]
+      if (approvalId === undefined) return { ok: false, text: 'usage: /fusion ' + input.action + ' <approvalId>' }
+      return await this.decideApprovalByCommand(target.leadSessionId, approvalId, input.action === 'approve' ? 'allow-once' : 'deny', control('approval'))
+    }
+    if (input.action === 'recover') {
+      const caseId = input.args[0]
+      if (caseId === undefined) return { ok: false, text: 'usage: /fusion recover <caseId> [note]' }
+      const note = input.args.slice(1).join(' ').slice(0, 500)
+      const outcome = coordinator.confirmRecovery({
+        actor: target.actor,
+        caseId,
+        expectedStateVersion: coordinator.authorityOf(leadSessionId)?.stateVersion ?? 0,
+        command: control('recover'),
+        note,
+      })
+      if (!outcome.confirmed) return { ok: false, text: outcome.reason ?? 'the recovery case could not be confirmed' }
+      return { ok: true, text: outcome.replayed ? 'the recovery confirmation was already applied' : 'recovery confirmed; the domain is back at a legal generation' }
+    }
+    return { ok: false, text: 'unknown control action' }
+  }
+
+  /**
+   * Resolve the trusted control target of one receiving Agent.
+   * @param agent - Agent the command handler received.
+   * @returns the Lead domain and actor, or a refusal.
+   */
+  private controlTarget(agent: Agent): { leadSessionId: LeadSessionId; actor: TrustedActor; error?: undefined } | { leadSessionId?: undefined; actor?: undefined; error: string } {
+    const meta = agent.session.header
+    if (meta.agentPreset !== FUSION_MODE_ID || meta.parentSession !== undefined) {
+      return { error: 'collaboration control commands are only available in the user-visible Fusion Lead Session' }
+    }
+    if (this.coordinatorImpl === null) return { error: 'the Fusion collaboration state database is unavailable' }
+    try {
+      const actor = this.actorOf(agent, 'lead')
+      return { leadSessionId: actor.leadSessionId, actor }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /**
+   * Decide one held approval from the trusted control path.
+   * @param leadSessionId - domain of the approval.
+   * @param approvalId - approval identity the user saw.
+   * @param decision - user decision.
+   * @param control - trusted command identity.
+   * @returns the model-free outcome text.
+   */
+  private async decideApprovalByCommand(
+    leadSessionId: LeadSessionId,
+    approvalId: string,
+    decision: ApprovalDecisionInput['decision'],
+    control: ControlCommandRequest,
+  ): Promise<ControlCommandOutcome> {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return { ok: false, text: 'the Fusion collaboration state database is unavailable' }
+    const heldApproval = this.held.get(approvalId)
+    if (heldApproval === undefined || heldApproval.record.leadSessionId !== String(leadSessionId)) {
+      return { ok: false, text: 'no pending approval ' + approvalId + ' belongs to this collaboration domain' }
+    }
+    const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(String(leadSessionId)))
+    if (leadAgent === undefined) return { ok: false, text: 'the Lead Agent is not resident in this Host process' }
+    const actor = this.actorOf(leadAgent, 'lead')
+    const outcome = coordinator.beginApprovalDecision({
+      actor,
+      approvalId,
+      decision,
+      expectedState: 'pending',
+      expectedEpoch: heldApproval.record.epoch,
+      command: control,
+    })
+    if (!outcome.settle) {
+      return { ok: outcome.replayed, text: outcome.reason ?? 'the approval decision was already applied' }
+    }
+    this.held.delete(approvalId)
+    heldApproval.settle(decision === 'allow-once' ? 'allowed-once' : 'rejected')
+    coordinator.finishApprovalDecision(leadSessionId, approvalId, decision === 'allow-once' ? 'allowed' : 'denied', 'settled through the trusted user control path')
+    return { ok: true, text: decision === 'allow-once' ? 'approval allowed once; the original Sidekick operation continues under the native permission layer' : 'approval denied; the original Sidekick operation receives a real rejection' }
+  }
+
+  /**
+   * Read the control projection of one domain.
+   * @param leadSessionId - domain to read.
+   * @returns the projection, or null when the domain is unknown.
+   */
+  controlView(leadSessionId: string): CollaborationControlView | null {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return null
+    const authority = coordinator.authorityOf(leadSessionId)
+    const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
+    const collaboration = snapshot.collaboration
+    if (authority === undefined || collaboration === null) return null
+    const approvals: ApprovalView[] = [...this.held.values()]
+      .filter(heldApproval => heldApproval.record.leadSessionId === leadSessionId)
+      .map(heldApproval => ({
+        approvalId: heldApproval.record.approvalId,
+        toolName: heldApproval.record.toolName,
+        role: 'sidekick' as const,
+        sessionId: heldApproval.record.sessionId,
+        batchId: coordinator.bindingOf(heldApproval.record.sessionId)?.batchId === null || coordinator.bindingOf(heldApproval.record.sessionId)?.batchId === undefined
+          ? null
+          : String(coordinator.bindingOf(heldApproval.record.sessionId)?.batchId),
+        epoch: heldApproval.record.epoch,
+        title: 'Sidekick requests ' + heldApproval.record.toolName,
+        summary: heldApproval.record.reason ?? '',
+        state: 'pending' as const,
+        createdAt: heldApproval.record.createdAt,
+      }))
+    return {
+      stateVersion: authority.stateVersion,
+      phase: authority.phase,
+      convergence: collaboration.convergence,
+      stopRequested: authority.stopRequested,
+      pauseRequested: collaboration.pauseRequested,
+      reasonCode: collaboration.reasonCode,
+      userTaskId: collaboration.activeUserTaskId === null ? null : String(collaboration.activeUserTaskId),
+      batchId: collaboration.activeBatchId === null ? null : String(collaboration.activeBatchId),
+      epoch: authority.epoch,
+      recoveryPending: snapshot.recoveryCases.length > 0,
+      approvals,
+    }
+  }
+
+  /** Track the activations whose native end settles one control action. */
+  private convergeControl(leadSessionId: string, liveActivations: readonly { readonly activationId: string; readonly sessionId: string }[]): void {
+    const coordinator = this.coordinatorImpl
+    for (const approval of this.held.values()) {
+      if (approval.record.leadSessionId === leadSessionId) approval.abort()
+    }
+    for (const entry of liveActivations) {
+      void this.handles.cancel(String(entry.activationId))
+      const subagents = this.ctx.get('subagents')
+      subagents?.interrupt(sessionIdOf(String(entry.sessionId)), { kind: 'user' })
+    }
+    this.trackConvergence(coordinator, leadSessionId, liveActivations as never)
+  }
+
+  /** Finish a control action once every tracked activation reported its end. */
+  private trackConvergence(coordinator: FusionCoordinator | null, leadSessionId: string, liveActivations: readonly { readonly activationId: string }[]): void {
+    if (coordinator === null) return
+    if (liveActivations.length === 0) {
+      if (this.converging.has(leadSessionId)) this.converging.delete(leadSessionId)
+      coordinator.markConverged(brandAs<'NativeSessionId'>(leadSessionId))
+      return
+    }
+    const pending = this.converging.get(leadSessionId) ?? new Set<string>()
+    for (const entry of liveActivations) pending.add(String(entry.activationId))
+    this.converging.set(leadSessionId, pending)
+  }
+
+  /** Note that one activation ended natively, settling a pending control action. */
+  private noteActivationSettled(leadSessionId: string, activationId: string): void {
+    const pending = this.converging.get(leadSessionId)
+    if (pending === undefined) return
+    pending.delete(activationId)
+    if (pending.size > 0) return
+    this.converging.delete(leadSessionId)
+    this.coordinatorImpl?.markConverged(brandAs<'NativeSessionId'>(leadSessionId))
+  }
+
+  /** Issue native cancellation for every role of one domain (resume path). */
+  private cancelDomainNativeWork(leadSessionId: string): void {
+    this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))?.cancel({ kind: 'user' })
   }
 
   /**
@@ -746,10 +1065,23 @@ export default class DshFusionModeService extends Service implements FusionModeR
   decideApproval(leadSessionId: string, approvalId: string, decision: 'allow-once' | 'deny'): boolean {
     const heldApproval = this.held.get(approvalId)
     if (heldApproval === undefined || heldApproval.record.leadSessionId !== leadSessionId) return false
-    const authority = this.coordinatorImpl?.authorityOf(leadSessionId)
+    const coordinator = this.coordinatorImpl
+    const authority = coordinator?.authorityOf(leadSessionId)
     if (authority === undefined || authority.stopRequested) return false
     this.held.delete(approvalId)
     heldApproval.settle(decision === 'allow-once' ? 'allowed-once' : 'rejected')
+    // The durable association follows the native outcome; it never authorizes
+    // anything itself.
+    try {
+      coordinator?.finishApprovalDecision(
+        brandAs<'LeadSessionId'>(leadSessionId),
+        approvalId,
+        decision === 'allow-once' ? 'allowed' : 'denied',
+        'settled through the programmatic hold bridge',
+      )
+    } catch (error) {
+      this.note('fusion mode: could not record the approval decision: ' + String(error))
+    }
     return true
   }
 
@@ -768,6 +1100,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         stopRequested: true,
         phase: 'uncertain',
         roles: [],
+        control: null,
       }
     }
     const lead = brandAs<'LeadSessionId'>(leadSessionId)
@@ -836,6 +1169,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       phase: authority?.phase ?? 'idle',
       roles,
       plan: { userTaskId: userTaskId === null ? null : String(userTaskId), plan: planView, batch: batchView, acceptance },
+      control: this.controlView(leadSessionId),
     }
   }
 
@@ -863,6 +1197,186 @@ export default class DshFusionModeService extends Service implements FusionModeR
       warn: message => this.ctx.logger.warn(message),
       info: message => this.ctx.logger.info(message),
       error: message => this.ctx.logger.error(message),
+    }
+  }
+
+  /**
+   * Observe one failed work outcome and schedule a nudge when it repeats.
+   *
+   * Only real failure results are considered. The detection scope is the domain,
+   * the batch and the activation generation, so a new activation starts a clean
+   * window and a late event can never pollute it.
+   */
+  private observeToolFailure(leadSessionId: string, sessionId: string, occurrence: { readonly toolName: string; readonly argumentsJson: string | null; readonly errorText: string | null; readonly resultJson: string | null }): void {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null || !this.fallbackConfig.nudgeEnabled) return
+    const binding = coordinator.bindingOf(sessionId)
+    const scopeKey = [leadSessionId, binding?.batchId === null || binding?.batchId === undefined ? '' : String(binding.batchId), binding?.activationId === null || binding?.activationId === undefined ? '' : String(binding.activationId)].join('|')
+    const errorSignature = errorSignatureOf(errorTextOfFailure(occurrence.errorText, occurrence.resultJson))
+    if (errorSignature.length === 0) return
+    this.lastFailureSignature.set(leadSessionId, errorSignature)
+    const candidate = this.failureDetector.observe(scopeKey, {
+      toolName: occurrence.toolName,
+      argumentsFingerprint: hashPayload(occurrence.argumentsJson ?? ''),
+      errorSignature,
+      batchId: binding?.batchId === null || binding?.batchId === undefined ? null : String(binding.batchId),
+      activationId: binding?.activationId === null || binding?.activationId === undefined ? null : String(binding.activationId),
+    })
+    if (candidate === null) return
+    this.scheduleNudge(
+      leadSessionId,
+      sessionId,
+      'The same tool operation has returned an equivalent error repeatedly (' + String(candidate.count) + ' times; tool ' + candidate.toolName + '). Review the observed error and consider changing the current approach.',
+      'equivalent-failure',
+      { toolName: candidate.toolName, count: candidate.count, scope: scopeKey },
+    )
+  }
+
+  /**
+   * Observe one handoff cycle and intervene when the same block repeats.
+   *
+   * A repeated escalation/return around the same block is not progress. The
+   * runtime first nudges the Lead and, when the cycle keeps repeating, suspends
+   * the domain with an explicit pause instead of waking the roles again.
+   */
+  private observeHandoffCycle(leadSessionId: string, kind: 'escalate' | 'return_to_batch' | 'rework' | 'forced', batchId: string | null): void {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    const scopeKey = [leadSessionId, batchId ?? ''].join('|')
+    const count = this.oscillationDetector.observe(scopeKey, {
+      kind,
+      batchId,
+      blockSignature: this.lastFailureSignature.get(leadSessionId) ?? 'no-observable-failure',
+    })
+    if (count === null) return
+    if (count >= this.fallbackConfig.handoffOscillationThreshold + 2) {
+      const outcome = this.pause(leadSessionId, 'runtime fallback: the same blocking issue repeated across handoffs without progress', {
+        commandId: 'runtime-oscillation-' + String(Date.now()),
+        payloadHash: hashPayload({ runtime: 'oscillation', scopeKey, count }),
+      })
+      coordinator.recordRuntimeObservation({
+        leadSessionId: brandAs<'LeadSessionId'>(leadSessionId),
+        fault: 'handoff-oscillation',
+        scopeKey,
+        trigger: { count, paused: outcome.persisted },
+        action: outcome.persisted ? 'suspend' : 'observe',
+      })
+      return
+    }
+    this.scheduleNudge(
+      leadSessionId,
+      leadSessionId,
+      'The same blocking issue has been handed between the roles without progress (' + String(count) + ' cycles). Do not repeat the previous decision: change the approach or ask the user.',
+      'handoff-oscillation',
+      { count, scope: scopeKey, kind },
+    )
+  }
+
+  /**
+   * Deliver one objective runtime nudge in the next normal request of a Session.
+   *
+   * The nudge rides a scoped system-prompt section whose provider returns the
+   * text once and then nothing, so it never inserts an extra model request and
+   * never changes the stable prompt prefix for later turns.
+   */
+  private scheduleNudge(leadSessionId: string, sessionId: string, text: string, fault: 'equivalent-failure' | 'handoff-oscillation', trigger: Record<string, unknown>): void {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    this.pendingNudges.set(sessionId, text)
+    const agent = this.ctx.get('agents')?.get(sessionIdOf(sessionId))
+    if (agent !== undefined && !this.nudgeSections.has(sessionId)) {
+      this.nudgeSections.add(sessionId)
+      this.ctx.effect(() => agent.ctx.systemPrompt.section({
+        name: FUSION_RUNTIME_NUDGE_SECTION,
+        order: FUSION_RUNTIME_NUDGE_SECTION_ORDER,
+        text: () => {
+          const pending = this.pendingNudges.get(sessionId)
+          if (pending === undefined) return ''
+          this.pendingNudges.delete(sessionId)
+          return pending
+        },
+      }), 'fusion-mode.runtime-nudge:' + sessionId)
+    }
+    try {
+      coordinator.recordRuntimeObservation({
+        leadSessionId: brandAs<'LeadSessionId'>(leadSessionId),
+        fault,
+        scopeKey: String(trigger.scope ?? sessionId),
+        trigger,
+        action: 'nudge',
+      })
+    } catch (error) {
+      this.note('fusion mode: could not record a runtime nudge: ' + String(error))
+    }
+  }
+
+  /** Build the objective fallback facts of one settled activation. */
+  private forcedFallbackFacts(leadSessionId: LeadSessionId, sessionId: string, stopReason: string): ForcedFallbackFacts {
+    const authority = this.coordinatorImpl?.authorityOf(String(leadSessionId))
+    const approvalPending = [...this.held.values()].some(heldApproval => heldApproval.record.leadSessionId === String(leadSessionId))
+    const fault = classifyFault({
+      stopReason,
+      lastErrorText: this.lastFailureSignature.get(String(leadSessionId)) ?? null,
+      approvalPending,
+      stopRequested: authority?.stopRequested ?? false,
+      pauseRequested: this.coordinatorImpl?.snapshot(leadSessionId).collaboration?.pauseRequested ?? false,
+      steering: authority?.phase === 'interrupting',
+    })
+    if (fault !== 'abnormal-end') {
+      try {
+        this.coordinatorImpl?.recordRuntimeObservation({
+          leadSessionId,
+          fault,
+          scopeKey: [String(leadSessionId), sessionId].join('|'),
+          trigger: { stopReason },
+          action: 'observe',
+        })
+      } catch (error) {
+        this.note('fusion mode: could not record a runtime classification: ' + String(error))
+      }
+    }
+    return {
+      fault,
+      errorSignature: this.lastFailureSignature.get(String(leadSessionId)) ?? '',
+      evidenceRefs: [],
+    }
+  }
+
+  /**
+   * Open one recovery case per domain the startup pass could not settle.
+   *
+   * A case is objective facts for the user, never an automatic recovery: it
+   * leaves the domain frozen until a trusted confirmation is given, and it never
+   * rewrites an unknown effect as confirmed.
+   */
+  private openRecoveryCases(coordinator: FusionCoordinator, report: RecoveryReport): void {
+    for (const detail of report.details) {
+      if (detail.nextPhase !== 'uncertain') continue
+      const authority = coordinator.authorityOf(detail.leadSessionId)
+      const stamp = new Date().toISOString()
+      try {
+        coordinator.openRecoveryCase({
+          leadSessionId: detail.leadSessionId,
+          caseId: 'recovery-' + detail.leadSessionId,
+          stateVersion: authority?.stateVersion ?? 0,
+          phase: detail.previousPhase,
+          convergence: 'uncertain',
+          reasonCode: 'startup-recovery',
+          summaryJson: JSON.stringify({
+            previousPhase: detail.previousPhase,
+            nextPhase: detail.nextPhase,
+            actions: detail.actions.slice(0, 20),
+            nativeHistoryVerification: 'not replayed by the plugin; verify the workspace and the Session history before confirming',
+          }),
+          state: 'awaiting-user',
+          confirmationCommandId: null,
+          confirmationNote: null,
+          createdAt: stamp,
+          updatedAt: stamp,
+        })
+      } catch (error) {
+        this.note('fusion mode: could not open a recovery case for ' + detail.leadSessionId + ': ' + String(error))
+      }
     }
   }
 
@@ -937,6 +1451,15 @@ export default class DshFusionModeService extends Service implements FusionModeR
       if (denial !== undefined) return { kind: 'deny', reason: denial }
       return next()
     })
+    const commands = this.ctx.get('commands')
+    if (commands !== undefined) {
+      this.ctx.effect(() => {
+        const disposers = controlCommandDefinitions(this).map(definition => commands.register(definition))
+        return () => {
+          for (const dispose of disposers) dispose()
+        }
+      }, 'fusion-mode.control-commands')
+    }
     if (this.approvalBridge === 'hold') {
       this.ctx.on('approval/request', (request, next) => {
         const binding = this.coordinatorImpl?.bindingOf(String(request.agent.session.id))
@@ -998,9 +1521,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param event - the durable event.
    */
   private recordToolEvidenceEvent(sessionId: string, event: { readonly type: string; readonly seq: number; readonly data: unknown }): void {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    // Scope first: an ordinary (non-Fusion) Session's tool events must never
+    // reach any Fusion-derived state, including the M1 in-process PTC cache that
+    // later detection consumes. A Session outside this plugin's collaboration
+    // domain is not part of any Fusion evidence stream.
+    const leadSessionId = coordinator.evidenceLeadOf(sessionId)
+    if (leadSessionId === undefined) return
     if (event.type === 'tool/ptc-dispatch-start' || event.type === 'tool/ptc-dispatch') {
       // Derived in-process view retained for the M1 PTC pairing assertions; it is
-      // a cache, never the authority.
+      // a cache, never the authority, and it is fed only from a trusted scope.
       this.evidence.ingest(sessionId, event as never)
     }
     const normalized = normalizeEvidenceEvent(
@@ -1008,10 +1539,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
       FUSION_BUDGET.queryResponseBytes,
     )
     if (normalized === null || normalized.occurrence.category === 'control') return
-    const coordinator = this.coordinatorImpl
-    if (coordinator === null) return
-    const leadSessionId = coordinator.evidenceLeadOf(sessionId)
-    if (leadSessionId === undefined) return
+    if (normalized.phase === 'result' && normalized.occurrence.resultStatus === 'failure') {
+      this.observeToolFailure(String(leadSessionId), sessionId, normalized.occurrence)
+    }
     void coordinator.recordToolOccurrence({ leadSessionId, phase: normalized.phase, occurrence: normalized.occurrence }).catch((error: unknown) => {
       this.note('fusion mode: could not index native tool evidence: ' + String(error))
     })
@@ -1030,14 +1560,36 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (source?.kind !== 'user') return
     const content = (event.data as { readonly content?: readonly ContentBlock[] }).content ?? []
     const text = content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('\n')
+    const observation = {
+      leadSessionId: brandAs<'LeadSessionId'>(sessionId),
+      sessionId: brandAs<'NativeSessionId'>(sessionId),
+      text,
+    }
     try {
-      coordinator.noteUserInput({
-        leadSessionId: brandAs<'LeadSessionId'>(sessionId),
-        sessionId: brandAs<'NativeSessionId'>(sessionId),
-        text,
-      })
+      // A correction during a running batch is a steering, not a new task: it
+      // withdraws the generation before the Lead processes the user's words.
+      const steering = coordinator.steerUserInput(observation)
+      if (steering !== null) {
+        this.note('fusion mode: steering ' + steering.steeringId + ' withdrew generation ' + String(steering.previousEpoch))
+        this.convergeControl(String(observation.leadSessionId), steering.liveActivations)
+        // The durable approvals were cancelled inside the steering transaction;
+        // settle the native callbacks so the Sidekick turn sees the withdrawal
+        // instead of a still-pending decision.
+        for (const [approvalId, heldApproval] of [...this.held.entries()]) {
+          if (heldApproval.record.leadSessionId !== String(observation.leadSessionId)) continue
+          this.held.delete(approvalId)
+          try {
+            heldApproval.settle('rejected')
+          } catch {
+            // The native approval pipeline may already be settled; the durable
+            // cancellation state is authoritative.
+          }
+        }
+        return
+      }
+      coordinator.noteUserInput(observation)
     } catch (error) {
-      this.note('fusion mode: could not open a user task: ' + String(error))
+      this.note('fusion mode: could not record user input: ' + String(error))
     }
   }
 
@@ -1090,8 +1642,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
     })
     if (claim === undefined) return
     this.installGuard(agent)
-    if (!claim.resumed) registerActivationSection(agent.ctx, claim.context.sections)
-    await this.restoreApprovalPolicy(agent)
+    if (!claim.resumed) {
+      registerActivationSection(agent.ctx, claim.context.sections)
+      // Restoring the delegation-seeded default is legitimate only for the child
+      // this delegation just created; a resumed Session keeps whatever policy the
+      // durable log already says, and is never rewritten.
+      await this.restoreApprovalPolicy(agent, String(claim.binding.leadSessionId))
+    }
   }
 
   /** Build one trusted Lead observation from the live Agent. */
@@ -1140,12 +1697,30 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /** Restore the native ask policy on a Sidekick Session. */
-  private async restoreApprovalPolicy(agent: Agent): Promise<void> {
+  private async restoreApprovalPolicy(agent: Agent, leadSessionId: string): Promise<void> {
+    const sessionId = String(agent.session.id)
+    if (this.policyRestored.has(sessionId)) return
     try {
       const approval = await import('@deepseek-ai/dsh-user-approval')
+      if (this.ctx.get('approval') === undefined) {
+        throw new Error('no native ApprovalService is composed in this Host')
+      }
+      const latestPolicy = agent.session.ownEvents().filter((event) => event.type === 'approval/policy').at(-1)
+      const policyData = latestPolicy?.data as { readonly policy?: unknown; readonly source?: unknown } | undefined
+      if (policyData?.policy !== 'never' || policyData.source !== 'delegation') {
+        throw new Error('the Sidekick approval policy is not a provable delegation-seeded never override')
+      }
       approval.setApprovalPolicy(agent.session, 'ask')
+      this.policyRestored.add(sessionId)
+      this.approvalUnavailable.delete(leadSessionId)
     } catch (error) {
-      this.ctx.logger.warn('fusion mode: could not restore the Sidekick approval policy: ' + String(error))
+      // The delegation-seeded default stays in force. That is fail-closed, but it
+      // must be visible on the legal execution path: the domain records the
+      // reason and every control status reports the unavailable approval channel
+      // instead of assuming approvals work.
+      const reason = error instanceof Error ? error.message : String(error)
+      this.approvalUnavailable.set(leadSessionId, reason)
+      this.note('fusion mode: the Sidekick approval channel is unavailable for domain ' + leadSessionId + ': ' + reason)
     }
   }
 
@@ -1329,8 +1904,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
           // Every await that may take time happens BEFORE the final check: the
           // authorization is not inherited from the earlier finalize, because
           // resuming an Agent and delivering its instruction are two separate
-          // native side effects.
-          await this.restoreApprovalPolicy(handle.agent)
+          // native side effects. A resumed Session keeps the approval policy its
+          // durable log already records: rewriting it on every resume would
+          // overwrite a user or administrator decision.
+
           if (controller.signal.aborted) {
             throw new KnownEffectFailure('the collaboration stopped before the resumed instruction was delivered')
           }
@@ -1398,8 +1975,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
         activationId: brandAs<'ActivationId'>(activationId),
         report,
         stopReason: String(info.stopReason),
+        fallback: this.forcedFallbackFacts(binding.leadSessionId, sessionId, String(info.stopReason)),
       })
       await this.handles.releaseIfCurrent(sessionId, activationId)
+      this.noteActivationSettled(String(binding.leadSessionId), activationId)
       if (outcome.kind === 'deliver-report') await this.deliverReport(outcome.plan)
     } catch (error) {
       this.note('fusion mode: could not settle a Sidekick activation: ' + String(error))
@@ -1421,10 +2000,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
         activationId: entry.activationId,
         report,
         stopReason,
+        fallback: this.forcedFallbackFacts(entry.leadSessionId, sessionId, stopReason),
       })
       this.resumed.delete(sessionId)
       this.closingText.delete(sessionId)
       await this.handles.releaseIfCurrent(sessionId, String(entry.activationId))
+      this.noteActivationSettled(String(entry.leadSessionId), String(entry.activationId))
       if (outcome.kind === 'deliver-report') await this.deliverReport(outcome.plan)
     } catch (error) {
       this.note('fusion mode: could not settle a resumed Sidekick activation: ' + String(error))
@@ -1433,10 +2014,60 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
   }
 
+  /** Deliver one trusted Resume wake-up to the Lead with a durable receipt. */
+  private async deliverResume(plan: ResumeDeliveryPlan): Promise<void> {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    const controller = new AbortController()
+    const registered = this.handles.register({
+      leadSessionId: String(plan.leadSessionId),
+      activationId: 'resume-delivery:' + String(plan.effectId),
+      sessionId: String(plan.leadSessionId),
+      batchId: plan.batchId === null ? null : String(plan.batchId),
+      epoch: plan.expectedEpoch,
+      controller,
+    })
+    const outcome = await dispatchNativeEffect<DeliveryPrepared, ResumeDeliveryPlan>({
+      prepare: async (signal) => {
+        signal.throwIfAborted()
+        const lead = this.ctx.get('agents')?.get(sessionIdOf(String(plan.leadSessionId)))
+        if (lead === undefined) throw new Error('the Lead Agent is not resident in this Host process')
+        const { createUserMessage } = await import('@deepseek-ai/dsh-llm')
+        signal.throwIfAborted()
+        const message = createUserMessage({
+          content: [{ type: 'text', text: plan.text }],
+          source: { kind: 'fusion-decision', handoffId: String(plan.handoffId), batchId: plan.batchId === null ? null : String(plan.batchId) },
+        })
+        return { lead, message }
+      },
+      finalize: () => coordinator.markResumeDeliverySentSync(plan.effectId),
+      invoke: (_validated, prepared, publication: EffectPublication) => {
+        publication.markPublished()
+        prepared.lead.followup(prepared.message)
+        return Promise.resolve({ id: 'lead-resume-followup:' + String(plan.effectId) })
+      },
+      accepted: async (receipt) => {
+        await coordinator.resumeDeliveryDelivered({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, receipt: receipt.id })
+      },
+      failed: async (reason) => {
+        await coordinator.resumeDeliveryFailed({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, reason })
+      },
+      uncertain: async (reason) => {
+        await this.freezeUncertain(plan.leadSessionId, () => coordinator.reportDeliveryUncertain({
+          leadSessionId: plan.leadSessionId,
+          effectId: plan.effectId,
+          reason,
+        }))
+      },
+    }, controller)
+    if (outcome !== 'accepted') await registered.release()
+  }
+
   /** Deliver one settlement report to the Lead with a durable receipt. */
   private async deliverReport(plan: ReportDeliveryPlan): Promise<void> {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
+    if (plan.reportKind === 'escalate') this.observeHandoffCycle(String(plan.leadSessionId), 'escalate', plan.batchId === null ? null : String(plan.batchId))
     const controller = new AbortController()
     const registered = this.handles.register({
       leadSessionId: String(plan.leadSessionId),
@@ -1493,7 +2124,43 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   /** Hold one Sidekick approval open until the user decides or the turn is cancelled. */
   private holdApproval(leadSessionId: string, request: ApprovalRequest): Promise<ApprovalOutcome> {
-    const approvalId = 'approval_' + String(request.agent.session.id) + '_' + String(request.callId ?? 'request')
+    const sessionId = String(request.agent.session.id)
+    const nativeApprovalId = String(request.callId ?? 'request')
+    const approvalId = 'approval_' + sessionId + '_' + nativeApprovalId
+    const coordinator = this.coordinatorImpl
+    const binding = coordinator?.bindingOf(sessionId)
+    const authority = coordinator?.authorityOf(leadSessionId)
+    const epoch = authority?.epoch ?? 0
+    const createdAt = new Date().toISOString()
+    const operationFingerprint = hashPayload({ toolName: request.toolName, nativeApprovalId, sessionId })
+    if (binding !== undefined && coordinator !== null) {
+      try {
+        coordinator.recordApprovalRequest({
+          leadSessionId: brandAs<'LeadSessionId'>(leadSessionId),
+          approvalId,
+          nativeApprovalId,
+          activationId: binding.activationId,
+          toolName: request.toolName,
+          callId: request.callId === undefined ? null : String(request.callId),
+          nativeTurn: null,
+          sourceSessionId: brandAs<'NativeSessionId'>(sessionId),
+          role: 'sidekick',
+          userTaskId: binding.userTaskId,
+          batchId: binding.batchId,
+          epoch,
+          operationFingerprint,
+          state: 'pending',
+          title: 'Sidekick requests ' + request.toolName,
+          summary: request.reason === undefined ? '' : request.reason.slice(0, 500),
+          createdAt,
+          stateUpdatedAt: createdAt,
+          decisionCommandId: null,
+          decidedAt: null,
+        })
+      } catch (error) {
+        this.note('fusion mode: could not record a Sidekick approval association: ' + String(error))
+      }
+    }
     return new Promise<ApprovalOutcome>((resolve) => {
       let settled = false
       const finish = (outcome: ApprovalOutcome): void => {
@@ -1514,11 +2181,16 @@ export default class DshFusionModeService extends Service implements FusionModeR
         record: {
           approvalId,
           leadSessionId,
-          sessionId: String(request.agent.session.id),
+          sessionId,
           toolName: request.toolName,
           ...request.callId === undefined ? {} : { callId: String(request.callId) },
           ...request.reason === undefined ? {} : { reason: request.reason },
-          createdAt: new Date().toISOString(),
+          epoch,
+          batchId: binding?.batchId === null || binding?.batchId === undefined ? null : String(binding.batchId),
+          activationId: binding?.activationId === null || binding?.activationId === undefined ? null : String(binding.activationId),
+          nativeApprovalId,
+          operationFingerprint,
+          createdAt,
         },
         settle: (outcome) => {
           request.signal?.removeEventListener('abort', abort)
@@ -1628,6 +2300,61 @@ function assistantTextOf(data: unknown): string {
     .filter(block => block.type === 'text')
     .map(block => (block as { readonly text: string }).text)
     .join('\n')
+}
+
+/**
+ * Extract the observable failure text of one occurrence.
+ *
+ * The inner PTC dispatch event normally carries the error in its result payload,
+ * not in the structured error slot, so both are consulted. The result payload is
+ * reduced to its text blocks so JSON punctuation and ids never become part of
+ * the detection signature.
+ */
+function errorTextOfFailure(errorText: string | null, resultJson: string | null): string | null {
+  if (errorText !== null && errorText.trim().length > 0) return errorText
+  if (resultJson === null) return null
+  try {
+    const parsed: unknown = JSON.parse(resultJson)
+    const collect = (value: unknown): string[] => {
+      if (typeof value === 'string') return [value]
+      if (Array.isArray(value)) return value.flatMap(collect)
+      if (value !== null && typeof value === 'object') {
+        const record = value as Record<string, unknown>
+        if (typeof record.text === 'string') return [record.text]
+        return Object.values(record).flatMap(collect)
+      }
+      return []
+    }
+    const text = collect(parsed).join(' ').trim()
+    return text.length === 0 ? null : text
+  } catch {
+    return resultJson
+  }
+}
+
+/** Render one control projection as the short text a command result shows. */
+function renderControlView(view: CollaborationControlView | null): string {
+  if (view === null) return 'the collaboration domain is unknown'
+  const lines = [
+    'phase=' + view.phase,
+    'convergence=' + view.convergence,
+    'stopRequested=' + String(view.stopRequested),
+    'pauseRequested=' + String(view.pauseRequested),
+    'epoch=' + String(view.epoch),
+    'stateVersion=' + String(view.stateVersion),
+  ]
+  if (view.userTaskId !== null) lines.push('userTask=' + view.userTaskId)
+  if (view.batchId !== null) lines.push('batch=' + view.batchId)
+  if (view.reasonCode !== null) lines.push('reason=' + view.reasonCode)
+  if (view.recoveryPending) lines.push('a recovery case still needs /fusion recover <caseId>')
+  if (view.approvals.length === 0) lines.push('pendingApprovals=none')
+  else {
+    lines.push('pendingApprovals:')
+    for (const approval of view.approvals) {
+      lines.push('- ' + approval.approvalId + ' (' + approval.toolName + ', epoch ' + String(approval.epoch) + ')')
+    }
+  }
+  return lines.join('; ')
 }
 
 /**

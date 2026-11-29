@@ -262,4 +262,51 @@ describe('durable persistence, restart and recovery (E1)', () => {
     expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>('lead-a')).activations).toHaveLength(0)
     closeWorld(world)
   })
+
+  it('freezes pending and resolving approvals as uncertain during startup recovery', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fusion-approval-recovery-'))
+    const path = join(dir, 'state.sqlite')
+    let world = openWorld(path)
+    leadActor(world.coordinator, 'lead-a')
+    const approval = (suffix: string, state: 'pending' | 'resolving' | 'allowed') => ({
+      leadSessionId: brandAs<'LeadSessionId'>('lead-a'),
+      approvalId: 'approval-' + suffix,
+      nativeApprovalId: 'native-' + suffix,
+      activationId: null,
+      toolName: 'bash',
+      callId: 'call-' + suffix,
+      nativeTurn: null,
+      sourceSessionId: brandAs<'NativeSessionId'>('sk-approval'),
+      role: 'sidekick' as const,
+      userTaskId: null,
+      batchId: null,
+      epoch: world.coordinator.authorityOf('lead-a')!.epoch,
+      operationFingerprint: 'fingerprint-' + suffix,
+      state,
+      title: 'approval ' + suffix,
+      summary: 'approval probe ' + suffix,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      stateUpdatedAt: '2026-01-01T00:00:00.000Z',
+      decisionCommandId: null,
+      decidedAt: null,
+    })
+    world.store.transaction(brandAs<'LeadSessionId'>('lead-a'), tx => {
+      tx.insertApproval(approval('pending', 'pending'))
+      tx.insertApproval(approval('resolving', 'resolving'))
+      tx.insertApproval(approval('settled', 'allowed'))
+    })
+    world.database.close()
+    worlds.splice(worlds.indexOf(world), 1)
+
+    world = openWorld(path)
+    world.coordinator.recover()
+    const approvals = world.store.transaction(brandAs<'LeadSessionId'>('lead-a'), tx => ['approval-pending', 'approval-resolving', 'approval-settled'].map(id => tx.approval(id)!))
+    const states = new Map(approvals.map(record => [record.approvalId, record.state]))
+    expect(states.get('approval-pending')).toBe('uncertain')
+    expect(states.get('approval-resolving')).toBe('uncertain')
+    expect(states.get('approval-settled')).toBe('allowed')
+    expect(approvals.filter(record => record.state === 'pending' || record.state === 'resolving')).toHaveLength(0)
+    closeWorld(world)
+  })
+
 })

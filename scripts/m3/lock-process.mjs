@@ -209,6 +209,34 @@ async function scenarioActiveTakeoverMarker() {
   }
 }
 
+/**
+ * PF-08: a leftover takeover marker without a main lock.
+ *
+ * The marker only authorizes cleaning one stale main lock; a normal acquisition
+ * needs no cleanup and therefore must not read, reap or replace it. The marker
+ * is left exactly as found, and the next open after the clean release still
+ * works. This is the complement of the stale-takeover scenario, where the
+ * marker blocks a cleanup that would need it.
+ */
+function scenarioAbsentLockWithTakeoverMarker() {
+  scenario = 'absent main lock with takeover marker'
+  const dir = mkdtempSync(join(tmpdir(), 'm3-lock-absent-takeover-'))
+  const dbPath = join(dir, 'state.sqlite')
+  const lockPath = dbPath + '.lock'
+  const takeoverPath = lockPath + '.takeover'
+  writeFileSync(takeoverPath, JSON.stringify({ pid: deadPid(), nonce: 'leftover-mark', startedAt: new Date().toISOString() }))
+  const markerBefore = readFileSync(takeoverPath, 'utf8')
+  check('absent main lock: the takeover marker is the only record', existsSync(lockPath) === false)
+  const opened = runPhase('try-open', dbPath)
+  check('absent main lock: a normal acquisition succeeds without the marker', opened.report !== null && opened.report.opened === true, JSON.stringify(opened.report))
+  check('absent main lock: the leftover marker is preserved byte for byte', readFileSync(takeoverPath, 'utf8') === markerBefore)
+  check('absent main lock: the released path holds no main lock', existsSync(lockPath) === false)
+  const again = runPhase('try-open', dbPath)
+  check('absent main lock: the preserved marker does not block a later normal open', again.report !== null && again.report.opened === true, JSON.stringify(again.report))
+  rmSync(takeoverPath, { force: true })
+  rmSync(dir, { recursive: true, force: true })
+}
+
 await scenarioConcurrent()
 scenarioPartialRecord()
 scenarioStaleRecord()
@@ -217,6 +245,7 @@ await scenarioSigkill()
 scenarioNormalRelease()
 await scenarioStaleTakeoverMarker()
 await scenarioActiveTakeoverMarker()
+scenarioAbsentLockWithTakeoverMarker()
 
 const summary = {
   runId: new Date().toISOString(),

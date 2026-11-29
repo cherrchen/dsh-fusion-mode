@@ -977,3 +977,228 @@ describe('M5 acceptance cannot be bypassed by stale or unrelated evidence (E1)',
     expect(after.acceptances.map(record => record.verdict)).toEqual(['fail', 'pass'])
   })
 })
+
+describe('PF-07 criterion-level re-verification (E1)', () => {
+  /** Let the ISO clock advance so a conclusion never shares the evidence millisecond. */
+  const pause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 4))
+
+  /** Define one reviewable batch over both plan tasks with two evidenced criteria. */
+  async function twoCriterionBatch(world: Mounted, lead: string, seed: string): Promise<{ batchId: string; sessionId: string; userTaskId: string; activationId: string }> {
+    const userTaskId = openTask(world, lead)
+    const plan = createPlan(world, lead, seed + '-plan')
+    const actor = leadActor(world, lead)
+    const context = op(seed + '-batch', lead, lead, 'batch')
+    const batch = world.coordinator.batchDefine({
+      actor,
+      operationKey: context.operationKey,
+      payloadHash: hashPayload({ batch: seed }),
+      input: {
+        planRevision: plan.revision,
+        taskIds: ['T1', 'T2'],
+        objective: 'deliver ' + seed,
+        criteria: [
+          { criterionId: 'BA', description: 'unit suite passes', required: true, evidenceRequired: true },
+          { criterionId: 'BB', description: 'integration suite passes', required: true, evidenceRequired: true },
+        ],
+        reason: 'batch ' + seed,
+      },
+    })
+    const started = await delegate(world, lead, seed + '-delegate', String(batch.batchId))
+    const skActor = sidekickActor(world, lead, started.sessionId)
+    for (const taskId of ['T1', 'T2']) {
+      world.coordinator.taskProgress({
+        actor: skActor,
+        operationKey: op(seed + '-progress-' + taskId, lead, started.sessionId, 'progress').operationKey,
+        payloadHash: hashPayload({ taskId, seed }),
+        input: { taskId, status: 'implemented', expectedBatchRevision: 1 },
+      })
+    }
+    await complete(world, lead, started.sessionId, seed + '-complete', 'CONT-' + seed.toUpperCase(), started.activationId)
+    return { batchId: String(batch.batchId), sessionId: started.sessionId, userTaskId, activationId: started.activationId }
+  }
+
+  /** Insert one raw work evidence record with an explicit observation clock. */
+  function stampedEvidence(world: Mounted, lead: string, options: {
+    sessionId: string
+    batchId: string
+    userTaskId: string
+    seed: string
+    createdAt: string
+    updatedAt?: string
+    callEventSeq?: number | null
+    role?: 'lead' | 'sidekick'
+  }): string {
+    const leadId = brandAs<'LeadSessionId'>(lead)
+    const scope = referenceScopeOf(lead)
+    const nativeCallId = 'call-' + options.seed
+    const evidenceId = deriveEvidenceId(lead, options.sessionId, nativeCallId, 1)
+    const record: ToolEvidenceRecord = {
+      leadSessionId: leadId,
+      evidenceId,
+      nativeSessionId: brandAs<'NativeSessionId'>(options.sessionId),
+      nativeCallId,
+      rootCallId: 'root-' + options.seed,
+      parentCallId: null,
+      subCallId: nativeCallId,
+      callEventSeq: options.callEventSeq === undefined ? 10 : options.callEventSeq,
+      resultEventSeq: 11,
+      occurrenceSeq: 1,
+      toolName: 'bash',
+      category: 'work',
+      argumentsJson: '{"command":"pnpm test"}',
+      resultJson: '{"exitCode":0}',
+      errorText: null,
+      resultStatus: 'success',
+      completeness: 'full',
+      contentHash: null,
+      bytes: 16,
+      sourceRole: options.role ?? 'sidekick',
+      userTaskId: brandAs<'UserTaskId'>(options.userTaskId),
+      batchId: brandAs<'BatchId'>(options.batchId),
+      activationId: null,
+      originKnown: true,
+      createdAt: options.createdAt,
+      updatedAt: options.updatedAt ?? options.createdAt,
+    }
+    world.store.transaction(leadId, tx => tx.insertToolEvidence(record))
+    return mintRef(scope, evidenceId)
+  }
+
+  /** Submit one batch conclusion under a unique native operation identity. */
+  function acceptBatch(world: Mounted, lead: string, seed: string, batchId: string, input: Record<string, unknown>) {
+    return world.coordinator.acceptBatch({
+      actor: leadActor(world, lead),
+      operationKey: op(seed, lead, lead, 'accept').operationKey,
+      payloadHash: hashPayload({ seed, input }),
+      input: { batchId, expectedBatchRevision: 1, ...input } as never,
+    })
+  }
+
+  it('re-verifies only the criteria an earlier conclusion failed', async () => {
+    const world = mount()
+    const lead = 'lead-pf07-scoped'
+    const reviewed = await twoCriterionBatch(world, lead, 'scoped')
+    const beforeFailure = new Date(Date.now() - 60_000).toISOString()
+    const oldA = stampedEvidence(world, lead, { ...reviewed, seed: 'old-a', createdAt: beforeFailure })
+    const oldB = stampedEvidence(world, lead, { ...reviewed, seed: 'old-b', createdAt: beforeFailure })
+    await pause()
+    // First conclusion: BA fails, BB passes.
+    const failed = acceptBatch(world, lead, 'pf07-fail', reviewed.batchId, {
+      verdict: 'fail',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'fail', evidenceRefs: [oldA], explanation: 'unit suite failed' },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
+      ],
+    })
+    expect(failed.verdict).toBe('fail')
+
+    await pause()
+    const freshB = stampedEvidence(world, lead, { ...reviewed, seed: 'fresh-b', createdAt: new Date().toISOString() })
+    // A new pass that only re-verifies the unaffected criterion is refused: BA
+    // still points at its pre-failure evidence.
+    expect(() => acceptBatch(world, lead, 'pf07-a-old', reviewed.batchId, {
+      verdict: 'pass',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'pass', evidenceRefs: [oldA] },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [freshB] },
+      ],
+    })).toThrow(/BA[\s\S]*re-verification|criterion[\s\S]*re-verification/i)
+
+    await pause()
+    const freshA = stampedEvidence(world, lead, { ...reviewed, seed: 'fresh-a', createdAt: new Date().toISOString() })
+    // The unaffected criterion may keep its already valid evidence; the failed
+    // one must carry its own new evidence.
+    const accepted = acceptBatch(world, lead, 'pf07-a-fresh', reviewed.batchId, {
+      verdict: 'pass',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'pass', evidenceRefs: [freshA] },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
+      ],
+    })
+    expect(accepted.verdict).toBe('pass')
+  })
+
+  it('never counts a pre-failure call whose result settled after the failure', async () => {
+    const world = mount()
+    const lead = 'lead-pf07-late'
+    const reviewed = await twoCriterionBatch(world, lead, 'late')
+    const beforeFailure = new Date(Date.now() - 60_000).toISOString()
+    const old = stampedEvidence(world, lead, { ...reviewed, seed: 'late-old', createdAt: beforeFailure, updatedAt: beforeFailure })
+    const other = stampedEvidence(world, lead, { ...reviewed, seed: 'late-other', createdAt: beforeFailure })
+    await pause()
+    acceptBatch(world, lead, 'pf07-late-fail', reviewed.batchId, {
+      verdict: 'fail',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'fail', evidenceRefs: [old], explanation: 'unit suite failed' },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [other] },
+      ],
+    })
+    await pause()
+    // The row is completed after the failure, but the call itself happened
+    // before it: the update clock must not be read as a new execution.
+    const completedLate = stampedEvidence(world, lead, {
+      ...reviewed, seed: 'late-old', createdAt: beforeFailure, updatedAt: new Date().toISOString(),
+    })
+    expect(completedLate).not.toBe('')
+    expect(() => acceptBatch(world, lead, 'pf07-late-pass', reviewed.batchId, {
+      verdict: 'pass',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'pass', evidenceRefs: [completedLate] },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [other] },
+      ],
+    })).toThrow(/BA[\s\S]*re-verification|criterion[\s\S]*re-verification/i)
+  })
+
+  it('refuses evidence whose call occurrence was never observed, and foreign-batch evidence', async () => {
+    const world = mount()
+    const lead = 'lead-pf07-identity'
+    const reviewed = await twoCriterionBatch(world, lead, 'identity')
+    const beforeFailure = new Date(Date.now() - 60_000).toISOString()
+    const oldA = stampedEvidence(world, lead, { ...reviewed, seed: 'id-old-a', createdAt: beforeFailure })
+    const oldB = stampedEvidence(world, lead, { ...reviewed, seed: 'id-old-b', createdAt: beforeFailure })
+    await pause()
+    acceptBatch(world, lead, 'pf07-id-fail', reviewed.batchId, {
+      verdict: 'fail',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'fail', evidenceRefs: [oldA], explanation: 'unit suite failed' },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
+      ],
+    })
+    await pause()
+    const now = new Date().toISOString()
+    // A result-first record: the call event was never observed, so the work
+    // cannot be placed after the failed conclusion.
+    const resultFirst = stampedEvidence(world, lead, { ...reviewed, seed: 'id-result-first', createdAt: now, callEventSeq: null })
+    expect(() => acceptBatch(world, lead, 'pf07-id-result-first', reviewed.batchId, {
+      verdict: 'pass',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'pass', evidenceRefs: [resultFirst] },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
+      ],
+    })).toThrow(/re-verification/i)
+
+    // Evidence of another batch of the same user task is a fact the Lead may
+    // read, but sharing the user task does not make it work done for this batch.
+    await pause()
+    const foreignBatch = stampedEvidence(world, lead, { ...reviewed, seed: 'id-foreign-batch', batchId: 'batch-other', createdAt: now })
+    expect(() => acceptBatch(world, lead, 'pf07-id-foreign', reviewed.batchId, {
+      verdict: 'pass',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'pass', evidenceRefs: [foreignBatch] },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
+      ],
+    })).toThrow(/re-verification/i)
+
+    // The Lead's own work after the failure does answer the criterion.
+    await pause()
+    const leadWork = stampedEvidence(world, lead, { ...reviewed, seed: 'id-lead-work', batchId: 'batch-other', role: 'lead', sessionId: lead, createdAt: new Date().toISOString() })
+    const accepted = acceptBatch(world, lead, 'pf07-id-lead', reviewed.batchId, {
+      verdict: 'pass',
+      criteriaResults: [
+        { criterionId: 'BA', result: 'pass', evidenceRefs: [leadWork] },
+        { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
+      ],
+    })
+    expect(accepted.verdict).toBe('pass')
+  })
+})

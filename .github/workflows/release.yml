@@ -51,14 +51,17 @@ jobs:
       - name: Pack and verify the tarball contents
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cd packages/bundle
-          pnpm pack --pack-destination "$GITHUB_WORKSPACE/dist"
+          # Pack from the repository root so both gate scripts run from here.
+          pnpm --dir packages/bundle pack --pack-destination "$GITHUB_WORKSPACE/dist"
           tarball="$(ls "$GITHUB_WORKSPACE"/dist/*.tgz)"
           echo "TARBALL=$tarball" >> "$GITHUB_ENV"
           # Full completeness gate: required members, every exports target,
           # every cordis.patch.yml module, and every relative import the
           # packed lib/*.js entry files follow.
           node scripts/check-pack.mjs
+          # The published declarations are modular tsc output; the release gate
+          # installs the tarball in an independent project and type-checks it.
+          node scripts/check-packed-types.mjs
 
       # npm trusted publishing (OIDC): no static token exists in this repo.
       # The package's Publish settings on npmjs.com list this repository and

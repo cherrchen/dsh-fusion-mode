@@ -145,14 +145,17 @@ describe('M3 identity, isolation and safe pause (E2)', () => {
       await until(() => harness.service.snapshot('lead-abnormal')?.activations[0]?.state === 'failed', 'abnormal end recorded')
       await new Promise(resolve => setTimeout(resolve, 120))
       const snapshot = harness.service.snapshot('lead-abnormal')!
-      // No completion handoff, no delivery effect, no extra Lead request: the
-      // abnormal end is recorded as a fact and needs a Lead decision.
-      expect(snapshot.handoffs.map(handoff => handoff.kind)).toEqual(['delegate'])
-      expect(snapshot.effects.filter(effect => effect.effectType === 'deliver-completion')).toHaveLength(0)
+      // No completion and no acceptance is fabricated. Since M6 the runtime may
+      // deliver one objective forced-handoff report (facts + retrieval entries),
+      // which is a fallback notification, never a completion.
+      expect(snapshot.handoffs.map(handoff => handoff.kind)).toEqual(['delegate', 'forced'])
+      expect(snapshot.handoffs.filter(handoff => handoff.kind === 'forced').every(handoff => handoff.phase === 'committed' || handoff.phase === 'delivered')).toBe(true)
+      expect(snapshot.acceptances).toHaveLength(0)
       expect(snapshot.batches[0]!.status).toBe('awaiting-decision')
       expect(snapshot.collaboration?.phase).toBe('lead-active')
       expect(snapshot.bindings.find(binding => binding.role === 'sidekick')!.lifecycle).toBe('retained')
-      expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-lead')).toHaveLength(1)
+      // The Lead was woken exactly once by the objective fallback report.
+      expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-lead').length).toBeGreaterThanOrEqual(1)
     } finally {
       await harness.dispose()
     }

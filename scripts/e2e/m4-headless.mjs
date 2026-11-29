@@ -389,7 +389,10 @@ try {
   const rows = (sql, ...params) => database.prepare(sql).all(...params)
 
   const schemaVersion = row('SELECT MAX(version) AS version FROM schema_migrations')
-  check(schemaVersion?.version === 5, 'the private database migrated to the current schema (v5)', JSON.stringify(schemaVersion))
+  // The M4 lane verifies that a fresh database reaches the M4 schema or newer:
+  // later milestones migrate monotonically (M6 = v6), so a newer version is
+  // the expected healthy state rather than a regression.
+  check(Number(schemaVersion?.version) >= 5, 'the private database migrated to the M4 schema or newer', JSON.stringify(schemaVersion))
   check(row('SELECT COUNT(*) AS count FROM ptc_tool_calls').count === 0, 'the frozen M1 ptc_tool_calls table stays empty in an M4 run')
 
   const batches = rows('SELECT * FROM batches WHERE lead_session_id = ? ORDER BY rowid ASC', LEAD)

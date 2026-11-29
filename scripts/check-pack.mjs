@@ -43,6 +43,8 @@ const REQUIRED = [
   'package/LICENSE',
   'package/lib/index.js',
   'package/lib/client.js',
+  'package/lib/index.d.ts',
+  'package/lib/client.d.ts',
 ]
 
 /**
@@ -156,6 +158,37 @@ function resolveMember(from, specifier, members) {
   return undefined
 }
 
+/** Declaration resolution: a `.js` specifier resolves through its `.d.ts` twin. */
+function resolveDtsMember(from, specifier, members) {
+  const base = posix.join(posix.dirname(from), specifier)
+  const candidates = []
+  if (base.endsWith('.js')) candidates.push(base.slice(0, -3) + '.d.ts')
+  else if (base.endsWith('.d.ts')) candidates.push(base)
+  else candidates.push(base + '.d.ts')
+  candidates.push(base + '/index.d.ts')
+  for (const candidate of candidates) {
+    if (members.has(candidate)) return candidate
+  }
+  return undefined
+}
+
+/** Every module specifier of one packed declaration file (imports, exports, import types). */
+function declarationSpecifiers(source) {
+  const found = []
+  for (const match of source.matchAll(/(?:import|export)[^'"]*?\bfrom\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*\(\s*['"]([^'"]+)['"]/g)) {
+    const specifier = match[1] ?? match[2] ?? match[3] ?? match[4]
+    if (specifier !== undefined) found.push(specifier)
+  }
+  return found
+}
+
+/** Package name of one bare module specifier. */
+function barePackageName(specifier) {
+  if (specifier.startsWith('node:')) return 'node'
+  if (!specifier.startsWith('@')) return specifier.split('/')[0] ?? specifier
+  return specifier.split('/').slice(0, 2).join('/')
+}
+
 function main() {
   const failures = []
   const assert = (ok, message) => { if (!ok) failures.push(message) }
@@ -223,6 +256,42 @@ function main() {
         const resolved = resolveMember(name, specifier, members)
         assert(resolved !== undefined, `${name} imports ${specifier}, which is not in the tarball`)
         if (resolved !== undefined && resolved.endsWith('.js') && !visited.has(resolved)) queue.push(resolved)
+      }
+    }
+
+    // ---- declaration closure: the published types must be self-contained ----
+    const declaredPackages = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.peerDependencies ?? {}),
+      ...Object.keys(pkg.optionalDependencies ?? {}),
+    ])
+    const dtsNames = names.filter(entry => /^package\/lib\/.+\.d\.ts$/.test(entry))
+    assert(dtsNames.length >= 8, `declaration files are missing from the tarball (found ${String(dtsNames.length)})`)
+    const dtsQueue = [...dtsNames]
+    const dtsVisited = new Set()
+    while (dtsQueue.length > 0) {
+      const name = dtsQueue.pop()
+      if (dtsVisited.has(name)) continue
+      dtsVisited.add(name)
+      const source = members.get(name).toString('utf8')
+      if (source.includes('@dsh-fusion-mode/')) failures.push(`${name} references a private workspace package`)
+      if (source.includes(REPO_ROOT) || /(?:^|[\s'"])\/(?:Users|home|tmp|var|private)\//u.test(source)) {
+        failures.push(`${name} contains an absolute filesystem path`)
+      }
+      for (const specifier of declarationSpecifiers(source)) {
+        if (specifier.startsWith('.')) {
+          if (/\.tsx?$/u.test(specifier)) {
+            failures.push(`${name} keeps a source extension in a published declaration: ${specifier}`)
+            continue
+          }
+          const resolved = resolveDtsMember(name, specifier, members)
+          assert(resolved !== undefined, `${name} references ${specifier}, which is not in the tarball`)
+          if (resolved !== undefined && !dtsVisited.has(resolved)) dtsQueue.push(resolved)
+          continue
+        }
+        const packageName = barePackageName(specifier)
+        if (packageName === 'node') continue
+        assert(declaredPackages.has(packageName), `${name} references undeclared external type dependency ${packageName}`)
       }
     }
 

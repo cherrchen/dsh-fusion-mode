@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 5
+export const FUSION_SCHEMA_VERSION = 6
 
 /** One schema migration step. */
 export interface Migration {
@@ -583,6 +583,94 @@ function applyV5(db: DatabaseSync): void {
 }
 
 
+/**
+ * Add the M6 user-control, approval-decision, steering, recovery and Runtime
+ * intervention records.
+ *
+ * The control latches live on the aggregate row so one short transaction can
+ * freeze a domain; the journal tables keep the trusted command identity that
+ * makes a repeated user action idempotent. Approval rows gain the identity of
+ * the native request generation they belong to, which is what makes a late or
+ * wrong-generation decision refusable instead of merely unlikely.
+ */
+function applyV6(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE collaborations ADD COLUMN pause_requested INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE collaborations ADD COLUMN pause_reason TEXT;
+    ALTER TABLE collaborations ADD COLUMN convergence TEXT NOT NULL DEFAULT 'idle';
+    ALTER TABLE collaborations ADD COLUMN convergence_reason TEXT;
+
+    ALTER TABLE approvals ADD COLUMN activation_id TEXT;
+    ALTER TABLE approvals ADD COLUMN tool_name TEXT NOT NULL DEFAULT '';
+    ALTER TABLE approvals ADD COLUMN call_id TEXT;
+    ALTER TABLE approvals ADD COLUMN native_turn TEXT;
+    ALTER TABLE approvals ADD COLUMN state_updated_at TEXT NOT NULL DEFAULT '';
+    ALTER TABLE approvals ADD COLUMN decision_command_id TEXT;
+    ALTER TABLE approvals ADD COLUMN decided_at TEXT;
+    CREATE INDEX IF NOT EXISTS approvals_state ON approvals (lead_session_id, state, created_at);
+
+    CREATE TABLE IF NOT EXISTS control_commands (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      command_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      payload_hash TEXT NOT NULL,
+      state TEXT NOT NULL,
+      reason_code TEXT,
+      message TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, command_id)
+    );
+    CREATE INDEX IF NOT EXISTS control_commands_kind ON control_commands (lead_session_id, kind, created_at);
+
+    CREATE TABLE IF NOT EXISTS steering_records (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      steering_id TEXT NOT NULL,
+      user_task_id TEXT NOT NULL,
+      ordinal INTEGER NOT NULL,
+      text_hash TEXT NOT NULL,
+      text TEXT NOT NULL,
+      state TEXT NOT NULL,
+      epoch INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, steering_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS steering_records_ordinal
+      ON steering_records (lead_session_id, user_task_id, ordinal);
+
+    CREATE TABLE IF NOT EXISTS recovery_cases (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      case_id TEXT NOT NULL,
+      state_version INTEGER NOT NULL,
+      phase TEXT NOT NULL,
+      convergence TEXT NOT NULL,
+      reason_code TEXT NOT NULL,
+      summary_json TEXT NOT NULL,
+      state TEXT NOT NULL,
+      confirmation_command_id TEXT,
+      confirmation_note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, case_id)
+    );
+    CREATE INDEX IF NOT EXISTS recovery_cases_state ON recovery_cases (lead_session_id, state, created_at);
+
+    CREATE TABLE IF NOT EXISTS runtime_interventions (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      intervention_id TEXT NOT NULL,
+      fault TEXT NOT NULL,
+      scope_key TEXT NOT NULL,
+      trigger_json TEXT NOT NULL,
+      action TEXT NOT NULL,
+      state TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, intervention_id)
+    );
+    CREATE INDEX IF NOT EXISTS runtime_interventions_scope
+      ON runtime_interventions (lead_session_id, fault, scope_key, created_at);
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
@@ -590,6 +678,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 3, description: 'multi-activation lifecycle and handoff strategy', apply: applyV3 },
   { version: 4, description: 'formal evidence index, budgets, scope tags and activation context snapshots', apply: applyV4 },
   { version: 5, description: 'global plan, batch delegation snapshots and formal acceptance', apply: applyV5 },
+  { version: 6, description: 'user control, approval decisions, steering, recovery and runtime interventions', apply: applyV6 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

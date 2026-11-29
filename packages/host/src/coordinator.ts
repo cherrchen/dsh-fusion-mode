@@ -45,6 +45,9 @@ import {
   MINIMAL_BATCH_CRITERION_ID,
   MINIMAL_GLOBAL_CRITERION_ID,
   type AcceptanceRecord,
+  type ApprovalRequestMetadata,
+  type ControlCommandRecord,
+  type RecoveryCaseRecord,
   type ActivationId,
   type ActivationIntentRecord,
   type BatchId,
@@ -67,6 +70,7 @@ import {
   type AssembledActivationContext,
   type ContinuationFallbackReason,
   type ExecutionAuthority,
+  type ExecutionPhase,
   type FusionHandoffKind,
   type FusionRole,
   type FusionRoutingConfig,
@@ -84,6 +88,16 @@ import { DomainCommandQueue } from './application/command-queue.ts'
 import type {
   AbandonBatchRequest,
   AcceptBatchRequest,
+  ApprovalDecisionOutcome,
+  ApprovalDecisionRequest,
+  ForcedFallbackFacts,
+  ControlCommandRequest,
+  PauseOutcome,
+  RecoveryConfirmationOutcome,
+  RecoveryConfirmationRequest,
+  ResumeOutcome,
+  RuntimeObservationRequest,
+  SteeringOutcome,
   ActivationContextPlan,
   ActivationStartPlan,
   BatchDecisionOutcome,
@@ -108,6 +122,7 @@ import type {
   PrepareHandoffRequest,
   ReportDeliveryPlan,
   ResumeActivationPlan,
+  ResumeDeliveryPlan,
   SettlementOutcome,
   SidekickClaim,
   SidekickClaimRequest,
@@ -130,6 +145,13 @@ import {
   assertUserTaskStatusTransition,
 } from './domain/handoff.ts'
 import { evaluateCriteria } from './domain/acceptance.ts'
+import { FORCED_HANDOFF_FAULTS, buildForcedHandoffText } from './fallback/index.ts'
+import {
+  criterionReverificationBoundaries,
+  evidenceBelongsToBatchReverification,
+  evidenceOccurredAfter,
+  unverifiedAfterFailure,
+} from './domain/reverification.ts'
 import {
   normalizeCriteria,
   normalizePlanTasks,
@@ -235,7 +257,11 @@ export class FusionCoordinator {
       activeBatchId: null,
       pendingHandoffId: null,
       stopRequested: false,
+      pauseRequested: false,
       stopReason: null,
+      pauseReason: null,
+      convergence: 'idle',
+      convergenceReason: null,
       reasonCode: null,
       createdAt: stamp,
       updatedAt: stamp,
@@ -540,7 +566,10 @@ export class FusionCoordinator {
         reason: `this Session does not own the collaboration domain; the owner is ${authority.ownerSessionId ?? 'nobody'}`,
       }
     }
-    const phaseAdmits = binding.role === 'lead' ? authority.phase === 'lead-active' : authority.phase === 'sidekick-active'
+    // While a steering correction converges, the Lead already owns the domain:
+    // only collaboration tools stay refused until the old generation settles.
+    const leadInterrupting = binding.role === 'lead' && authority.phase === 'interrupting'
+    const phaseAdmits = binding.role === 'lead' ? authority.phase === 'lead-active' || leadInterrupting : authority.phase === 'sidekick-active'
     if (!phaseAdmits) {
       return { allowed: false, code: 'INVALID_STATE', reason: `the ${binding.role} role cannot execute business tools while the domain is ${authority.phase}` }
     }
@@ -625,6 +654,10 @@ export class FusionCoordinator {
       batchTasks: this.store.listBatches(leadSessionId).flatMap(batch => this.store.listBatchTasks(leadSessionId, String(batch.batchId))),
       acceptances: this.store.listAcceptances(leadSessionId),
       taskProgress: this.store.listTaskProgress(leadSessionId),
+      recoveryCases: this.store.listRecoveryCases(leadSessionId).filter(record => record.state === 'open' || record.state === 'awaiting-user'),
+      steering: this.store.listSteering(leadSessionId),
+      controlCommands: this.store.listControlCommands(leadSessionId),
+      interventions: this.store.listInterventions(leadSessionId),
       audit: this.store.listAuditEvents(leadSessionId),
     }
   }
@@ -714,6 +747,21 @@ export class FusionCoordinator {
     const binding = this.actorBinding(tx, actor, collaboration)
     assertEpochCurrent(actor.epoch, collaboration.epoch)
     assertCanExecuteBusinessTools(collaboration, binding)
+    return { collaboration, binding }
+  }
+
+  /**
+   * Validate the trusted actor of one user control command.
+   *
+   * A control command is not business execution: the Stop latch, a frozen
+   * generation and an older epoch must still be able to issue it, so this check
+   * covers identity and scope only. Each command then applies its own precise
+   * precondition (state version, approval generation, latch state).
+   */
+  private validateControlActor(tx: FusionTransaction, actor: TrustedActor): { collaboration: CollaborationRecord; binding: RoleBindingRecord } {
+    const collaboration = this.requireCollaboration(tx)
+    const binding = this.actorBinding(tx, actor, collaboration)
+    if (binding.role !== 'lead') throw new FusionModeError('NOT_AUTHORIZED', 'only the Lead may issue a collaboration control command')
     return { collaboration, binding }
   }
 
@@ -822,10 +870,15 @@ export class FusionCoordinator {
     detail: unknown,
   ): CollaborationRecord {
     const stamp = this.nowIso()
+    // The caller built its aggregate before earlier audit writes of the same
+    // transaction (withdrawal, approval cancellation, control journal); the
+    // sequence must advance from the aggregate as it is now, or two audit rows
+    // would collide on (lead_session_id, seq).
+    const current = tx.collaboration() ?? collaboration
     const next: CollaborationRecord = {
       ...collaboration,
-      seq: collaboration.seq + 1,
-      stateVersion: collaboration.stateVersion + 1,
+      seq: current.seq + 1,
+      stateVersion: current.stateVersion + 1,
       updatedAt: stamp,
     }
     tx.updateCollaboration(next)
@@ -1077,6 +1130,40 @@ export class FusionCoordinator {
   }
 
   /**
+   * Re-validate and mark one trusted resume wake-up sent immediately before the native delivery.
+   * @param effectId - interrupt effect journaled by the resume transaction.
+   * @returns the validated delivery plan, or null when the dispatch must not happen.
+   */
+  markResumeDeliverySentSync(effectId: EffectId): ResumeDeliveryPlan | null {
+    const located = this.store.findEffectDomain(effectId)
+    if (located === undefined) return null
+    try {
+      const plan = this.store.transaction(located, tx => this.markResumeDeliverySentTx(tx, effectId))
+      this.refresh(located)
+      return plan
+    } catch (error) {
+      this.logger?.warn('fusion mode: resume delivery dispatch was refused: ' + String(error))
+      return null
+    }
+  }
+
+  /** Record a successful trusted resume wake-up receipt. */
+  async resumeDeliveryDelivered(request: { readonly leadSessionId: LeadSessionId; readonly effectId: EffectId; readonly receipt: string }): Promise<void> {
+    await this.queue.run(request.leadSessionId, () => {
+      this.store.transaction(request.leadSessionId, tx => this.resumeDeliverySettledTx(tx, request.effectId, request.receipt, null))
+      this.refresh(request.leadSessionId)
+    })
+  }
+
+  /** Record a failed trusted resume wake-up. */
+  async resumeDeliveryFailed(request: { readonly leadSessionId: LeadSessionId; readonly effectId: EffectId; readonly reason: string }): Promise<void> {
+    await this.queue.run(request.leadSessionId, () => {
+      this.store.transaction(request.leadSessionId, tx => this.resumeDeliverySettledTx(tx, request.effectId, null, request.reason))
+      this.refresh(request.leadSessionId)
+    })
+  }
+
+  /**
    * Record a successful native activation receipt.
    * @param request - domain, activation and the native receipt identity.
    */
@@ -1172,6 +1259,8 @@ export class FusionCoordinator {
     readonly activationId: ActivationId
     readonly report: string
     readonly stopReason: string
+    /** Objective fallback classification, when the runtime observed an abnormal end. */
+    readonly fallback?: ForcedFallbackFacts
   }): Promise<SettlementOutcome> {
     const outcome = await this.queue.run(request.leadSessionId, () => {
       const result = this.store.transaction(request.leadSessionId, tx => this.settleActivationTx(tx, request))
@@ -1686,10 +1775,10 @@ export class FusionCoordinator {
    * @param reason - operator-facing reason retained for audit.
    * @returns the durable outcome and the activations to cancel natively.
    */
-  stop(leadSessionId: NativeSessionId, reason: string): StopOutcome {
+  stop(leadSessionId: NativeSessionId, reason: string, control?: ControlCommandRequest): StopOutcome {
     const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
     try {
-      const outcome = this.store.transaction(lead, tx => this.stopTx(tx, lead, reason))
+      const outcome = this.store.transaction(lead, tx => this.stopTx(tx, lead, reason, control))
       this.refresh(lead)
       return outcome
     } catch (error) {
@@ -1708,6 +1797,10 @@ export class FusionCoordinator {
 
   /** Prepare a handoff inside one transaction, deduplicating by operation key. */
   private prepareHandoffTx(tx: FusionTransaction, request: PrepareHandoffRequest): HandoffAcceptance {
+    const converging = tx.collaboration()
+    if (converging !== undefined && converging.phase === 'interrupting') {
+      throw new FusionModeError('INVALID_STATE', 'the previous execution generation has not converged yet; wait for the steering interruption to settle before starting new work')
+    }
     const { collaboration, binding } = this.validateActor(tx, request.actor)
     if (collaboration.pendingHandoffId !== null) {
       throw new FusionModeError('INVALID_STATE', 'another handoff is still pending its safety boundary in this domain')
@@ -1955,18 +2048,31 @@ export class FusionCoordinator {
     const batch = tx.batch(input.batchId)
     if (batch === undefined) throw new FusionModeError('INVALID_ARGUMENT', `batch ${input.batchId} does not exist in this collaboration domain`)
     assertBatchAcceptsActivation(batch)
+    // A batch interrupted by a user steering correction may be revised in the
+    // same batch instead of being abandoned: its Sidekick identity is retained
+    // and the revision resumes the original Session with a new generation.
+    const interrupted = batch.status === 'interrupted'
     const expectedStatus = input.kind === 'return_to_batch' ? 'awaiting-decision' : 'awaiting-review'
-    if (batch.status !== expectedStatus && !(input.kind === 'rework' && batch.status === 'rework')) throw new FusionModeError('INVALID_STATE', `batch ${input.batchId} is ${batch.status}; a ${input.kind} handoff requires ${expectedStatus}`)
+    if (batch.status !== expectedStatus && !(input.kind === 'rework' && batch.status === 'rework') && !interrupted) {
+      throw new FusionModeError('INVALID_STATE', `batch ${input.batchId} is ${batch.status}; a ${input.kind} handoff requires ${expectedStatus}`)
+    }
     if (batch.sidekickSessionId === null) throw new FusionModeError('INVALID_STATE', `batch ${input.batchId} has no Sidekick Session`)
     const sidekick = batch.sidekickSessionId
     const sidekickBinding = tx.bindingBySession(sidekick)
     if (sidekickBinding === undefined || sidekickBinding.role !== 'sidekick') throw new FusionModeError('INVALID_STATE', 'the batch Sidekick has no durable role binding')
     if (sidekickBinding.lifecycle !== 'retained' && sidekickBinding.lifecycle !== 'live') throw new FusionModeError('INVALID_STATE', `the batch Sidekick binding is ${sidekickBinding.lifecycle}; it can no longer be resumed`)
     const previous = tx.activationBySession(sidekick)
-    if (previous === undefined || (previous.state !== 'delivered' && previous.state !== 'failed')) throw new FusionModeError('INVALID_STATE', 'the previous Sidekick activation has not settled yet')
+    const resumableStates = interrupted
+      ? ['delivered', 'failed', 'cancelled', 'uncertain'] as const
+      : ['delivered', 'failed'] as const
+    if (previous === undefined || !(resumableStates as readonly string[]).includes(previous.state)) {
+      throw new FusionModeError('INVALID_STATE', 'the previous Sidekick activation has not settled yet')
+    }
     if (input.kind === 'rework') {
-      assertBatchTransition(batch.status, 'rework')
-      tx.updateBatchStatus(batch.batchId, 'rework', this.nowIso())
+      if (!interrupted) {
+        assertBatchTransition(batch.status, 'rework')
+        tx.updateBatchStatus(batch.batchId, 'rework', this.nowIso())
+      }
       this.supersedeContinuations(tx, batch.batchId)
     }
     const scope = referenceScopeOf(String(collaboration.leadSessionId))
@@ -2454,6 +2560,42 @@ export class FusionCoordinator {
     return this.resumePlanOf(tx, activation, handoff, effect)
   }
 
+  /** Mark one trusted resume wake-up sent and rebuild its plan inside a short transaction. */
+  private markResumeDeliverySentTx(tx: FusionTransaction, effectId: EffectId): ResumeDeliveryPlan | null {
+    const collaboration = this.requireCollaboration(tx)
+    const effect = tx.effect(String(effectId))
+    if (effect === undefined || effect.state !== 'intended' || effect.handoffId === null || effect.effectType !== 'interrupt') return null
+    if (collaboration.stopRequested || collaboration.pauseRequested || isFrozenPhase(collaboration.phase)) return null
+    if (effect.expectedEpoch !== collaboration.epoch) return null
+    const handoff = tx.handoff(String(effect.handoffId))
+    if (handoff === undefined || handoff.phase !== 'committed' || handoff.kind !== 'interrupt') return null
+    const stamp = this.nowIso()
+    tx.updateEffect(effect.effectId, 'sent', null, null, stamp)
+    this.appendAudit(tx, 'effect.sent', null, handoff.handoffId, { effectId: effect.effectId, effectType: 'interrupt' })
+    return {
+      kind: 'deliver-resume',
+      leadSessionId: collaboration.leadSessionId,
+      effectId: effect.effectId,
+      handoffId: handoff.handoffId,
+      expectedEpoch: effect.expectedEpoch,
+      batchId: handoff.batchId,
+      text: effect.payloadText ?? handoff.message,
+    }
+  }
+
+  /** Settle one trusted resume wake-up effect without touching business acceptance state. */
+  private resumeDeliverySettledTx(tx: FusionTransaction, effectId: EffectId, receipt: string | null, failure: string | null): void {
+    const effect = tx.effect(String(effectId))
+    if (effect === undefined || effect.state !== 'sent' || effect.effectType !== 'interrupt') return
+    const stamp = this.nowIso()
+    tx.updateEffect(effect.effectId, failure === null ? 'confirmed' : 'failed', receipt, failure, stamp)
+    const handoff = effect.handoffId === null ? undefined : tx.handoff(String(effect.handoffId))
+    if (handoff !== undefined && handoff.phase === 'committed') {
+      tx.updateHandoff({ ...handoff, phase: failure === null ? 'delivered' : 'cancelled', reason: failure, updatedAt: stamp })
+    }
+    this.appendAudit(tx, failure === null ? 'resume.delivered' : 'resume.delivery-failed', null, handoff?.handoffId ?? null, { effectId: effect.effectId, receipt, reason: failure })
+  }
+
   /** Mark one report-delivery effect sent and rebuild its plan inside a short transaction. */
   private markReportSentTx(tx: FusionTransaction, effectId: EffectId): ReportDeliveryPlan | null {
     const collaboration = this.requireCollaboration(tx)
@@ -2463,7 +2605,7 @@ export class FusionCoordinator {
     if (effect.expectedEpoch !== collaboration.epoch) return null
     const handoff = tx.handoff(String(effect.handoffId))
     if (handoff === undefined || handoff.phase !== 'committed') return null
-    if (handoff.kind !== 'escalate' && handoff.kind !== 'complete') return null
+    if (handoff.kind !== 'escalate' && handoff.kind !== 'complete' && handoff.kind !== 'forced') return null
     const stamp = this.nowIso()
     tx.updateEffect(effect.effectId, 'sent', null, null, stamp)
     this.appendAudit(tx, 'effect.sent', null, handoff.handoffId, { effectId: effect.effectId, effectType: 'deliver-completion' })
@@ -2624,7 +2766,7 @@ export class FusionCoordinator {
   // ------------------------------------------------- settlement internals
 
   /** Turn one settled activation into the report delivery plan or an abnormal-end record. */
-  private settleActivationTx(tx: FusionTransaction, request: { readonly activationId: ActivationId; readonly report: string; readonly stopReason: string }): SettlementOutcome {
+  private settleActivationTx(tx: FusionTransaction, request: { readonly activationId: ActivationId; readonly report: string; readonly stopReason: string; readonly fallback?: ForcedFallbackFacts }): SettlementOutcome {
     const collaboration = this.requireCollaboration(tx)
     const activation = tx.activationById(String(request.activationId))
     if (activation === undefined) return { kind: 'none', reason: 'unknown activation' }
@@ -2632,8 +2774,7 @@ export class FusionCoordinator {
     if (collaboration.stopRequested || isFrozenPhase(collaboration.phase)) return { kind: 'none', reason: 'the collaboration domain is frozen' }
     const reportHandoff = this.reportHandoffOf(tx, activation.activationId)
     if (reportHandoff === undefined) {
-      this.recordAbnormalEnd(tx, collaboration, activation, request.stopReason)
-      return { kind: 'none', reason: 'the activation ended without a report handoff; the batch remains awaiting a Lead decision' }
+      return this.recordAbnormalEnd(tx, collaboration, activation, request.stopReason, request.fallback)
     }
     if (reportHandoff.phase !== 'committed') return { kind: 'none', reason: 'the report handoff is ' + reportHandoff.phase }
     const effect = tx.effectByOperationKey(deriveEffectKey(String(reportHandoff.operationKey), 'deliver-completion'))
@@ -2656,19 +2797,112 @@ export class FusionCoordinator {
     }
   }
 
-  /** Record an activation that ended without a legal report handoff. */
-  private recordAbnormalEnd(tx: FusionTransaction, collaboration: CollaborationRecord, activation: ActivationIntentRecord, stopReason: string): void {
+  /**
+   * Record an activation that ended without a legal report handoff.
+   *
+   * The settlement is always durable. A forced delivery to the Lead happens only
+   * for an objectively unexplained abnormal end: user control and an approval
+   * wait are not failures, and an external resource fault keeps the batch
+   * awaiting a Lead decision without an automatic wake-up. The forced report
+   * carries objective trigger facts and retrieval entries, never a summary.
+   */
+  private recordAbnormalEnd(
+    tx: FusionTransaction,
+    collaboration: CollaborationRecord,
+    activation: ActivationIntentRecord,
+    stopReason: string,
+    fallback?: ForcedFallbackFacts,
+  ): SettlementOutcome {
     const stamp = this.nowIso()
     tx.updateActivation(activation.activationId, 'failed', stamp)
     const binding = tx.bindingBySession(activation.nativeSessionId)
     if (binding !== undefined && binding.lifecycle === 'live') tx.updateRoleBindingIdentity(binding.nativeSessionId, { lifecycle: 'retained', endedAt: null })
     const batch = activation.batchId === null ? undefined : tx.batch(String(activation.batchId))
     if (batch !== undefined && (batch.status === 'active' || batch.status === 'rework')) tx.updateBatch(batch.batchId, 'awaiting-decision', batch.sidekickSessionId, stamp)
+    const forced = fallback !== undefined && FORCED_HANDOFF_FAULTS.includes(fallback.fault)
     const next: CollaborationRecord = {
       ...collaboration, phase: 'lead-active', ownerSessionId: brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)),
-      epoch: collaboration.epoch + 1, reasonCode: 'sidekick-ended-without-handoff',
+      epoch: collaboration.epoch + 1, reasonCode: forced ? 'forced-handoff' : 'sidekick-ended-without-handoff',
     }
-    this.recordEvent(tx, next, 'activation.ended-without-handoff', activation.nativeSessionId, null, { stopReason, batchId: activation.batchId })
+    const text = forced && fallback !== undefined
+      ? buildForcedHandoffText({
+        fault: fallback.fault,
+        stopReason,
+        batchId: activation.batchId === null ? null : String(activation.batchId),
+        activationId: String(activation.activationId),
+        sessionId: String(activation.nativeSessionId),
+        errorSignature: fallback.errorSignature,
+        evidenceRefs: fallback.evidenceRefs,
+      })
+      : null
+    const handoffId = brandAs<'HandoffId'>(this.generateId('handoff'))
+    const operationKey = brandAs<'OperationKey'>(this.generateId('forced-op'))
+    let effectId: EffectId | null = null
+    if (text !== null) {
+      tx.insertHandoff({
+        leadSessionId: collaboration.leadSessionId,
+        handoffId,
+        operationKey,
+        sourceSessionId: activation.nativeSessionId,
+        sourceRole: 'sidekick',
+        kind: 'forced',
+        targetSessionId: brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)),
+        userTaskId: activation.userTaskId,
+        batchId: activation.batchId,
+        epoch: next.epoch,
+        strategy: 'fresh',
+        payloadHash: hashPayload({ forced: String(activation.activationId) }),
+        message: text,
+        communicationRefs: [],
+        selectedEvidenceRefs: [],
+        requestedStrategy: 'fresh',
+        effectiveStrategy: 'fresh',
+        fallbackReason: 'runtime-forced-handoff',
+        contextSnapshotId: null,
+        selectedRepairIds: [],
+        phase: 'committed',
+        activationId: activation.activationId,
+        continuationId: null,
+        reason: fallback?.fault ?? null,
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      const handoff = tx.handoff(handoffId)!
+      const effect = this.insertEffect(tx, collaboration, activation, handoff, 'deliver-completion', next.epoch, text)
+      effectId = effect.effectId
+      tx.insertIntervention({
+        leadSessionId: String(collaboration.leadSessionId),
+        interventionId: this.generateId('intv'),
+        fault: fallback?.fault ?? 'abnormal-end',
+        scopeKey: [String(collaboration.leadSessionId), activation.batchId === null ? '' : String(activation.batchId), String(activation.activationId)].join('|'),
+        triggerJson: JSON.stringify({ stopReason, errorSignature: fallback?.errorSignature ?? '', evidenceRefs: fallback?.evidenceRefs ?? [] }).slice(0, 4000),
+        action: 'forced-handoff',
+        state: 'applied',
+        createdAt: stamp,
+      })
+    }
+    this.recordEvent(tx, next, forced ? 'activation.forced-handoff' : 'activation.ended-without-handoff', activation.nativeSessionId, forced ? handoffId : null, {
+      stopReason,
+      batchId: activation.batchId,
+      fault: fallback?.fault ?? null,
+    })
+    if (text === null || effectId === null) {
+      return { kind: 'none', reason: 'the activation ended without a report handoff; the batch remains awaiting a Lead decision' }
+    }
+    return {
+      kind: 'deliver-report',
+      plan: {
+        kind: 'deliver-report',
+        leadSessionId: collaboration.leadSessionId,
+        effectId,
+        handoffId,
+        activationId: activation.activationId,
+        expectedEpoch: next.epoch,
+        reportKind: 'forced',
+        batchId: activation.batchId,
+        text,
+      },
+    }
   }
 
   /** Read the latest report handoff of one activation, if any. */
@@ -2738,7 +2972,7 @@ export class FusionCoordinator {
       throw new FusionModeError('INVALID_STATE', 'batch ' + String(batch.batchId) + ' predates the formal criteria contract; abandon it or delegate a newly defined batch instead of accepting it')
     }
     const evaluation = evaluateCriteria(batch.criteria, input.criteriaResults, input.verdict, 'batch ' + String(batch.batchId))
-    this.assertAcceptanceEvidence(tx, collaboration, batch, evaluation.records, input.verdict)
+    this.assertAcceptanceEvidence(tx, collaboration, batch, batch.criteria, evaluation.records, input.verdict)
     const stamp = this.nowIso()
     const acceptanceId = this.generateId('accept')
     const note = input.note?.trim() ?? ''
@@ -2835,28 +3069,31 @@ export class FusionCoordinator {
     tx: FusionTransaction,
     collaboration: CollaborationRecord,
     batch: BatchRecord,
+    criteria: readonly CriterionRecord[],
     records: readonly CriterionResultRecord[],
     verdict: 'pass' | 'fail',
   ): void {
     const scope = this.scopeOf(collaboration)
+    const batchId = String(batch.batchId)
+    const leadSessionId = String(collaboration.leadSessionId)
     const userTask = tx.userTask(String(batch.userTaskId))
     const taskStart = userTask?.createdAt ?? null
-    const previousFailureAt = tx.acceptancesOfBatch(String(batch.batchId))
-      .filter(record => record.kind === 'batch' && record.verdict === 'fail')
-      .reduce<string | null>((latest, record) => latest === null || record.createdAt > latest ? record.createdAt : latest, null)
-    let cited = 0
-    let reverified = false
+    // Re-verification is per criterion: only criteria whose earlier conclusion
+    // failed or stayed unverified owe fresh evidence, and unaffected criteria may
+    // keep their already valid evidence.
+    const boundaries = criterionReverificationBoundaries(tx.acceptancesOfBatch(batchId), 'batch', batchId)
+    const reverified = new Set<string>()
     for (const result of records) {
+      const boundary = boundaries.get(result.criterionId)
       for (const ref of result.evidenceRefs) {
-        cited += 1
         const authorized = authorizeRef(ref, 'ev', scope)
         const evidence = tx.toolEvidenceByRefs([authorized.rawId])[0]
         if (evidence === undefined) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' does not exist in this collaboration domain')
         if (evidence.category !== 'work') throw new FusionModeError('INVALID_ARGUMENT', 'evidence ' + ref + ' is a control call, not raw work evidence')
         if (!evidence.originKnown) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' has no provable task attribution')
         const attributed = String(evidence.userTaskId ?? '') === String(batch.userTaskId) ||
-          (evidence.batchId !== null && String(evidence.batchId) === String(batch.batchId)) ||
-          (evidence.sourceRole === 'lead' && String(evidence.nativeSessionId) === String(collaboration.leadSessionId) &&
+          (evidence.batchId !== null && String(evidence.batchId) === batchId) ||
+          (evidence.sourceRole === 'lead' && String(evidence.nativeSessionId) === leadSessionId &&
             (taskStart === null || evidence.createdAt >= taskStart))
         if (!attributed) throw new FusionModeError('NOT_AUTHORIZED', 'evidence ' + ref + ' belongs to another user task or batch')
         if (result.result === 'pass') {
@@ -2864,14 +3101,24 @@ export class FusionCoordinator {
           if (evidence.completeness === 'unavailable' || evidence.completeness === 'pruned') {
             throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' is ' + evidence.completeness + ' and cannot prove a pass')
           }
+          if (boundary !== undefined &&
+            evidenceOccurredAfter(evidence, boundary) &&
+            evidenceBelongsToBatchReverification(evidence, batchId, leadSessionId)) {
+            reverified.add(result.criterionId)
+          }
         } else if (evidence.resultStatus === 'pending' || evidence.resultStatus === 'unknown') {
           throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' is still ' + evidence.resultStatus + ' and cannot be used in a conclusion')
         }
-        if (previousFailureAt !== null && evidence.updatedAt > previousFailureAt) reverified = true
       }
     }
-    if (verdict === 'pass' && previousFailureAt !== null && cited > 0 && !reverified) {
-      throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'a pass after a failed batch acceptance must cite at least one raw evidence record produced after that failure; the pre-failure evidence cannot prove the re-verification')
+    if (verdict === 'pass') {
+      const unverified = unverifiedAfterFailure(criteria, records, boundaries, reverified)
+      if (unverified.length > 0) {
+        throw new FusionModeError(
+          'EVIDENCE_UNAVAILABLE',
+          'criteria ' + unverified.join(', ') + ' failed an earlier conclusion and still lack their own raw evidence produced after that failure; a pass after a failed batch acceptance cannot reuse pre-failure evidence or another criterion\'s new work as the re-verification',
+        )
+      }
     }
   }
 
@@ -2919,24 +3166,430 @@ export class FusionCoordinator {
   // ------------------------------------------------------------ stop
 
   /** Persist the Stop latch and freeze every conflicting intent. */
-  private stopTx(tx: FusionTransaction, leadSessionId: LeadSessionId, reason: string): StopOutcome {
+  private stopTx(tx: FusionTransaction, leadSessionId: LeadSessionId, reason: string, control?: ControlCommandRequest): StopOutcome {
     const collaboration = tx.collaboration()
     if (collaboration === undefined) return { persisted: false, alreadyStopped: false, authority: null, liveActivations: [], failure: 'no collaboration domain' }
     if (collaboration.stopRequested) return { persisted: true, alreadyStopped: true, authority: executionAuthorityOf(collaboration), liveActivations: [], failure: null }
     const stamp = this.nowIso()
+    if (this.journalControl(tx, 'stop', control, stamp) === 'replay') {
+      return { persisted: true, alreadyStopped: true, authority: executionAuthorityOf(collaboration), liveActivations: [], failure: null }
+    }
+    // The permanent Stop reuses the shared withdrawal so Stop, Pause and
+    // steering never drift apart on what a withdrawn generation means.
+    const liveActivations = this.withdrawGenerationTx(tx, collaboration, 'the user stopped the collaboration', 'stop')
+    this.cancelApprovalsTx(tx, 'the user stopped the collaboration')
+    const next: CollaborationRecord = {
+      ...collaboration, stopRequested: true, stopReason: reason, phase: 'stopped', ownerSessionId: null,
+      pauseRequested: false, pauseReason: null,
+      epoch: collaboration.epoch + 1, pendingHandoffId: null, activeUserTaskId: null, activeBatchId: null, reasonCode: 'user-stop',
+      convergence: 'cancel-requested', convergenceReason: null,
+    }
+    const updated = this.recordEvent(tx, next, 'collaboration.stopped', null, null, { reason, liveActivations: liveActivations.map(activation => String(activation.activationId)) })
+    void leadSessionId
+    return { persisted: true, alreadyStopped: false, authority: executionAuthorityOf(updated), liveActivations, failure: null }
+  }
+  // ------------------------------------------------------ user control (M6)
+
+  /**
+   * Pause one collaboration domain durably.
+   *
+   * A Pause is reversible: it withdraws the execution generation, cancels the
+   * current native work and keeps the user task, the batch and the Sidekick
+   * logical identity. Only a later trusted Resume returns control.
+   * @param leadSessionId - domain to pause.
+   * @param reason - operator-facing reason retained for audit.
+   * @param control - trusted command identity, when the pause came from the control path.
+   * @returns the durable outcome and the activations to cancel natively.
+   */
+  pause(leadSessionId: NativeSessionId, reason: string, control?: ControlCommandRequest): PauseOutcome {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    try {
+      const outcome = this.store.transaction(lead, tx => this.pauseTx(tx, lead, reason, control))
+      this.refresh(lead)
+      return outcome
+    } catch (error) {
+      this.logger?.error('fusion mode: Pause for ' + String(lead) + ' could not be persisted: ' + String(error))
+      return {
+        persisted: false,
+        alreadyPaused: false,
+        stopped: false,
+        authority: this.authorities.get(String(lead)) ?? null,
+        liveActivations: [],
+        failure: String(error),
+      }
+    }
+  }
+
+  /**
+   * Resume one paused collaboration domain from an explicitly trusted command.
+   * @param leadSessionId - domain to resume.
+   * @param reason - operator-facing reason retained for audit.
+   * @param control - trusted command identity.
+   * @returns the durable outcome.
+   */
+  resume(leadSessionId: NativeSessionId, reason: string, control?: ControlCommandRequest): ResumeOutcome {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    try {
+      const outcome = this.store.transaction(lead, tx => this.resumeTx(tx, lead, reason, control))
+      this.refresh(lead)
+      return outcome
+    } catch (error) {
+      this.logger?.error('fusion mode: Resume for ' + String(lead) + ' failed: ' + String(error))
+      return { resumed: false, replayed: false, stopped: false, authority: this.authorities.get(String(lead)) ?? null, reason: String(error) }
+    }
+  }
+
+  /**
+   * Record one trusted user correction and withdraw the current execution generation.
+   *
+   * A correction never opens a new user task: it belongs to the active one, keeps
+   * its identity, invalidates the generation that was running, and leaves the
+   * same batch and Sidekick identity resumable. The native cancellation is the
+   * caller's job because it must happen outside the transaction.
+   * @param observation - trusted user input facts.
+   * @returns the steering outcome, or null when the input is not a steering.
+   */
+  steerUserInput(observation: UserInputObservation): SteeringOutcome | null {
+    const lead = brandAs<'LeadSessionId'>(String(observation.leadSessionId))
+    try {
+      const outcome = this.store.transaction(lead, tx => this.steerUserInputTx(tx, lead, observation))
+      if (outcome !== null) this.refresh(lead)
+      return outcome
+    } catch (error) {
+      this.logger?.error('fusion mode: a steering correction could not be recorded: ' + String(error))
+      return null
+    }
+  }
+
+  /**
+   * Record that the native cancellation of a control action has settled.
+   * @param leadSessionId - domain to settle.
+   */
+  markConverged(leadSessionId: NativeSessionId): void {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    try {
+      this.store.transaction(lead, tx => {
+        const collaboration = tx.collaboration()
+        if (collaboration === undefined) return
+        if (collaboration.convergence !== 'cancel-requested') return
+        const phase: CollaborationRecord['phase'] = collaboration.stopRequested
+          ? 'stopped'
+          : collaboration.pauseRequested
+            ? 'paused'
+            : collaboration.phase === 'interrupting'
+              ? 'lead-active'
+              : collaboration.phase
+        const next: CollaborationRecord = {
+          ...collaboration,
+          phase,
+          convergence: 'settled',
+          convergenceReason: null,
+          ownerSessionId: phase === 'lead-active' ? brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)) : null,
+        }
+        this.recordEvent(tx, next, 'control.converged', null, null, { phase })
+      })
+      this.refresh(lead)
+    } catch (error) {
+      this.logger?.error('fusion mode: could not record a settled control action: ' + String(error))
+    }
+  }
+
+  /**
+   * Record that a control action could not confirm its native outcome.
+   * @param leadSessionId - domain to freeze.
+   * @param reason - what could not be confirmed.
+   */
+  markConvergenceUncertain(leadSessionId: NativeSessionId, reason: string): void {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    try {
+      this.store.transaction(lead, tx => {
+        const collaboration = tx.collaboration()
+        if (collaboration === undefined) return
+        const next: CollaborationRecord = { ...collaboration, convergence: 'uncertain', convergenceReason: reason.slice(0, 500), ownerSessionId: null }
+        this.recordEvent(tx, next, 'control.convergence-uncertain', null, null, { reason: reason.slice(0, 200) })
+      })
+      this.refresh(lead)
+    } catch (error) {
+      this.logger?.error('fusion mode: could not record an uncertain control outcome: ' + String(error))
+    }
+  }
+
+  /**
+   * Persist one native approval request association.
+   * @param record - approval metadata derived from the real native request.
+   * @returns whether this request was new.
+   */
+  recordApprovalRequest(record: ApprovalRequestMetadata): boolean {
+    const lead = record.leadSessionId
+    const created = this.store.transaction(lead, tx => {
+      const existing = tx.approval(record.approvalId)
+      if (existing !== undefined) return false
+      tx.insertApproval(record)
+      this.appendAudit(tx, 'approval.requested', record.sourceSessionId, null, {
+        approvalId: record.approvalId,
+        toolName: record.toolName,
+        epoch: record.epoch,
+      })
+      return true
+    })
+    this.refresh(lead)
+    return created
+  }
+
+  /**
+   * Validate one user approval decision and move it to its resolving state.
+   *
+   * The decision is journaled and the approval compared against the exact
+   * generation the user was looking at before any native settlement happens.
+   * @param request - trusted decision request.
+   * @returns whether the caller may settle the native request now.
+   */
+  beginApprovalDecision(request: ApprovalDecisionRequest): ApprovalDecisionOutcome {
+    const lead = request.actor.leadSessionId
+    const outcome = this.store.transaction(lead, tx => this.beginApprovalDecisionTx(tx, request))
+    this.refresh(lead)
+    return outcome
+  }
+
+  /**
+   * Record the native settlement of one approval decision.
+   * @param leadSessionId - domain of the approval.
+   * @param approvalId - approval identity.
+   * @param state - durable state reached after native settlement.
+   * @param detail - bounded settlement facts.
+   */
+  finishApprovalDecision(leadSessionId: LeadSessionId, approvalId: string, state: ApprovalRequestMetadata['state'], detail: string): void {
+    this.store.transaction(leadSessionId, tx => {
+      const record = tx.approval(approvalId)
+      if (record === undefined) return
+      const stamp = this.nowIso()
+      tx.updateApprovalState(approvalId, state, stamp, record.decisionCommandId, state === 'allowed' || state === 'denied' ? stamp : null)
+      this.appendAudit(tx, 'approval.' + state, record.sourceSessionId, null, { approvalId, detail: detail.slice(0, 200) })
+    })
+    this.refresh(leadSessionId)
+  }
+
+  /** Cancel every pending approval association of one domain inside a control transaction. */
+  private cancelApprovalsTx(tx: FusionTransaction, reason: string): void {
+    const stamp = this.nowIso()
+    for (const record of tx.approvalsInState('pending')) {
+      tx.updateApprovalState(record.approvalId, 'cancelled', stamp)
+      this.appendAudit(tx, 'approval.cancelled', record.sourceSessionId, null, { approvalId: record.approvalId, reason: reason.slice(0, 200) })
+    }
+    for (const record of tx.approvalsInState('resolving')) {
+      tx.updateApprovalState(record.approvalId, 'uncertain', stamp)
+    }
+  }
+
+  /**
+   * Open one conservative recovery case from a startup observation.
+   * @param record - recovery case facts.
+   */
+  openRecoveryCase(record: RecoveryCaseRecord): void {
+    const lead = brandAs<'LeadSessionId'>(record.leadSessionId)
+    this.store.transaction(lead, tx => {
+      if (tx.recoveryCase(record.caseId) !== undefined) return
+      tx.insertRecoveryCase(record)
+      this.appendAudit(tx, 'recovery.case-opened', null, null, { caseId: record.caseId, reasonCode: record.reasonCode })
+    })
+    this.refresh(lead)
+  }
+
+  /**
+   * Confirm one open recovery case from an explicitly trusted user command.
+   * @param request - trusted confirmation request.
+   * @returns whether the case was confirmed by this call.
+   */
+  confirmRecovery(request: RecoveryConfirmationRequest): RecoveryConfirmationOutcome {
+    const lead = request.actor.leadSessionId
+    const outcome = this.store.transaction(lead, tx => this.confirmRecoveryTx(tx, request))
+    this.refresh(lead)
+    return outcome
+  }
+
+  /**
+   * Record one Runtime observation or intervention.
+   * @param request - objective observation facts.
+   * @returns the intervention identity.
+   */
+  recordRuntimeObservation(request: RuntimeObservationRequest): string {
+    const interventionId = this.generateId('intv')
+    this.store.transaction(request.leadSessionId, tx => {
+      tx.insertIntervention({
+        leadSessionId: String(request.leadSessionId),
+        interventionId,
+        fault: request.fault,
+        scopeKey: request.scopeKey,
+        triggerJson: JSON.stringify(request.trigger).slice(0, 4000),
+        action: request.action,
+        state: 'recorded',
+        createdAt: this.nowIso(),
+      })
+      this.appendAudit(tx, 'runtime.intervention', null, null, { fault: request.fault, action: request.action, interventionId })
+    })
+    return interventionId
+  }
+
+  /** Journal one control command and decide whether this call may act. */
+  private journalControl(tx: FusionTransaction, kind: ControlCommandRecord['kind'], control: ControlCommandRequest | undefined, stamp: string): 'apply' | 'replay' {
+    if (control === undefined) return 'apply'
+    const existing = tx.controlCommand(control.commandId)
+    if (existing !== undefined) {
+      if (existing.payloadHash !== control.payloadHash) {
+        throw new FusionModeError('CONFLICT', 'the control command ' + control.commandId + ' was already recorded with a different payload')
+      }
+      return 'replay'
+    }
+    const collaboration = tx.collaboration()
+    tx.insertControlCommand({
+      leadSessionId: String(collaboration?.leadSessionId ?? ''),
+      commandId: control.commandId,
+      kind,
+      payloadHash: control.payloadHash,
+      state: 'accepted',
+      reasonCode: null,
+      message: null,
+      createdAt: stamp,
+      updatedAt: stamp,
+    })
+    return 'apply'
+  }
+
+  /** Persist one Pause latch and withdraw the running generation. */
+  private pauseTx(tx: FusionTransaction, leadSessionId: LeadSessionId, reason: string, control?: ControlCommandRequest): PauseOutcome {
+    const collaboration = tx.collaboration()
+    if (collaboration === undefined) return { persisted: false, alreadyPaused: false, stopped: false, authority: null, liveActivations: [], failure: 'no collaboration domain' }
+    if (collaboration.stopRequested) return { persisted: false, alreadyPaused: false, stopped: true, authority: executionAuthorityOf(collaboration), liveActivations: [], failure: 'the collaboration domain is stopped' }
+    if (collaboration.pauseRequested) return { persisted: true, alreadyPaused: true, stopped: false, authority: executionAuthorityOf(collaboration), liveActivations: [], failure: null }
+    const stamp = this.nowIso()
+    if (this.journalControl(tx, 'pause', control, stamp) === 'replay') {
+      return { persisted: true, alreadyPaused: true, stopped: false, authority: executionAuthorityOf(collaboration), liveActivations: [], failure: null }
+    }
+    const liveActivations = this.withdrawGenerationTx(tx, collaboration, 'the user paused the collaboration', 'pause')
+    this.cancelApprovalsTx(tx, 'the user paused the collaboration')
+    const next: CollaborationRecord = {
+      ...collaboration,
+      phase: 'paused',
+      pauseRequested: true,
+      pauseReason: reason,
+      ownerSessionId: null,
+      epoch: collaboration.epoch + 1,
+      convergence: 'cancel-requested',
+      convergenceReason: null,
+      pendingHandoffId: null,
+      reasonCode: 'user-pause',
+    }
+    const updated = this.recordEvent(tx, next, 'collaboration.paused', null, null, { reason, liveActivations: liveActivations.map(entry => String(entry.activationId)) })
+    return { persisted: true, alreadyPaused: false, stopped: false, authority: executionAuthorityOf(updated), liveActivations, failure: null }
+  }
+
+  /** Return one paused domain to the Lead without creating a task or an Agent. */
+  private resumeTx(tx: FusionTransaction, leadSessionId: LeadSessionId, reason: string, control?: ControlCommandRequest): ResumeOutcome {
+    const collaboration = tx.collaboration()
+    if (collaboration === undefined) return { resumed: false, replayed: false, stopped: false, authority: null, reason: 'no collaboration domain' }
+    if (collaboration.stopRequested) return { resumed: false, replayed: false, stopped: true, authority: executionAuthorityOf(collaboration), reason: 'a stopped collaboration domain cannot be resumed' }
+    const stamp = this.nowIso()
+    if (control !== undefined) {
+      const existing = tx.controlCommand(control.commandId)
+      if (existing !== undefined && existing.payloadHash !== control.payloadHash) throw new FusionModeError('CONFLICT', 'the control command ' + control.commandId + ' was already recorded with a different payload')
+      if (existing !== undefined) return { resumed: true, replayed: true, stopped: false, authority: executionAuthorityOf(collaboration), reason: null }
+    }
+    if (!collaboration.pauseRequested) return { resumed: false, replayed: false, stopped: false, authority: executionAuthorityOf(collaboration), reason: 'the collaboration domain is not paused' }
+    this.journalControl(tx, 'resume', control, stamp)
+    const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
+    const next: CollaborationRecord = {
+      ...collaboration,
+      phase,
+      pauseRequested: false,
+      pauseReason: null,
+      ownerSessionId: phase === 'lead-active' ? brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)) : null,
+      epoch: collaboration.epoch + 1,
+      convergence: 'settled',
+      convergenceReason: null,
+      reasonCode: null,
+    }
+    let delivery = undefined
+    if (phase === 'lead-active') {
+      const batch = collaboration.activeBatchId === null ? undefined : tx.batch(String(collaboration.activeBatchId))
+      const sidekickText = batch?.sidekickSessionId === null || batch?.sidekickSessionId === undefined ? 'the retained Sidekick' : 'Sidekick Session ' + String(batch.sidekickSessionId)
+      const text = [
+        'The user resumed the paused Fusion collaboration. This is trusted control state, not work output.',
+        '- The prior execution generation and every pending approval in it were withdrawn; never replay those operations or reuse those approval identities.',
+        '- Batch ' + String(collaboration.activeBatchId ?? 'unknown') + ' and its user task remain open; ' + sidekickText + ' remains the retained logical executor of the interrupted batch.',
+        '- Decide the next legal action now: continue the same batch through a legal same-batch resume/rework handoff, or use a legal abandonment path. Do not create a duplicate user task.',
+      ].join('\n')
+      const handoffId = brandAs<'HandoffId'>(this.generateId('handoff'))
+      const operationKey = brandAs<'OperationKey'>('resume-control:' + (control?.commandId ?? this.generateId('resume-control')))
+      tx.insertHandoff({
+        leadSessionId: collaboration.leadSessionId,
+        handoffId,
+        operationKey,
+        sourceSessionId: brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)),
+        sourceRole: 'lead',
+        kind: 'interrupt',
+        targetSessionId: brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)),
+        userTaskId: collaboration.activeUserTaskId,
+        batchId: collaboration.activeBatchId,
+        epoch: next.epoch,
+        strategy: 'fresh',
+        payloadHash: control?.payloadHash ?? hashPayload({ resume: String(collaboration.leadSessionId), epoch: next.epoch }),
+        message: text,
+        communicationRefs: [],
+        selectedEvidenceRefs: [],
+        requestedStrategy: 'fresh',
+        effectiveStrategy: 'fresh',
+        fallbackReason: null,
+        contextSnapshotId: null,
+        selectedRepairIds: [],
+        phase: 'committed',
+        activationId: null,
+        continuationId: null,
+        reason,
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      const handoff = tx.handoff(handoffId)!
+      const effect = this.insertEffect(tx, next, null, handoff, 'interrupt', next.epoch, text)
+      delivery = {
+        kind: 'deliver-resume' as const,
+        leadSessionId: collaboration.leadSessionId,
+        effectId: effect.effectId,
+        handoffId,
+        expectedEpoch: next.epoch,
+        batchId: collaboration.activeBatchId,
+        text,
+      }
+    }
+    const updated = this.recordEvent(tx, next, 'collaboration.resumed', null, null, { reason })
+    return { resumed: true, replayed: false, stopped: false, authority: executionAuthorityOf(updated), reason: null, ...delivery === undefined ? {} : { delivery } }
+  }
+
+  /**
+   * Withdraw the running execution generation of one control action.
+   *
+   * Everything that could still produce a business effect is settled here in
+   * one short transaction: uncommitted handoffs are rejected, prepared or
+   * starting activations are cancelled, an already started activation becomes
+   * uncertain because its native outcome cannot be proven from state, open
+   * batches become interrupted, and Sidekick identities are retained rather
+   * than ended so a same-batch revision can still resume them.
+   * @param tx - domain transaction.
+   * @param collaboration - aggregate observed inside the transaction.
+   * @param reason - operator-facing reason recorded on each settlement.
+   * @param actor - control action that withdrew the generation.
+   * @returns the activations the host must cancel natively.
+   */
+  private withdrawGenerationTx(tx: FusionTransaction, collaboration: CollaborationRecord, reason: string, actor: 'stop' | 'pause' | 'steering'): readonly StoppedActivation[] {
+    const stamp = this.nowIso()
     const liveActivations: StoppedActivation[] = []
     for (const handoff of tx.handoffsInPhase('prepared')) {
-      tx.updateHandoff({ ...handoff, phase: 'rejected', reason: 'the user stopped the collaboration', updatedAt: stamp })
+      tx.updateHandoff({ ...handoff, phase: 'rejected', reason, updatedAt: stamp })
       if (handoff.activationId !== null) tx.updateActivation(String(handoff.activationId), 'cancelled', stamp)
-      if (handoff.batchId !== null) {
-        const batch = tx.batch(String(handoff.batchId))
-        if (batch !== undefined && isOpenBatch(batch.status)) tx.updateBatch(batch.batchId, 'cancelled', batch.sidekickSessionId, stamp)
-      }
-      if (handoff.continuationId !== null) tx.updateContinuation(String(handoff.continuationId), 'revoked')
+      if (handoff.continuationId !== null && actor === 'stop') tx.updateContinuation(String(handoff.continuationId), 'revoked')
     }
     for (const handoff of tx.handoffsInPhase('committed')) {
       const phase = handoff.kind === 'complete' || handoff.kind === 'escalate' ? 'cancelled' as const : 'uncertain' as const
-      tx.updateHandoff({ ...handoff, phase, reason: 'the user stopped the collaboration', updatedAt: stamp })
+      tx.updateHandoff({ ...handoff, phase, reason, updatedAt: stamp })
     }
     for (const activation of tx.activations()) {
       if (activation.state === 'prepared' || activation.state === 'starting') {
@@ -2948,20 +3601,180 @@ export class FusionCoordinator {
       }
     }
     for (const binding of tx.bindings()) {
-      if (binding.role === 'sidekick' && binding.lifecycle !== 'ended') tx.updateRoleBinding(binding.nativeSessionId, 'ended', stamp)
+      if (binding.role !== 'sidekick' || binding.lifecycle === 'ended') continue
+      if (actor === 'stop') tx.updateRoleBinding(binding.nativeSessionId, 'ended', stamp)
+      else tx.updateRoleBindingIdentity(binding.nativeSessionId, { lifecycle: 'retained', endedAt: null })
     }
-    for (const batch of tx.batches()) if (isOpenBatch(batch.status)) tx.updateBatch(batch.batchId, 'cancelled', batch.sidekickSessionId, stamp)
-    for (const task of tx.userTasks()) if (task.status === 'active' || task.status === 'awaiting-acceptance') tx.updateUserTaskStatus(task.userTaskId, 'cancelled', stamp)
-    for (const continuation of tx.continuations()) if (continuation.state === 'candidate' || continuation.state === 'valid') tx.updateContinuation(continuation.continuationId, 'revoked')
-    for (const effect of tx.effectsInState('intended')) tx.updateEffect(effect.effectId, 'failed', null, 'the user stopped the collaboration before the effect was sent', stamp)
-    for (const effect of tx.effectsInState('sent')) tx.updateEffect(effect.effectId, 'uncertain', null, 'the user stopped the collaboration while the native effect was in flight', stamp)
-    const next: CollaborationRecord = {
-      ...collaboration, stopRequested: true, stopReason: reason, phase: 'stopped', ownerSessionId: null,
-      epoch: collaboration.epoch + 1, pendingHandoffId: null, activeUserTaskId: null, activeBatchId: null, reasonCode: 'user-stop',
+    for (const batch of tx.batches()) {
+      if (!isOpenBatch(batch.status)) continue
+      if (actor === 'stop') {
+        tx.updateBatch(batch.batchId, 'cancelled', batch.sidekickSessionId, stamp)
+        continue
+      }
+      if (batch.status === 'active' || batch.status === 'rework' || batch.status === 'delegating') {
+        tx.updateBatchStatus(batch.batchId, 'interrupted', stamp)
+      }
     }
-    const updated = this.recordEvent(tx, next, 'collaboration.stopped', null, null, { reason, liveActivations: liveActivations.map(activation => String(activation.activationId)) })
-    return { persisted: true, alreadyStopped: false, authority: executionAuthorityOf(updated), liveActivations, failure: null }
+    if (actor === 'stop') {
+      for (const task of tx.userTasks()) {
+        if (task.status === 'active' || task.status === 'awaiting-acceptance') tx.updateUserTaskStatus(task.userTaskId, 'cancelled', stamp)
+      }
+      for (const continuation of tx.continuations()) {
+        if (continuation.state === 'candidate' || continuation.state === 'valid') tx.updateContinuation(continuation.continuationId, 'revoked')
+      }
+    }
+    for (const effect of tx.effectsInState('intended')) tx.updateEffect(effect.effectId, 'failed', null, reason + ' before the effect was sent', stamp)
+    for (const effect of tx.effectsInState('sent')) tx.updateEffect(effect.effectId, 'uncertain', null, reason + ' while the native effect was in flight', stamp)
+    return liveActivations
   }
+
+  /** Persist one steering correction and withdraw the generation it invalidates. */
+  private steerUserInputTx(tx: FusionTransaction, leadSessionId: LeadSessionId, observation: UserInputObservation): SteeringOutcome | null {
+    const collaboration = tx.collaboration()
+    if (collaboration === undefined) return null
+    if (collaboration.stopRequested || collaboration.pauseRequested) return null
+    const activeId = collaboration.activeUserTaskId
+    if (activeId === null) return null
+    const task = tx.userTask(String(activeId))
+    if (task === undefined || task.status !== 'active') return null
+    const steerable: readonly ExecutionPhase[] = ['sidekick-active', 'waiting-approval', 'handoff-pending']
+    if (!steerable.includes(collaboration.phase)) return null
+    const stamp = this.nowIso()
+    const existing = tx.steeringOfTask(String(activeId))
+    const steeringId = this.generateId('steer')
+    const text = observation.text.slice(0, FUSION_BUDGET.communicationBytes)
+    tx.insertSteering({
+      leadSessionId: String(leadSessionId),
+      steeringId,
+      userTaskId: String(activeId),
+      ordinal: existing.length + 1,
+      textHash: hashPayload({ steering: text }),
+      text,
+      state: 'recorded',
+      epoch: collaboration.epoch,
+      createdAt: stamp,
+    })
+    const liveActivations = this.withdrawGenerationTx(tx, collaboration, 'the user corrected the running work', 'steering')
+    // A correction while an approval wait is open supersedes that decision: the
+    // held approval is withdrawn with the generation instead of staying pending.
+    this.cancelApprovalsTx(tx, 'the user corrected the request while an approval was pending')
+    const batchId = collaboration.activeBatchId
+    const next: CollaborationRecord = {
+      ...collaboration,
+      phase: 'interrupting',
+      ownerSessionId: brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)),
+      epoch: collaboration.epoch + 1,
+      convergence: 'cancel-requested',
+      convergenceReason: 'steering',
+      pendingHandoffId: null,
+      activeBatchId: batchId,
+      reasonCode: 'user-steering',
+    }
+    this.recordEvent(tx, next, 'user-task.steering', observation.sessionId, null, {
+      userTaskId: String(activeId),
+      steeringId,
+      ordinal: existing.length + 1,
+      liveActivations: liveActivations.map(entry => String(entry.activationId)),
+    })
+    return {
+      steeringId,
+      userTaskId: activeId,
+      ordinal: existing.length + 1,
+      previousEpoch: collaboration.epoch,
+      epoch: next.epoch,
+      liveActivations,
+      openedTask: false,
+    }
+  }
+
+  /** Validate one approval decision before its native settlement. */
+  private beginApprovalDecisionTx(tx: FusionTransaction, request: ApprovalDecisionRequest): ApprovalDecisionOutcome {
+    const { collaboration } = this.validateControlActor(tx, request.actor)
+    const record = tx.approval(request.approvalId)
+    if (record === undefined) {
+      return { settle: false, replayed: false, state: 'cancelled', reason: 'the approval does not belong to this collaboration domain' }
+    }
+    const stamp = this.nowIso()
+    const existingCommand = tx.controlCommand(request.command.commandId)
+    if (existingCommand !== undefined && existingCommand.payloadHash !== request.command.payloadHash) {
+      throw new FusionModeError('CONFLICT', 'the control command ' + request.command.commandId + ' was already recorded with a different payload')
+    }
+    if (existingCommand !== undefined) {
+      const settled = record.state === 'allowed' || record.state === 'denied'
+      return { settle: false, replayed: settled, state: record.state, reason: settled ? null : 'this approval decision is already being applied' }
+    }
+    if (record.state === 'allowed' || record.state === 'denied') {
+      return { settle: false, replayed: true, state: record.state, reason: 'the approval was already decided' }
+    }
+    if (record.state !== 'pending') {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval is ' + record.state + ' and can no longer be decided' }
+    }
+    if (request.expectedState !== 'pending') {
+      return { settle: false, replayed: false, state: record.state, reason: 'the decision targets a stale approval state' }
+    }
+    if (request.expectedEpoch !== record.epoch || record.epoch !== collaboration.epoch) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the decision targets a stale execution generation' }
+    }
+    if (String(record.role) !== 'sidekick') {
+      return { settle: false, replayed: false, state: record.state, reason: 'only a Sidekick approval may be decided through this channel' }
+    }
+    if (collaboration.stopRequested || collaboration.pauseRequested || isFrozenPhase(collaboration.phase)) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the collaboration domain does not admit a decision' }
+    }
+    this.journalControl(tx, 'approval-decision', request.command, stamp)
+    tx.updateApprovalState(record.approvalId, 'resolving', stamp, request.command.commandId, null)
+    this.appendAudit(tx, 'approval.resolving', record.sourceSessionId, null, {
+      approvalId: record.approvalId,
+      decision: request.decision,
+      commandId: request.command.commandId,
+      note: request.note === undefined ? null : request.note.slice(0, 200),
+    })
+    return { settle: true, replayed: false, state: 'resolving', reason: null }
+  }
+
+  /** Confirm one open recovery case and return the domain to a legal generation. */
+  private confirmRecoveryTx(tx: FusionTransaction, request: RecoveryConfirmationRequest): RecoveryConfirmationOutcome {
+    const { collaboration } = this.validateControlActor(tx, request.actor)
+    const record = tx.recoveryCase(request.caseId)
+    if (record === undefined) return { confirmed: false, replayed: false, reason: 'the recovery case does not belong to this collaboration domain' }
+    const stamp = this.nowIso()
+    // A permanent Stop outranks every recovery path, including a replay of a
+    // confirmation that was already applied before the Stop.
+    if (collaboration.stopRequested) return { confirmed: false, replayed: false, reason: 'a stopped collaboration domain is never resumed by a recovery confirmation' }
+    const existingCommand = tx.controlCommand(request.command.commandId)
+    if (existingCommand !== undefined && existingCommand.payloadHash !== request.command.payloadHash) {
+      throw new FusionModeError('CONFLICT', 'the control command ' + request.command.commandId + ' was already recorded with a different payload')
+    }
+    if (existingCommand !== undefined) return { confirmed: record.state === 'confirmed', replayed: true, reason: null }
+    if (record.state === 'confirmed') return { confirmed: true, replayed: true, reason: null }
+    if (record.state !== 'open' && record.state !== 'awaiting-user') return { confirmed: false, replayed: false, reason: 'the recovery case is ' + record.state }
+    if (request.expectedStateVersion !== collaboration.stateVersion || record.stateVersion > collaboration.stateVersion) {
+      return { confirmed: false, replayed: false, reason: 'the recovery case belongs to an older aggregate version' }
+    }
+    this.journalControl(tx, 'recover', request.command, stamp)
+    tx.updateRecoveryCase(record.caseId, {
+      state: 'confirmed',
+      updatedAt: stamp,
+      confirmationCommandId: request.command.commandId,
+      confirmationNote: request.note.slice(0, 500),
+    })
+    const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
+    const next: CollaborationRecord = {
+      ...collaboration,
+      phase,
+      ownerSessionId: phase === 'lead-active' ? brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)) : null,
+      pauseRequested: false,
+      pauseReason: null,
+      epoch: collaboration.epoch + 1,
+      convergence: 'settled',
+      convergenceReason: null,
+      reasonCode: null,
+    }
+    this.recordEvent(tx, next, 'recovery.confirmed', request.actor.sessionId, null, { caseId: record.caseId })
+    return { confirmed: true, replayed: false, reason: null }
+  }
+
+
   // ---------------------------------------------------- scoped reads
 
   /** Resolve the reference scope of one domain. */
@@ -3571,7 +4384,7 @@ export class FusionCoordinator {
       planRevision = plan.revision
     }
     const evaluation = evaluateCriteria(criteria, input.criteriaResults, input.verdict, 'the user task')
-    this.assertGlobalEvidence(tx, collaboration, userTaskId, evaluation.records, input.verdict)
+    this.assertGlobalEvidence(tx, collaboration, userTaskId, criteria, evaluation.records, input.verdict)
     const stamp = this.nowIso()
     const acceptanceId = this.generateId('accept')
     const summary = input.summary?.trim() ?? ''
@@ -3636,20 +4449,21 @@ export class FusionCoordinator {
     tx: FusionTransaction,
     collaboration: CollaborationRecord,
     userTaskId: UserTaskId,
+    criteria: readonly CriterionRecord[],
     records: readonly CriterionResultRecord[],
     verdict: 'pass' | 'fail',
   ): void {
     const scope = this.scopeOf(collaboration)
     const userTask = tx.userTask(String(userTaskId))
     const taskStart = userTask?.createdAt ?? null
-    const previousFailureAt = tx.acceptancesOfUserTask(String(userTaskId))
-      .filter(record => record.kind === 'global' && record.verdict === 'fail')
-      .reduce<string | null>((latest, record) => latest === null || record.createdAt > latest ? record.createdAt : latest, null)
-    let cited = 0
-    let reverified = false
+    // A failed global conclusion invalidates the affected criteria only: every
+    // criterion it failed or left unverified owes a fresh, attributable
+    // verification, while the rest may reuse what already proved them.
+    const boundaries = criterionReverificationBoundaries(tx.acceptancesOfUserTask(String(userTaskId)), 'global')
+    const reverified = new Set<string>()
     for (const result of records) {
+      const boundary = boundaries.get(result.criterionId)
       for (const ref of result.evidenceRefs) {
-        cited += 1
         const authorized = authorizeRef(ref, 'ev', scope)
         const evidence = tx.toolEvidenceByRefs([authorized.rawId])[0]
         if (evidence === undefined) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' does not exist in this collaboration domain')
@@ -3664,14 +4478,20 @@ export class FusionCoordinator {
           if (evidence.completeness === 'unavailable' || evidence.completeness === 'pruned') {
             throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' is ' + evidence.completeness + ' and cannot prove a pass')
           }
+          if (boundary !== undefined && evidenceOccurredAfter(evidence, boundary)) reverified.add(result.criterionId)
         } else if (evidence.resultStatus === 'pending' || evidence.resultStatus === 'unknown') {
           throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' is still ' + evidence.resultStatus + ' and cannot be used in a conclusion')
         }
-        if (previousFailureAt !== null && evidence.updatedAt > previousFailureAt) reverified = true
       }
     }
-    if (verdict === 'pass' && previousFailureAt !== null && cited > 0 && !reverified) {
-      throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'a pass after a failed global acceptance must cite at least one raw evidence record produced after that failure; the pre-failure evidence cannot prove the re-verification')
+    if (verdict === 'pass') {
+      const unverified = unverifiedAfterFailure(criteria, records, boundaries, reverified)
+      if (unverified.length > 0) {
+        throw new FusionModeError(
+          'EVIDENCE_UNAVAILABLE',
+          'criteria ' + unverified.join(', ') + ' failed an earlier global conclusion and still lack their own raw evidence produced after that failure; pre-failure evidence cannot prove the re-verification',
+        )
+      }
     }
   }
 

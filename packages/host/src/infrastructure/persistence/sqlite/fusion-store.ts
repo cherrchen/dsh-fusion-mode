@@ -32,6 +32,8 @@ import type {
   CommunicationRecord,
   ContinuationRecord,
   ContinuationState,
+  ControlCommandRecord,
+  ConvergenceStatus,
   CriterionRecord,
   EffectRecord,
   EffectState,
@@ -54,9 +56,13 @@ import type {
   PlanStatus,
   PlanTaskRecord,
   PlanTaskStatus,
+  RecoveryCaseRecord,
   RepairSupplementRecord,
   RoleBindingRecord,
   RoleLifecycle,
+  RuntimeFaultClass,
+  RuntimeInterventionRecord,
+  SteeringRecord,
   TaskProgressRecord,
   ToolEvidenceRecord,
   UserTaskId,
@@ -126,7 +132,11 @@ function collaborationOf(row: Row): CollaborationRecord {
     activeBatchId: maybeText(row, 'active_batch_id') as BatchRecord['batchId'] | null,
     pendingHandoffId: maybeText(row, 'pending_handoff_id') as HandoffId | null,
     stopRequested: boolean(row, 'stop_requested'),
+    pauseRequested: boolean(row, 'pause_requested'),
     stopReason: maybeText(row, 'stop_reason'),
+    pauseReason: maybeText(row, 'pause_reason'),
+    convergence: text(row, 'convergence') as ConvergenceStatus,
+    convergenceReason: maybeText(row, 'convergence_reason'),
     reasonCode: maybeText(row, 'reason_code'),
     createdAt: text(row, 'created_at'),
     updatedAt: text(row, 'updated_at'),
@@ -450,6 +460,10 @@ function approvalOf(row: Row): ApprovalRequestMetadata {
     leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
     approvalId: text(row, 'approval_id'),
     nativeApprovalId: text(row, 'native_approval_id'),
+    activationId: maybeText(row, 'activation_id') as ActivationIntentRecord['activationId'] | null,
+    toolName: text(row, 'tool_name'),
+    callId: maybeText(row, 'call_id'),
+    nativeTurn: maybeText(row, 'native_turn'),
     sourceSessionId: brandAs<'NativeSessionId'>(text(row, 'source_session_id')),
     role: text(row, 'role') as FusionRole,
     userTaskId: maybeText(row, 'user_task_id') as UserTaskId | null,
@@ -459,6 +473,71 @@ function approvalOf(row: Row): ApprovalRequestMetadata {
     state: text(row, 'state') as ApprovalRequestMetadata['state'],
     title: text(row, 'title'),
     summary: text(row, 'summary'),
+    createdAt: text(row, 'created_at'),
+    stateUpdatedAt: text(row, 'state_updated_at') === '' ? text(row, 'created_at') : text(row, 'state_updated_at'),
+    decisionCommandId: maybeText(row, 'decision_command_id'),
+    decidedAt: maybeText(row, 'decided_at'),
+  }
+}
+
+/** Map one control command row. */
+function controlCommandOf(row: Row): ControlCommandRecord {
+  return {
+    leadSessionId: text(row, 'lead_session_id'),
+    commandId: text(row, 'command_id'),
+    kind: text(row, 'kind') as ControlCommandRecord['kind'],
+    payloadHash: text(row, 'payload_hash'),
+    state: text(row, 'state') as ControlCommandRecord['state'],
+    reasonCode: maybeText(row, 'reason_code'),
+    message: maybeText(row, 'message'),
+    createdAt: text(row, 'created_at'),
+    updatedAt: text(row, 'updated_at'),
+  }
+}
+
+/** Map one steering row. */
+function steeringOf(row: Row): SteeringRecord {
+  return {
+    leadSessionId: text(row, 'lead_session_id'),
+    steeringId: text(row, 'steering_id'),
+    userTaskId: text(row, 'user_task_id'),
+    ordinal: integer(row, 'ordinal'),
+    textHash: text(row, 'text_hash'),
+    text: text(row, 'text'),
+    state: text(row, 'state') as SteeringRecord['state'],
+    epoch: integer(row, 'epoch'),
+    createdAt: text(row, 'created_at'),
+  }
+}
+
+/** Map one recovery case row. */
+function recoveryCaseOf(row: Row): RecoveryCaseRecord {
+  return {
+    leadSessionId: text(row, 'lead_session_id'),
+    caseId: text(row, 'case_id'),
+    stateVersion: integer(row, 'state_version'),
+    phase: text(row, 'phase') as RecoveryCaseRecord['phase'],
+    convergence: text(row, 'convergence') as RecoveryCaseRecord['convergence'],
+    reasonCode: text(row, 'reason_code'),
+    summaryJson: text(row, 'summary_json'),
+    state: text(row, 'state') as RecoveryCaseRecord['state'],
+    confirmationCommandId: maybeText(row, 'confirmation_command_id'),
+    confirmationNote: maybeText(row, 'confirmation_note'),
+    createdAt: text(row, 'created_at'),
+    updatedAt: text(row, 'updated_at'),
+  }
+}
+
+/** Map one Runtime intervention row. */
+function interventionOf(row: Row): RuntimeInterventionRecord {
+  return {
+    leadSessionId: text(row, 'lead_session_id'),
+    interventionId: text(row, 'intervention_id'),
+    fault: text(row, 'fault') as RuntimeFaultClass,
+    scopeKey: text(row, 'scope_key'),
+    triggerJson: text(row, 'trigger_json'),
+    action: text(row, 'action') as RuntimeInterventionRecord['action'],
+    state: text(row, 'state') as RuntimeInterventionRecord['state'],
     createdAt: text(row, 'created_at'),
   }
 }
@@ -832,6 +911,30 @@ export class FusionStore {
   listPlanTasks(leadSessionId: LeadSessionId): readonly PlanTaskRecord[] {
     const rows = this.database.prepare('SELECT * FROM plan_tasks WHERE lead_session_id = ?').all(leadSessionId) as Row[]
     return rows.map(planTaskOf)
+  }
+
+  /** List every steering record of one domain in creation order. */
+  listSteering(leadSessionId: LeadSessionId): readonly SteeringRecord[] {
+    const rows = this.database.prepare('SELECT * FROM steering_records WHERE lead_session_id = ? ORDER BY created_at ASC, steering_id ASC').all(leadSessionId) as Row[]
+    return rows.map(steeringOf)
+  }
+
+  /** List every control command of one domain in creation order. */
+  listControlCommands(leadSessionId: LeadSessionId): readonly ControlCommandRecord[] {
+    const rows = this.database.prepare('SELECT * FROM control_commands WHERE lead_session_id = ? ORDER BY created_at ASC, command_id ASC').all(leadSessionId) as Row[]
+    return rows.map(controlCommandOf)
+  }
+
+  /** List every runtime intervention of one domain in creation order. */
+  listInterventions(leadSessionId: LeadSessionId): readonly RuntimeInterventionRecord[] {
+    const rows = this.database.prepare('SELECT * FROM runtime_interventions WHERE lead_session_id = ? ORDER BY created_at ASC, intervention_id ASC').all(leadSessionId) as Row[]
+    return rows.map(interventionOf)
+  }
+
+  /** List every recovery case of one domain in creation order. */
+  listRecoveryCases(leadSessionId: LeadSessionId): readonly RecoveryCaseRecord[] {
+    const rows = this.database.prepare('SELECT * FROM recovery_cases WHERE lead_session_id = ? ORDER BY created_at ASC, case_id ASC').all(leadSessionId) as Row[]
+    return rows.map(recoveryCaseOf)
   }
 
   /** Read one domain's acceptances in creation order. */
@@ -1453,7 +1556,11 @@ export class FusionTransaction {
       active_batch_id: orNull(record.activeBatchId),
       pending_handoff_id: orNull(record.pendingHandoffId),
       stop_requested: record.stopRequested ? 1 : 0,
+      pause_requested: record.pauseRequested ? 1 : 0,
       stop_reason: orNull(record.stopReason),
+      pause_reason: orNull(record.pauseReason),
+      convergence: record.convergence,
+      convergence_reason: orNull(record.convergenceReason),
       reason_code: orNull(record.reasonCode),
       created_at: record.createdAt,
       updated_at: record.updatedAt,
@@ -1473,7 +1580,11 @@ export class FusionTransaction {
       active_batch_id: orNull(record.activeBatchId),
       pending_handoff_id: orNull(record.pendingHandoffId),
       stop_requested: record.stopRequested ? 1 : 0,
+      pause_requested: record.pauseRequested ? 1 : 0,
       stop_reason: orNull(record.stopReason),
+      pause_reason: orNull(record.pauseReason),
+      convergence: record.convergence,
+      convergence_reason: orNull(record.convergenceReason),
       reason_code: orNull(record.reasonCode),
       updated_at: record.updatedAt,
     })
@@ -1987,8 +2098,158 @@ export class FusionTransaction {
       state: record.state,
       title: record.title,
       summary: record.summary,
+      activation_id: orNull(record.activationId),
+      tool_name: record.toolName,
+      call_id: orNull(record.callId),
+      native_turn: orNull(record.nativeTurn),
+      state_updated_at: record.stateUpdatedAt,
+      decision_command_id: orNull(record.decisionCommandId),
+      decided_at: orNull(record.decidedAt),
       created_at: record.createdAt,
     })
+  }
+
+  /**
+   * Advance one approval record to its next durable state.
+   * @param approvalId - approval identity.
+   * @param state - next state.
+   * @param stateUpdatedAt - UTC ISO settlement time.
+   * @param decisionCommandId - control command that decided it, when one did.
+   * @param decidedAt - UTC ISO decision time, when one settled it.
+   */
+  updateApprovalState(
+    approvalId: string,
+    state: ApprovalRequestMetadata['state'],
+    stateUpdatedAt: string,
+    decisionCommandId: string | null = null,
+    decidedAt: string | null = null,
+  ): void {
+    this.update('approvals', { lead_session_id: this.leadSessionId, approval_id: approvalId }, {
+      state,
+      state_updated_at: stateUpdatedAt,
+      decision_command_id: orNull(decisionCommandId),
+      decided_at: orNull(decidedAt),
+    })
+  }
+
+  /** Read one approval record inside the transaction. */
+  approval(approvalId: string): ApprovalRequestMetadata | undefined {
+    const row = this.database.prepare('SELECT * FROM approvals WHERE lead_session_id = ? AND approval_id = ?').get(this.leadSessionId, approvalId) as Row | undefined
+    return row === undefined ? undefined : approvalOf(row)
+  }
+
+  /** Read one approval record by its native request identity. */
+  approvalByNative(nativeApprovalId: string): ApprovalRequestMetadata | undefined {
+    const row = this.database.prepare('SELECT * FROM approvals WHERE lead_session_id = ? AND native_approval_id = ?').get(this.leadSessionId, nativeApprovalId) as Row | undefined
+    return row === undefined ? undefined : approvalOf(row)
+  }
+
+  /** List the approvals of one domain in one state. */
+  approvalsInState(state: ApprovalRequestMetadata['state']): readonly ApprovalRequestMetadata[] {
+    const rows = this.database.prepare('SELECT * FROM approvals WHERE lead_session_id = ? AND state = ? ORDER BY created_at ASC, approval_id ASC').all(this.leadSessionId, state) as Row[]
+    return rows.map(approvalOf)
+  }
+
+  /** Insert one control command record. */
+  insertControlCommand(record: ControlCommandRecord): void {
+    this.insert('control_commands', {
+      lead_session_id: record.leadSessionId,
+      command_id: record.commandId,
+      kind: record.kind,
+      payload_hash: record.payloadHash,
+      state: record.state,
+      reason_code: orNull(record.reasonCode),
+      message: orNull(record.message),
+      created_at: record.createdAt,
+      updated_at: record.updatedAt,
+    })
+  }
+
+  /** Read one control command by identity. */
+  controlCommand(commandId: string): ControlCommandRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM control_commands WHERE lead_session_id = ? AND command_id = ?').get(this.leadSessionId, commandId) as Row | undefined
+    return row === undefined ? undefined : controlCommandOf(row)
+  }
+
+  /** Insert one steering record and return its ordinal inside the task. */
+  insertSteering(record: SteeringRecord): void {
+    this.insert('steering_records', {
+      lead_session_id: record.leadSessionId,
+      steering_id: record.steeringId,
+      user_task_id: record.userTaskId,
+      ordinal: record.ordinal,
+      text_hash: record.textHash,
+      text: record.text,
+      state: record.state,
+      epoch: record.epoch,
+      created_at: record.createdAt,
+    })
+  }
+
+  /** List the steering records of one user task in order. */
+  steeringOfTask(userTaskId: string): readonly SteeringRecord[] {
+    const rows = this.database.prepare('SELECT * FROM steering_records WHERE lead_session_id = ? AND user_task_id = ? ORDER BY ordinal ASC').all(this.leadSessionId, userTaskId) as Row[]
+    return rows.map(steeringOf)
+  }
+
+  /** Insert one recovery case. */
+  insertRecoveryCase(record: RecoveryCaseRecord): void {
+    this.insert('recovery_cases', {
+      lead_session_id: record.leadSessionId,
+      case_id: record.caseId,
+      state_version: record.stateVersion,
+      phase: record.phase,
+      convergence: record.convergence,
+      reason_code: record.reasonCode,
+      summary_json: record.summaryJson,
+      state: record.state,
+      confirmation_command_id: orNull(record.confirmationCommandId),
+      confirmation_note: orNull(record.confirmationNote),
+      created_at: record.createdAt,
+      updated_at: record.updatedAt,
+    })
+  }
+
+  /** Read one recovery case. */
+  recoveryCase(caseId: string): RecoveryCaseRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM recovery_cases WHERE lead_session_id = ? AND case_id = ?').get(this.leadSessionId, caseId) as Row | undefined
+    return row === undefined ? undefined : recoveryCaseOf(row)
+  }
+
+  /** List the open recovery cases of one domain. */
+  openRecoveryCases(): readonly RecoveryCaseRecord[] {
+    const rows = this.database.prepare("SELECT * FROM recovery_cases WHERE lead_session_id = ? AND state IN ('open','awaiting-user') ORDER BY created_at ASC").all(this.leadSessionId) as Row[]
+    return rows.map(recoveryCaseOf)
+  }
+
+  /** Advance one recovery case to its next durable state. */
+  updateRecoveryCase(caseId: string, change: { state: RecoveryCaseRecord['state']; updatedAt: string; confirmationCommandId?: string | null; confirmationNote?: string | null }): void {
+    this.update('recovery_cases', { lead_session_id: this.leadSessionId, case_id: caseId }, {
+      state: change.state,
+      updated_at: change.updatedAt,
+      confirmation_command_id: orNull(change.confirmationCommandId ?? null),
+      confirmation_note: orNull(change.confirmationNote ?? null),
+    })
+  }
+
+  /** Insert one Runtime intervention record. */
+  insertIntervention(record: RuntimeInterventionRecord): void {
+    this.insert('runtime_interventions', {
+      lead_session_id: record.leadSessionId,
+      intervention_id: record.interventionId,
+      fault: record.fault,
+      scope_key: record.scopeKey,
+      trigger_json: record.triggerJson,
+      action: record.action,
+      state: record.state,
+      created_at: record.createdAt,
+    })
+  }
+
+  /** List the interventions of one fault scope in order. */
+  interventionsOf(scopeKey: string, fault: RuntimeFaultClass): readonly RuntimeInterventionRecord[] {
+    const rows = this.database.prepare('SELECT * FROM runtime_interventions WHERE lead_session_id = ? AND fault = ? AND scope_key = ? ORDER BY created_at ASC').all(this.leadSessionId, fault, scopeKey) as Row[]
+    return rows.map(interventionOf)
   }
 
   /** Insert one repair supplement (contract groundwork for M4). */

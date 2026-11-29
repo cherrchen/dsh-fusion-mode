@@ -26,8 +26,10 @@ export * from './continuation.ts'
 export * from './context.ts'
 export * from './plan.ts'
 export * from './task-progress.ts'
+export * from './control.ts'
 export * from './acceptance.ts'
 
+import type { CollaborationControlView } from './control.ts'
 import type { ExecutionPhase, FusionRole } from './domain.ts'
 
 /** The single user-facing package name; the client graph anchors on it. */
@@ -76,6 +78,18 @@ export const FUSION_ROLE_SECTION_ORDER = 9000
 
 /** Section order of the activation material; immediately after the role protocol. */
 export const FUSION_ACTIVATION_SECTION_ORDER = 9010
+
+/**
+ * System-prompt section carrying one objectively detected runtime nudge.
+ *
+ * The section provider is evaluated at each assembly and returns its text only
+ * once: the reminder reaches the next normal model request of the offending
+ * Session without creating a request, and later assemblies carry nothing.
+ */
+export const FUSION_RUNTIME_NUDGE_SECTION = 'fusion:runtime-nudge'
+
+/** Section order of the runtime nudge; after the activation material. */
+export const FUSION_RUNTIME_NUDGE_SECTION_ORDER = 9020
 
 /** The communication tool: writes one record into the collaboration domain's pool. */
 export const COLLAB_COMMUNICATE_TOOL = 'collab_communicate'
@@ -259,6 +273,8 @@ export interface FusionModeView {
   readonly roles: readonly FusionRoleView[]
   /** Read-only plan/batch/acceptance projection, when the domain has one. */
   readonly plan?: FusionPlanView | null
+  /** Read-only control projection: phase, latches, approval list and convergence. */
+  readonly control?: CollaborationControlView | null
 }
 
 /** One PTC-internal tool call paired with its root `run_code` call. */

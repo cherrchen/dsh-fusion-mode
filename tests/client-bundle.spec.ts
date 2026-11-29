@@ -107,13 +107,20 @@ describe('the dsh.client declaration', () => {
   })
 })
 
+
 /** Whether one `files` glob covers a published path. */
 function matches(pattern: string, file: string): boolean {
+  // npm-packlist/minimatch treat `**/` as "zero or more directories", so
+  // `lib/**/*.js` must also match the top-level `lib/index.js`.
+  const globstarSlash = String.fromCharCode(1)
   const globstar = String.fromCharCode(0)
   const escaped = pattern
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, globstarSlash)
     .replace(/\*\*/g, globstar)
     .replace(/\*/g, '[^/]*')
+    .split(globstarSlash)
+    .join('(?:.*/)?')
     .split(globstar)
     .join('.*')
   return new RegExp(`^${escaped}$`).test(file)

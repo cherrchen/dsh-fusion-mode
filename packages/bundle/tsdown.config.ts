@@ -73,7 +73,9 @@ const hostConfig: UserConfig = {
   platform: 'node',
   target: 'es2024',
   fixedExtension: false,
-  dts: true,
+  // Declarations are assembled from the workspace tsc outputs; bundling
+  // declaration graphs through rolldown-plugin-dts is what OOMs small machines.
+  dts: false,
   clean: false,
   deps: {
     neverBundle: (specifier: string) => productionPackages.has(packageName(specifier)),
@@ -115,24 +117,10 @@ const clientConfig: UserConfig = {
   },
 }
 
-const clientTypesConfig: UserConfig = {
-  name: `${PACKAGE_NAME}/client-types`,
-  entry: { client: 'src/client/index.ts' },
-  tsconfig: 'tsconfig.build.json',
-  outDir: 'lib',
-  format: 'esm',
-  platform: 'browser',
-  target: 'es2024',
-  fixedExtension: false,
-  dts: { emitDtsOnly: true },
-  clean: false,
-  deps: {
-    alwaysBundle: (specifier: string) => !CLIENT_EXTERNALS.has(specifier),
-  },
-}
+/** Build face selected by the orchestrator: one JS face per child process. */
+const FACE = process.env.DSH_BUNDLE_FACE === 'client' ? 'client' : process.env.DSH_BUNDLE_FACE === 'host' ? 'host' : 'all'
 
-export default defineConfig([hostConfig, clientConfig, clientTypesConfig])
-
+export default defineConfig(FACE === 'client' ? [clientConfig] : FACE === 'host' ? [hostConfig] : [hostConfig, clientConfig])
 function packageName(specifier: string): string {
   if (!specifier.startsWith('@')) return specifier.split('/')[0] ?? specifier
   return specifier.split('/').slice(0, 2).join('/')
