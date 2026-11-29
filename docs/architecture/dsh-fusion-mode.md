@@ -11,7 +11,7 @@
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低支持版本同为 rc.5）与前期原生接口调研结果 |
-| 文档状态 | 工程架构设计稿 + M1～M4 实测合同；已实现部分以 [M1 验证报告](../reference/m1-verification-report.md)、[M2 验证报告](../reference/m2-verification-report.md)、[M3 验证报告](../reference/m3-verification-report.md) 与 [M4 验证报告](../reference/m4-verification-report.md) 为准，未验证项仍是设计目标 |
+| 文档状态 | M1～M6 实测合同与后续目标设计；历史证据见 [路线图](../roadmap/README.md) 与各阶段验证报告。M7 产品设计已确认，§11 为待验证目标，尚未实现 |
 
 ---
 
@@ -31,7 +31,7 @@
   - 用户编辑 Global Plan。
   - 跨 Lead Session 的 Communication Pool（包括跨 Session 授权、合并、全局池或同 Workspace 共用池）。
   - 通用 OS 进程监管器、Shell 语义分类器或分布式租约。
-  - 当前阶段暂不包含：多 Sidekick 并行、自动画像学习与向量检索；只读 Plan UI 与 Model Pair Profile 尚待评审确认。
+  - 当前阶段暂不包含：多 Sidekick 并行、自动画像学习与向量检索；Model Pair Profile 尚待评审确认。只读 Plan UI 已纳入 M7 目标（§11），不代表已实现。
 
 > **工程继承边界**：早期实验性原型（PoC）仅作回归线索，**不作为生产代码基线**，严禁复制其“全局单 owner”、“全局最新 active Batch 回退”、“允许模型工具自行解除暂停”、“独立续接提交”以及“先激活目标再提交状态”的实现路径。
 
@@ -705,6 +705,8 @@ interface NativeApprovalPort {
 
 ### 10.3 Client Projection 与 Remote 接口
 
+> 以下 TypeScript 为早期候选逻辑合同，并非可注册的 DSH Remote API。M6 已建立可信原生命令通道（见 §18.1）；M7 产品目标与客户端架构以 §11 为准。`setEnabled` 等旧候选不授权在已建立 Session 切换 Mode；不得新增 Remote endpoint/forwarded event。
+
 ```ts
 interface CollaborationView {
   schemaVersion: 1
@@ -750,7 +752,7 @@ interface CollaborationRemote {
 }
 ```
 
-- 严格不提供 `editPlan` Remote 接口；模型路由设置在任务空闲或安全配置边界生效，活动任务期间保持路由快照。
+- 严格不提供 `editPlan` Remote 接口。M7 路由目标：全局默认 + Lead Session 覆盖，下一次合法模型请求使用新配置，当前在途请求及工具/审批保持原合同；同 Native Session 切换模型能力须在 M7-A 实证，见 §11。
 - 普通 DSH 模式下未开启协作插件时，不暴露任何 `collab_*` 工具，不改变原生会话行为。
 
 ---
@@ -785,12 +787,55 @@ interface CollaborationRemote {
 - 生产装配**不再降级为内存**：数据库不可用时拒绝新的 Fusion 业务操作，非 Fusion 模式继续运行；不存在“打开失败就换空库”的路径。
 - 单写者由私有 pid 锁文件保证，M4 起陈旧锁清理采用「rename 到 quarantine → 复核内容 → 必要时 link 还原」协议（§16.9、ADR-0019）；关闭通过 Cordis `ctx.effect` disposer（WAL checkpoint + 释放锁）。详细合同与 Schema 见 [M4 状态参考](../reference/m4-state-schema.md)，v2/v3 历史见 M2/M3 参考。
 
-## 11. 客户端工程设计（具体布局待评审）
+## 11. 客户端工程设计（M7 Target Design）
 
-- **原生集成**：基于 `dsh.client` 双端模块，优先评估 `conversation.session.panel.section` 与原生 slot/projection 机制（参考 `ui-agent-team`），严禁通过 DOM patch 或文本正则猜测角色。
-- **必需展示要素**：Lead 与 Sidekick 分离的输出与视觉活动状态（Sidekick 过程直接对用户可见）、Sidekick 独立审批区（展示操作描述、资源与允许/拒绝按钮，状态以 Host 决议为准）、明确的整体 Stop 控件、终态/暂停原因与模型对配置。
-- **交互原则**：页面刷新、切换或断线重连仅拉取投影快照，绝不触发模型或工具请求。最终界面布局与可选的只读 Global Plan 展示，将在 M1 验证客户端扩展接口后经专门评审定稿。
-- **M1 实测状态**：客户端模块可由裸包名 loader 行 + `dsh.client` 在真实 Web Host 中加载（E3 浏览器证据）；Fusion 的模式选择/展示与 Sidekick 身份面由原生 agent-preset selector 与 subagent catalog 承担，刷新不触发模型请求或新 Agent。**既有接口限制**：out-of-tree 客户端不能新增 Remote endpoint / forwarded 事件（客户端 Remote 由生成产物提供），因此自绘审批面板与整体 Stop 控件必须复用原生 `session.cancel` / `subagents.interruptByUser` 与原生 approval 链路；正式布局在 M7 冻结。见 [ADR-0006](../decisions/ADR-0006-client-extension-surface.md)。
+> 产品布局与交互已确认，详见 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。本节为 M7 目标架构与验证约束，**不是 as-built**。M6 实际合同见 §18 与 M6 验证报告。
+
+### 11.1 原生优先的模块边界
+
+- `packages/contracts`：共享只读投影、可信命令输入/结果与必要版本/发生身份的合同；不将 UI 状态视作业务状态。具体类型名与传输签名由 M7-A 验证后冻结。
+- `packages/host`：SQLite 与 Native Runtime 事实的权威投影、权限和控制事务、模型配置有效性/路由、审批与恢复生命周期、状态版本和原生事件关联。不得将原生工具/权限权威迁移至 Client。
+- `packages/client`：原生组件组合、作用域订阅、可见状态和布局偏好、只读 Sidekick Renderer、模型菜单、审批/恢复呈现、Handoff 卡片与 Plan/统计展示。不可凭本地 UI 状态授权，不持有第二套领域状态机。
+- `packages/bundle`：保留裸包名 client graph anchor、compat gate、单一发布包、M6-R 低内存 JS + modular DTS 构建。所需公开 peer 与 rc.5 exact pin 必须一致。
+
+```text
+Native DSH Client (Hero / Conversation / Agent Team layout / sidebar.right)
+       | slots / renderer / native model menu / pending interactions / theme
+Fusion Client (read-only Sidekick + scoped projection adapter + trusted actions)
+       | verified existing public read seam / native authenticated command seam
+Fusion Host (Coordinator + SQLite + Native Approval/Sandbox/Runtime)
+```
+
+### 11.2 投影、配置与可信控制
+
+- 目标投影应按 Lead Session 隔离，版本化并能够重连重建；包括真实角色/Batch/Activation 活动、Handoff、Plan、合法审批队列、Recovery Case、控制资格/收敛、当前配置及可用统计。最小数据、按需历史，不推送整个 Pool/Continuation/Journal，不承诺尚无证据的原生 API。
+- 用户动作复用 M6 `ctx.commands.register` / `remote.commands.execute` 的可信原生用户接缝（或经验证的等价既有公开通道）。Stop 必须通过 Host 整体控制事务，不能由客户端分别 cancel 两个 Session 代替；禁止解析 `/fusion status` 的普通显示文本作为正式结构化同步协议。命令参数承载、快照/订阅接缝、幂等身份和 CAS 传递由 M7-A 核实。
+- Approval/Recovery 需要真实发生身份、原始请求归属、用户实际观察的 StateVersion 及合法操作资格；禁止客户端自动填入最新版本以绕过陈旧决议，禁止直接结算 UI callback。审批展示与授权身份分离。用户确认并非原生效果安全收敛的证明。
+- 全局模型默认在创建时继承，Lead Session 配置独立覆盖；当前在途请求/工具/审批不受配置修改影响。下一次合法请求路由的原生可行性必须验证；不可暗中新建 Agent 或自动替换模型。
+- 刷新、重连、浏览历史、折叠、统计、Plan 展开均只读，零新增模型/工具请求及 Session/Activation。断线保留旧快照但冻结未经重新核实的变更动作；版本/域过滤和订阅卸载，不自动重放未知控制结果。
+
+### 11.3 原生组件接缝与技术验证（M7-A）
+
+M1 已验证裸包名 loader + `dsh.client`、原生 preset selector 与 subagent catalog、刷新零副作用；M6 已验证 `/fusion` 可信控制命令。ADR-0006 的 out-of-tree Remote 限制仍成立；早期客户端组合 cancel/interrupt 的设想已由 M6 Host 控制事务替代。以下均是需要在 **精确 rc.5 安装产物**验证的候选，不是已确认可用 API：
+
+| 接缝 | 最小纵向验证 |
+| --- | --- |
+| Agent Team / `conversation.session.panel.section` 等合法布局入口 | A2 独立 Sidekick 与原生文件/预览同时展开，尺寸、窄窗、偏好、卸载；不可直接假设内部组件公开 |
+| Session Renderer / roster / Hero | 真实子 Session 输出流只读；从其他原生入口也不能获得直接输入；首次发送后锁定 Mode |
+| Composer / model registry | 原生两层菜单、Effort 动态能力、Send 与整体 Stop 分离、Pause/Resume、只读任务条；验证同 Session 路由更新边界 |
+| Pending Interaction Registry / Approval | 原生黄点映射到所属 Lead、队列不丢失、真实原生请求不改身份、Lead 与非 Fusion 原生审批不受影响 |
+| Question UI / Handoff Renderer | Recovery 外观复用但持久无超时；Handoff 独立主框与真实记录关联，不注入 plain system message |
+| 原生统计/主题/locale | 整体和分角色统计正确去重聚合，真实数据缺失明确；继承主题及中英文 |
+| 公开 Projection 与可信 Commands | 结构化状态、重连、真实 CAS、零副作用读取、隔离、失败可见；禁止新增 endpoint 或事件 |
+| 干净 packed profile | 正式默认装配可用（不依赖测试 overlay 的 approvalBridge）；disable/uninstall 不留后台运行 |
+
+上游参考线索：[`ui-session.registerPendingInteraction`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/client/ui-session/src/client/index.ts)、[`ui-session-status`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/client/ui-session-status/README.zh.md)、[`Rows.tsx`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/client/ui-workspace/src/client/rows/Rows.tsx)、[`ui-approval`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/client/ui-approval/src/client/index.ts) 与 [rc.2 迁移文档](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/upgrade-guide/v0.2.2-rc.2/session-status-package/guide.zh.md)。这是 master 固定提交的 E0 调研（rc.2 文档为历史线索），不是 rc.5 运行证据。原生 registry 每 Session 选最高优先级交互，不能作为完整审批队列；`PendingApproval.sessionId` 参与原生作用域，禁止仅改 Session ID 伪造审批归属。Recovery 不伪装模型 question。
+
+### 11.4 M7 前置修复及停止条件
+
+远端 M6 静态审查提出 PF-09（Approval occurrence identity 与持久化关联）、PF-10（审批角色隔离/唯一结算入口/多审批）、PF-11（Pause/Resume 与安全收敛竞态）、PF-12（Recovery Case 发生身份/真实 CAS/保守收敛）、PF-13（Runtime 事件去重、代际与进度重置）。它们是待复现/修复事项，不是已发生安全事故或已修复事实。PF-09～12 必须先于对应生产操作面，PF-13 在 M7 Foundation 处理。若变更影响原生权限或执行资格，针对性重跑非嵌套 macOS Sandbox；其他平台 M8、E4/M9 不提前启动。
+
+先形成 M7-A 真实接缝证据及技术方案评审；不足则记录 blocker、最小复现与合法替代方案，不擅自修改上游或降低已冻结产品目标。G7 验收见 [验收标准](../requirements/dsh-fusion-mode-acceptance.md) 的 M7 细化门槛。
 
 ---
 

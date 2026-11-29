@@ -29,9 +29,9 @@ Documents describing future designs must clearly state their status.
 
 ## Current State
 
-- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — target architecture and interface design (ADD): technology choices, module responsibilities, isolation domains and lifecycle, data model and SQLite storage, state machines, the handoff protocol, independent Sidekick approval, tool/Ports/Remote contracts, and the project layout (status: design draft, awaiting review; not implemented).
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — ADD: M1–M6 implementation contracts and subsequent target architecture; section 11 describes the M7 native-first Client target. Product behavior is defined in the [UI/UX specification](../requirements/m7-client-ui-design.md).
 
-This document describes a target design; it does not mean the code exists or the native interfaces have been verified.
+Distinguish as-built contracts from target designs; M7 native interfaces still require verification.
 
 ## Naming Convention
 

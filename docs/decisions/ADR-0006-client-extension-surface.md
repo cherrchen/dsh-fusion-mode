@@ -46,3 +46,5 @@ M1-D 要求用真实 Client Module / Slot / Session Projection / Remote 机制�
 
 - [ADR-0004](./ADR-0004-sidekick-independent-approval.md)
 - [M1 验证报告](../reference/m1-verification-report.md)
+
+> **后续效力说明（2026-11-29）**：M1 历史记录不变。整体 Stop 的客户端组合 cancel/interrupt 早期设想由 M6 [ADR-0026](./ADR-0026-user-control-seam-and-approval-holding.md) / [ADR-0027](./ADR-0027-control-convergence-and-steering.md) 的可信 Host 控制合同替代。M7 [ADR-0034](./ADR-0034-m7-native-first-client-ui.md) 允许在 Lead 区域呈现真实 Sidekick 审批，但不得伪造审批归属；不新增 out-of-tree Remote endpoint/forwarded event 的限制继续有效。

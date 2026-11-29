@@ -55,6 +55,7 @@ Architecture Decision Records（ADR），用于记录重要架构与工程决策
 - [ADR-0031-runtime-fallback-and-recovery-wiring.md](./ADR-0031-runtime-fallback-and-recovery-wiring.md) — 事件驱动 Runtime 兜底：故障分类、保守等价失败提醒（注入下一次正常请求）、客观 Forced Handoff、Ping-Pong 防护与用户控制优先（M6；阈值校准留待 M9）。
 - [ADR-0032-low-memory-modular-declarations.md](./ADR-0032-low-memory-modular-declarations.md) — 低内存构建——模块化声明装配替代 DTS Bundling：JS Bundling + 模块化 tsc 声明装配、串行低内存调度、声明闭包与 `types:packed` 独立消费者门禁，拒绝声明 Bundler 与提高内存（M6-R）。
 - [ADR-0033-dsh-rc5-minimum-compatibility-baseline.md](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md) — 正式最低兼容基线提升为精确版本 `0.2.2-rc.5`；rc.1～rc.4 退出正式支持但历史证据保留；严格 allowlist 与升级车道继续 fail-closed（M6 收尾）。
+- [ADR-0034-m7-native-first-client-ui.md](./ADR-0034-m7-native-first-client-ui.md) — M7 原生优先双角色 UI 与可信交互边界（产品决策已确认，技术验证待 M7-A）。
 - 实施期其余架构决策（客户端角色视图、正式审批/恢复 UI 等）仍未冻结；计划与编号映射见[路线图](../roadmap/README.md)。
 
 不要提前创建空的 ADR 文件；仅在做出真实决策时新增。

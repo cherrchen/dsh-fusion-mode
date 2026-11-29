@@ -108,6 +108,8 @@ The repository is at `v0.0.0` (unreleased). The DSH development pin is `0.2.2-rc
 
 Implementation follows `docs/roadmap/README.md`; M6 is complete and G6 is **PASS WITH LIMITATIONS** (see `docs/reference/m6-verification-report.md`). The remaining limitations are explicit rather than hidden blockers: formal approval/recovery UI belongs to M7, Windows/Linux/SSH/WSL sandbox coverage to M8, and real-model/runtime-threshold calibration to M9.
 
+**M7 product design is agreed, not implemented.** Read `docs/requirements/m7-client-ui-design.md` and ADR-0034 before any M7 Client work. UI-01–30 are the product baseline; UI-31 inherits existing Host safety invariants. Remote review identified PF-09–13; M7 is READY WITH CONDITIONS as tracked in the Roadmap. Do not begin M7 implementation without maintainer authorization, or treat M7-A candidate seams as verified APIs.
+
 Twenty-four invariants that must survive future changes:
 
 1. **The client-graph anchor stays.** The web client-module scan reads this package's `dsh.client` only from a loader row mounted at the bare package name — subpath rows are never client rows. `packages/bundle/cordis.patch.yml` must keep the `dsh-fusion-mode-client` row (`name` = the bare package name, backed by the barrel's no-op `apply`), or `packages/bundle/lib/client.js` never reaches the browser and the sidebar contribution silently disappears.

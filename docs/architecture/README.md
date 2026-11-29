@@ -29,9 +29,9 @@
 
 ## 当前状态
 
-- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — 目标架构与接口设计（ADD）：技术选型、模块职责、隔离域与生命周期、数据模型与 SQLite 存储、状态机、Handoff 协议、Sidekick 独立审批、工具/Ports/Remote 合同与工程目录（状态：设计稿，待评审；插件尚未实现）。
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — ADD：M1～M6 实现合同与后续目标架构；§11 为 M7 Native-first Client 目标设计。产品行为见 [UI/UX 设计规范](../requirements/m7-client-ui-design.md)。
 
-本文描述的是目标设计，不代表代码已实现或原生接口已实测。
+区分 as-built 与目标设计；M7 原生接口仍须实测。
 
 ## 推荐命名
 

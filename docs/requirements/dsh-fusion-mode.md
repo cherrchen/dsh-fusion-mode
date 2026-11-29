@@ -6,10 +6,11 @@
 | :--- | :--- |
 | 文档编号 | RDR-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 文档状态 | 需求基线（产品决策不变；M1～M6 已实现并验证，M7～M9 待推进，立项治理事项见 DEP-005） |
+| 文档状态 | 需求基线（M1～M6 已实现并验证；M7 UI 产品设计已确认、技术接缝待验证；M7～M9 待实施，立项治理事项见 DEP-005） |
 | 负责人 | 待指定（产品 / 项目负责人） |
 | 需求确认人 | 项目需求提出与决策确认方 |
 | 验收标准 | [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) |
+| M7 客户端产品规范 | [M7 UI/UX 设计规范](./m7-client-ui-design.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图与进度 | [../roadmap/README.md](../roadmap/README.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
@@ -115,11 +116,12 @@
 - **额外模型与自研组件**：不开发第三个监控/摘要/Context Manager/Reviewer Agent，不自研 Agent Loop 或 Compaction，不引入自动信息重要性打分、语义去重和全量池自动投递。
 - **僵化流程**：不设固定的 Lead 只读 / Sidekick 只写分工，不强制每个任务独立规划、不强制每个 Task 交接、不强制每个 Batch 全量复审、不为阶段性汇报定时唤醒 Lead。
 - **用户计划编辑**：**永久排除用户编辑 Global Plan**（当前与未来均不开发）。
+- **会话跨模式转换**：首次发送后永久锁定 Mode；无直接 Sidekick 用户输入或独立控制入口。
 - **复杂并发与监管**：当前不强制并发推理，不开发通用 OS 进程监管器、Shell 语义分类器或分布式租约。
 
 ### 3.3 后续演进候选
 
-- 只读 Global Plan 展示及更丰富的客观运行状态 UI（具体布局与展示粒度待基础接口验证后评审）。
+- 更丰富的客观运行状态 UI（超出 [M7 UI/UX 设计规范](./m7-client-ui-design.md) 的部分另行评审）；只读 Global Plan 展示已纳入 M7 正式范围。
 - Model Pair Profile 策略画像及基于真实执行统计的自适应建议。
 - 更丰富的检索方式（如按需 FTS5）与更广泛的 Host/Provider（Linux/Windows/SSH/WSL/multi-root）兼容支持。
 - 多 Sidekick 并行协作（当前明确排除，未来不作承诺）。
@@ -217,7 +219,7 @@
 | **REQ-013** | Runtime 兜底与故障分流 | 必须有 | 已确认 | DEC-010, 011, 023, 034, 038, 045, 046 |
 | **REQ-014** | Model Pair Profile 与策略适配 | 应该有 | 待确认 | DEC-024 |
 | **REQ-015** | 权限、可靠持久化与审计 | 必须有 | 已确认 | DEC-014, 015, 016, 025, 035, 036, 039, 043, 045, 047 |
-| **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 必须有 | 已确认 | DEC-004, 005, 007, 033, 037, 040, 047 |
+| **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 必须有 | 已确认（M7 UI 产品设计已定，接口待验） | DEC-004, 005, 007, 033, 037, 040, 047, 053 |
 | **REQ-017** | 性能与兼容性验证目标 | 必须有 | 待确认 | DEC-025, 026, 027, 038, 040, 048 |
 | **REQ-018** | 明确排除用户计划编辑 | 不做 | 已确认 | DEC-005 |
 | **REQ-019** | 独立 Fusion Mode（原生 Agent Preset） | 必须有 | 已确认（M1 实现） | DEC-049 |
@@ -303,8 +305,8 @@
 
 #### REQ-016 — 用户可见角色视图、独立审批与原生集成
 - **目标**：在不增加用户心智负担与 Lead 额外推理的前提下，保持协作过程透明可控。
-- **范围**：在 DSH 原生客户端内提供 Lead 与 Sidekick 分离的可见视图、以视觉状态指示实际活动角色、Sidekick 独立审批 UI 与执行通道、整体协作 Stop 控件；可选只读计划展示。
-- **规则与约束**：视图更新不触发 Lead 推理；具体界面布局与信息展示粒度在基础扩展接口验证后最终确定；永久不提供计划编辑控件。
+- **范围**：按 [M7 UI/UX 设计规范](./m7-client-ui-design.md) 实现 Native-first 正式 Client：Lead 主会话、独立只读 Sidekick 面板与原生文件面板并存；模型选择、整体控制、独立审批、持久恢复、Handoff 卡片、只读折叠 Plan、运行统计与重连。
+- **规则与约束**：UI-01～30 产品设计已确认，UI-31 继承 Host 操作资格；底层接缝仍须 M7-A 验证。无 Sidekick 则不显示占位；历史只读；Sidekick 折叠仍可审批；视图更新不触发模型/工具请求；永久不提供计划编辑。详见 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。
 
 #### REQ-017 — 性能与兼容性验证目标（待确认）
 - **目标**：通过真实 Host 与真实模型对照实验，客观评估架构收益与兼容边界。
@@ -320,8 +322,9 @@
 #### REQ-019 — 独立 Fusion Mode
 
 - **原生身份**：Fusion 是原生 agent preset（内部 id `fusion`，用户可见名 `Fusion`），与 Standard、PTC、Minimal 平级；通过 `ctx.agentPresets` 注册、随 Session 头持久化、由客户端 roster 呈现与选择。
+- **用户创建边界**：Hero 原生模式选择器仅在首次发送前可选 Mode；首次发送后锁定，永久不实现已有 Session 跨 Mode 转换。只创建 Lead，Sidekick 由实际委派产生，不允许直接创建或输入。详见 [M7 UI/UX 设计规范](./m7-client-ui-design.md)（UI-21、25）。
 - **独立配置面**：Mode 拥有独立的角色协议、Agent Preset 子行组合、协作工具集、模型与 Reasoning Effort 路由、Host Runtime 入口和 Client 交互入口。
-- **作用边界**：Mode 只选择协作运行行为，不取代 Collaboration Coordinator 或 Session 状态服务；Communication Pool 永久以 Lead Session 为作用域，Mode 切换不产生跨 Session 共享。
+- **作用边界**：Mode 只选择协作运行行为，不取代 Collaboration Coordinator 或 Session 状态服务；Communication Pool 永久以 Lead Session 为作用域，首次发送前的 Mode 选择不产生跨 Session 共享；已建立 Session 不支持 Mode 切换。
 - **零侵入**：安装本插件不得改变 Standard、PTC 及其他模式的组合、工具呈现或默认行为；协作工具只能出现在 Fusion preset 作用域。
 - **降级**：无 preset registry 的组合（如 shipped `headless`）中 Mode 注册行保持 pending，插件在该 profile 中呈现为“未安装该能力”，不得修改其他行。
 
@@ -441,7 +444,7 @@ flowchart TD
 
 ---
 
-## 10. 设计决策日志（DEC-001～052）
+## 10. 设计决策日志（DEC-001～053）
 
 > 本节的 48 条设计决策已整体迁入决策记录，作为立项决策基线固化：[ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
 >
@@ -453,6 +456,7 @@ flowchart TD
 > - **DEC-050**：Lead/Sidekick 统一复用原生 PTC 机制，`collab_*` 只以 SDK 绑定暴露；见 [ADR-0003](../decisions/ADR-0003-native-ptc-and-handoff-termination.md)。
 > - **DEC-051**：Handoff 采用“工具成功 + concludeTurn + 外层 root `tools/result` 提交 + 单调 guard”的两阶段终止合同；见 ADR-0003。
 > - **DEC-052**：Sidekick 独立审批通过恢复原生 `ask` 策略 + 原生 UI 实现；out-of-tree 客户端不新增 Remote endpoint，正式 UI 待 M7；见 [ADR-0004](../decisions/ADR-0004-sidekick-independent-approval.md) 与 [ADR-0006](../decisions/ADR-0006-client-extension-surface.md)。
+> - **DEC-053**：M7 Native-first Client 产品设计基线与用户控制边界，见 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)；UI-01～31 详见 [M7 UI/UX 设计规范](./m7-client-ui-design.md)。产品设计已确认，技术接缝仍待 M7-A，不宣称正式 UI 已实现。
 
 ---
 
@@ -472,7 +476,7 @@ flowchart TD
 | **OQ-008** | Global Plan 最小字段、任务快照、更新原子性与防过期写入机制 | 任务状态一致性 | 待讨论 |
 | **OQ-009** | 简单任务免建 Global Plan 的判定边界与延期验收项政策 | 过度规划与验收 | 待讨论 |
 | **OQ-010** | 历史数据留存期限、配额、敏感数据清理、续接版本有效性及重启恢复细节 | 数据、审计、恢复 | 部分验证（M4）：Continuation 版本有效性（candidate/valid/superseded/expired/revoked）、默认无期限（可配置 TTL）与重启后的持久状态已实现；留存期限、配额与敏感数据清理仍未决策，真实长期运行行为留待 M9 |
-| **OQ-011** | 是否在界面提供只读 Global Plan 展示（编辑功能永久排除） | UI 范围与交互 | 延后决策 |
+| **OQ-011** | 是否在界面提供只读 Global Plan 展示（编辑功能永久排除） | UI 范围与交互 | **已关闭（产品决策）**：默认折叠，仅已完成/全部数量，无进度条；实现待 M7（UI-13、30） |
 | **OQ-012** | Model Pair Profile 是否纳入当前范围及默认值设定 | 配置范围与性能 | 待讨论 |
 | **OQ-013** | 强制 Handoff 上下文策略（已确认仅提供客观触发证据与 Pool 检索入口） | 兜底证据成本 | **已关闭** |
 | **OQ-014** | 量化成功阈值、真实模型组合、基准任务、预算与同等对照条件 | 性能结论可信度 | 待讨论 |
@@ -488,9 +492,9 @@ flowchart TD
 | **OQ-024** | 角色活动状态展示方式（已确认视图分离与视觉区分） | 用户交互与 UI | **已关闭** |
 | **OQ-025** | Runtime 停滞检测机制、等价失败指纹与触发阈值校准 | 兜底准确性与成本 | 机制已验证（M6）；真实模型阈值校准留 M9 |
 | **OQ-026** | Lead 修复后知识同步（已确认增量补充追加；历史引用范围归 OQ-007/010） | 知识一致性 | **已关闭（产品规则）** |
-| **OQ-027** | 角色分离视图的具体布局、视觉状态、并发与工具流展示粒度 | UI 设计与集成 | 延后决策 |
-| **OQ-028** | 原生审批面板对后台子会话的跨会话聚合方式（原生 `ui-approval` 只按发起会话渲染） | 独立审批可用性 | M6 以 `/fusion status` 命令投影提供最小可用路径；正式面板留 M7 |
-| **OQ-029** | 正式 Fusion UI（角色视图、Stop 控件、审批入口）的布局与交互；out-of-tree 客户端不能新增 Remote endpoint | 客户端集成 | 延后至 M7 |
+| **OQ-027** | 角色分离视图的具体布局、视觉状态、并发与工具流展示粒度 | UI 设计与集成 | **已关闭（产品决策）**：A2、Native-first、只读 Sidekick；公开接口及实现验证待 M7-A/G7 |
+| **OQ-028** | 原生审批面板对后台子会话的跨会话聚合方式（原生 `ui-approval` 只按发起会话渲染） | 独立审批可用性 | 产品设计已确认（原生 Approval UI 优先，Lead 可见，原始 Sidekick 身份不变）；M6 命令机制已验证；跨会话聚合/黄点接缝仍待 M7-A/G7 |
+| **OQ-029** | 正式 Fusion UI（角色视图、Stop 控件、审批入口）的布局与交互；out-of-tree 客户端不能新增 Remote endpoint | 客户端集成 | 产品设计已确认（UI-01～31）；结构化 Projection 与原生扩展能力仍待 M7-A/G7，不新增 Remote endpoint |
 | **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 的关系及 M2 领域 Schema 迁移路径 | 持久化架构 | M2 决定 |
 
 ---
@@ -548,7 +552,7 @@ flowchart TD
 | **RSK-016** | 角色交互不透明或计划过长增加用户负担 | 中 | 低至中 | 仅简短重述、视图分离与视觉状态、永久禁止计划编辑 |
 | **RSK-017** | 非嵌套宿主环境限制（如开发机本身处于 macOS seatbelt）导致 Sandbox 强制路径无法在本地验证 | 中 | 中 | 区分“接口验证”与“强制验证”；强制路径在非嵌套 CI 环境重跑，不以 danger-full-access 结果冒充 |
 | **RSK-018** | out-of-tree 客户端不能新增 Remote endpoint / forwarded 事件，限制正式 Fusion UI 与审批聚合 | 中至高 | 高 | M7 复用原生 cancel/interrupt 与 approval；需要更优体验时提交最小上游接口 ADR |
-| **RSK-019** | Fusion 与 `fusion-sidekick` preset 出现在客户端 roster（Custom 分组），可能造成用户困惑 | 低 | 中 | M7 决定隐藏/分组与品牌化呈现 |
+| **RSK-019** | Fusion 与 `fusion-sidekick` preset 出现在客户端 roster（Custom 分组），可能造成用户困惑 | 低 | 中 | M7 产品边界已确认：Hero 仅提供用户可创建的 Fusion，Sidekick 不得直接创建/交互；原生 roster 接缝待验证 |
 
 ### 13.2 核心外部依赖
 

@@ -14,7 +14,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 
 ## Current Status
 
-- **Current stage**: the documentation baseline, engineering initialization, and **M1–M6** are complete. M6 delivered user control, independent approvals, Stop/Pause/steering, conservative recovery, the event-driven runtime fallback, the low-memory build, and non-nested macOS sandbox-security evidence; M6-Final narrowed the formal DSH support baseline to exact `0.2.2-rc.5` and passed final acceptance. **G6 = PASS WITH LIMITATIONS, M6 = COMPLETED, Commit Readiness = READY, and M7 Readiness = READY**. Remaining limitations have explicit owners: formal approval/recovery UI in M7, Windows/Linux/SSH/WSL sandbox coverage in M8, and real-model/runtime-threshold calibration in M9/OQ-025. Real-provider E4 remains unauthorized and is not a G6 blocker. The repository version remains `v0.0.0` (unreleased).
+- **Current stage**: the documentation baseline, engineering initialization, and **M1–M6** are complete. M6 delivered user control, independent approvals, Stop/Pause/steering, conservative recovery, the event-driven runtime fallback, the low-memory build, and non-nested macOS sandbox-security evidence; M6-Final narrowed the formal DSH support baseline to exact `0.2.2-rc.5` and passed final acceptance. **G6 = PASS WITH LIMITATIONS, M6 = COMPLETED, Commit Readiness = READY, and M7 Readiness = READY** at M6 closeout. The subsequent remote review conditions M7 implementation on PF-09–13 and native seam validation (READY WITH CONDITIONS). Remaining limitations have explicit owners: formal approval/recovery UI in M7, Windows/Linux/SSH/WSL sandbox coverage in M8, and real-model/runtime-threshold calibration in M9/OQ-025. Real-provider E4 remains unauthorized and is not a G6 blocker. The repository version remains `v0.0.0` (unreleased).
 - **Technical baseline**: minimum supported release and development pin are both DSH `0.2.2-rc.5` (Node `>=24.9.0`, Cordis `4.1.0`). The native interfaces verified in M1 (agent-preset registration, PTC executor/SDK, approval-policy restoration, subagent interrupt, PTC dispatch events, client module, `node:sqlite`) are recorded in the [DSH compatibility matrix](../reference/dsh-compatibility-matrix.md) and the [M1 verification report](../reference/m1-verification-report.md); unverified items remain design targets.
 - **First release number**: to be decided during M1 project confirmation; no `v0.x` number is assumed before then.
 
@@ -30,7 +30,7 @@ This directory is the **single source of truth** for `dsh-fusion-mode`'s cross-v
 | M4 | Communication pool, tool evidence, and continuation assembly | Completed (2026-11-29; G4 = PASS WITH LIMITATIONS) | Unreleased (`v0.0.0`) | [M4 verification report](../reference/m4-verification-report.md); [evidence index](../reference/m4-evidence-index.md); [plan](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | M5 | Global Plan, batches, and overall acceptance | Completed (2026-11-29; G5 = PASS WITH LIMITATIONS) | Unreleased (`v0.0.0`) | [M5 verification report](../reference/m5-verification-report.md); [evidence index](../reference/m5-evidence-index.md); [plan](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | M6 | User control, independent approval, and runtime fallback | Completed (2026-11-29; G6 = PASS WITH LIMITATIONS) | Unreleased (`v0.0.0`) | [M6 verification report](../reference/m6-verification-report.md); [evidence index](../reference/m6-evidence-index.md); [plan](../plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) |
-| M7 | Client integration, role views, and release packaging | Not started (entry conditions READY) | Unreleased (`v0.0.0`) | G7 |
+| M7 | Client integration, role views, and release packaging | Not started (product design agreed; READY WITH CONDITIONS) | Unreleased (`v0.0.0`) | G7 |
 | M8 | Integration regression and security release acceptance | Not started | Unreleased (`v0.0.0`) | G8; full [AC / S](../requirements/dsh-fusion-mode-acceptance.md) check |
 | M9 | Real-model benchmark and threshold calibration (separate authorization) | Not started (awaiting authorization) | Unreleased (`v0.0.0`) | G9 |
 
@@ -108,9 +108,10 @@ flowchart TD
 - **Exit gate (G6, judged 2026-11-29: PASS WITH LIMITATIONS)**: core Web Stop, independent approval, mid-flight correction, and safety negative cases pass; stale approvals are explicitly non-settleable after restart, non-Fusion approvals remain native, and macOS native sandbox-enforcement evidence is valid. Limitations: M7 formal UI, M8 other-platform sandbox coverage, and M9 real-model calibration.
 
 ### M7 — Client integration, role views, and release packaging
-- **Entry conditions**: G6 has passed (PASS WITH LIMITATIONS); M7 Readiness = READY.
-- **Core tasks**: implement Session Projection and Remote, separate Lead/Sidekick output streams and visual activity state, the Sidekick independent-approval panel, the overall Stop control, model-pair configuration, and reconnect handling; build a release-candidate package and verify install, disable, and uninstall regression in a clean profile.
+- **Entry conditions**: retain the historical G6 result (PASS WITH LIMITATIONS). M7 is READY WITH CONDITIONS after remote review; Foundation must close PF-09–13 and verify native seams before production UI implementation. No implementation authorization is implied by this documentation update.
+- **Core tasks**: follow the [M7 UI/UX specification](../requirements/m7-client-ui-design.md) and [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md). Foundation (PF-09–13, M7-A) verifies native Client/Projection seams and a vertical slice; after technical review, M7-B–G implements the formal UI and verifies packed install, disable, and uninstall in a clean profile.
 - **Exit gate (G7)**: in a real browser, role activity/awaiting-approval/stopped states match Host events exactly; refresh and reconnect issue no model requests; no hard-coded absolute source paths; an uninstalled plugin leaves no background process.
+  Detailed criteria: [G7-01–12](../requirements/dsh-fusion-mode-acceptance.md) (target gates, not yet run).
 
 ### M8 — Integration regression and security release acceptance
 - **Entry conditions**: G1–G7 required capabilities pass with no undisclosed blocker.
@@ -145,7 +146,7 @@ flowchart TD
 
 The following must be decided by the project owner and decision makers at the corresponding stage; do not assume or invent answers:
 - Actual repository availability (`package.json` points at `github.com/cherrchen/dsh-fusion-mode`), stage owners, and stage-start authorization (the npm name availability in OQ-020 was verified and closed on 2026-11-28; governance items remain under DEP-005).
-- Final client layout, display granularity, and whether to provide a read-only Global Plan UI (OQ-011, OQ-027).
+- M7 UI product layout and read-only Plan are agreed (OQ-011/027 closed at product level); native seams for OQ-028/029 remain open pending M7-A/G7.
 - History retention period, quota, and cleanup strategy (OQ-010), and the continuation-reference scope for non-immediate predecessors (OQ-007).
 - Provider authorization, budget, and quantitative thresholds for the real-model benchmark (OQ-014).
 

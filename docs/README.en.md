@@ -28,7 +28,8 @@ This directory holds the long-term documentation and engineering knowledge for `
 | --- | --- |
 | Roadmap and progress ledger (M1–M9, G1–G9) | [`roadmap/README.md`](./roadmap/README.md) |
 | Requirements baseline (REQ / BR / NFR / OQ / ASM / RSK / DEP) | [`requirements/dsh-fusion-mode.md`](./requirements/dsh-fusion-mode.md) |
-| Acceptance criteria (AC-01–18, S-01–08) | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
+| Acceptance criteria (AC-01–24, S-01–10, G7 details) | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
+| M7 UI/UX design specification (product design, not implemented) | [`requirements/m7-client-ui-design.md`](./requirements/m7-client-ui-design.md) |
 | System architecture and interface design (ADD) | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
 | Project decision baseline (DEC-001–048) | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
 | M2 state, SQLite schema, and transaction contract | [`reference/m2-state-schema.md`](./reference/m2-state-schema.md) |
@@ -54,7 +55,7 @@ For a first pass, read **requirements baseline → traceability matrix → syste
 
 - **Technical baseline**: minimum supported release and development pin are both DSH `0.2.2-rc.5`; the engineering layout is a four-package pnpm workspace (`contracts` / `host` / `client` / `bundle`) publishing only `dsh-fusion-mode`. Verified scope, evidence, and limits are in the [compatibility matrix](./reference/dsh-compatibility-matrix.md). The plugin tool names, TypeScript types, and database tables in these documents are engineering design contracts, not official built-in DSH API signatures; verify them against the pinned source before implementing.
 - **Verified vs. unverified boundary**: M1 measured the independent Fusion preset, the native PTC tool surface, Sidekick approval (native `ask` restoration), overall Stop, activation prebinding, and two-phase handoff termination; M2 measured the transactional domain authority, migrations/fault injection, Session isolation, idempotency, and cross-process recovery; M3 measured the native dual-agent main chain, multiple Activations, five handoff kinds, independent routing, and the single-writer lock; M4 measured communication-pool search/query, the raw tool-evidence index, joint Continuation submission and Fresh/Continue resolution, the Lead repair supplement and activation context snapshot, and dual-role native Compaction; M5 measured the plugin-owned Global Plan, versioned criteria with immutable revision snapshots, formal batch definitions with immutable delegation snapshots, task progress that never wakes the Lead, formal batch acceptance over criteria results and real raw tool evidence, Lead self-repair with a repair supplement and same-batch rework of the original Sidekick, global acceptance independent of batch passes, and the bounded lightweight path, plus schema v5 and the PF-05/PF-06 fixes; M6 measured user control through the authenticated native command path (Stop/Pause/Steering), independent Sidekick approval holding with trusted two-phase decisions, conservative recovery cases with exact state-version confirmation, the deterministic event-driven runtime fallback, the low-memory modular-declaration build, and non-nested macOS `workspace-write` sandbox enforcement, plus schema v6 and the PF-07/PF-08 fixes. Still unverified/unimplemented: approval productization as a formal UI, other-platform sandbox coverage, release-grade security acceptance, and real-model behavior (M7–M9).
-- **Open project decisions**: actual repository availability, module owners, final UI layout and whether to show a read-only plan, history retention periods, real-model test budget, and the published support matrix.
+- **Open project decisions**: governance and module owners, history retention periods, real-model test budget and release support matrix. M7 UI product decisions are agreed; native extension seams remain to be verified.
 - **No upstream changes**: all deliverables are external DSH plugins/bundles; no package in the `deepseek-harness` repository may be modified.
 
 ## Core Principles
@@ -65,7 +66,7 @@ Do not maintain the same project fact independently in multiple documents. Link 
 
 ### Separate Current Facts from Future Design
 
-The currently implemented state of the system must be clearly distinguished from proposals, target designs, and future plans. This project is not implemented yet, so no architecture or interface description may be read as a shipped capability.
+The currently implemented state must be distinguished from proposals and target designs. M1–M6 have implementation evidence; M7 target interfaces are not shipped capabilities.
 
 ### Documentation Evolves with Code
 

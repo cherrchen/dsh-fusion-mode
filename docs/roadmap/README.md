@@ -14,7 +14,7 @@
 
 ## 项目状态
 
-- **当前阶段**：文档基线、工程初始化与 **M1～M6** 已完成。M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。**G6 = PASS WITH LIMITATIONS，M6 = COMPLETED，Commit Readiness = READY，M7 Readiness = READY**。剩余限制归属明确：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型行为与 Runtime 阈值校准属 M9/OQ-025；真实 Provider E4 未授权且不是 G6 阻塞项。仓库版本仍为 `v0.0.0`（未发版）。
+- **当前阶段**：文档基线、工程初始化与 **M1～M6** 已完成。M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。**G6 = PASS WITH LIMITATIONS，M6 = COMPLETED，Commit Readiness = READY，M7 Readiness = READY**（M6 收尾时）。后续远端审查将 M7 实施条件收敛为 READY WITH CONDITIONS（PF-09～13 与原生接缝验证）。剩余限制归属明确：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型行为与 Runtime 阈值校准属 M9/OQ-025；真实 Provider E4 未授权且不是 G6 阻塞项。仓库版本仍为 `v0.0.0`（未发版）。
 - **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
@@ -30,7 +30,7 @@
 | M4 | 通信池、工具证据与续接组装 | 已完成（2026-11-29，G4 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M4 验证报告](../reference/m4-verification-report.md)；[证据索引](../reference/m4-evidence-index.md)；[计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | M5 | Global Plan、批次与整体验收 | 已完成（2026-11-29，G5 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M5 验证报告](../reference/m5-verification-report.md)；[证据索引](../reference/m5-evidence-index.md)；[计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | M6 | 用户控制、独立审批与 Runtime 兜底 | 已完成（2026-11-29，G6 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M6 验证报告](../reference/m6-verification-report.md)；[证据索引](../reference/m6-evidence-index.md)；[计划](../plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) |
-| M7 | 客户端集成、角色视图与发布包构建 | 未开始（进入条件 READY） | 未发版（`v0.0.0`） | G7 |
+| M7 | 客户端集成、角色视图与发布包构建 | 未开始（产品设计已确认，READY WITH CONDITIONS） | 未发版（`v0.0.0`） | G7 |
 | M8 | 集成回归与安全发布验收 | 未开始 | 未发版（`v0.0.0`） | G8；[AC / S](../requirements/dsh-fusion-mode-acceptance.md) 全量核对 |
 | M9 | 真实模型基准与阈值校准（独立授权） | 未开始（待独立授权） | 未发版（`v0.0.0`） | G9 |
 
@@ -108,9 +108,10 @@ flowchart TD
 - **退出门槛（G6，2026-11-29 判定：PASS WITH LIMITATIONS）**：真实 Web 端核心 Stop、独立审批、中途纠正与安全负例已通过；重启后旧 Approval 明确不可结算，非 Fusion 审批保持原生路径，macOS 原生 Sandbox 强制证据有效。限制：M7 正式 UI、M8 其他平台 Sandbox、M9 真实模型校准。
 
 ### M7 — 客户端集成、角色视图与发布包构建
-- **进入条件**：G6 已通过（PASS WITH LIMITATIONS），M7 Readiness = READY。
-- **核心任务**：实现 Session Projection 与 Remote、Lead/Sidekick 分离输出流与视觉活动状态、Sidekick 独立审批面板、整体 Stop 控件、模型对配置与断线重连；构建发布候选安装包并在干净 profile 下验证安装、禁用与卸载回归。
+- **进入条件**：保留历史 G6 = PASS WITH LIMITATIONS；远端审查后 M7 READY WITH CONDITIONS。Foundation 须关闭 PF-09～13 并验证原生接缝，再实施对应生产 UI。文档落库不构成开发授权。
+- **核心任务**：遵循 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。Foundation（PF-09～13、M7-A）验证原生 Client/Projection 接缝及纵向原型；技术方案评审后 M7-B～G 实现正式 UI、验证干净 profile 的安装/禁用/卸载与发布包合同。
 - **退出门槛（G7）**：真实浏览器中角色活动/等待审批/停止状态与 Host 事件严格一致；刷新与重连不触发模型请求；无源码硬编码绝对路径；已卸载插件不残留后台运行。
+  细化见 [G7-01～12](../requirements/dsh-fusion-mode-acceptance.md)（目标门槛，尚未执行）。
 
 ### M8 — 集成回归与安全发布验收
 - **进入条件**：G1～G7 所有必需能力通过，无未披露的技术阻塞项。
@@ -147,7 +148,7 @@ flowchart TD
 
 以下事项不预先假设或编造，须在对应阶段由项目负责人与决策方明确拍板：
 - 仓库实际可用性（`package.json` 指向 `github.com/cherrchen/dsh-fusion-mode`）、各阶段负责人与启动授权（OQ-020 的包名可用性已于 2026-11-28 验证并关闭；治理项见 DEP-005）。
-- 客户端最终布局、展示粒度与是否提供只读 Global Plan UI（OQ-011, OQ-027）。
+- 客户端产品布局及只读 Plan 已确认（OQ-011/027 产品决策关闭）；OQ-028/029 原生接缝仍待 M7-A/G7 验证。
 - 历史数据留存期限、配额与清理策略（OQ-010），以及非直接前任的续接引用范围（OQ-007）。
 - 真实模型基准测试的 Provider 授权、预算与量化阈值（OQ-014）。
 

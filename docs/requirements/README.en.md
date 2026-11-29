@@ -22,8 +22,9 @@
 
 ## Current State
 
-- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — requirements baseline: background, scope, glossary, scenarios, REQ-001–018, BR-001–037, NFR-01–10, OQ-001–027, technical assumptions, risks, and dependencies (status: awaiting project approval; plugin not implemented).
-- [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) — functional acceptance AC-01–18 and security gates S-01–08 (status: target criteria, none verified yet).
+- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — requirements baseline: REQ-001–020, business rules, non-functional requirements, open questions, technical assumptions and dependencies; M1–M6 have implementation evidence and the M7 UI product design is agreed.
+- [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) — AC-01–24, security gates S-01–10, detailed G7 criteria and historical evidence mapping.
+- [m7-client-ui-design.md](./m7-client-ui-design.md) — M7 UI/UX design specification (UI-01–31; product design agreed, technical verification and implementation pending).
 
 Design decisions are not maintained here; see the [project decision baseline](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md).
 

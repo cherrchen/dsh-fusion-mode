@@ -108,3 +108,5 @@
 - [系统架构与接口设计](../architecture/dsh-fusion-mode.md)
 - [路线图与进度总账](../roadmap/README.md)
 - [追踪矩阵](../reference/dsh-fusion-mode-traceability.md)
+
+> **后续效力说明（2026-11-29）**：DEC-040 的产品评审已完成，见 [ADR-0034 / DEC-053](./ADR-0034-m7-native-first-client-ui.md)。原始决策保留；原生接口与正式实现仍待 M7-A/G7 验证。
