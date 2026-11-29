@@ -115,7 +115,7 @@ describe('M3 same-batch resume (E2)', () => {
     const settle = (note: string): ScriptStep => ((request: never): ReturnType<typeof textResponse> => {
       const batchId = batchIdOf(request as never)
       return runCode([
-        "await tools.collab_batch_accept({ batchId: '" + batchId + "', note: '" + note + "' })",
+        "await tools.collab_batch_accept({ batchId: '" + batchId + "', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the batch was reworked and verified' }], note: '" + note + "' })",
         "return await tools.collab_task_complete({ summary: 'delivered' })",
       ].join('\n'), id('call-accept'))
     }) as unknown as ScriptStep

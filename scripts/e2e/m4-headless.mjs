@@ -197,7 +197,7 @@ const sidekickOne = [
 // The Lead reads the continuation reference out of the delivered report (through
 // the scripted provider's capture bindings), accepts batch one and continues.
 const leadAcceptContinue = [
-  "await tools.collab_batch_accept({ batchId: '{{batchId}}', note: 'M4 batch one accepted' })",
+  "await tools.collab_batch_accept({ batchId: '{{batchId}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the first batch was verified with real evidence' }], note: 'M4 batch one accepted' })",
   "return await tools.collab_handoff({ kind: 'delegate', strategy: 'continue', continuationRef: '{{continuationRef}}', message: '" + DELEGATE_TWO + "' })",
 ].join('\n')
 const sidekickTwo = [
@@ -205,7 +205,7 @@ const sidekickTwo = [
   "return await tools.collab_handoff({ kind: 'complete', message: '" + COMPLETE_TWO + " (' + readBack.totalLines + ' line(s))' })",
 ].join('\n')
 const leadAcceptTwo = [
-  "await tools.collab_batch_accept({ batchId: '{{batchId}}', note: 'M4 batch two accepted' })",
+  "await tools.collab_batch_accept({ batchId: '{{batchId}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the second batch was verified with real evidence' }], note: 'M4 batch two accepted' })",
   "return await tools.collab_task_complete({ summary: 'M4 delivered: two batches with a published continuation' })",
 ].join('\n')
 const secondaryProbe = [
@@ -389,7 +389,7 @@ try {
   const rows = (sql, ...params) => database.prepare(sql).all(...params)
 
   const schemaVersion = row('SELECT MAX(version) AS version FROM schema_migrations')
-  check(schemaVersion?.version === 4, 'the private database runs schema v4', JSON.stringify(schemaVersion))
+  check(schemaVersion?.version === 5, 'the private database migrated to the current schema (v5)', JSON.stringify(schemaVersion))
   check(row('SELECT COUNT(*) AS count FROM ptc_tool_calls').count === 0, 'the frozen M1 ptc_tool_calls table stays empty in an M4 run')
 
   const batches = rows('SELECT * FROM batches WHERE lead_session_id = ? ORDER BY rowid ASC', LEAD)

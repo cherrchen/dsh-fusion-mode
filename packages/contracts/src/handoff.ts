@@ -9,7 +9,7 @@
  * @module @dsh-fusion-mode/contracts/handoff
  */
 
-import type { ContinuationSubmission, RepairSupplementSubmission } from './continuation.ts'
+import type { ContinuationSubmission } from './continuation.ts'
 import type { FusionRole } from './domain.ts'
 
 /** Every model-autonomous handoff kind. `interrupt` and `forced` stay trusted-control paths. */
@@ -77,24 +77,6 @@ export interface CollabHandoffOutput {
   readonly sessionId?: string
   /** Activation prepared by the handoff, when it prepared one. */
   readonly activationId?: string
-}
-
-/** Input of the Lead-only batch acceptance tool. */
-export interface CollabBatchAcceptInput {
-  /** Batch to accept. */
-  readonly batchId: string
-  /** Optional Lead note retained with the acceptance. */
-  readonly note?: string
-  /** Repair facts the Lead recorded after fixing a small gap itself. */
-  readonly repairSupplement?: RepairSupplementSubmission
-}
-
-/** Output of the Lead-only batch acceptance tool. */
-export interface CollabBatchAcceptOutput {
-  /** Accepted batch. */
-  readonly batchId: string
-  /** Resulting batch status. */
-  readonly status: 'accepted'
 }
 
 /** Input of the Lead-only batch abandonment tool. */
@@ -197,7 +179,9 @@ export function deriveReportText(input: ReportTextInput): string {
 export function handoffInputMatchesRole(role: FusionRole, input: CollabHandoffInput): boolean {
   if (role === 'lead') {
     if (!(LEAD_HANDOFF_KINDS as readonly string[]).includes(input.kind)) return false
-    if (input.kind === 'delegate') return input.strategy !== undefined && input.batchId === undefined
+    // A delegation may either start a lightweight batch or name a batch the Lead
+    // defined earlier; only return/rework require an existing batch.
+    if (input.kind === 'delegate') return input.strategy !== undefined
     return input.batchId !== undefined && input.strategy === undefined
   }
   if (!(SIDEKICK_HANDOFF_KINDS as readonly string[]).includes(input.kind)) return false

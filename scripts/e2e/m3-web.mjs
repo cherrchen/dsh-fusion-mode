@@ -106,7 +106,7 @@ const escalateProgram = "await tools.collab_communicate({ content: 'E3-ESCALATIO
 const completeProgram = (message) => "return await tools.collab_handoff({ kind: 'complete', message: '" + message + "' })"
 const returnProgram = "return await tools.collab_handoff({ kind: 'return_to_batch', batchId: '{{batchId}}', message: 'E3-DECISION: replace the fixture' })"
 const reworkProgram = "return await tools.collab_handoff({ kind: 'rework', batchId: '{{batchId}}', message: 'E3-REWORK: the new test still fails' })"
-const acceptProgram = "await tools.collab_batch_accept({ batchId: '{{batchId}}', note: 'E3 accepted' })\nreturn await tools.collab_task_complete({ summary: 'E3 delivered' })"
+const acceptProgram = "await tools.collab_batch_accept({ batchId: '{{batchId}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the delegated batch was verified with real evidence' }], note: 'E3 accepted' })\nreturn await tools.collab_task_complete({ summary: 'E3 delivered' })"
 
 writeFileSync(scriptPath, JSON.stringify([
   { tool: { name: 'run_code', args: { code: delegateProgram('E3-BATCH-ONE'), description: 'delegate batch one' } } },

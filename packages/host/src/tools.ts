@@ -19,11 +19,8 @@
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
   COLLAB_BATCH_ABANDON_TOOL,
-  COLLAB_BATCH_ACCEPT_TOOL,
   COLLAB_COMMUNICATE_TOOL,
   COLLAB_HANDOFF_TOOL,
   COLLAB_QUERY_COMMUNICATIONS_TOOL,
@@ -38,12 +35,21 @@ import {
   type CommunicationSearchInput,
   type FusionHandoffKind,
   type FusionRole,
-  type RepairSupplementSubmission,
   type ToolEvidenceSearchInput,
 } from '@dsh-fusion-mode/contracts'
 import { FusionModeError } from './errors.ts'
 import { deriveOperationKey, hashPayload } from './domain/identity.ts'
 import type DshFusionModeService from './service.ts'
+import {
+  asToolJson,
+  optionalNumber,
+  optionalRefs,
+  optionalString,
+  requiredString,
+  requiredStringList,
+  requireAgent,
+} from './tool-args.ts'
+import { planAndAcceptanceTools } from './tools-plan.ts'
 
 /** Configuration of one `dsh-fusion-mode/collab-tools` row. */
 export interface CollabToolsConfig {
@@ -53,64 +59,6 @@ export interface CollabToolsConfig {
    * roles; there the durable RoleBinding decides what each Session may emit.
    */
   readonly role: FusionRole | 'both'
-}
-
-/**
- * Read the calling Agent, refusing a call that has no trusted agent context.
- * @param exec - tool run context.
- * @returns the calling Agent.
- * @throws {FusionModeError} when the call has no agent identity.
- */
-function requireAgent(exec: ToolRunContext): Agent {
-  if (exec.agent === undefined) {
-    throw new FusionModeError('NATIVE_UNAVAILABLE', 'this tool requires a calling agent')
-  }
-  return exec.agent
-}
-
-/** Read a required string argument. */
-function requiredString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new FusionModeError('INVALID_ARGUMENT', field + ' must be a non-empty string')
-  }
-  return value
-}
-
-/** Read an optional string argument. */
-function optionalString(value: unknown, field: string): string | undefined {
-  if (value === undefined) return undefined
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new FusionModeError('INVALID_ARGUMENT', field + ' must be a non-empty string when present')
-  }
-  return value
-}
-
-/**
- * Project one lossless domain value onto the tool output JSON value.
- *
- * The collaboration records are plain JSON data; the projection only restates
- * that fact for the tool-output contract, which cannot carry index signatures.
- * @param value - lossless JSON-compatible value.
- * @returns the same value as the tool output contract types it.
- */
-function asToolJson(value: unknown): JsonValue {
-  return JSON.parse(JSON.stringify(value)) as JsonValue
-}
-
-/** Read a required non-empty string list argument. */
-function requiredStringList(value: unknown, field: string): readonly string[] {
-  const list = optionalStringList(value, field)
-  if (list === undefined || list.length === 0) throw new FusionModeError('INVALID_ARGUMENT', field + ' must be a non-empty array of references')
-  return list
-}
-
-/** Read the optional communication-reference list. */
-function optionalRefs(value: unknown): readonly string[] | undefined {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.some(item => typeof item !== 'string' || item.length === 0)) {
-    throw new FusionModeError('INVALID_ARGUMENT', 'communicationRefs must be an array of record ids')
-  }
-  return value as readonly string[]
 }
 
 /**
@@ -129,9 +77,10 @@ export function collabToolDefinitions(service: DshFusionModeService, config: Col
     searchToolCallsTool(service, declaredRole),
     queryToolCallsTool(service, declaredRole),
     queryContinuationTool(service, declaredRole),
+    ...planAndAcceptanceTools(service, declaredRole, config.role === 'lead' || config.role === 'both'),
   ]
   if (config.role === 'lead' || config.role === 'both') {
-    definitions.push(batchAcceptTool(service, declaredRole), batchAbandonTool(service, declaredRole), taskCompleteTool(service, declaredRole))
+    definitions.push(batchAbandonTool(service, declaredRole), taskCompleteTool(service, declaredRole))
   }
   return definitions
 }
@@ -185,7 +134,7 @@ function handoffTool(service: DshFusionModeService, config: CollabToolsConfig): 
         kind: { type: 'string', required: true, enum: ['delegate', 'return_to_batch', 'rework', 'escalate', 'complete'], description: 'Lead: delegate, return_to_batch, rework. Sidekick: escalate, complete.' },
         strategy: { type: 'string', enum: ['fresh', 'continue'], description: 'Delegation strategy (Lead delegate only).' },
         continuationRef: { type: 'string', description: 'Existing valid continuation (Lead delegate with strategy continue).' },
-        batchId: { type: 'string', description: 'Existing batch identity (Lead return_to_batch/rework).' },
+        batchId: { type: 'string', description: 'Existing batch identity: the defined batch to delegate, or the batch of a return_to_batch/rework.' },
         continuation: { type: 'string', description: 'Continuation submission (Sidekick complete only).' },
         continuationEvidenceRefs: { type: 'array', items: { type: 'string' }, description: 'Raw tool evidence references of that continuation.' },
         message: { type: 'string', required: true, description: 'The instruction or the factual report retained with the intent.' },
@@ -206,7 +155,7 @@ function handoffTool(service: DshFusionModeService, config: CollabToolsConfig): 
         kind: { type: 'string', required: true, enum: ['delegate', 'return_to_batch', 'rework'], description: 'delegate starts a new batch; return_to_batch answers an escalation of the same batch; rework returns a batch awaiting review to its own Sidekick.' },
         strategy: { type: 'string', enum: ['fresh', 'continue'], description: 'Cross-batch context strategy of a delegation: fresh starts without predecessor material; continue injects a valid continuationRef.' },
         continuationRef: { type: 'string', description: 'Existing valid continuation of this collaboration domain; required with strategy continue.' },
-        batchId: { type: 'string', description: 'Existing batch identity; required for return_to_batch and rework.' },
+        batchId: { type: 'string', description: 'Existing batch identity: the defined batch a delegation starts, or the batch of a return_to_batch/rework.' },
         message: { type: 'string', required: true, description: 'The instruction retained with the intent.' },
         communicationRefs: { type: 'array', items: { type: 'string' }, description: 'Communication records selected from this collaboration domain to carry across the boundary.' },
         toolCallRefs: { type: 'array', items: { type: 'string' }, description: 'Raw tool evidence references selected from this collaboration domain.' },
@@ -320,7 +269,7 @@ function narrowHandoffInput(role: FusionRole, raw: Record<string, unknown>): Col
     return { kind: kind as FusionHandoffKind, message, ...selected }
   }
   if (kind === 'delegate') {
-    if (raw.batchId !== undefined) throw new FusionModeError('INVALID_ARGUMENT', 'a new delegation must not name an existing batch')
+    const batchId = optionalString(raw.batchId, 'batchId')
     const continuationRef = optionalString(raw.continuationRef, 'continuationRef')
     const strategy = raw.strategy
     if (strategy !== 'fresh' && strategy !== 'continue') {
@@ -336,6 +285,7 @@ function narrowHandoffInput(role: FusionRole, raw: Record<string, unknown>): Col
       kind,
       strategy,
       message,
+      ...batchId === undefined ? {} : { batchId },
       ...continuationRef === undefined ? {} : { continuationRef },
       ...selected,
     }
@@ -355,28 +305,6 @@ function narrowHandoffInput(role: FusionRole, raw: Record<string, unknown>): Col
 }
 
 
-/**
- * Read the optional string list argument.
- * @param value - raw argument.
- * @param field - argument name used in the refusal.
- * @returns the list, or undefined when absent.
- */
-function optionalStringList(value: unknown, field: string): readonly string[] | undefined {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.some(item => typeof item !== 'string' || item.length === 0)) {
-    throw new FusionModeError('INVALID_ARGUMENT', field + ' must be an array of non-empty strings')
-  }
-  return value as readonly string[]
-}
-
-/** Read the optional finite number argument. */
-function optionalNumber(value: unknown, field: string): number | undefined {
-  if (value === undefined) return undefined
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new FusionModeError('INVALID_ARGUMENT', field + ' must be a finite number when present')
-  }
-  return value
-}
 
 /** Read the optional role argument. */
 function optionalSourceRole(value: unknown): 'lead' | 'sidekick' | undefined {
@@ -546,48 +474,6 @@ function optionalStatus(value: unknown): 'pending' | 'success' | 'failure' | 'ca
   }
   return value as typeof allowed[number]
 }
-/** The Lead-only batch acceptance tool. */
-function batchAcceptTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
-  return defineTool({
-    name: COLLAB_BATCH_ACCEPT_TOOL,
-    description: 'Accept the batch that is awaiting review. Acceptance ends that Sidekick logical identity; the next delegation always creates a new one.',
-    parameters: {
-      batchId: { type: 'string', required: true, description: 'Batch awaiting review.' },
-      note: { type: 'string', description: 'Optional acceptance note retained with the durable acceptance record.' },
-      repairFacts: { type: 'string', description: 'Facts of a small repair the Lead performed itself after reviewing the report. Recorded as a separate Lead repair supplement, never as a rewrite of the Sidekick continuation.' },
-      repairEvidenceRefs: { type: 'array', items: { type: 'string' }, description: 'Raw tool evidence references backing the recorded repair facts.' },
-      repairBaseContinuationRef: { type: 'string', description: 'Continuation reference the repair refines; required for a later continue assembly to pick it up.' },
-    },
-    output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: { batchId: { type: 'string', required: true }, status: { type: 'string', required: true } },
-      },
-      render: (_args, value) => [{ type: 'text', text: 'batch ' + value.batchId + ' ' + value.status }],
-    },
-    async execute(args, exec) {
-      const actor = service.actorOf(requireAgent(exec), declaredRole)
-      const facts = optionalString(args.repairFacts, 'repairFacts')
-      const evidenceRefs = optionalRefs(args.repairEvidenceRefs)
-      const baseContinuationRef = optionalString(args.repairBaseContinuationRef, 'repairBaseContinuationRef')
-      const repairSupplement: RepairSupplementSubmission | undefined = facts === undefined
-        ? undefined
-        : {
-            facts,
-            ...evidenceRefs === undefined ? {} : { evidenceRefs },
-            ...baseContinuationRef === undefined ? {} : { baseContinuationRef },
-          }
-      const input = {
-        batchId: requiredString(args.batchId, 'batchId'),
-        ...args.note === undefined ? {} : { note: args.note },
-        ...repairSupplement === undefined ? {} : { repairSupplement },
-      }
-      return service.acceptBatch(actor, input)
-    },
-  })
-}
-
 /** The Lead-only batch abandonment tool. */
 function batchAbandonTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({

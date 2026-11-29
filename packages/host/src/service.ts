@@ -41,11 +41,15 @@ import {
   assertRoutingConfig,
   brandAs,
   type ActivationId,
+  type BatchDefineInput,
+  type BatchDefineOutput,
   type CollabBatchAbandonInput,
   type CollabBatchAbandonOutput,
   type CollabBatchAcceptInput,
   type CollabBatchAcceptOutput,
   type CollabCommunicateInput,
+  type CollabGlobalAcceptInput,
+  type CollabGlobalAcceptOutput,
   type CollabCommunicateOutput,
   type CollabHandoffInput,
   type CollabHandoffOutput,
@@ -68,9 +72,14 @@ import {
   type ModelRoute,
   type NativeSessionId,
   type OperationKey,
+  type PlanGetInput,
+  type PlanGetOutput,
+  type PlanSetInput,
+  type PlanSetOutput,
+  type TaskProgressInput,
+  type TaskProgressOutput,
   type ToolEvidenceQueryInput,
   type ToolEvidenceQueryOutput,
-  type ToolEvidenceRecord,
   type ToolEvidenceSearchInput,
   type ToolEvidenceSearchOutput,
 } from '@dsh-fusion-mode/contracts'
@@ -527,9 +536,74 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param input - validated arguments.
    * @returns the decision outcome.
    */
-  acceptBatch(actor: TrustedActor, input: CollabBatchAcceptInput): CollabBatchAcceptOutput {
-    const outcome = this.requireCoordinator().acceptBatch({ actor, input })
-    return { batchId: String(outcome.batchId), status: 'accepted' }
+  acceptBatch(actor: TrustedActor, input: CollabBatchAcceptInput, operationKey: OperationKey, payloadHash: string): CollabBatchAcceptOutput {
+    const outcome = this.requireCoordinator().acceptBatch({ actor, input, operationKey, payloadHash })
+    return {
+      batchId: String(outcome.batchId),
+      status: outcome.status,
+      verdict: outcome.verdict ?? 'pass',
+      acceptanceId: outcome.acceptanceId ?? '',
+      failedCriteria: outcome.failedCriteria ?? [],
+      unverifiedCriteria: outcome.unverifiedCriteria ?? [],
+    }
+  }
+
+  /**
+   * Record the formal whole-task acceptance conclusion.
+   * @param actor - trusted Lead actor.
+   * @param input - validated arguments.
+   * @param operationKey - stable identity of the native call occurrence.
+   * @param payloadHash - hash of the complete payload.
+   * @returns the recorded conclusion.
+   */
+  globalAccept(actor: TrustedActor, input: CollabGlobalAcceptInput, operationKey: OperationKey, payloadHash: string): CollabGlobalAcceptOutput {
+    return this.requireCoordinator().globalAccept({ actor, input, operationKey, payloadHash })
+  }
+
+  /**
+   * Read the Global Plan and one delegation snapshot.
+   * @param actor - trusted caller.
+   * @param input - validated arguments.
+   * @returns the plan and batch projection.
+   */
+  planGet(actor: TrustedActor, input: PlanGetInput): PlanGetOutput {
+    return this.requireCoordinator().planGet({ actor, input })
+  }
+
+  /**
+   * Create or revise the Global Plan of the active user task.
+   * @param actor - trusted Lead actor.
+   * @param input - validated arguments.
+   * @param operationKey - stable identity of the native call occurrence.
+   * @param payloadHash - hash of the complete payload.
+   * @returns the written plan revision.
+   */
+  planSet(actor: TrustedActor, input: PlanSetInput, operationKey: OperationKey, payloadHash: string): PlanSetOutput {
+    return this.requireCoordinator().planSet({ actor, input, operationKey, payloadHash })
+  }
+
+  /**
+   * Define or revise one batch without starting a Sidekick.
+   * @param actor - trusted Lead actor.
+   * @param input - validated arguments.
+   * @param operationKey - stable identity of the native call occurrence.
+   * @param payloadHash - hash of the complete payload.
+   * @returns the written batch revision.
+   */
+  batchDefine(actor: TrustedActor, input: BatchDefineInput, operationKey: OperationKey, payloadHash: string): BatchDefineOutput {
+    return this.requireCoordinator().batchDefine({ actor, input, operationKey, payloadHash })
+  }
+
+  /**
+   * Record one legal task-progress transition.
+   * @param actor - trusted actor of either role.
+   * @param input - validated arguments.
+   * @param operationKey - stable identity of the native call occurrence.
+   * @param payloadHash - hash of the complete payload.
+   * @returns the updated task status.
+   */
+  taskProgress(actor: TrustedActor, input: TaskProgressInput, operationKey: OperationKey, payloadHash: string): TaskProgressOutput {
+    return this.requireCoordinator().taskProgress({ actor, input, operationKey, payloadHash })
   }
 
   /**
@@ -710,6 +784,50 @@ export default class DshFusionModeService extends Service implements FusionModeR
           activity: this.activityOf(String(binding.nativeSessionId), pending),
         })),
     ]
+    const userTaskId = snapshot.collaboration?.activeUserTaskId ?? null
+    const plan = userTaskId === null ? undefined : snapshot.plans.find(candidate => String(candidate.userTaskId) === String(userTaskId))
+    const planTasks = plan === undefined ? [] : snapshot.planTasks.filter(task => task.planId === plan.planId)
+    const planView = plan === undefined
+      ? null
+      : {
+          planId: plan.planId,
+          revision: plan.revision,
+          objective: plan.objective,
+          status: plan.status,
+          criteria: plan.criteria.map(criterion => ({ criterionId: criterion.criterionId, description: criterion.description, required: criterion.required })),
+          tasks: planTasks.map(task => ({
+            taskId: String(task.planTaskId),
+            title: task.title,
+            assignee: task.assignee,
+            status: task.status,
+            revision: task.revision,
+          })),
+        }
+    const batch = snapshot.collaboration?.activeBatchId === null || snapshot.collaboration?.activeBatchId === undefined
+      ? [...snapshot.batches].reverse().find(candidate => userTaskId === null || String(candidate.userTaskId) === String(userTaskId))
+      : snapshot.batches.find(candidate => String(candidate.batchId) === String(snapshot.collaboration?.activeBatchId))
+    const batchView = batch === undefined
+      ? null
+      : {
+          batchId: String(batch.batchId),
+          revision: batch.revision,
+          status: batch.status,
+          objective: batch.objective,
+          taskIds: batch.taskIds.map(String),
+          sidekickSessionId: batch.sidekickSessionId === null ? null : String(batch.sidekickSessionId),
+        }
+    const acceptance = (userTaskId === null ? [] : snapshot.acceptances.filter(record => String(record.userTaskId) === String(userTaskId)))
+      .slice(-5)
+      .reverse()
+      .map(record => ({
+        acceptanceId: record.acceptanceId,
+        kind: record.kind,
+        batchId: record.batchId === null ? null : String(record.batchId),
+        verdict: record.verdict,
+        failedCriteria: record.criteria.filter(criterion => criterion.result === 'fail').map(criterion => criterion.criterionId),
+        unverifiedCriteria: record.criteria.filter(criterion => criterion.result === 'unverified').map(criterion => criterion.criterionId),
+        createdAt: record.createdAt,
+      }))
     return {
       schemaVersion: 1,
       leadSessionId,
@@ -717,6 +835,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       stopRequested: authority?.stopRequested ?? snapshot.collaboration?.stopRequested ?? false,
       phase: authority?.phase ?? 'idle',
       roles,
+      plan: { userTaskId: userTaskId === null ? null : String(userTaskId), plan: planView, batch: batchView, acceptance },
     }
   }
 
@@ -1465,6 +1584,7 @@ function startPromptOf(plan: ActivationStartPlan): string {
   }
   const batchLine = plan.batchId === null ? null : 'Batch: ' + String(plan.batchId)
   if (batchLine !== null) lines.push('', batchLine)
+  if (plan.batchBrief !== null) lines.push('', plan.batchBrief)
   return lines.join('\n')
 }
 

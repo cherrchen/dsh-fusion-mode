@@ -22,12 +22,17 @@ import type {
   ArtifactRecord,
   ApprovalRequestMetadata,
   AuditEventRecord,
+  BatchDefinitionKind,
   BatchRecord,
+  BatchRevisionRecord,
   BatchStatus,
+  BatchTaskRecord,
+  BatchTaskSnapshot,
   CollaborationRecord,
   CommunicationRecord,
   ContinuationRecord,
   ContinuationState,
+  CriterionRecord,
   EffectRecord,
   EffectState,
   EffectType,
@@ -44,12 +49,15 @@ import type {
   LeadSessionId,
   ModelRoute,
   NativeSessionId,
+  OperationKey,
+  PlanRevisionRecord,
   PlanStatus,
   PlanTaskRecord,
   PlanTaskStatus,
   RepairSupplementRecord,
   RoleBindingRecord,
   RoleLifecycle,
+  TaskProgressRecord,
   ToolEvidenceRecord,
   UserTaskId,
   UserTaskRecord,
@@ -277,16 +285,50 @@ function batchOf(row: Row): BatchRecord {
     leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
     batchId: brandAs<'BatchId'>(text(row, 'batch_id')),
     userTaskId: brandAs<'UserTaskId'>(text(row, 'user_task_id')),
+    planId: maybeText(row, 'plan_id'),
     planRevision: integer(row, 'plan_revision'),
     revision: integer(row, 'revision'),
     objective: text(row, 'objective'),
     constraints: json<readonly string[]>(row, 'constraints_json'),
-    criteria: json<readonly unknown[]>(row, 'criteria_json'),
+    criteria: json<readonly CriterionRecord[]>(row, 'criteria_json'),
     taskIds: json<readonly string[]>(row, 'task_ids_json') as BatchRecord['taskIds'],
     sidekickSessionId: maybeText(row, 'sidekick_session_id') as NativeSessionId | null,
     status: text(row, 'status') as BatchStatus,
+    definitionKind: text(row, 'definition_kind') as BatchDefinitionKind,
+    reason: maybeText(row, 'reason'),
     createdAt: text(row, 'created_at'),
     updatedAt: text(row, 'updated_at'),
+  }
+}
+
+/** Map one immutable batch-revision snapshot row. */
+function batchRevisionOf(row: Row): BatchRevisionRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    batchId: brandAs<'BatchId'>(text(row, 'batch_id')),
+    userTaskId: brandAs<'UserTaskId'>(text(row, 'user_task_id')),
+    planId: maybeText(row, 'plan_id'),
+    planRevision: integer(row, 'plan_revision'),
+    revision: integer(row, 'revision'),
+    objective: text(row, 'objective'),
+    constraints: json<readonly string[]>(row, 'constraints_json'),
+    criteria: json<readonly CriterionRecord[]>(row, 'criteria_json'),
+    tasks: json<readonly BatchTaskSnapshot[]>(row, 'tasks_json'),
+    reason: maybeText(row, 'reason'),
+    operationKey: maybeText(row, 'operation_key') as OperationKey | null,
+    payloadHash: maybeText(row, 'payload_hash'),
+    createdAt: text(row, 'created_at'),
+  }
+}
+
+/** Map one batch–task relation row. */
+function batchTaskOf(row: Row): BatchTaskRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    batchId: brandAs<'BatchId'>(text(row, 'batch_id')),
+    planTaskId: brandAs<'PlanTaskId'>(text(row, 'plan_task_id')),
+    position: integer(row, 'position'),
+    snapshot: json<BatchTaskSnapshot>(row, 'snapshot_json'),
   }
 }
 
@@ -312,9 +354,30 @@ function planOf(row: Row): GlobalPlanRecord {
     revision: integer(row, 'revision'),
     objective: text(row, 'objective'),
     constraints: json<readonly string[]>(row, 'constraints_json'),
-    criteria: json<readonly unknown[]>(row, 'criteria_json'),
+    criteria: json<readonly CriterionRecord[]>(row, 'criteria_json'),
     status: text(row, 'status') as PlanStatus,
+    reason: maybeText(row, 'reason'),
+    createdAt: text(row, 'created_at'),
     updatedAt: text(row, 'updated_at'),
+  }
+}
+
+/** Map one immutable plan-revision snapshot row. */
+function planRevisionOf(row: Row): PlanRevisionRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    planId: text(row, 'plan_id'),
+    userTaskId: brandAs<'UserTaskId'>(text(row, 'user_task_id')),
+    revision: integer(row, 'revision'),
+    objective: text(row, 'objective'),
+    constraints: json<readonly string[]>(row, 'constraints_json'),
+    criteria: json<readonly CriterionRecord[]>(row, 'criteria_json'),
+    tasks: json<readonly BatchTaskSnapshot[]>(row, 'tasks_json'),
+    status: text(row, 'status') as PlanStatus,
+    reason: maybeText(row, 'reason'),
+    operationKey: maybeText(row, 'operation_key') as OperationKey | null,
+    payloadHash: maybeText(row, 'payload_hash'),
+    createdAt: text(row, 'created_at'),
   }
 }
 
@@ -329,8 +392,32 @@ function planTaskOf(row: Row): PlanTaskRecord {
     description: text(row, 'description'),
     assignee: text(row, 'assignee') as PlanTaskRecord['assignee'],
     dependsOn: json<readonly string[]>(row, 'depends_on_json') as PlanTaskRecord['dependsOn'],
-    criteria: json<readonly unknown[]>(row, 'criteria_json'),
+    criteria: json<readonly CriterionRecord[]>(row, 'criteria_json'),
     status: text(row, 'status') as PlanTaskStatus,
+    revision: integer(row, 'revision'),
+    position: integer(row, 'position'),
+    supersededBy: maybeText(row, 'superseded_by') as PlanTaskRecord['supersededBy'],
+    updatedAt: text(row, 'updated_at'),
+  }
+}
+
+/** Map one task-progress transition row. */
+function taskProgressOf(row: Row): TaskProgressRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    operationKey: brandAs<'OperationKey'>(text(row, 'operation_key')),
+    planId: text(row, 'plan_id'),
+    planTaskId: brandAs<'PlanTaskId'>(text(row, 'plan_task_id')),
+    batchId: maybeText(row, 'batch_id') as TaskProgressRecord['batchId'],
+    fromStatus: text(row, 'from_status') as PlanTaskStatus,
+    toStatus: text(row, 'to_status') as PlanTaskStatus,
+    actorSessionId: brandAs<'NativeSessionId'>(text(row, 'actor_session_id')),
+    actorRole: text(row, 'actor_role') as FusionRole,
+    note: maybeText(row, 'note'),
+    evidenceRefs: json<readonly string[]>(row, 'evidence_refs_json'),
+    batchRevision: row.batch_revision === null || row.batch_revision === undefined ? null : Number(row.batch_revision),
+    payloadHash: text(row, 'payload_hash'),
+    createdAt: text(row, 'created_at'),
   }
 }
 
@@ -339,11 +426,19 @@ function acceptanceOf(row: Row): AcceptanceRecord {
   return {
     leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
     acceptanceId: text(row, 'acceptance_id'),
+    kind: text(row, 'kind') as AcceptanceRecord['kind'],
     userTaskId: brandAs<'UserTaskId'>(text(row, 'user_task_id')),
     batchId: maybeText(row, 'batch_id') as BatchRecord['batchId'] | null,
+    planId: maybeText(row, 'plan_id'),
+    planRevision: row.plan_revision === null || row.plan_revision === undefined ? null : Number(row.plan_revision),
+    batchRevision: row.batch_revision === null || row.batch_revision === undefined ? null : Number(row.batch_revision),
     revision: integer(row, 'revision'),
     verdict: text(row, 'verdict') as AcceptanceRecord['verdict'],
-    criteria: json<readonly unknown[]>(row, 'criteria_json'),
+    criteria: json<readonly AcceptanceRecord['criteria'][number][]>(row, 'criteria_json'),
+    note: maybeText(row, 'note'),
+    summary: maybeText(row, 'summary'),
+    operationKey: maybeText(row, 'operation_key') as OperationKey | null,
+    payloadHash: maybeText(row, 'payload_hash'),
     sourceSessionId: brandAs<'NativeSessionId'>(text(row, 'source_session_id')),
     createdAt: text(row, 'created_at'),
   }
@@ -382,6 +477,10 @@ function repairOf(row: Row): RepairSupplementRecord {
     evidenceRefs: json<readonly string[]>(row, 'evidence_refs_json'),
     baseContinuationVersion: row.base_continuation_version === null || row.base_continuation_version === undefined ? null : Number(row.base_continuation_version),
     operationKey: maybeText(row, 'operation_key') as RepairSupplementRecord['operationKey'],
+    payloadHash: maybeText(row, 'payload_hash'),
+    baseBatchId: maybeText(row, 'base_batch_id') as RepairSupplementRecord['baseBatchId'],
+    baseUserTaskId: maybeText(row, 'base_user_task_id') as RepairSupplementRecord['baseUserTaskId'],
+    baseSourceSessionId: maybeText(row, 'base_source_session_id') as RepairSupplementRecord['baseSourceSessionId'],
     scopeTag: text(row, 'scope_tag'),
     factsBytes: integer(row, 'facts_bytes'),
     createdAt: text(row, 'created_at'),
@@ -735,10 +834,34 @@ export class FusionStore {
     return rows.map(planTaskOf)
   }
 
-  /** Read one domain's acceptances. */
+  /** Read one domain's acceptances in creation order. */
   listAcceptances(leadSessionId: LeadSessionId): readonly AcceptanceRecord[] {
-    const rows = this.database.prepare('SELECT * FROM acceptances WHERE lead_session_id = ?').all(leadSessionId) as Row[]
+    const rows = this.database.prepare('SELECT * FROM acceptances WHERE lead_session_id = ? ORDER BY created_at ASC, acceptance_id ASC').all(leadSessionId) as Row[]
     return rows.map(acceptanceOf)
+  }
+
+  /** Read one domain's plan-revision snapshots of one plan. */
+  listPlanRevisions(leadSessionId: LeadSessionId, planId: string): readonly PlanRevisionRecord[] {
+    const rows = this.database.prepare('SELECT * FROM plan_revisions WHERE lead_session_id = ? AND plan_id = ? ORDER BY revision ASC').all(leadSessionId, planId) as Row[]
+    return rows.map(planRevisionOf)
+  }
+
+  /** Read one domain's batch-revision snapshots of one batch. */
+  listBatchRevisions(leadSessionId: LeadSessionId, batchId: string): readonly BatchRevisionRecord[] {
+    const rows = this.database.prepare('SELECT * FROM batch_revisions WHERE lead_session_id = ? AND batch_id = ? ORDER BY revision ASC').all(leadSessionId, batchId) as Row[]
+    return rows.map(batchRevisionOf)
+  }
+
+  /** Read one domain's batch–task relations of one batch in presentation order. */
+  listBatchTasks(leadSessionId: LeadSessionId, batchId: string): readonly BatchTaskRecord[] {
+    const rows = this.database.prepare('SELECT * FROM batch_tasks WHERE lead_session_id = ? AND batch_id = ? ORDER BY position ASC').all(leadSessionId, batchId) as Row[]
+    return rows.map(batchTaskOf)
+  }
+
+  /** Read one domain's recorded task-progress transitions. */
+  listTaskProgress(leadSessionId: LeadSessionId): readonly TaskProgressRecord[] {
+    const rows = this.database.prepare('SELECT * FROM task_progress WHERE lead_session_id = ? ORDER BY created_at ASC, operation_key ASC').all(leadSessionId) as Row[]
+    return rows.map(taskProgressOf)
   }
 
   /** Read one domain's approval metadata. */
@@ -980,6 +1103,102 @@ export class FusionTransaction {
   batch(batchId: string): BatchRecord | undefined {
     const row = this.database.prepare('SELECT * FROM batches WHERE lead_session_id = ? AND batch_id = ?').get(this.leadSessionId, batchId) as Row | undefined
     return row === undefined ? undefined : batchOf(row)
+  }
+
+  /** Read one plan inside the transaction. */
+  plan(planId: string): GlobalPlanRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM plans WHERE lead_session_id = ? AND plan_id = ?').get(this.leadSessionId, planId) as Row | undefined
+    return row === undefined ? undefined : planOf(row)
+  }
+
+  /** Read the plan of one user task inside the transaction. */
+  planOfUserTask(userTaskId: string): GlobalPlanRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM plans WHERE lead_session_id = ? AND user_task_id = ?').get(this.leadSessionId, userTaskId) as Row | undefined
+    return row === undefined ? undefined : planOf(row)
+  }
+
+  /** Read the plans of one domain inside the transaction. */
+  plans(): readonly GlobalPlanRecord[] {
+    const rows = this.database.prepare('SELECT * FROM plans WHERE lead_session_id = ? ORDER BY updated_at ASC').all(this.leadSessionId) as Row[]
+    return rows.map(planOf)
+  }
+
+  /** Read one plan task inside the transaction. */
+  planTask(planId: string, planTaskId: string): PlanTaskRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM plan_tasks WHERE lead_session_id = ? AND plan_id = ? AND plan_task_id = ?').get(this.leadSessionId, planId, planTaskId) as Row | undefined
+    return row === undefined ? undefined : planTaskOf(row)
+  }
+
+  /** Read the tasks of one plan inside the transaction. */
+  planTasksOf(planId: string): readonly PlanTaskRecord[] {
+    const rows = this.database.prepare('SELECT * FROM plan_tasks WHERE lead_session_id = ? AND plan_id = ? ORDER BY position ASC, rowid ASC').all(this.leadSessionId, planId) as Row[]
+    return rows.map(planTaskOf)
+  }
+
+  /** Read one plan revision snapshot inside the transaction. */
+  planRevision(planId: string, revision: number): PlanRevisionRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM plan_revisions WHERE lead_session_id = ? AND plan_id = ? AND revision = ?').get(this.leadSessionId, planId, revision) as Row | undefined
+    return row === undefined ? undefined : planRevisionOf(row)
+  }
+
+  /** Read the plan revision written by one native operation, if any. */
+  planRevisionByOperationKey(operationKey: string): PlanRevisionRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM plan_revisions WHERE lead_session_id = ? AND operation_key = ?').get(this.leadSessionId, operationKey) as Row | undefined
+    return row === undefined ? undefined : planRevisionOf(row)
+  }
+
+  /** Read one batch revision snapshot inside the transaction. */
+  batchRevision(batchId: string, revision: number): BatchRevisionRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM batch_revisions WHERE lead_session_id = ? AND batch_id = ? AND revision = ?').get(this.leadSessionId, batchId, revision) as Row | undefined
+    return row === undefined ? undefined : batchRevisionOf(row)
+  }
+
+  /** Read the batch revision written by one native operation, if any. */
+  batchRevisionByOperationKey(operationKey: string): BatchRevisionRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM batch_revisions WHERE lead_session_id = ? AND operation_key = ?').get(this.leadSessionId, operationKey) as Row | undefined
+    return row === undefined ? undefined : batchRevisionOf(row)
+  }
+
+  /** Read the batch–task relations of one batch inside the transaction. */
+  batchTasks(batchId: string): readonly BatchTaskRecord[] {
+    const rows = this.database.prepare('SELECT * FROM batch_tasks WHERE lead_session_id = ? AND batch_id = ? ORDER BY position ASC').all(this.leadSessionId, batchId) as Row[]
+    return rows.map(batchTaskOf)
+  }
+
+  /** Read the recorded progress transition of one native operation, if any. */
+  taskProgressByOperationKey(operationKey: string): TaskProgressRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM task_progress WHERE lead_session_id = ? AND operation_key = ?').get(this.leadSessionId, operationKey) as Row | undefined
+    return row === undefined ? undefined : taskProgressOf(row)
+  }
+
+  /** Read the recorded progress transitions of one task, newest last. */
+  taskProgressOf(planId: string, planTaskId: string): readonly TaskProgressRecord[] {
+    const rows = this.database.prepare('SELECT * FROM task_progress WHERE lead_session_id = ? AND plan_id = ? AND plan_task_id = ? ORDER BY created_at ASC, operation_key ASC').all(this.leadSessionId, planId, planTaskId) as Row[]
+    return rows.map(taskProgressOf)
+  }
+
+  /** Read one acceptance conclusion inside the transaction. */
+  acceptance(acceptanceId: string): AcceptanceRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM acceptances WHERE lead_session_id = ? AND acceptance_id = ?').get(this.leadSessionId, acceptanceId) as Row | undefined
+    return row === undefined ? undefined : acceptanceOf(row)
+  }
+
+  /** Read the acceptance conclusion written by one native operation, if any. */
+  acceptanceByOperationKey(operationKey: string): AcceptanceRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM acceptances WHERE lead_session_id = ? AND operation_key = ?').get(this.leadSessionId, operationKey) as Row | undefined
+    return row === undefined ? undefined : acceptanceOf(row)
+  }
+
+  /** Read the acceptances of one user task inside the transaction. */
+  acceptancesOfUserTask(userTaskId: string): readonly AcceptanceRecord[] {
+    const rows = this.database.prepare('SELECT * FROM acceptances WHERE lead_session_id = ? AND user_task_id = ? ORDER BY created_at ASC, acceptance_id ASC').all(this.leadSessionId, userTaskId) as Row[]
+    return rows.map(acceptanceOf)
+  }
+
+  /** Read the acceptance conclusions of one batch inside the transaction. */
+  acceptancesOfBatch(batchId: string): readonly AcceptanceRecord[] {
+    const rows = this.database.prepare('SELECT * FROM acceptances WHERE lead_session_id = ? AND batch_id = ? ORDER BY created_at ASC, acceptance_id ASC').all(this.leadSessionId, batchId) as Row[]
+    return rows.map(acceptanceOf)
   }
 
   /** Read one user task inside the transaction. */
@@ -1525,6 +1744,7 @@ export class FusionTransaction {
       lead_session_id: record.leadSessionId,
       batch_id: record.batchId,
       user_task_id: record.userTaskId,
+      plan_id: orNull(record.planId),
       plan_revision: record.planRevision,
       revision: record.revision,
       objective: record.objective,
@@ -1533,8 +1753,70 @@ export class FusionTransaction {
       task_ids_json: jsonText(record.taskIds),
       sidekick_session_id: orNull(record.sidekickSessionId),
       status: record.status,
+      definition_kind: record.definitionKind,
+      reason: orNull(record.reason),
       created_at: record.createdAt,
       updated_at: record.updatedAt,
+    })
+  }
+
+  /** Replace one batch's contract fields after a legal batch revision. */
+  updateBatchContract(record: BatchRecord): void {
+    this.update('batches', { lead_session_id: this.leadSessionId, batch_id: String(record.batchId) }, {
+      plan_id: orNull(record.planId),
+      plan_revision: record.planRevision,
+      revision: record.revision,
+      objective: record.objective,
+      constraints_json: jsonText(record.constraints),
+      criteria_json: jsonText(record.criteria),
+      task_ids_json: jsonText(record.taskIds),
+      reason: orNull(record.reason),
+      updated_at: record.updatedAt,
+    })
+  }
+
+  /** Insert one immutable batch-revision snapshot. */
+  insertBatchRevision(record: BatchRevisionRecord): void {
+    this.insert('batch_revisions', {
+      lead_session_id: record.leadSessionId,
+      batch_id: record.batchId,
+      user_task_id: record.userTaskId,
+      plan_id: orNull(record.planId),
+      plan_revision: record.planRevision,
+      revision: record.revision,
+      objective: record.objective,
+      constraints_json: jsonText(record.constraints),
+      criteria_json: jsonText(record.criteria),
+      tasks_json: jsonText(record.tasks),
+      reason: orNull(record.reason),
+      operation_key: orNull(record.operationKey),
+      payload_hash: orNull(record.payloadHash),
+      created_at: record.createdAt,
+    })
+  }
+
+  /** Insert one batch–task relation. */
+  insertBatchTask(record: BatchTaskRecord): void {
+    this.insert('batch_tasks', {
+      lead_session_id: record.leadSessionId,
+      batch_id: record.batchId,
+      plan_task_id: record.planTaskId,
+      position: record.position,
+      snapshot_json: jsonText(record.snapshot),
+    })
+  }
+
+  /** Drop every batch–task relation of one batch before a legal revision rewrites them. */
+  deleteBatchTasks(batchId: string): void {
+    this.database.prepare('DELETE FROM batch_tasks WHERE lead_session_id = ? AND batch_id = ?').run(this.leadSessionId, batchId)
+  }
+
+  /** Bind the reserved Sidekick Session of one batch and move it to delegating. */
+  updateBatchAssignment(batchId: string, sidekickSessionId: NativeSessionId, status: BatchStatus, updatedAt: string): void {
+    this.update('batches', { lead_session_id: this.leadSessionId, batch_id: batchId }, {
+      sidekick_session_id: sidekickSessionId,
+      status,
+      updated_at: updatedAt,
     })
   }
 
@@ -1552,7 +1834,7 @@ export class FusionTransaction {
     })
   }
 
-  /** Insert one Global Plan (contract groundwork for M5). */
+  /** Insert one Global Plan. */
   insertPlan(record: GlobalPlanRecord): void {
     this.insert('plans', {
       lead_session_id: record.leadSessionId,
@@ -1560,12 +1842,53 @@ export class FusionTransaction {
       user_task_id: record.userTaskId,
       revision: record.revision,
       objective: record.objective,
-      constraints_json: jsonText(record.constraints),      status: record.status,
+      constraints_json: jsonText(record.constraints),
+      criteria_json: jsonText(record.criteria),
+      status: record.status,
+      reason: orNull(record.reason),
+      created_at: record.createdAt,
       updated_at: record.updatedAt,
     })
   }
 
-  /** Insert one plan task (contract groundwork for M5). */
+  /** Update one Global Plan's current content revision. */
+  updatePlan(record: GlobalPlanRecord): void {
+    this.update('plans', { lead_session_id: this.leadSessionId, plan_id: record.planId }, {
+      revision: record.revision,
+      objective: record.objective,
+      constraints_json: jsonText(record.constraints),
+      criteria_json: jsonText(record.criteria),
+      status: record.status,
+      reason: orNull(record.reason),
+      updated_at: record.updatedAt,
+    })
+  }
+
+  /** Update only one plan's status. */
+  updatePlanStatus(planId: string, status: PlanStatus, updatedAt: string): void {
+    this.update('plans', { lead_session_id: this.leadSessionId, plan_id: planId }, { status, updated_at: updatedAt })
+  }
+
+  /** Insert one immutable plan-revision snapshot. */
+  insertPlanRevision(record: PlanRevisionRecord): void {
+    this.insert('plan_revisions', {
+      lead_session_id: record.leadSessionId,
+      plan_id: record.planId,
+      user_task_id: record.userTaskId,
+      revision: record.revision,
+      objective: record.objective,
+      constraints_json: jsonText(record.constraints),
+      criteria_json: jsonText(record.criteria),
+      tasks_json: jsonText(record.tasks),
+      status: record.status,
+      reason: orNull(record.reason),
+      operation_key: orNull(record.operationKey),
+      payload_hash: orNull(record.payloadHash),
+      created_at: record.createdAt,
+    })
+  }
+
+  /** Insert one plan task. */
   insertPlanTask(record: PlanTaskRecord): void {
     this.insert('plan_tasks', {
       lead_session_id: record.leadSessionId,
@@ -1578,20 +1901,73 @@ export class FusionTransaction {
       depends_on_json: jsonText(record.dependsOn),
       criteria_json: jsonText(record.criteria),
       status: record.status,
+      revision: record.revision,
+      position: record.position,
+      superseded_by: orNull(record.supersededBy),
+      updated_at: record.updatedAt,
     })
   }
 
-  /** Insert one acceptance conclusion (contract groundwork for M5). */
+  /** Update one plan task's content and status. */
+  updatePlanTask(record: PlanTaskRecord): void {
+    this.update('plan_tasks', { lead_session_id: this.leadSessionId, plan_id: record.planId, plan_task_id: String(record.planTaskId) }, {
+      title: record.title,
+      description: record.description,
+      assignee: record.assignee,
+      depends_on_json: jsonText(record.dependsOn),
+      criteria_json: jsonText(record.criteria),
+      status: record.status,
+      revision: record.revision,
+      position: record.position,
+      superseded_by: orNull(record.supersededBy),
+      updated_at: record.updatedAt,
+    })
+  }
+
+  /** Update only one plan task's status and revision. */
+  updatePlanTaskStatus(planId: string, planTaskId: string, status: PlanTaskStatus, revision: number, updatedAt: string): void {
+    this.update('plan_tasks', { lead_session_id: this.leadSessionId, plan_id: planId, plan_task_id: planTaskId }, { status, revision, updated_at: updatedAt })
+  }
+
+  /** Insert one acceptance conclusion. */
   insertAcceptance(record: AcceptanceRecord): void {
     this.insert('acceptances', {
       lead_session_id: record.leadSessionId,
       acceptance_id: record.acceptanceId,
+      kind: record.kind,
       user_task_id: record.userTaskId,
       batch_id: orNull(record.batchId),
+      plan_id: orNull(record.planId),
+      plan_revision: record.planRevision,
+      batch_revision: record.batchRevision,
       revision: record.revision,
       verdict: record.verdict,
       criteria_json: jsonText(record.criteria),
+      note: orNull(record.note),
+      summary: orNull(record.summary),
+      operation_key: orNull(record.operationKey),
+      payload_hash: orNull(record.payloadHash),
       source_session_id: record.sourceSessionId,
+      created_at: record.createdAt,
+    })
+  }
+
+  /** Insert one recorded task-progress transition. */
+  insertTaskProgress(record: TaskProgressRecord): void {
+    this.insert('task_progress', {
+      lead_session_id: record.leadSessionId,
+      operation_key: record.operationKey,
+      plan_id: record.planId,
+      plan_task_id: record.planTaskId,
+      batch_id: orNull(record.batchId),
+      from_status: record.fromStatus,
+      to_status: record.toStatus,
+      actor_session_id: record.actorSessionId,
+      actor_role: record.actorRole,
+      note: orNull(record.note),
+      evidence_refs_json: jsonText(record.evidenceRefs),
+      batch_revision: record.batchRevision,
+      payload_hash: record.payloadHash,
       created_at: record.createdAt,
     })
   }
@@ -1629,6 +2005,10 @@ export class FusionTransaction {
       evidence_refs_json: jsonText(record.evidenceRefs),
       base_continuation_version: record.baseContinuationVersion,
       operation_key: orNull(record.operationKey),
+      payload_hash: orNull(record.payloadHash),
+      base_batch_id: orNull(record.baseBatchId),
+      base_user_task_id: orNull(record.baseUserTaskId),
+      base_source_session_id: orNull(record.baseSourceSessionId),
       scope_tag: record.scopeTag,
       facts_bytes: record.factsBytes,
       created_at: record.createdAt,

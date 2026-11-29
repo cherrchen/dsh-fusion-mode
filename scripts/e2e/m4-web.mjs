@@ -182,7 +182,7 @@ const sidekickOne = [
   "})",
 ].join('\n')
 const leadAcceptContinue = [
-  "await tools.collab_batch_accept({ batchId: '{{batchId}}', note: 'M4 batch one accepted' })",
+  "await tools.collab_batch_accept({ batchId: '{{batchId}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the first batch was verified with real evidence' }], note: 'M4 batch one accepted' })",
   "return await tools.collab_handoff({ kind: 'delegate', strategy: 'continue', continuationRef: '{{continuationRef}}', message: '" + DELEGATE_TWO + "' })",
 ].join('\n')
 const sidekickTwo = [
@@ -190,7 +190,7 @@ const sidekickTwo = [
   "return await tools.collab_handoff({ kind: 'complete', message: '" + COMPLETE_TWO + " (' + readBack.totalLines + ' line(s))' })",
 ].join('\n')
 const leadAcceptTwo = [
-  "await tools.collab_batch_accept({ batchId: '{{batchId}}', note: 'M4 batch two accepted' })",
+  "await tools.collab_batch_accept({ batchId: '{{batchId}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the second batch was verified with real evidence' }], note: 'M4 batch two accepted' })",
   "return await tools.collab_task_complete({ summary: 'M4 delivered: two batches with a published continuation' })",
 ].join('\n')
 

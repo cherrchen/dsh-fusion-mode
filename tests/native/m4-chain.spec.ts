@@ -113,7 +113,7 @@ describe('M4 communication, evidence and continuation chain (E2)', () => {
       const ref = continuationRefOf(request)
       const batchId = batchIdOf(request)
       return runCode([
-        "await tools.collab_batch_accept({ batchId: '" + batchId + "', repairFacts: '" + REPAIR_CANARY + "', repairBaseContinuationRef: '" + ref + "' })",
+        "await tools.collab_batch_accept({ batchId: '" + batchId + "', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the batch was verified with the recorded evidence' }], repairFacts: '" + REPAIR_CANARY + "', repairBaseContinuationRef: '" + ref + "' })",
         "return await tools.collab_handoff({ kind: 'delegate', strategy: 'continue', continuationRef: '" + ref + "', message: 'batch two objective' })",
       ].join('\n'), 'accept-continue')
     }) as unknown as ScriptStep
@@ -161,7 +161,7 @@ describe('M4 communication, evidence and continuation chain (E2)', () => {
     const leadAcceptFresh = ((request: unknown): ReturnType<typeof textResponse> => {
       const batchId = batchIdOf(request)
       return runCode([
-        "await tools.collab_batch_accept({ batchId: '" + batchId + "', repairFacts: '" + REPAIR_CANARY + "' })",
+        "await tools.collab_batch_accept({ batchId: '" + batchId + "', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the batch was verified with the recorded evidence' }], repairFacts: '" + REPAIR_CANARY + "' })",
         "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'batch two objective' })",
       ].join('\n'), 'accept-fresh')
     }) as unknown as ScriptStep

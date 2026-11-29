@@ -10,16 +10,23 @@
  */
 
 import type {
+  AcceptanceRecord,
   ActivationId,
   ActivationIntentRecord,
   ActivationStrategy,
   AuditEventRecord,
+  BatchDefineInput,
+  BatchDefineOutput,
   BatchId,
   BatchRecord,
+  BatchRevisionRecord,
+  BatchTaskRecord,
   CollaborationRecord,
   CollabBatchAbandonInput,
   CollabBatchAcceptInput,
   CollabCommunicateInput,
+  CollabGlobalAcceptInput,
+  CollabGlobalAcceptOutput,
   CollabHandoffInput,
   CommunicationRecord,
   ContextSection,
@@ -31,13 +38,22 @@ import type {
   FusionHandoffKind,
   FusionRole,
   FusionRoutingConfig,
+  GlobalPlanRecord,
   HandoffId,
   HandoffRecord,
   LeadSessionId,
   ModelRoute,
   NativeSessionId,
   OperationKey,
+  PlanGetInput,
+  PlanGetOutput,
+  PlanRevisionRecord,
+  PlanSetInput,
+  PlanSetOutput,
+  PlanTaskRecord,
   RoleBindingRecord,
+  TaskProgressInput,
+  TaskProgressRecord,
   UserTaskId,
 } from '@dsh-fusion-mode/contracts'
 import type { FusionStore } from './infrastructure/persistence/sqlite/fusion-store.ts'
@@ -173,6 +189,8 @@ export interface ActivationStartPlan {
   readonly strategy: ActivationStrategy
   /** The delegation message the Sidekick must execute. */
   readonly objective: string
+  /** Deterministic batch contract of the delegation snapshot, when the batch has one. */
+  readonly batchBrief: string | null
   /** Selected same-domain communication records rendered for the target. */
   readonly materials: readonly string[]
   /** Deterministic initialization material frozen by the handoff. */
@@ -323,8 +341,41 @@ export interface BatchDecisionOutcome {
   /** Batch the decision applied to. */
   readonly batchId: BatchId
   /** Resulting status. */
-  readonly status: 'accepted' | 'abandoned'
+  readonly status: 'accepted' | 'abandoned' | 'awaiting-review'
+  /** Recorded acceptance identity, when the call recorded a conclusion. */
+  readonly acceptanceId?: string
+  /** Recorded verdict, when the call recorded a conclusion. */
+  readonly verdict?: 'pass' | 'fail'
+  /** Criteria that failed or stayed unverified. */
+  readonly failedCriteria?: readonly string[]
+  /** Criteria that stayed unverified. */
+  readonly unverifiedCriteria?: readonly string[]
 }
+
+/** One global acceptance outcome. */
+export interface GlobalAcceptanceOutcome {
+  /** User task judged. */
+  readonly userTaskId: UserTaskId
+  /** Resulting user-task status. */
+  readonly status: 'accepted' | 'active' | 'awaiting-acceptance'
+  /** Durable acceptance identity. */
+  readonly acceptanceId: string
+  /** Recorded verdict. */
+  readonly verdict: 'pass' | 'fail'
+  /** Criteria that failed. */
+  readonly failedCriteria: readonly string[]
+  /** Criteria that stayed unverified. */
+  readonly unverifiedCriteria: readonly string[]
+}
+
+/** Result of one plan create/revise command. */
+export type PlanSetOutcome = PlanSetOutput
+/** Result of one batch definition command. */
+export type BatchDefineOutcome = BatchDefineOutput
+/** Result of one plan read. */
+export type PlanGetOutcome = PlanGetOutput
+/** Result of one global acceptance command. */
+export type GlobalAcceptOutcome = CollabGlobalAcceptOutput
 
 /** The user-task completion outcome. */
 export interface UserTaskCompletion {
@@ -360,6 +411,20 @@ export interface DomainSnapshot {
   readonly toolEvidence: readonly import('@dsh-fusion-mode/contracts').ToolEvidenceRecord[]
   /** Lead repair supplements. */
   readonly repairSupplements: readonly import('@dsh-fusion-mode/contracts').RepairSupplementRecord[]
+  /** Global plans. */
+  readonly plans: readonly GlobalPlanRecord[]
+  /** Plan tasks. */
+  readonly planTasks: readonly PlanTaskRecord[]
+  /** Immutable plan revision snapshots. */
+  readonly planRevisions: readonly PlanRevisionRecord[]
+  /** Immutable batch delegation snapshots. */
+  readonly batchRevisions: readonly BatchRevisionRecord[]
+  /** Formal batch–task relations. */
+  readonly batchTasks: readonly BatchTaskRecord[]
+  /** Acceptance conclusions. */
+  readonly acceptances: readonly AcceptanceRecord[]
+  /** Recorded task-progress transitions. */
+  readonly taskProgress: readonly TaskProgressRecord[]
   /** Audit events. */
   readonly audit: readonly AuditEventRecord[]
 }
@@ -404,6 +469,66 @@ export interface AcceptBatchRequest {
   readonly actor: TrustedActor
   /** Validated tool arguments. */
   readonly input: CollabBatchAcceptInput
+  /** Stable identity of the real native operation occurrence. */
+  readonly operationKey: OperationKey
+  /** Hash of the complete model-supplied payload. */
+  readonly payloadHash: string
+}
+
+/** Inputs of the Lead-only global acceptance command. */
+export interface GlobalAcceptRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: CollabGlobalAcceptInput
+  /** Stable identity of the real native operation occurrence. */
+  readonly operationKey: OperationKey
+  /** Hash of the complete model-supplied payload. */
+  readonly payloadHash: string
+}
+
+/** Inputs of one Global Plan read. */
+export interface PlanGetRequest {
+  /** Trusted caller. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: PlanGetInput
+}
+
+/** Inputs of one Global Plan create/revise command. */
+export interface PlanSetRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: PlanSetInput
+  /** Stable identity of the real native operation occurrence. */
+  readonly operationKey: OperationKey
+  /** Hash of the complete model-supplied payload. */
+  readonly payloadHash: string
+}
+
+/** Inputs of one batch definition command. */
+export interface BatchDefineRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: BatchDefineInput
+  /** Stable identity of the real native operation occurrence. */
+  readonly operationKey: OperationKey
+  /** Hash of the complete model-supplied payload. */
+  readonly payloadHash: string
+}
+
+/** Inputs of one task-progress command. */
+export interface TaskProgressRequest {
+  /** Trusted actor of either role. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: TaskProgressInput
+  /** Stable identity of the real native operation occurrence. */
+  readonly operationKey: OperationKey
+  /** Hash of the complete model-supplied payload. */
+  readonly payloadHash: string
 }
 
 /** Inputs of the Lead-only batch abandonment command. */

@@ -1,6 +1,8 @@
 /**
  * M4 follow-up fixes (E1): effect uncertainty classification, late activation
- * handles and the conservative takeover-lock protocol.
+ * handles and the conservative takeover-lock protocol. PF-05 tightens that
+ * protocol: an existing takeover marker is never reaped, only its publisher may
+ * clean a stale main lock.
  *
  * These are unit-level proofs of the contracts the host relies on. The native
  * lanes prove the integrated behaviour; these prove the exact decision rules,
@@ -10,7 +12,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -160,8 +162,8 @@ describe('M4 late activation handles (PF-03)', () => {
   })
 })
 
-describe('M4 takeover lock protocol (PF-04)', () => {
-  it('recovers a provably stale main lock', () => {
+describe('M5 takeover lock protocol (PF-04, PF-05)', () => {
+  it('recovers a provably stale main lock when no takeover marker exists', () => {
     const { path } = trackedScratch()
     writeLock(path + '.lock', deadPid(), 'stale-nonce')
     const database = FusionDatabase.open({ path })
@@ -170,6 +172,8 @@ describe('M4 takeover lock protocol (PF-04)', () => {
     } finally {
       database.close()
     }
+    // The takeover marker belonged to this acquisition and is released with it.
+    expect(existsSync(path + '.lock.takeover')).toBe(false)
   })
 
   it('refuses to take over while another live process owns the lock', () => {
@@ -193,21 +197,45 @@ describe('M4 takeover lock protocol (PF-04)', () => {
     expect(readFileSync(path + '.lock', 'utf8')).toBe('{"pid":')
   })
 
-  it('reaps a takeover marker whose cleaner is unreachable only after verifying its content', () => {
+  it('refuses an existing takeover marker even when its cleaner is dead and keeps both records', () => {
     const { path } = trackedScratch()
     const owner = deadPid()
     writeLock(path + '.lock', owner, 'stale-nonce')
     writeTakeover(path + '.lock.takeover', owner, 'stale-takeover')
-    const database = FusionDatabase.open({ path })
+    let caught: unknown
     try {
-      expect(database.schemaVersion()).toBeGreaterThan(0)
-    } finally {
-      database.close()
+      FusionDatabase.open({ path })
+    } catch (error) {
+      caught = error
     }
-    // The witness protocol never frees the marker path while verifying, so no
-    // witness or quarantine residue survives a settled takeover.
-    const residue = readdirSync(scratchDirOf(path)).filter(name => name.includes('.witness-') || name.includes('.quarantined-'))
+    expect(caught).toBeInstanceOf(StorageUnavailableError)
+    const error = caught as StorageUnavailableError
+    expect(error.reason).toBe('locked')
+    // The refusal names both records and the manual recovery step.
+    expect(error.message).toContain(path + '.lock')
+    expect(error.message).toContain(path + '.lock.takeover')
+    expect(error.message).toMatch(/manually/)
+    // Takeover ownership cannot be proven, so neither record is destroyed.
+    expect(readFileSync(path + '.lock', 'utf8')).toContain('stale-nonce')
+    expect(readFileSync(path + '.lock.takeover', 'utf8')).toContain('stale-takeover')
+    const residue = readdirSync(scratchDirOf(path)).filter(name => name.includes('.tmp-') || name.includes('.witness-'))
     expect(residue).toEqual([])
+  })
+
+  it('refuses an unreadable takeover marker and keeps it for inspection', () => {
+    const { path } = trackedScratch()
+    writeLock(path + '.lock', deadPid(), 'stale-nonce')
+    writeFileSync(path + '.lock.takeover', '{"pid":', { mode: 0o600 })
+    let caught: unknown
+    try {
+      FusionDatabase.open({ path })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(StorageUnavailableError)
+    expect((caught as StorageUnavailableError).reason).toBe('locked')
+    expect(readFileSync(path + '.lock.takeover', 'utf8')).toBe('{"pid":')
+    expect(readFileSync(path + '.lock', 'utf8')).toContain('stale-nonce')
   })
 
   it('refuses to reap while a competitor holds the takeover marker and keeps that marker', () => {

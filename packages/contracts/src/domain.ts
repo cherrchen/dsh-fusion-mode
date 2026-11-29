@@ -29,6 +29,7 @@ import type {
   PlanTaskId,
   UserTaskId,
 } from './ids.ts'
+import type { CriterionRecord, CriterionResultRecord } from './criteria.ts'
 
 /** Full execution state of one collaboration domain. */
 export type ExecutionPhase =
@@ -390,6 +391,14 @@ export interface RepairSupplementRecord {
   readonly baseContinuationVersion: number | null
   /** Stable identity of the real native operation that recorded it, for idempotency. */
   readonly operationKey: OperationKey | null
+  /** Hash of the complete repair payload, used to refuse a reused key with different content. */
+  readonly payloadHash: string | null
+  /** Source batch of the base continuation, when one was refined. */
+  readonly baseBatchId: BatchId | null
+  /** Source user task of the base continuation, when one was refined. */
+  readonly baseUserTaskId: UserTaskId | null
+  /** Source Sidekick Session of the base continuation, when one was refined. */
+  readonly baseSourceSessionId: NativeSessionId | null
   /** Scope tag of the owning domain, stamped at write time. */
   readonly scopeTag: string
   /** UTF-8 byte length of the recorded facts. */
@@ -398,22 +407,38 @@ export interface RepairSupplementRecord {
   readonly createdAt: string
 }
 
-/** One acceptance conclusion bound to a task/batch revision. */
+/** One acceptance conclusion bound to exact plan and batch revisions. */
 export interface AcceptanceRecord {
   /** Owning domain. */
   readonly leadSessionId: LeadSessionId
   /** Acceptance identity. */
   readonly acceptanceId: string
-  /** User task accepted. */
+  /** Whether this conclusion judged a batch or the whole user task. */
+  readonly kind: 'batch' | 'global'
+  /** User task accepted or judged. */
   readonly userTaskId: UserTaskId
-  /** Batch accepted, when the conclusion is batch-scoped. */
+  /** Batch judged, when the conclusion is batch-scoped. */
   readonly batchId: BatchId | null
-  /** Revision the conclusion applies to. */
+  /** Plan identity judged, when one existed. */
+  readonly planId: string | null
+  /** Plan revision the conclusion applies to. */
+  readonly planRevision: number | null
+  /** Batch revision the conclusion applies to. */
+  readonly batchRevision: number | null
+  /** Generic revision retained for compatibility with the M2 record. */
   readonly revision: number
   /** Verdict. */
   readonly verdict: 'pass' | 'fail'
   /** Per-criterion results. */
-  readonly criteria: readonly unknown[]
+  readonly criteria: readonly CriterionResultRecord[]
+  /** Lead note retained with the conclusion. */
+  readonly note: string | null
+  /** Delivery summary of a global conclusion. */
+  readonly summary: string | null
+  /** Stable identity of the real native operation that wrote it. */
+  readonly operationKey: OperationKey | null
+  /** Hash of the payload that wrote it. */
+  readonly payloadHash: string | null
   /** Native Session that produced the conclusion. */
   readonly sourceSessionId: NativeSessionId
   /** UTC ISO creation time. */
@@ -456,7 +481,7 @@ export interface ApprovalRequestMetadata {
 /** Status of one Global Plan. */
 export type PlanStatus = 'draft' | 'active' | 'awaiting-global-review' | 'accepted' | 'paused' | 'cancelled'
 
-/** One Global Plan record. M2 fixes the storage structure; M5 owns the workflow. */
+/** One Global Plan record. M5 owns the workflow; one plan exists per user task. */
 export interface GlobalPlanRecord {
   /** Owning domain. */
   readonly leadSessionId: LeadSessionId
@@ -464,24 +489,58 @@ export interface GlobalPlanRecord {
   readonly planId: string
   /** User task the plan belongs to. */
   readonly userTaskId: UserTaskId
-  /** Plan revision. */
+  /** Plan content revision; a task progress update never changes it. */
   readonly revision: number
   /** Objective. */
   readonly objective: string
   /** Constraints. */
   readonly constraints: readonly string[]
-  /** Acceptance criteria. */
-  readonly criteria: readonly unknown[]
+  /** Plan-level exit criteria. */
+  readonly criteria: readonly CriterionRecord[]
   /** Plan status. */
   readonly status: PlanStatus
+  /** Why the latest revision was made. */
+  readonly reason: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
   /** UTC ISO last update time. */
   readonly updatedAt: string
+}
+
+/** One immutable snapshot of one plan revision. */
+export interface PlanRevisionRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Plan identity. */
+  readonly planId: string
+  /** User task the plan belongs to. */
+  readonly userTaskId: UserTaskId
+  /** Revision this snapshot records. */
+  readonly revision: number
+  /** Objective at that revision. */
+  readonly objective: string
+  /** Constraints at that revision. */
+  readonly constraints: readonly string[]
+  /** Plan-level criteria at that revision. */
+  readonly criteria: readonly CriterionRecord[]
+  /** Task snapshots at that revision, in plan order. */
+  readonly tasks: readonly BatchTaskSnapshot[]
+  /** Status at that revision. */
+  readonly status: PlanStatus
+  /** Why the revision was made. */
+  readonly reason: string | null
+  /** Stable identity of the real native operation that wrote it. */
+  readonly operationKey: OperationKey | null
+  /** Hash of the payload that wrote it. */
+  readonly payloadHash: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
 }
 
 /** Status of one plan task. */
 export type PlanTaskStatus = 'pending' | 'running' | 'implemented' | 'accepted' | 'blocked' | 'cancelled' | 'superseded'
 
-/** One Global Plan task. M2 fixes the storage structure; M5 owns the workflow. */
+/** One Global Plan task. M5 owns the workflow. */
 export interface PlanTaskRecord {
   /** Owning domain. */
   readonly leadSessionId: LeadSessionId
@@ -500,9 +559,17 @@ export interface PlanTaskRecord {
   /** Dependency ids. */
   readonly dependsOn: readonly PlanTaskId[]
   /** Task criteria. */
-  readonly criteria: readonly unknown[]
+  readonly criteria: readonly CriterionRecord[]
   /** Task status. */
   readonly status: PlanTaskStatus
+  /** Task content revision; progress writes advance it, plan revisions may too. */
+  readonly revision: number
+  /** Presentation order inside the plan. */
+  readonly position: number
+  /** Task that superseded this one during a plan revision, when one did. */
+  readonly supersededBy: PlanTaskId | null
+  /** UTC ISO last update time. */
+  readonly updatedAt: string
 }
 
 /** Status of one batch. */
@@ -518,7 +585,26 @@ export type BatchStatus =
   | 'abandoned'
   | 'cancelled'
 
-/** One batch: the control-handoff unit bound to one Sidekick. M2 stores the delegation snapshot. */
+/** Whether a batch came from a formal plan or the bounded lightweight path. */
+export type BatchDefinitionKind = 'formal' | 'minimal'
+
+/** One task entry of an immutable plan or delegation snapshot. */
+export interface BatchTaskSnapshot {
+  /** Task identity at snapshot time. */
+  readonly taskId: string
+  /** Task title at snapshot time. */
+  readonly title: string
+  /** Task description at snapshot time. */
+  readonly description: string
+  /** Assigned role at snapshot time. */
+  readonly assignee: FusionRole | 'undecided'
+  /** Dependency task ids at snapshot time. */
+  readonly dependsOn: readonly string[]
+  /** Task criteria at snapshot time. */
+  readonly criteria: readonly CriterionRecord[]
+}
+
+/** One batch: the control-handoff unit bound to one Sidekick. */
 export interface BatchRecord {
   /** Owning domain. */
   readonly leadSessionId: LeadSessionId
@@ -526,6 +612,8 @@ export interface BatchRecord {
   readonly batchId: BatchId
   /** User task attribution. */
   readonly userTaskId: UserTaskId
+  /** Source plan identity, or null for a lightweight batch. */
+  readonly planId: string | null
   /** Plan revision the snapshot was taken from. */
   readonly planRevision: number
   /** Batch objective/constraint revision. */
@@ -534,18 +622,100 @@ export interface BatchRecord {
   readonly objective: string
   /** Constraints. */
   readonly constraints: readonly string[]
-  /** Acceptance criteria. */
-  readonly criteria: readonly unknown[]
+  /** Batch exit criteria. */
+  readonly criteria: readonly CriterionRecord[]
   /** Task ids in this batch. */
   readonly taskIds: readonly PlanTaskId[]
   /** Bound Sidekick Session, once delegated. */
   readonly sidekickSessionId: NativeSessionId | null
   /** Batch status. */
   readonly status: BatchStatus
+  /** Whether the batch came from a formal plan or the lightweight path. */
+  readonly definitionKind: BatchDefinitionKind
+  /** Why the batch was defined or last revised. */
+  readonly reason: string | null
   /** UTC ISO creation time. */
   readonly createdAt: string
   /** UTC ISO last update time. */
   readonly updatedAt: string
+}
+
+/** One immutable delegation snapshot of one batch revision. */
+export interface BatchRevisionRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Batch identity. */
+  readonly batchId: BatchId
+  /** User task attribution. */
+  readonly userTaskId: UserTaskId
+  /** Source plan identity, or null. */
+  readonly planId: string | null
+  /** Plan revision the snapshot was taken from. */
+  readonly planRevision: number
+  /** Revision this snapshot records. */
+  readonly revision: number
+  /** Objective at that revision. */
+  readonly objective: string
+  /** Constraints at that revision. */
+  readonly constraints: readonly string[]
+  /** Exit criteria at that revision. */
+  readonly criteria: readonly CriterionRecord[]
+  /** Assigned task snapshots at that revision. */
+  readonly tasks: readonly BatchTaskSnapshot[]
+  /** Why the revision was made. */
+  readonly reason: string | null
+  /** Stable identity of the real native operation that wrote it. */
+  readonly operationKey: OperationKey | null
+  /** Hash of the payload that wrote it. */
+  readonly payloadHash: string | null
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** One formal batch–task relation with its immutable task snapshot. */
+export interface BatchTaskRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Batch identity. */
+  readonly batchId: BatchId
+  /** Task identity. */
+  readonly planTaskId: PlanTaskId
+  /** Presentation order inside the batch. */
+  readonly position: number
+  /** Task definition frozen at delegation time. */
+  readonly snapshot: BatchTaskSnapshot
+}
+
+/** One recorded task-progress transition. */
+export interface TaskProgressRecord {
+  /** Owning domain. */
+  readonly leadSessionId: LeadSessionId
+  /** Stable identity of the real native operation that wrote it. */
+  readonly operationKey: OperationKey
+  /** Plan the task belongs to. */
+  readonly planId: string
+  /** Task whose status changed. */
+  readonly planTaskId: PlanTaskId
+  /** Batch the caller worked in, when known. */
+  readonly batchId: BatchId | null
+  /** Status before the transition. */
+  readonly fromStatus: PlanTaskStatus
+  /** Status after the transition. */
+  readonly toStatus: PlanTaskStatus
+  /** Native Session that reported the progress. */
+  readonly actorSessionId: NativeSessionId
+  /** Trusted role of that Session. */
+  readonly actorRole: FusionRole
+  /** Short factual note. */
+  readonly note: string | null
+  /** Scope-bound raw evidence references. */
+  readonly evidenceRefs: readonly string[]
+  /** Batch revision the caller declared, when it declared one. */
+  readonly batchRevision: number | null
+  /** Hash of the payload that wrote it. */
+  readonly payloadHash: string
+  /** UTC ISO creation time. */
+  readonly createdAt: string
 }
 
 /** One immutable audit event of a collaboration domain. */

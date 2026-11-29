@@ -12,6 +12,7 @@
  */
 
 export * from './ids.ts'
+export * from './criteria.ts'
 export * from './domain.ts'
 export * from './errors.ts'
 export * from './lifecycle.ts'
@@ -23,6 +24,9 @@ export * from './communication.ts'
 export * from './evidence.ts'
 export * from './continuation.ts'
 export * from './context.ts'
+export * from './plan.ts'
+export * from './task-progress.ts'
+export * from './acceptance.ts'
 
 import type { ExecutionPhase, FusionRole } from './domain.ts'
 
@@ -103,6 +107,21 @@ export const COLLAB_QUERY_TOOL_CALLS_TOOL = 'collab_query_tool_calls'
 /** Scope-checked continuation read. */
 export const COLLAB_QUERY_CONTINUATION_TOOL = 'collab_query_continuation'
 
+/** Read the current Global Plan or the caller's delegation snapshot. */
+export const COLLAB_PLAN_GET_TOOL = 'collab_plan_get'
+
+/** Create or revise the Global Plan of the current user task (Lead only). */
+export const COLLAB_PLAN_SET_TOOL = 'collab_plan_set'
+
+/** Define or revise one batch without starting a Sidekick (Lead only). */
+export const COLLAB_BATCH_DEFINE_TOOL = 'collab_batch_define'
+
+/** Report legal task progress (both roles; a Sidekick only for its own batch). */
+export const COLLAB_TASK_PROGRESS_TOOL = 'collab_task_progress'
+
+/** Record the formal whole-task acceptance conclusion (Lead only). */
+export const COLLAB_GLOBAL_ACCEPT_TOOL = 'collab_global_accept'
+
 /** Every collaboration tool this plugin may register. */
 export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_COMMUNICATE_TOOL,
@@ -115,6 +134,11 @@ export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_SEARCH_TOOL_CALLS_TOOL,
   COLLAB_QUERY_TOOL_CALLS_TOOL,
   COLLAB_QUERY_CONTINUATION_TOOL,
+  COLLAB_PLAN_GET_TOOL,
+  COLLAB_PLAN_SET_TOOL,
+  COLLAB_BATCH_DEFINE_TOOL,
+  COLLAB_TASK_PROGRESS_TOOL,
+  COLLAB_GLOBAL_ACCEPT_TOOL,
 ] as const
 
 /** One collaboration tool name. */
@@ -146,6 +170,79 @@ export interface FusionRoleView {
   readonly activity: 'idle' | 'running' | 'waiting-approval' | 'ended' | 'unknown'
 }
 
+/** One task summary of the read-only plan projection. */
+export interface PlanTaskSummaryView {
+  /** Task identity. */
+  readonly taskId: string
+  /** Short title. */
+  readonly title: string
+  /** Assigned role. */
+  readonly assignee: string
+  /** Current status. */
+  readonly status: string
+  /** Task content revision. */
+  readonly revision: number
+}
+
+/** One batch summary of the read-only plan projection. */
+export interface BatchSummaryView {
+  /** Batch identity. */
+  readonly batchId: string
+  /** Batch content revision. */
+  readonly revision: number
+  /** Lifecycle status. */
+  readonly status: string
+  /** Objective. */
+  readonly objective: string
+  /** Assigned task ids. */
+  readonly taskIds: readonly string[]
+  /** Bound Sidekick Session, when delegated. */
+  readonly sidekickSessionId: string | null
+}
+
+/** One acceptance summary of the read-only plan projection. */
+export interface AcceptanceSummaryView {
+  /** Acceptance identity. */
+  readonly acceptanceId: string
+  /** Whether the conclusion judged a batch or the whole user task. */
+  readonly kind: string
+  /** Batch attribution, when batch-scoped. */
+  readonly batchId: string | null
+  /** Recorded verdict. */
+  readonly verdict: string
+  /** Criteria that failed. */
+  readonly failedCriteria: readonly string[]
+  /** Criteria left unverified. */
+  readonly unverifiedCriteria: readonly string[]
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
+/** Read-only plan projection of one collaboration domain; a derived view, never an authority. */
+export interface FusionPlanView {
+  /** Current user task, when one is open. */
+  readonly userTaskId: string | null
+  /** Current plan, when one exists. */
+  readonly plan: {
+    /** Plan identity. */
+    readonly planId: string
+    /** Plan content revision. */
+    readonly revision: number
+    /** Objective. */
+    readonly objective: string
+    /** Plan status. */
+    readonly status: string
+    /** Exit criteria descriptions with their requirement flag. */
+    readonly criteria: readonly { readonly criterionId: string; readonly description: string; readonly required: boolean }[]
+    /** Task summaries. */
+    readonly tasks: readonly PlanTaskSummaryView[]
+  } | null
+  /** Active or latest batch summary, when one exists. */
+  readonly batch: BatchSummaryView | null
+  /** Latest acceptance summaries, newest first. */
+  readonly acceptance: readonly AcceptanceSummaryView[]
+}
+
 /** Minimum collaboration view the client reads; expanded by later milestones. */
 export interface FusionModeView {
   /** Schema version of this view. */
@@ -160,6 +257,8 @@ export interface FusionModeView {
   readonly phase: ExecutionPhase
   /** Live roles of this domain. */
   readonly roles: readonly FusionRoleView[]
+  /** Read-only plan/batch/acceptance projection, when the domain has one. */
+  readonly plan?: FusionPlanView | null
 }
 
 /** One PTC-internal tool call paired with its root `run_code` call. */

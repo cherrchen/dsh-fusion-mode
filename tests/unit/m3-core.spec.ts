@@ -116,6 +116,23 @@ function sidekickOperation(seed: string, lead: string, session: string): { opera
   }
 }
 
+/** Accept one lightweight batch with its synthesized exit criterion. */
+function acceptMinimal(world: Mounted, lead: string, batchId: string, seed: string) {
+  const actor = leadActor(world, lead)
+  return world.coordinator.acceptBatch({
+    actor,
+    input: {
+      batchId,
+      expectedBatchRevision: 1,
+      verdict: 'pass',
+      criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the delegated batch was delivered and verified' }],
+      note: 'looks good',
+    },
+    operationKey: deriveOperationKey({ kind: 'accept', leadSessionId: lead, sourceSessionId: lead, rootCallId: 'accept-root-' + seed, callId: 'accept-call-' + seed }),
+    payloadHash: hashPayload({ batchId, seed }),
+  })
+}
+
 /** Report a completion handoff and settle it into the Lead delivery. */
 async function completeAndSettle(world: Mounted, lead: string, session: string, seed: string, continuation?: string): Promise<void> {
   const actor = actorFor(world, lead, session, 'sidekick')
@@ -299,11 +316,9 @@ describe('M3 collaboration lifecycle (E1)', () => {
     expect(String(snapshot.activations[0]!.nativeSessionId)).toBe(String(snapshot.activations[1]!.nativeSessionId))
 
     // Acceptance is terminal and ends the Sidekick identity.
-    const accepted = world.coordinator.acceptBatch({
-      actor: leadActor(world, lead),
-      input: { batchId: first.batchId, note: 'looks good' },
-    })
+    const accepted = acceptMinimal(world, lead, first.batchId, 'multi')
     expect(accepted.status).toBe('accepted')
+    expect(accepted.verdict).toBe('pass')
     snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
     expect(snapshot.bindings.find(binding => binding.role === 'sidekick')!.lifecycle).toBe('ended')
     // The accepted batch can never resume its Sidekick.
@@ -321,7 +336,7 @@ describe('M3 collaboration lifecycle (E1)', () => {
     const lead = 'lead-batches'
     const first = await delegateAndStart(world, lead, 'first')
     await completeAndSettle(world, lead, first.sessionId, 'first-complete')
-    world.coordinator.acceptBatch({ actor: leadActor(world, lead), input: { batchId: first.batchId } })
+    acceptMinimal(world, lead, first.batchId, 'batches')
     const second = await delegateAndStart(world, lead, 'second')
     expect(second.sessionId).not.toBe(first.sessionId)
     const snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))

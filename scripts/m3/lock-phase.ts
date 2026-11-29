@@ -9,6 +9,8 @@ interface Report {
   readonly message?: string
   readonly lockExistsAfterClose?: boolean
   readonly reopened?: boolean
+  readonly integrity?: string
+  readonly schemaVersion?: number
 }
 
 function report(value: Report): void {
@@ -73,6 +75,22 @@ function main(): void {
       const second = FusionDatabase.open({ path: dbPath })
       second.close()
       report({ mode, pid: process.pid, opened: true, reopened: true, lockExistsAfterClose: existsSync(lockPath) })
+      return
+    }
+    case 'verify-integrity': {
+      const database = FusionDatabase.open({ path: dbPath })
+      try {
+        const row = database.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined
+        report({
+          mode,
+          pid: process.pid,
+          opened: true,
+          integrity: String(row?.integrity_check ?? 'no-result'),
+          schemaVersion: database.schemaVersion(),
+        })
+      } finally {
+        database.close()
+      }
       return
     }
     default:

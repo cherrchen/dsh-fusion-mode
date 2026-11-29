@@ -31,7 +31,10 @@
     "e2e:m3": "node scripts/e2e/m3-web.mjs",
     "e2e:m3:headless": "node scripts/e2e/m3-headless.mjs",
     "e2e:m4": "node scripts/e2e/m4-web.mjs",
-    "e2e:m4:headless": "node scripts/e2e/m4-headless.mjs"
+    "e2e:m4:headless": "node scripts/e2e/m4-headless.mjs",
+    "e2e:m5": "node scripts/e2e/m5-web.mjs",
+    "e2e:m5:headless": "node scripts/e2e/m5-headless.mjs",
+    "e2e:m5:lock": "node scripts/m3/lock-process.mjs"
   },
   "license": "MIT",
   "devDependencies": {

@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 4
+export const FUSION_SCHEMA_VERSION = 5
 
 /** One schema migration step. */
 export interface Migration {
@@ -447,12 +447,149 @@ function applyV4(db: DatabaseSync): void {
   `)
 }
 
+/**
+ * Add the formal Global Plan, batch-definition and acceptance workflow.
+ *
+ * Every statement is additive. v1–v4 rows keep their meaning: existing batches
+ * are marked as the bounded lightweight path, existing acceptance rows are
+ * marked `legacy` so no formal conclusion treats them as criteria evidence, and
+ * the new snapshot tables start empty. No historical criterion is invented.
+ */
+function applyV5(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE plans ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
+    ALTER TABLE plans ADD COLUMN reason TEXT;
+    UPDATE plans SET created_at = updated_at WHERE created_at = '';
+
+    CREATE TABLE IF NOT EXISTS plan_tasks_v5 (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL,
+      plan_task_id TEXT NOT NULL,
+      user_task_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      assignee TEXT NOT NULL,
+      depends_on_json TEXT NOT NULL,
+      criteria_json TEXT NOT NULL,
+      status TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1,
+      position INTEGER NOT NULL DEFAULT 0,
+      superseded_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (lead_session_id, plan_id, plan_task_id)
+    );
+    INSERT INTO plan_tasks_v5 (
+      lead_session_id, plan_id, plan_task_id, user_task_id, title, description, assignee,
+      depends_on_json, criteria_json, status, revision, position, superseded_by, updated_at
+    )
+    SELECT plan_tasks.lead_session_id, plan_tasks.plan_id, plan_tasks.plan_task_id, plan_tasks.user_task_id,
+      plan_tasks.title, plan_tasks.description, plan_tasks.assignee, plan_tasks.depends_on_json,
+      plan_tasks.criteria_json, plan_tasks.status, 1, 0, NULL, COALESCE(plans.updated_at, '')
+    FROM plan_tasks LEFT JOIN plans
+      ON plans.lead_session_id = plan_tasks.lead_session_id AND plans.plan_id = plan_tasks.plan_id;
+    DROP TABLE plan_tasks;
+    ALTER TABLE plan_tasks_v5 RENAME TO plan_tasks;
+
+    CREATE TABLE IF NOT EXISTS plan_revisions (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL,
+      user_task_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      objective TEXT NOT NULL,
+      constraints_json TEXT NOT NULL,
+      criteria_json TEXT NOT NULL,
+      tasks_json TEXT NOT NULL,
+      status TEXT NOT NULL,
+      reason TEXT,
+      operation_key TEXT,
+      payload_hash TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, plan_id, revision)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS plan_revisions_operation_unique
+      ON plan_revisions (lead_session_id, operation_key) WHERE operation_key IS NOT NULL;
+
+    ALTER TABLE batches ADD COLUMN plan_id TEXT;
+    ALTER TABLE batches ADD COLUMN definition_kind TEXT NOT NULL DEFAULT 'minimal';
+    ALTER TABLE batches ADD COLUMN reason TEXT;
+    UPDATE batches SET definition_kind = 'minimal';
+
+    CREATE TABLE IF NOT EXISTS batch_revisions (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      batch_id TEXT NOT NULL,
+      user_task_id TEXT NOT NULL,
+      plan_id TEXT,
+      plan_revision INTEGER NOT NULL,
+      revision INTEGER NOT NULL,
+      objective TEXT NOT NULL,
+      constraints_json TEXT NOT NULL,
+      criteria_json TEXT NOT NULL,
+      tasks_json TEXT NOT NULL,
+      reason TEXT,
+      operation_key TEXT,
+      payload_hash TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, batch_id, revision)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS batch_revisions_operation_unique
+      ON batch_revisions (lead_session_id, operation_key) WHERE operation_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS batch_tasks (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      batch_id TEXT NOT NULL,
+      plan_task_id TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, batch_id, plan_task_id)
+    );
+    CREATE INDEX IF NOT EXISTS batch_tasks_task ON batch_tasks (lead_session_id, plan_task_id);
+
+    ALTER TABLE acceptances ADD COLUMN kind TEXT NOT NULL DEFAULT 'legacy';
+    ALTER TABLE acceptances ADD COLUMN plan_id TEXT;
+    ALTER TABLE acceptances ADD COLUMN plan_revision INTEGER;
+    ALTER TABLE acceptances ADD COLUMN batch_revision INTEGER;
+    ALTER TABLE acceptances ADD COLUMN operation_key TEXT;
+    ALTER TABLE acceptances ADD COLUMN payload_hash TEXT;
+    ALTER TABLE acceptances ADD COLUMN note TEXT;
+    ALTER TABLE acceptances ADD COLUMN summary TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS acceptances_operation_unique
+      ON acceptances (lead_session_id, operation_key) WHERE operation_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS acceptances_scope ON acceptances (lead_session_id, user_task_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS task_progress (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      operation_key TEXT NOT NULL,
+      plan_id TEXT NOT NULL,
+      plan_task_id TEXT NOT NULL,
+      batch_id TEXT,
+      from_status TEXT NOT NULL,
+      to_status TEXT NOT NULL,
+      actor_session_id TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      note TEXT,
+      evidence_refs_json TEXT NOT NULL DEFAULT '[]',
+      batch_revision INTEGER,
+      payload_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, operation_key)
+    );
+    CREATE INDEX IF NOT EXISTS task_progress_task ON task_progress (lead_session_id, plan_id, plan_task_id, created_at);
+
+    ALTER TABLE repair_supplements ADD COLUMN payload_hash TEXT;
+    ALTER TABLE repair_supplements ADD COLUMN base_batch_id TEXT;
+    ALTER TABLE repair_supplements ADD COLUMN base_user_task_id TEXT;
+    ALTER TABLE repair_supplements ADD COLUMN base_source_session_id TEXT;
+  `)
+}
+
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
   { version: 2, description: 'durable collaboration domain', apply: applyV2 },
   { version: 3, description: 'multi-activation lifecycle and handoff strategy', apply: applyV3 },
   { version: 4, description: 'formal evidence index, budgets, scope tags and activation context snapshots', apply: applyV4 },
+  { version: 5, description: 'global plan, batch delegation snapshots and formal acceptance', apply: applyV5 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

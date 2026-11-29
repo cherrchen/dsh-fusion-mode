@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 /**
- * M3 PF-4: real independent-process tests of the single-writer database lock.
+ * M3 PF-4 / M5 PF-05: real independent-process tests of the single-writer
+ * database lock.
+ *
+ * Every scenario runs real separately spawned Node processes against one
+ * database path. PF-05 adds the takeover-marker refusals: an existing marker is
+ * never reaped, so a stale lock with a marker fails closed until manual cleanup,
+ * and an active marker is never deleted. The concurrent-startup scenario also
+ * verifies the surviving database with an explicit integrity check.
  *
  * @module scripts/m3/lock-process
  */
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,11 +28,19 @@ const NODE_FLAGS = ['--disable-warning=ExperimentalWarning', '--experimental-tra
 
 let failures = 0
 const checks = []
+let scenario = 'setup'
 
 function check(name, ok, detail) {
-  checks.push({ name, ok, detail: detail ?? '' })
+  checks.push({ scenario: scenario, name: name, ok: ok, detail: detail ?? '' })
   if (!ok) failures += 1
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail === undefined ? '' : ' :: ' + detail))
+}
+
+/** A process id that is certainly not running: a child that already exited. */
+function deadPid() {
+  const child = spawnSync(process.execPath, ['-e', 'process.exit(0)'])
+  if (child.pid === undefined) throw new Error('the probe child never started')
+  return child.pid
 }
 
 function runPhase(mode, dbPath) {
@@ -64,6 +79,7 @@ function sleep(ms) {
 }
 
 async function scenarioConcurrent() {
+  scenario = 'concurrent startup'
   const dir = mkdtempSync(join(tmpdir(), 'm3-lock-concurrent-'))
   const dbPath = join(dir, 'state.sqlite')
   const first = spawnPhase('hold', dbPath)
@@ -77,10 +93,14 @@ async function scenarioConcurrent() {
   await sleep(300)
   const takeover = runPhase('try-open', dbPath)
   check('killed holder: a later process takes over the stale lock', takeover.report !== null && takeover.report.opened === true, JSON.stringify(takeover.report))
+  const verify = runPhase('verify-integrity', dbPath)
+  check('concurrent first open: the recovered database passes integrity_check', verify.report !== null && verify.report.opened === true && verify.report.integrity === 'ok', JSON.stringify(verify.report))
+  check('concurrent first open: the recovered database reports a schema version', verify.report !== null && typeof verify.report.schemaVersion === 'number' && verify.report.schemaVersion > 0, JSON.stringify(verify.report ?? null))
   rmSync(dir, { recursive: true, force: true })
 }
 
 function scenarioPartialRecord() {
+  scenario = 'unreadable lock record'
   const dir = mkdtempSync(join(tmpdir(), 'm3-lock-partial-'))
   const dbPath = join(dir, 'state.sqlite')
   writeFileSync(dbPath + '.lock', '')
@@ -92,16 +112,19 @@ function scenarioPartialRecord() {
 }
 
 function scenarioStaleRecord() {
+  scenario = 'stale main lock'
   const dir = mkdtempSync(join(tmpdir(), 'm3-lock-stale-'))
   const dbPath = join(dir, 'state.sqlite')
   writeFileSync(dbPath + '.lock', JSON.stringify({ pid: 999999, nonce: 'stale', startedAt: new Date().toISOString(), databasePath: dbPath }))
   const result = runPhase('try-open', dbPath)
   check('stale lock with a dead pid: a later process may take over', result.report !== null && result.report.opened === true, JSON.stringify(result.report))
   check('stale lock: the takeover releases cleanly', existsSync(dbPath + '.lock') === false)
+  check('stale lock: the takeover marker is released with the cleanup', existsSync(dbPath + '.lock.takeover') === false)
   rmSync(dir, { recursive: true, force: true })
 }
 
 function scenarioWrongOwnerRelease() {
+  scenario = 'wrong owner release'
   const dir = mkdtempSync(join(tmpdir(), 'm3-lock-wrong-'))
   const dbPath = join(dir, 'state.sqlite')
   const result = runPhase('wrong-release', dbPath)
@@ -111,24 +134,79 @@ function scenarioWrongOwnerRelease() {
 }
 
 async function scenarioSigkill() {
+  scenario = 'SIGKILL recovery'
   const dir = mkdtempSync(join(tmpdir(), 'm3-lock-sigkill-'))
   const dbPath = join(dir, 'state.sqlite')
   const holder = spawnPhase('open-hold-until-killed', dbPath)
   const firstReport = await holder.reportPromise
   check('SIGKILL recovery: the holder opened and published a lock record', firstReport.opened === true)
+  check('SIGKILL recovery: no takeover marker exists before the crash', existsSync(dbPath + '.lock.takeover') === false)
   holder.child.kill('SIGKILL')
   await sleep(300)
   const takeover = runPhase('try-open', dbPath)
   check('SIGKILL recovery: a later process takes over the stale record', takeover.report !== null && takeover.report.opened === true, JSON.stringify(takeover.report))
+  check('SIGKILL recovery: the takeover and the lock are released after the open', existsSync(dbPath + '.lock') === false && existsSync(dbPath + '.lock.takeover') === false)
+  check('SIGKILL recovery: the recovered database file exists', existsSync(dbPath) === true)
   rmSync(dir, { recursive: true, force: true })
 }
 
 function scenarioNormalRelease() {
+  scenario = 'normal release'
   const dir = mkdtempSync(join(tmpdir(), 'm3-lock-normal-'))
   const dbPath = join(dir, 'state.sqlite')
   const result = runPhase('normal-reopen', dbPath)
   check('normal release: the lock is removed and the path reopens', result.report !== null && result.report.opened === true && result.report.reopened === true && result.report.lockExistsAfterClose === false, JSON.stringify(result.report))
+  const later = runPhase('try-open', dbPath)
+  check('normal release: another process can open the released path', later.report !== null && later.report.opened === true, JSON.stringify(later.report))
   rmSync(dir, { recursive: true, force: true })
+}
+
+async function scenarioStaleTakeoverMarker() {
+  scenario = 'stale takeover marker'
+  const dir = mkdtempSync(join(tmpdir(), 'm3-lock-stale-takeover-'))
+  const dbPath = join(dir, 'state.sqlite')
+  const lockPath = dbPath + '.lock'
+  const takeoverPath = lockPath + '.takeover'
+  const dead = deadPid()
+  writeFileSync(lockPath, JSON.stringify({ pid: dead, nonce: 'stale-nonce', startedAt: new Date().toISOString(), databasePath: dbPath }))
+  writeFileSync(takeoverPath, JSON.stringify({ pid: dead, nonce: 'stale-takeover', startedAt: new Date().toISOString() }))
+  const lockBefore = readFileSync(lockPath, 'utf8')
+  const takeoverBefore = readFileSync(takeoverPath, 'utf8')
+  const attempts = [spawnPhase('try-open', dbPath), spawnPhase('try-open', dbPath), spawnPhase('try-open', dbPath)]
+  const reports = await Promise.all(attempts.map(function (entry) { return entry.reportPromise }))
+  check('stale takeover marker: every concurrent open is refused as locked', reports.every(function (report) { return report.opened === false && report.reason === 'locked' }), JSON.stringify(reports))
+  check('stale takeover marker: the refusal names the lock and the marker', reports.every(function (report) { return String(report.message).includes(lockPath) && String(report.message).includes(takeoverPath) }), JSON.stringify(reports.map(function (report) { return report.message })))
+  check('stale takeover marker: the refusal names the manual cleanup step', reports.every(function (report) { return /manually/.test(String(report.message)) }))
+  check('stale takeover marker: both records are preserved byte for byte', readFileSync(lockPath, 'utf8') === lockBefore && readFileSync(takeoverPath, 'utf8') === takeoverBefore)
+  check('stale takeover marker: no writer created the database', existsSync(dbPath) === false)
+  rmSync(lockPath, { force: true })
+  rmSync(takeoverPath, { force: true })
+  const recovered = runPhase('try-open', dbPath)
+  check('stale takeover marker: manual cleanup restores the open path', recovered.report !== null && recovered.report.opened === true, JSON.stringify(recovered.report))
+  rmSync(dir, { recursive: true, force: true })
+}
+
+async function scenarioActiveTakeoverMarker() {
+  scenario = 'active takeover marker'
+  const dir = mkdtempSync(join(tmpdir(), 'm3-lock-active-takeover-'))
+  const dbPath = join(dir, 'state.sqlite')
+  const lockPath = dbPath + '.lock'
+  const takeoverPath = lockPath + '.takeover'
+  const holder = spawn(process.execPath, ['-e', 'setInterval(function () { return undefined }, 1000)'], { stdio: 'ignore' })
+  try {
+    await sleep(200)
+    if (holder.pid === undefined) throw new Error('the live marker holder never started')
+    writeFileSync(lockPath, JSON.stringify({ pid: deadPid(), nonce: 'stale-nonce', startedAt: new Date().toISOString(), databasePath: dbPath }))
+    writeFileSync(takeoverPath, JSON.stringify({ pid: holder.pid, nonce: 'active-takeover', startedAt: new Date().toISOString() }))
+    const result = runPhase('try-open', dbPath)
+    check('active takeover marker: the open is refused as locked', result.report !== null && result.report.opened === false && result.report.reason === 'locked', JSON.stringify(result.report))
+    check('active takeover marker: the live marker is not deleted', existsSync(takeoverPath) === true && readFileSync(takeoverPath, 'utf8').includes('active-takeover'))
+    check('active takeover marker: the stale main lock is not deleted', existsSync(lockPath) === true && readFileSync(lockPath, 'utf8').includes('stale-nonce'))
+  } finally {
+    holder.kill('SIGKILL')
+    await sleep(100)
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 await scenarioConcurrent()
@@ -137,8 +215,17 @@ scenarioStaleRecord()
 scenarioWrongOwnerRelease()
 await scenarioSigkill()
 scenarioNormalRelease()
+await scenarioStaleTakeoverMarker()
+await scenarioActiveTakeoverMarker()
 
-const summary = { runId: new Date().toISOString(), checks: checks, failures: failures, passed: checks.filter(function (entry) { return entry.ok }).length }
+const summary = {
+  runId: new Date().toISOString(),
+  scenarios: Array.from(new Set(checks.map(function (entry) { return entry.scenario }))),
+  checks: checks,
+  total: checks.length,
+  failures: failures,
+  passed: checks.filter(function (entry) { return entry.ok }).length,
+}
 writeFileSync(join(RUN_DIR, 'summary.json'), JSON.stringify(summary, null, 2))
-console.log('\n' + summary.passed + '/' + checks.length + ' checks passed, run: ' + RUN_DIR)
+console.log('\n' + summary.passed + '/' + summary.total + ' checks passed, run: ' + RUN_DIR)
 if (failures > 0) process.exitCode = 1

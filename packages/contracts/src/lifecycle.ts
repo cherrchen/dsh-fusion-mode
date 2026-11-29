@@ -10,7 +10,7 @@
  * @module @dsh-fusion-mode/contracts/lifecycle
  */
 
-import type { BatchStatus, FusionRole, HandoffKind, HandoffPhase, RoleLifecycle, UserTaskRecord } from './domain.ts'
+import type { BatchStatus, FusionRole, HandoffKind, HandoffPhase, PlanStatus, PlanTaskStatus, RoleLifecycle, UserTaskRecord } from './domain.ts'
 
 /** Legal batch status transitions. A same-status write is an idempotent no-op. */
 export const BATCH_TRANSITIONS: Readonly<Record<BatchStatus, readonly BatchStatus[]>> = {
@@ -136,4 +136,59 @@ export const HANDOFF_TRANSITIONS: Readonly<Record<HandoffPhase, readonly Handoff
  */
 export function isLegalHandoffTransition(from: HandoffPhase, to: HandoffPhase): boolean {
   return from === to || HANDOFF_TRANSITIONS[from].includes(to)
+}
+/** Legal plan-task status transitions. A same-status write is an idempotent no-op. */
+export const PLAN_TASK_TRANSITIONS: Readonly<Record<PlanTaskStatus, readonly PlanTaskStatus[]>> = {
+  pending: ['running', 'blocked', 'cancelled', 'superseded'],
+  running: ['implemented', 'blocked', 'cancelled', 'superseded'],
+  implemented: ['running', 'accepted', 'blocked', 'cancelled', 'superseded'],
+  accepted: [],
+  blocked: ['running', 'implemented', 'cancelled', 'superseded'],
+  cancelled: [],
+  superseded: [],
+}
+
+/** Plan-task statuses a model may reach through the progress tool. */
+export const MODEL_PROGRESS_STATUSES: readonly PlanTaskStatus[] = ['pending', 'running', 'implemented', 'blocked']
+
+/** Plan-task statuses that can never change again. */
+export const TERMINAL_PLAN_TASK_STATUSES: readonly PlanTaskStatus[] = ['accepted', 'cancelled', 'superseded']
+
+/**
+ * Whether one plan-task status may become another.
+ * @param from - current status.
+ * @param to - requested status.
+ * @returns whether the transition is legal (a same-status write is legal).
+ */
+export function isLegalPlanTaskTransition(from: PlanTaskStatus, to: PlanTaskStatus): boolean {
+  return from === to || PLAN_TASK_TRANSITIONS[from].includes(to)
+}
+
+/**
+ * Whether one plan-task status has ended.
+ * @param status - status to test.
+ * @returns whether the status is terminal.
+ */
+export function isTerminalPlanTaskStatus(status: PlanTaskStatus): boolean {
+  return TERMINAL_PLAN_TASK_STATUSES.includes(status)
+}
+
+/** Legal plan status transitions. */
+export const PLAN_TRANSITIONS: Readonly<Record<PlanStatus, readonly PlanStatus[]>> = {
+  draft: ['active', 'cancelled'],
+  active: ['awaiting-global-review', 'accepted', 'paused', 'cancelled'],
+  'awaiting-global-review': ['accepted', 'active', 'cancelled'],
+  accepted: [],
+  paused: ['active', 'cancelled'],
+  cancelled: [],
+}
+
+/**
+ * Whether one plan status may become another.
+ * @param from - current status.
+ * @param to - requested status.
+ * @returns whether the transition is legal (a same-status write is legal).
+ */
+export function isLegalPlanTransition(from: PlanStatus, to: PlanStatus): boolean {
+  return from === to || PLAN_TRANSITIONS[from].includes(to)
 }
