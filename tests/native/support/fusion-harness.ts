@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
@@ -40,7 +40,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
-import { FUSION_MODE_ID, type FusionRoutingConfig } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID, type FusionRoutingConfig } from '@dsh-fusion-mode/contracts'
 import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
 import { mountCompat } from '../../support/compat.ts'
 import DshFusionModeService from '../../../packages/host/src/service.ts'
@@ -109,6 +109,10 @@ export interface FusionHarness {
   readonly service: DshFusionModeService
   /** Create one Fusion Lead Agent under this composition. */
   createLead(id: string): Promise<Agent>
+  /** Create one Fusion Lead and retain its disposer for lifecycle races. */
+  createLeadHandle(id: string): Promise<AgentHandle>
+  /** Create an internal Sidekick-preset Agent that has no durable activation binding. */
+  createSidekickImpostor(id: string): Promise<Agent>
   /** Create one ordinary (non-Fusion) Agent that must stay unaffected. */
   createOrdinary(id: string): Promise<Agent>
   /** Trigger one explicit native compaction of an idle Agent, when the backend is mounted. */
@@ -194,10 +198,20 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     databasePath,
     service: ctx.dshFusionMode,
     async createLead(id: string): Promise<Agent> {
-      const handle = await ctx.agents.create({
+      return (await this.createLeadHandle(id)).agent
+    },
+    async createLeadHandle(id: string): Promise<AgentHandle> {
+      return ctx.agents.create({
         sessionId: id as SessionId,
         meta: { cwd: workspaceRoot, agentPreset: FUSION_MODE_ID },
         agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
+      })
+    },
+    async createSidekickImpostor(id: string): Promise<Agent> {
+      const handle = await ctx.agents.create({
+        sessionId: id as SessionId,
+        meta: { cwd: workspaceRoot, agentPreset: FUSION_SIDEKICK_MODE_ID },
+        agentOptions: { provider: adapter.providerName, model: 'mock-sidekick' },
       })
       return handle.agent
     },

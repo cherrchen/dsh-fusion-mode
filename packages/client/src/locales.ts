@@ -35,6 +35,14 @@ export interface FusionStrings {
   epochLabel: string
   /** Approval heading. */
   approvalTitle: string
+  /** Operation facts label. */
+  operationLabel: string
+  /** Shown when the native request exposes no operation facts. */
+  operationUnavailable: string
+  /** The asker's explanation label. */
+  reasonLabel: string
+  /** Shown when the native callback is gone and the approval is audit-only. */
+  approvalNotDecidable: string
   /** Allow-once action. */
   allowOnce: string
   /** Deny action. */
@@ -92,6 +100,10 @@ export const en: FusionStrings = {
   stateVersionLabel: 'State',
   epochLabel: 'Epoch',
   approvalTitle: 'Approval required',
+  operationLabel: 'Operation',
+  operationUnavailable: 'The native request did not expose operation facts; it is refused rather than shown as informed consent.',
+  reasonLabel: 'Model-provided reason',
+  approvalNotDecidable: 'This occurrence has no live native callback and cannot be decided.',
   allowOnce: 'Allow once',
   deny: 'Deny',
   recoveryTitle: 'Recovery review',
@@ -128,6 +140,10 @@ export const zh: FusionStrings = {
   stateVersionLabel: '状态版本',
   epochLabel: '代际',
   approvalTitle: '需要审批',
+  operationLabel: '实际操作',
+  operationUnavailable: '原生请求未提供实际操作事实；系统会拒绝该请求，而不是把它展示为知情授权。',
+  reasonLabel: '模型提供的理由',
+  approvalNotDecidable: '该请求已没有可结算的原生回调，不能决议。',
   allowOnce: '允许一次',
   deny: '拒绝',
   recoveryTitle: '恢复确认',

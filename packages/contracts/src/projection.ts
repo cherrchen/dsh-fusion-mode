@@ -60,11 +60,20 @@ export type FusionLegalAction = 'status' | 'stop' | 'pause' | 'resume' | 'approv
  */
 export interface FusionProjectionView {
   /** Wire schema version of this view. */
-  readonly schemaVersion: 1
+  readonly schemaVersion: 2
   /** Whether this Session is a Fusion Lead with a durable domain. */
   readonly present: boolean
   /** Lead Session the domain is scoped to. */
   readonly leadSessionId: string
+  /**
+   * Monotonic publication revision of this projection.
+   *
+   * It is independent of the business aggregate {@link stateVersion}: several
+   * native runtime observations may publish under one aggregate version, and a
+   * late frame is ordered by this revision. It is restored from the durable
+   * projection record on restart, never from wall-clock time.
+   */
+  readonly projectionRevision: number
   /** Aggregate state version of the durable domain. */
   readonly stateVersion: number
   /** Durable execution phase. */
@@ -102,5 +111,163 @@ export interface FusionProjectionView {
   /** Routing of the next legal request of each role. */
   readonly routing: FusionRoutingView
   /** UTC ISO time the Host published this view. */
+  readonly updatedAt: string
+}
+
+const PROJECTION_PHASES = [
+  'idle', 'lead-active', 'handoff-pending', 'sidekick-active', 'waiting-approval',
+  'interrupting', 'stopping', 'stopped', 'paused', 'uncertain',
+] as const
+const PROJECTION_CONVERGENCES = ['idle', 'cancel-requested', 'settled', 'uncertain'] as const
+const PROJECTION_ACTIVITIES = ['idle', 'running', 'waiting-approval', 'ended', 'unknown'] as const
+const PROJECTION_ACTIONS = ['status', 'stop', 'pause', 'resume', 'approve', 'deny', 'recover'] as const
+const PROJECTION_HANDOFF_KINDS = [
+  'delegate', 'escalate', 'return_to_batch', 'rework', 'complete', 'interrupt', 'forced',
+] as const
+const PROJECTION_HANDOFF_PHASES = [
+  'prepared', 'committed', 'delivered', 'rejected', 'cancelled', 'uncertain',
+] as const
+const PROJECTION_APPROVAL_STATES = [
+  'pending', 'resolving', 'allowed', 'denied', 'cancelled', 'expired', 'uncertain',
+] as const
+const PROJECTION_RECOVERY_STATES = ['open', 'awaiting-user', 'confirmed', 'withdrawn', 'superseded'] as const
+
+/** Whether a value is one plain JSON object. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Whether a value is one of a closed string vocabulary. */
+function isMember<T extends string>(value: unknown, vocabulary: readonly T[]): value is T {
+  return typeof value === 'string' && (vocabulary as readonly string[]).includes(value)
+}
+
+/** Whether a value is a nullable string. */
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string'
+}
+
+/** Whether a value is a finite non-negative integer. */
+function isVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+/** Validate one routing value. */
+function isRoute(value: unknown): boolean {
+  if (value === null) return true
+  if (!isRecord(value)) return false
+  if (typeof value.provider !== 'string' || value.provider.length === 0) return false
+  if (typeof value.model !== 'string' || value.model.length === 0) return false
+  return value.reasoningEffort === undefined || typeof value.reasoningEffort === 'string'
+}
+
+/** Validate one approval entry. */
+function isApproval(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.approvalId !== 'string' || value.approvalId.length === 0) return false
+  if (!isNullableString(value.nativeRequestId)) return false
+  if (!isNullableString(value.observationToken)) return false
+  if (typeof value.decidable !== 'boolean') return false
+  if (!isNullableString(value.activationId)) return false
+  if (typeof value.toolName !== 'string') return false
+  if (!isMember(value.role, ['lead', 'sidekick'] as const)) return false
+  if (typeof value.sessionId !== 'string' || value.sessionId.length === 0) return false
+  if (!isNullableString(value.batchId)) return false
+  if (!isVersion(value.epoch)) return false
+  if (typeof value.title !== 'string' || typeof value.operationSummary !== 'string' || typeof value.summary !== 'string') return false
+  if (!isMember(value.state, PROJECTION_APPROVAL_STATES)) return false
+  return typeof value.createdAt === 'string'
+}
+
+/** Validate one recovery entry. */
+function isRecovery(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.caseId !== 'string' || value.caseId.length === 0) return false
+  if (!isVersion(value.stateVersion)) return false
+  if (!isMember(value.phase, PROJECTION_PHASES)) return false
+  if (!isMember(value.convergence, PROJECTION_CONVERGENCES)) return false
+  if (typeof value.reasonCode !== 'string' || typeof value.summary !== 'string') return false
+  if (!isMember(value.state, PROJECTION_RECOVERY_STATES)) return false
+  return typeof value.createdAt === 'string'
+}
+
+/** Validate one plan summary. */
+function isPlan(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.planId !== 'string' || value.planId.length === 0) return false
+  return isVersion(value.revision) && isVersion(value.accepted) && isVersion(value.total)
+}
+
+/** Validate one handoff summary. */
+function isHandoff(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.handoffId !== 'string' || value.handoffId.length === 0) return false
+  if (!isMember(value.kind, PROJECTION_HANDOFF_KINDS)) return false
+  if (!isMember(value.phase, PROJECTION_HANDOFF_PHASES)) return false
+  return typeof value.createdAt === 'string'
+}
+
+/**
+ * Validate one Fusion projection value against the shared wire contract.
+ *
+ * The Host uses this before it publishes and when a replayed record seeds a
+ * fold; the client uses the same function before it renders. A structurally
+ * valid value that belongs to another Lead or an older revision is refused by
+ * the caller, which owns the accepted revision for its Session.
+ * @param value - candidate value.
+ * @param expectedLeadSessionId - Lead Session the value must belong to, when known.
+ * @returns the validated view, or null when any field is not trustworthy.
+ */
+export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?: string): FusionProjectionView | null {
+  if (!isRecord(value)) return null
+  if (value.schemaVersion !== 2 || typeof value.present !== 'boolean') return null
+  if (typeof value.leadSessionId !== 'string' || value.leadSessionId.length === 0) return null
+  if (expectedLeadSessionId !== undefined && value.leadSessionId !== expectedLeadSessionId) return null
+  if (!isVersion(value.stateVersion) || !isVersion(value.projectionRevision) || !isVersion(value.epoch)) return null
+  if (!isMember(value.phase, PROJECTION_PHASES) || !isMember(value.convergence, PROJECTION_CONVERGENCES)) return null
+  if (typeof value.stopRequested !== 'boolean' || typeof value.pauseRequested !== 'boolean') return null
+  if (!isMember(value.leadActivity, PROJECTION_ACTIVITIES)) return null
+  if (value.sidekickActivity !== null && !isMember(value.sidekickActivity, PROJECTION_ACTIVITIES)) return null
+  for (const key of ['userTaskId', 'batchId', 'sidekickSessionId', 'activationId'] as const) {
+    if (!isNullableString(value[key])) return null
+  }
+  if (!Array.isArray(value.approvals) || !value.approvals.every(isApproval)) return null
+  if (new Set(value.approvals.map(entry => entry.approvalId)).size !== value.approvals.length) return null
+  if (value.recovery !== null && !isRecovery(value.recovery)) return null
+  if (value.plan !== null && !isPlan(value.plan)) return null
+  if (!Array.isArray(value.handoffs) || !value.handoffs.every(isHandoff)) return null
+  if (new Set(value.handoffs.map(entry => entry.handoffId)).size !== value.handoffs.length) return null
+  if (!Array.isArray(value.legalActions) || !value.legalActions.every(entry => isMember(entry, PROJECTION_ACTIONS))) return null
+  if (!isRecord(value.routing) || !isRoute(value.routing.lead) || !isRoute(value.routing.sidekick)) return null
+  if (typeof value.updatedAt !== 'string') return null
+  return value as unknown as FusionProjectionView
+}
+
+/**
+ * One durable handoff occurrence published into the Lead conversation.
+ *
+ * The record is a bounded, log-only projection of the durable handoff at a
+ * safety boundary. It is not a system message, never enters model context, and
+ * carries no execution authority; the client renders it as an independent
+ * collaboration event card keyed by {@link handoffId}.
+ */
+export interface FusionHandoffEvent {
+  /** Wire schema version of this record. */
+  readonly schemaVersion: 1
+  /** Durable handoff identity. */
+  readonly handoffId: string
+  /** Handoff kind. */
+  readonly kind: HandoffKind
+  /** Durable phase at publication time. */
+  readonly phase: HandoffPhase
+  /** Batch attribution, when the handoff belongs to one. */
+  readonly batchId: string | null
+  /** User task attribution, when one is open. */
+  readonly userTaskId: string | null
+  /** Bounded objective/message excerpt; never model authority. */
+  readonly summary: string
+  /** UTC ISO creation time of the handoff. */
+  readonly createdAt: string
+  /** UTC ISO time this record was published. */
   readonly updatedAt: string
 }

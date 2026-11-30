@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 8
+export const FUSION_SCHEMA_VERSION = 9
 
 /** One schema migration step. */
 export interface Migration {
@@ -717,6 +717,22 @@ function applyV8(db: DatabaseSync): void {
   `)
 }
 
+/**
+ * Persist the bounded operation facts an approval decision is really about
+ * (M7 Foundation Review Fix, PF-15).
+ *
+ * The native approval request carries only the tool name, the Call ID and the
+ * asker's justification. The Host resolves the exact native tool-call event of
+ * that Call ID and stores a bounded, redacted operation summary beside the
+ * model's reason, so the user-facing decision can be bound to the operation
+ * rather than to a UUID or to prose the model wrote.
+ */
+function applyV9(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE approvals ADD COLUMN operation_summary TEXT NOT NULL DEFAULT '';
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
@@ -727,6 +743,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 6, description: 'user control, approval decisions, steering, recovery and runtime interventions', apply: applyV6 },
   { version: 7, description: 'native approval occurrence identity', apply: applyV7 },
   { version: 8, description: 'per-domain routing preference', apply: applyV8 },
+  { version: 9, description: 'approval operation facts', apply: applyV9 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

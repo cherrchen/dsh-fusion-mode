@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { brandAs, type LeadSessionId } from '../../packages/contracts/src/index.ts'
 import { FusionDatabase, FUSION_APPLICATION_ID, StorageUnavailableError } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
 import { FusionStore } from '../../packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts'
-import { FUSION_SCHEMA_VERSION } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
+import { FUSION_SCHEMA_VERSION, MIGRATIONS } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
+import { recoverFusionState } from '../../packages/host/src/infrastructure/persistence/sqlite/recovery.ts'
+import { FusionCoordinator } from '../../packages/host/src/coordinator.ts'
 
 const dirs: string[] = []
 const handles: FusionDatabase[] = []
@@ -66,13 +68,39 @@ afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
+/** Create a schema-v8 database with one v7 occurrence row and one legacy row. */
+function createV8DatabaseWithApprovals(path: string): void {
+  const raw = new DatabaseSync(path)
+  try {
+    raw.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)')
+    for (const migration of MIGRATIONS) {
+      if (migration.version > 8) continue
+      migration.apply(raw)
+      raw.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(migration.version, '2026-11-30T00:00:00.000Z')
+    }
+    raw.prepare(`INSERT INTO collaborations (
+      lead_session_id, state_version, seq, epoch, phase, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`).run('lead-v8', 3, 3, 2, 'waiting-approval', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')
+    const insert = raw.prepare(`INSERT INTO approvals (
+      lead_session_id, approval_id, native_approval_id, source_session_id, role, epoch,
+      operation_fingerprint, state, title, summary, created_at, activation_id, tool_name,
+      call_id, native_turn, state_updated_at, decision_command_id, decided_at,
+      native_request_id, request_seq
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    insert.run('lead-v8', 'approval-v8', 'call-v8', 'sk-v8', 'sidekick', 2, 'fingerprint-v8', 'pending', 'v8 approval', 'v8 reason', '2026-11-30T00:00:00.000Z', 'act-v8', 'bash', 'call-v8', '1', '2026-11-30T00:00:00.000Z', null, null, 'request-v8', 10)
+    insert.run('lead-v8', 'approval-legacy', 'call-legacy', 'sk-v8', 'sidekick', 2, 'fingerprint-legacy', 'pending', 'legacy approval', 'legacy reason', '2026-11-30T00:00:00.000Z', null, 'bash', 'call-legacy', null, '2026-11-30T00:00:00.000Z', null, null, null, null)
+  } finally {
+    raw.close()
+  }
+}
+
 describe('private durable database (E1)', () => {
   it('creates its private directory, file and full schema on first open', () => {
     const dir = join(tempDir(), 'private')
     const path = join(dir, 'state.sqlite')
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(statSync(dir).mode & 0o777).toBe(0o700)
     // The domain tables are queried through the scoped store only.
@@ -87,7 +115,7 @@ describe('private durable database (E1)', () => {
     createV1Database(path)
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([2, 3, 4, 5, 6, 7, 8])
+    expect(database.appliedMigrations).toEqual([2, 3, 4, 5, 6, 7, 8, 9])
     const row = database.prepare('SELECT COUNT(*) AS count FROM ptc_tool_calls').get() as { count: number }
     expect(row.count).toBe(1)
     const legacy = database.prepare('SELECT session_id, lead_session_id FROM ptc_tool_calls').get() as { session_id: string; lead_session_id: string | null }
@@ -98,11 +126,32 @@ describe('private durable database (E1)', () => {
     expect(store.listEvidence(brandAs<'LeadSessionId'>('legacy-session'))).toHaveLength(0)
   })
 
+  it('migrates v8 approvals to v9 and conservatively freezes undecidable rows', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    createV8DatabaseWithApprovals(path)
+    const database = open(path)
+    expect(database.schemaVersion()).toBe(9)
+    expect(database.appliedMigrations).toEqual([9])
+    const store = new FusionStore(database)
+    const before = store.listApprovals(brandAs<'LeadSessionId'>('lead-v8'))
+    expect(before).toHaveLength(2)
+    expect(before.every(row => row.operationSummary === '')).toBe(true)
+    const coordinator = new FusionCoordinator({ store })
+    const v8 = before.find(row => row.approvalId === 'approval-v8')!
+    const legacy = before.find(row => row.approvalId === 'approval-legacy')!
+    expect(coordinator.observationTokenOf(v8)).not.toBeNull()
+    expect(coordinator.observationTokenOf(legacy)).toBeNull()
+    recoverFusionState(store, { now: () => new Date('2026-11-30T00:00:00.000Z') })
+    const after = store.listApprovals(brandAs<'LeadSessionId'>('lead-v8'))
+    expect(after.every(row => row.state === 'uncertain')).toBe(true)
+  })
+
   it('does not re-run migrations when reopened', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
     const first = FusionDatabase.open({ path })
-    expect(first.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(first.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
     first.close()
     const second = open(path)
     expect(second.appliedMigrations).toEqual([])

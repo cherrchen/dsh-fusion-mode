@@ -1,0 +1,108 @@
+/**
+ * Host projection fold: scope, revision and nested wire validation (E1).
+ *
+ * The fold is the restart and reconnect authority for the client view. A
+ * replayed record that belongs to another Lead, moves backward, reuses a
+ * revision with different content, or carries a malformed nested approval must
+ * be ignored rather than installed.
+ *
+ * @module tests/unit/m7-projection-fold
+ */
+
+import { describe, expect, it } from 'vitest'
+import type { FusionProjectionView } from '../../packages/contracts/src/index.ts'
+import { emptyProjection, fusionProjectionDefinition } from '../../packages/host/src/projection.ts'
+
+function view(leadSessionId: string, revision: number, overrides: Partial<FusionProjectionView> = {}): FusionProjectionView {
+  return {
+    schemaVersion: 2,
+    present: true,
+    leadSessionId,
+    projectionRevision: revision,
+    stateVersion: 7,
+    phase: 'lead-active',
+    convergence: 'settled',
+    stopRequested: false,
+    pauseRequested: false,
+    epoch: 2,
+    userTaskId: null,
+    batchId: null,
+    sidekickSessionId: null,
+    activationId: null,
+    leadActivity: 'idle',
+    sidekickActivity: null,
+    approvals: [],
+    recovery: null,
+    plan: null,
+    handoffs: [],
+    legalActions: ['status', 'stop'],
+    routing: { lead: null, sidekick: null },
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function initial(leadSessionId: string): FusionProjectionView {
+  return emptyProjection({ id: leadSessionId } as never)
+}
+
+function apply(state: FusionProjectionView, data: unknown): FusionProjectionView {
+  return fusionProjectionDefinition.apply(state, { type: 'plugin:fusion/projection', data })
+}
+
+describe('M7 projection fold (E1)', () => {
+  it('accepts a newer revision and rejects a foreign Lead', () => {
+    const base = apply(initial('lead-fold'), view('lead-fold', 1))
+    expect(base.present).toBe(true)
+    expect(base.projectionRevision).toBe(1)
+    expect(apply(base, view('lead-other', 2))).toBe(base)
+    expect(apply(base, view('lead-fold', 0))).toBe(base)
+    const newer = apply(base, view('lead-fold', 2, { stateVersion: 9 }))
+    expect(newer.projectionRevision).toBe(2)
+    expect(newer.stateVersion).toBe(9)
+  })
+
+  it('rejects a same-revision conflict and a regression to not-present', () => {
+    const base = apply(initial('lead-fold-conflict'), view('lead-fold-conflict', 2, { stateVersion: 3 }))
+    expect(base.stateVersion).toBe(3)
+    const conflict = apply(base, view('lead-fold-conflict', 2, { stateVersion: 4 }))
+    expect(conflict).toBe(base)
+    const absent = apply(base, view('lead-fold-conflict', 3, { present: false }))
+    expect(absent).toBe(base)
+  })
+
+  it('rejects malformed nested approvals and recovery values', () => {
+    const base = apply(initial('lead-fold-nested'), view('lead-fold-nested', 1))
+    const malformedApproval = view('lead-fold-nested', 2, {
+      approvals: [{
+        approvalId: 'approval-1',
+        nativeRequestId: 'request-1',
+        activationId: null,
+        toolName: 'bash',
+        role: 'sidekick',
+        sessionId: 'sk-1',
+        batchId: null,
+        epoch: 1,
+        title: 'approval',
+        operationSummary: 'bash | command: true',
+        summary: 'probe',
+        observationToken: 'token',
+        decidable: true,
+        state: 'bogus',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+    })
+    expect(apply(base, malformedApproval).projectionRevision).toBe(1)
+    const duplicateApprovals = view('lead-fold-nested', 2, {
+      approvals: [
+        { ...malformedApproval.approvals[0]!, state: 'pending', observationToken: null, decidable: false },
+        { ...malformedApproval.approvals[0]!, state: 'pending', observationToken: null, decidable: false },
+      ],
+    })
+    expect(apply(base, duplicateApprovals)).toBe(base)
+    const malformedRecovery = view('lead-fold-nested', 2, {
+      recovery: { caseId: 'case', stateVersion: -1 } as never,
+    })
+    expect(apply(base, malformedRecovery)).toBe(base)
+  })
+})

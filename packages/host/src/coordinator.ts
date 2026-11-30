@@ -95,6 +95,7 @@ import type {
   ControlCommandRequest,
   PauseOutcome,
   NativeApprovalOutcome,
+  ApprovalRegistrationOutcome,
   RecoveryConfirmationOutcome,
   RecoveryConfirmationRequest,
   ResumeOutcome,
@@ -178,6 +179,26 @@ const OPEN_BATCH_STATUSES: readonly BatchRecord['status'][] = ['planned', 'deleg
 /** Whether a batch status still expects a Sidekick. */
 function isOpenBatch(status: BatchRecord['status']): boolean {
   return OPEN_BATCH_STATUSES.includes(status)
+}
+
+/**
+ * Read the occurrence key of one persisted recovery case.
+ *
+ * New cases carry it explicitly; cases written by the previous build carry the
+ * original fact object and are hashed the same way, so an unresolved case stays
+ * the same occurrence across the upgrade.
+ * @param record - persisted case.
+ * @returns the occurrence key, or null when the summary is unreadable.
+ */
+function recoveryOccurrenceKeyOf(record: RecoveryCaseRecord): string | null {
+  try {
+    const parsed = JSON.parse(record.summaryJson) as { readonly occurrenceKey?: unknown; readonly occurrence?: unknown }
+    if (typeof parsed.occurrenceKey === 'string') return parsed.occurrenceKey
+    if (parsed.occurrence !== undefined) return hashPayload(parsed.occurrence)
+  } catch {
+    // An unreadable summary proves no occurrence identity.
+  }
+  return null
 }
 
 /** The durable collaboration coordinator. */
@@ -576,6 +597,130 @@ export class FusionCoordinator {
       return { allowed: false, code: 'INVALID_STATE', reason: `the ${binding.role} role cannot execute business tools while the domain is ${authority.phase}` }
     }
     return { allowed: true }
+  }
+
+  /**
+   * Evaluate whether one bound Sidekick may still ask for a native approval.
+   *
+   * This is deliberately a different predicate from {@link evaluateExecution}:
+   * a Sidekick waiting for an approval is in `waiting-approval`, which is a
+   * legal state for the question but not for starting another business tool.
+   * The approval is accepted only for the live activation of the current
+   * generation, inside an open batch and an active user task. A withdrawn,
+   * paused, stopped or uncertain domain, a retained/ended binding, or an
+   * activation of an older epoch is refused; the caller then fails the native
+   * question closed instead of handing it back to the native answerer chain.
+   * @param sessionId - native Session that asked.
+   * @returns the decision; the caller must not fall through to `next()` on refusal.
+   */
+  evaluateApprovalRequest(sessionId: string): ExecutionDecision {
+    const binding = this.bindingsBySession.get(sessionId)
+    if (binding === undefined) {
+      return { allowed: false, code: 'NOT_AUTHORIZED', reason: 'this Session is not bound to a collaboration domain' }
+    }
+    if (binding.role !== 'sidekick') {
+      return { allowed: false, code: 'NOT_AUTHORIZED', reason: 'only a Sidekick approval may enter the Fusion hold path' }
+    }
+    const authority = this.authorities.get(String(binding.leadSessionId))
+    if (authority === undefined) {
+      return { allowed: false, code: 'NOT_AUTHORIZED', reason: 'the collaboration domain is unknown' }
+    }
+    if (authority.stopRequested) {
+      return { allowed: false, code: 'STOPPED', reason: 'the collaboration domain was stopped by the user' }
+    }
+    if (this.store.getCollaboration(binding.leadSessionId)?.pauseRequested === true) {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'the collaboration domain is paused' }
+    }
+    if (isFrozenPhase(authority.phase)) {
+      return { allowed: false, code: 'INVALID_STATE', reason: `the collaboration domain is ${authority.phase}` }
+    }
+    if (binding.lifecycle !== 'live') {
+      return { allowed: false, code: 'NOT_AUTHORIZED', reason: `the Sidekick binding is ${binding.lifecycle}, not live` }
+    }
+    if (authority.ownerSessionId !== binding.nativeSessionId) {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'this Sidekick does not own the collaboration domain' }
+    }
+    if (authority.phase !== 'sidekick-active' && authority.phase !== 'waiting-approval') {
+      return { allowed: false, code: 'INVALID_STATE', reason: `an approval is not admissible while the domain is ${authority.phase}` }
+    }
+    const snapshot = this.snapshot(binding.leadSessionId)
+    const activation = binding.activationId === null
+      ? undefined
+      : snapshot.activations.find(entry => String(entry.activationId) === String(binding.activationId))
+    if (activation === undefined || activation.state !== 'started') {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'the asking Sidekick has no started activation in this generation' }
+    }
+    if (activation.epoch !== authority.epoch) {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'the asking activation belongs to an older execution generation' }
+    }
+    if (String(activation.nativeSessionId) !== String(binding.nativeSessionId)) {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'the activation does not belong to the asking Session' }
+    }
+    const batch = binding.batchId === null ? undefined : snapshot.batches.find(entry => String(entry.batchId) === String(binding.batchId))
+    if (batch === undefined || !isOpenBatch(batch.status)) {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'the asking Sidekick has no open batch' }
+    }
+    const task = binding.userTaskId === null ? undefined : snapshot.userTasks.find(entry => String(entry.userTaskId) === String(binding.userTaskId))
+    if (task === undefined || task.status !== 'active') {
+      return { allowed: false, code: 'INVALID_STATE', reason: 'the asking Sidekick has no active user task' }
+    }
+    return { allowed: true }
+  }
+
+  /**
+   * Refuse a direct user message delivered to a Sidekick Session.
+   *
+   * The pinned runtime has no public pre-append veto: the message is already in
+   * the Sidekick's durable log when the Host observes it. Cancelling the turn
+   * prevents the immediate request, but the committed user text would still
+   * enter a later same-Session resume. The Session is therefore retired as a
+   * security-tainted executor: its binding ends, its activation becomes
+   * uncertain, its batch is interrupted, and the domain returns to the Lead so
+   * the user task can be continued only through a new batch/Sidekick. No
+   * context containing the refused message is ever replayed.
+   * @param leadSessionId - domain owning the Sidekick.
+   * @param sessionId - Sidekick Session that received direct input.
+   * @param reason - bounded audit reason.
+   * @returns the native activation the caller must cancel, when one exists.
+   */
+  refuseSidekickInput(leadSessionId: LeadSessionId, sessionId: NativeSessionId, reason: string): { readonly liveActivations: readonly StoppedActivation[] } {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    const outcome = this.store.transaction(lead, tx => {
+      const collaboration = tx.collaboration()
+      if (collaboration === undefined) return { liveActivations: [] }
+      const binding = tx.bindingBySession(sessionId)
+      if (binding === undefined || binding.role !== 'sidekick') return { liveActivations: [] }
+      const stamp = this.nowIso()
+      const liveActivations: StoppedActivation[] = []
+      this.cancelApprovalsTx(tx, reason)
+      if (binding.activationId !== null) {
+        const activation = tx.activationById(String(binding.activationId))
+        if (activation !== undefined && (activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started')) {
+          tx.updateActivation(activation.activationId, 'uncertain', stamp)
+          liveActivations.push({ activationId: activation.activationId, sessionId: activation.nativeSessionId })
+        }
+      }
+      tx.updateRoleBinding(sessionId, 'ended', stamp)
+      if (binding.batchId !== null) {
+        const batch = tx.batch(String(binding.batchId))
+        if (batch !== undefined && isOpenBatch(batch.status)) tx.updateBatchStatus(batch.batchId, 'interrupted', stamp)
+      }
+      const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
+      const next: CollaborationRecord = {
+        ...collaboration,
+        phase,
+        ownerSessionId: phase === 'lead-active' ? brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)) : null,
+        epoch: collaboration.epoch + 1,
+        convergence: 'cancel-requested',
+        convergenceReason: null,
+        pendingHandoffId: null,
+        reasonCode: 'sidekick-input-refused',
+      }
+      this.recordEvent(tx, next, 'sidekick.input-refused', sessionId, null, { reason: reason.slice(0, 300) })
+      return { liveActivations }
+    })
+    this.refresh(lead)
+    return outcome
   }
 
   /**
@@ -3305,7 +3450,19 @@ export class FusionCoordinator {
         const effective = tx.activations().filter(activation =>
           activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started')
         if (effective.length > 0) return
-        if (tx.effectsInState('sent').length > 0) return
+        // A sent effect has no proven outcome yet; an uncertain effect already
+        // lost its receipt. Neither may be reported as a settled cancellation:
+        // native work ending and an external effect having a known result are
+        // different facts, and only the recovery path can resolve the latter.
+        if (tx.effectsInState('sent').length > 0 || tx.effectsInState('uncertain').length > 0) {
+          const next: CollaborationRecord = {
+            ...collaboration,
+            convergence: 'uncertain',
+            convergenceReason: 'native work ended, but an effect outcome is still unknown',
+          }
+          this.recordEvent(tx, next, 'control.convergence-uncertain', null, null, { reason: 'unknown effect outcome' })
+          return
+        }
         const phase: CollaborationRecord['phase'] = collaboration.stopRequested
           ? 'stopped'
           : collaboration.pauseRequested
@@ -3349,25 +3506,91 @@ export class FusionCoordinator {
   }
 
   /**
-   * Persist one native approval request association.
-   * @param record - approval metadata derived from the real native request.
-   * @returns whether this request was new.
+   * Compute the opaque observation token of one approval occurrence.
+   *
+   * The token binds the exact durable facts a user sees: the occurrence, the
+   * operation fingerprint, the activation/batch/user-task association, the
+   * source Session and the execution generation. It is not an authorization
+   * token; the decision transaction still re-validates every one of those
+   * facts, but a client can no longer turn a stale view into a decision about a
+   * different operation.
+   * @param record - durable approval row.
+   * @returns the stable token, or null for a row without an occurrence identity.
    */
-  recordApprovalRequest(record: ApprovalRequestMetadata): boolean {
+  observationTokenOf(record: ApprovalRequestMetadata): string | null {
+    if (record.nativeRequestId === null) return null
+    return hashPayload({
+      approvalId: record.approvalId,
+      nativeRequestId: record.nativeRequestId,
+      operationFingerprint: record.operationFingerprint,
+      epoch: record.epoch,
+      activationId: record.activationId === null ? null : String(record.activationId),
+      batchId: record.batchId === null ? null : String(record.batchId),
+      userTaskId: record.userTaskId === null ? null : String(record.userTaskId),
+      sourceSessionId: String(record.sourceSessionId),
+      role: record.role,
+    })
+  }
+
+  /**
+   * Persist one native approval request association.
+   *
+   * The durable result decides what the Host may do next: only a newly created
+   * occurrence can open a resolvable native hold. A repeated occurrence is not
+   * a second settlement path, a terminal occurrence is never resurrected, and
+   * the same occurrence identity with different immutable facts is a conflict.
+   * @param record - approval metadata derived from the real native request.
+   * @returns the registration outcome the caller must act on.
+   */
+  recordApprovalRequest(record: ApprovalRequestMetadata): ApprovalRegistrationOutcome {
     const lead = record.leadSessionId
-    const created = this.store.transaction(lead, tx => {
-      const existing = tx.approval(record.approvalId)
-      if (existing !== undefined) return false
+    const outcome = this.store.transaction(lead, tx => {
+      const sameId = tx.approval(record.approvalId)
+      const existing = record.nativeRequestId === null ? undefined : tx.approvalByNativeRequest(record.nativeRequestId)
+      if (sameId !== undefined || existing !== undefined) {
+        const row = existing ?? sameId!
+        const conflict = row.approvalId !== record.approvalId
+          || row.nativeRequestId !== record.nativeRequestId
+          || String(row.sourceSessionId) !== String(record.sourceSessionId)
+          || row.role !== record.role
+          || row.toolName !== record.toolName
+          || row.callId !== record.callId
+          || row.activationId !== record.activationId
+          || row.epoch !== record.epoch
+          || row.operationFingerprint !== record.operationFingerprint
+          || row.batchId !== record.batchId
+          || row.userTaskId !== record.userTaskId
+        if (conflict) {
+          return {
+            registered: false,
+            status: 'conflict',
+            reason: 'the native approval occurrence is already recorded with different immutable facts',
+          } satisfies ApprovalRegistrationOutcome
+        }
+        if (row.state === 'pending' || row.state === 'resolving') {
+          return {
+            registered: false,
+            status: 'duplicate',
+            reason: 'the native approval occurrence already has a durable pending association',
+          } satisfies ApprovalRegistrationOutcome
+        }
+        return {
+          registered: false,
+          status: 'terminal',
+          reason: 'the native approval occurrence is already ' + row.state,
+        } satisfies ApprovalRegistrationOutcome
+      }
       tx.insertApproval(record)
       this.appendAudit(tx, 'approval.requested', record.sourceSessionId, null, {
         approvalId: record.approvalId,
         toolName: record.toolName,
         epoch: record.epoch,
+        operationFingerprint: record.operationFingerprint,
       })
-      return true
+      return { registered: true, status: 'created', reason: null } satisfies ApprovalRegistrationOutcome
     })
     this.refresh(lead)
-    return created
+    return outcome
   }
 
   /**
@@ -3524,9 +3747,10 @@ export class FusionCoordinator {
    * version, so the pre-open version cannot identify a re-observation. The
    * occurrence identity is the stable set of unresolved facts the pass left
    * behind: unknown effects, uncertain activations, lost approvals and the
-   * cancelled batches. Re-running recovery against the same unresolved facts
-   * derives the same case id and reuses it; a genuinely new fault introduces
-   * new identities and opens its own case.
+   * cancelled batches. Re-running recovery against the same *unresolved* facts
+   * reuses the open case; a case that was already confirmed is a finished
+   * occurrence and can never become current again. A genuinely new fault gets
+   * a fresh occurrence id even when its facts happen to be identical.
    * @param leadSessionId - domain the startup pass froze.
    * @param previousPhase - phase recorded before the pass, for presentation.
    * @param actions - bounded recovery actions, for presentation.
@@ -3543,9 +3767,15 @@ export class FusionCoordinator {
       approvals: this.store.listApprovals(leadSessionId).filter(approval => approval.state === 'uncertain').map(approval => approval.approvalId).sort(),
       batches: this.store.listBatches(leadSessionId).filter(batch => batch.status === 'cancelled').map(batch => String(batch.batchId)).sort(),
     }
-    const caseId = 'recovery-' + hashPayload(facts).slice(0, 32)
-    const existing = this.store.listRecoveryCases(leadSessionId).find(candidate => candidate.caseId === caseId)
+    const occurrenceKey = hashPayload(facts)
+    const existing = this.store.listRecoveryCases(leadSessionId).find(candidate =>
+      (candidate.state === 'open' || candidate.state === 'awaiting-user') &&
+      recoveryOccurrenceKeyOf(candidate) === occurrenceKey)
     if (existing !== undefined) return existing.caseId
+    // A fresh occurrence identity. The old hash-of-facts id could not tell a
+    // re-observation from a new fault with the same facts; the durable open
+    // case is now the idempotency anchor, not the id formula.
+    const caseId = 'recovery-' + randomUUID().replaceAll('-', '')
     const stamp = this.nowIso()
     return this.openRecoveryCase({
       leadSessionId,
@@ -3558,6 +3788,7 @@ export class FusionCoordinator {
         previousPhase,
         nextPhase: collaboration.phase,
         actions: actions.slice(0, 20),
+        occurrenceKey,
         occurrence: facts,
         nativeHistoryVerification: 'not replayed by the plugin; verify the workspace and the Session history before confirming',
       }),
@@ -3573,20 +3804,15 @@ export class FusionCoordinator {
    * Open one conservative recovery case from a startup observation.
    *
    * A case is a failure occurrence, not a property of the Lead Session: a second
-   * independent fault on the same Lead must open a second case. Re-running
-   * startup recovery against the same unresolved facts is the same occurrence,
-   * so an already open case for the same aggregate version and reason code is
-   * reused instead of duplicated.
+   * independent fault on the same Lead must open a second case even when its
+   * aggregate version and reason code match an earlier one. Re-observation of
+   * the same unresolved fault is handled by {@link openStartupRecoveryCase}
+   * before this insert; this method never reuses a different case id.
    * @param record - recovery case facts.
    * @returns the case identity this observation now belongs to.
    */
   openRecoveryCase(record: RecoveryCaseRecord): string {
     const lead = brandAs<'LeadSessionId'>(record.leadSessionId)
-    const existing = this.store.listRecoveryCases(lead).find(candidate =>
-      (candidate.state === 'open' || candidate.state === 'awaiting-user') &&
-      candidate.stateVersion === record.stateVersion &&
-      candidate.reasonCode === record.reasonCode)
-    if (existing !== undefined) return existing.caseId
     this.store.transaction(lead, tx => {
       if (tx.recoveryCase(record.caseId) !== undefined) return
       tx.insertRecoveryCase(record)
@@ -3951,8 +4177,44 @@ export class FusionCoordinator {
     if (String(record.role) !== 'sidekick') {
       return { settle: false, replayed: false, state: record.state, reason: 'only a Sidekick approval may be decided through this channel' }
     }
+    // The decision must carry the exact observation the user saw. The token is
+    // recomputed from the durable row; a decision built from a different
+    // occurrence, operation, activation or generation can never match.
+    const observationToken = this.observationTokenOf(record)
+    if (observationToken === null || request.observationToken !== observationToken) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the decision does not carry the observation of this approval occurrence' }
+    }
     if (collaboration.stopRequested || collaboration.pauseRequested || isFrozenPhase(collaboration.phase)) {
       return { settle: false, replayed: false, state: record.state, reason: 'the collaboration domain does not admit a decision' }
+    }
+    // The durable approval is decidable only while the exact Sidekick
+    // generation that asked is still the live owner of an open batch inside an
+    // active user task. A withdrawn, retained or ended Sidekick cannot be
+    // re-authorized by a stale approval row.
+    if (record.activationId === null || record.batchId === null || record.userTaskId === null) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval has no complete activation/batch/user-task association' }
+    }
+    const binding = tx.bindingBySession(record.sourceSessionId)
+    if (binding === undefined || binding.role !== 'sidekick' || binding.lifecycle !== 'live') {
+      return { settle: false, replayed: false, state: record.state, reason: 'the asking Sidekick is not live' }
+    }
+    if (binding.activationId === null || String(binding.activationId) !== String(record.activationId)) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval belongs to a different activation than the live Sidekick' }
+    }
+    const activation = tx.activationById(String(record.activationId))
+    if (activation === undefined || activation.state !== 'started' || activation.epoch !== collaboration.epoch) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval activation is no longer an effective generation' }
+    }
+    const batch = tx.batch(String(record.batchId))
+    if (batch === undefined || !isOpenBatch(batch.status)) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval batch is no longer open' }
+    }
+    const task = tx.userTask(String(record.userTaskId))
+    if (task === undefined || task.status !== 'active') {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval user task is no longer active' }
+    }
+    if (collaboration.phase !== 'sidekick-active' && collaboration.phase !== 'waiting-approval') {
+      return { settle: false, replayed: false, state: record.state, reason: 'the collaboration domain does not admit a Sidekick approval decision' }
     }
     this.journalControl(tx, 'approval-decision', request.command, stamp)
     tx.updateApprovalState(record.approvalId, 'resolving', stamp, request.command.commandId, null)

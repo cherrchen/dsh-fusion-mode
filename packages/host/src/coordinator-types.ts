@@ -660,6 +660,8 @@ export interface ApprovalDecisionRequest {
   readonly actor: TrustedActor
   /** Approval identity shown to the user. */
   readonly approvalId: string
+  /** Opaque token binding the occurrence, operation and generation the user observed. */
+  readonly observationToken: string
   /** Native approval occurrence identity the user was looking at. */
   readonly nativeRequestId: string
   /** Decision the user made. */
@@ -679,6 +681,20 @@ export interface ApprovalDecisionRequest {
  * approval service's own `approval/decided` audit event.
  */
 export type NativeApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+
+/** Outcome of registering one native approval occurrence. */
+export interface ApprovalRegistrationOutcome {
+  /** Whether the request may now create the one resolvable hold. */
+  readonly registered: boolean
+  /**
+   * `created` is a new occurrence; `duplicate`/`terminal` are the same
+   * occurrence that already has (or had) a hold; `conflict` is a different
+   * request reusing the occurrence identity; `foreign` is another domain.
+   */
+  readonly status: 'created' | 'duplicate' | 'terminal' | 'conflict' | 'foreign'
+  /** Bounded explanation retained in diagnostics. */
+  readonly reason: string | null
+}
 
 /** One approval decision prepared for native settlement. */
 export interface ApprovalDecisionOutcome {

@@ -14,11 +14,12 @@ import type { FusionProjectionView } from '../../packages/contracts/src/index.ts
 import { FusionLeadStore, parseFusionView } from '../../packages/client/src/projection.ts'
 
 /** One valid projection value of a Fusion Lead. */
-function view(leadSessionId: string, stateVersion: number): FusionProjectionView {
+function view(leadSessionId: string, stateVersion: number, projectionRevision = stateVersion): FusionProjectionView {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     present: true,
     leadSessionId,
+    projectionRevision,
     stateVersion,
     phase: 'lead-active',
     convergence: 'settled',
@@ -102,10 +103,21 @@ describe('M7 client projection store (E1)', () => {
     expect(fixture.count()).toBeLessThanOrEqual(listeners)
   })
 
+  it('refuses a same-revision conflict and accepts the next revision', () => {
+    const fixture = faceOf(view('lead-conflict', 1, 1))
+    const store = new FusionLeadStore(sessionsOf(fixture.face), 'lead-conflict')
+    fixture.push(view('lead-conflict', 2, 1))
+    expect(store.getSnapshot()?.stateVersion).toBe(1)
+    expect(store.diagnostics.conflictRejected).toBe(1)
+    fixture.push(view('lead-conflict', 3, 2))
+    expect(store.getSnapshot()?.stateVersion).toBe(3)
+    store.dispose()
+  })
+
   it('parses only a well-formed Fusion wire value', () => {
     expect(parseFusionView(view('lead-parse', 1), 'lead-parse').view).not.toBeNull()
     expect(parseFusionView(view('lead-parse', 1), 'lead-other').view).toBeNull()
-    expect(parseFusionView({ ...view('lead-parse', 1), schemaVersion: 2 }, 'lead-parse').view).toBeNull()
+    expect(parseFusionView({ ...view('lead-parse', 1), schemaVersion: 3 }, 'lead-parse').view).toBeNull()
     expect(parseFusionView({ ...view('lead-parse', 1), approvals: 'none' }, 'lead-parse').view).toBeNull()
   })
 })

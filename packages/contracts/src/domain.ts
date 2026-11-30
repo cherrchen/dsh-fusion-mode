@@ -533,11 +533,20 @@ export interface ApprovalRequestMetadata {
   readonly epoch: number
   /** Fingerprint of the operation being approved. */
   readonly operationFingerprint: string
+  /**
+   * Bounded, redacted account of the operation the native request is about.
+   *
+   * It is derived from the native tool-call event of the exact `callId`, never
+   * from the model's free-form justification. When the pinned native contract
+   * exposes no operation facts, it stays empty and the approval surface must
+   * say so instead of presenting the justification as the operation.
+   */
+  readonly operationSummary: string
   /** Current durable state. */
   readonly state: ApprovalMetadataState
   /** User-facing title. */
   readonly title: string
-  /** User-facing summary. */
+  /** The asker's bounded explanation; distinct from {@link operationSummary}. */
   readonly summary: string
   /** UTC ISO creation time. */
   readonly createdAt: string

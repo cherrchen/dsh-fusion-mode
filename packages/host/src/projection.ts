@@ -12,8 +12,9 @@
  *
  * Plugin records are log-only, ignorable events: they are never model-visible
  * and never become released persistence schema beyond the record envelope. The
- * view they carry is validated again when a replayed record seeds a fold, so an
- * old or foreign payload is ignored rather than trusted.
+ * view they carry is validated against the shared wire contract again when a
+ * replayed record seeds a fold, and the fold refuses a foreign Lead, an older
+ * revision, or a same-revision conflict instead of trusting the newest append.
  *
  * @module @dsh-fusion-mode/host/projection
  */
@@ -22,7 +23,11 @@ import { z } from 'zod'
 import { appendPluginRecord, type Session } from '@deepseek-ai/dsh-session'
 import type { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import {
+  parseFusionProjectionView,
+  type FusionHandoffEvent,
+  type FusionProjectionView,
+} from '@dsh-fusion-mode/contracts'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
 
 /** Projection key owned by this plugin. */
@@ -31,9 +36,13 @@ export const FUSION_PROJECTION_KEY = 'fusion'
 /** Durable plugin record that carries one published projection value. */
 export const FUSION_PROJECTION_RECORD = 'plugin:fusion/projection'
 
+/** Durable plugin record that carries one published handoff occurrence. */
+export const FUSION_HANDOFF_RECORD = 'plugin:fusion/handoff'
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface PluginRecordMap {
     'plugin:fusion/projection': FusionProjectionView
+    'plugin:fusion/handoff': FusionHandoffEvent
   }
 }
 
@@ -43,56 +52,14 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
   }
 }
 
-const PHASES = ['idle', 'lead-active', 'handoff-pending', 'sidekick-active', 'waiting-approval', 'interrupting', 'stopping', 'stopped', 'paused', 'uncertain'] as const
-const CONVERGENCES = ['idle', 'cancel-requested', 'settled', 'uncertain'] as const
-const ACTIVITIES = ['idle', 'running', 'waiting-approval', 'ended', 'unknown'] as const
-const ACTIONS = ['status', 'stop', 'pause', 'resume', 'approve', 'deny', 'recover'] as const
-const HANDOFF_KINDS = ['delegate', 'escalate', 'return_to_batch', 'rework', 'complete', 'interrupt', 'forced'] as const
-const HANDOFF_PHASES = ['prepared', 'committed', 'delivered', 'rejected', 'cancelled', 'uncertain'] as const
-
-/** Whether a value is one plain JSON object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Whether an unknown value is one of the closed string vocabularies. */
-function isMember<T extends string>(value: unknown, vocabulary: readonly T[]): value is T {
-  return typeof value === 'string' && (vocabulary as readonly string[]).includes(value)
-}
-
-/**
- * Narrow an unknown value to a well-formed projection.
- * @param value - candidate value.
- * @returns whether the value is a well-formed projection.
- */
-function isProjectionView(value: unknown): value is FusionProjectionView {
-  if (!isRecord(value)) return false
-  if (value.schemaVersion !== 1 || typeof value.present !== 'boolean') return false
-  if (typeof value.leadSessionId !== 'string' || typeof value.updatedAt !== 'string') return false
-  if (!Number.isInteger(value.stateVersion) || !Number.isInteger(value.epoch)) return false
-  if (!isMember(value.phase, PHASES) || !isMember(value.convergence, CONVERGENCES)) return false
-  if (typeof value.stopRequested !== 'boolean' || typeof value.pauseRequested !== 'boolean') return false
-  if (!isMember(value.leadActivity, ACTIVITIES)) return false
-  if (value.sidekickActivity !== null && !isMember(value.sidekickActivity, ACTIVITIES)) return false
-  for (const key of ['userTaskId', 'batchId', 'sidekickSessionId', 'activationId'] as const) {
-    if (value[key] !== null && typeof value[key] !== 'string') return false
-  }
-  if (!Array.isArray(value.approvals) || !value.approvals.every(entry => isRecord(entry))) return false
-  if (value.recovery !== null && !isRecord(value.recovery)) return false
-  if (value.plan !== null && !isRecord(value.plan)) return false
-  if (!Array.isArray(value.handoffs) || !value.handoffs.every(entry => isRecord(entry) && isMember(entry.kind, HANDOFF_KINDS) && isMember(entry.phase, HANDOFF_PHASES))) return false
-  if (!Array.isArray(value.legalActions) || !value.legalActions.every(entry => isMember(entry, ACTIONS))) return false
-  if (!isRecord(value.routing)) return false
-  return true
-}
-
 /**
  * Validate one projection value read from durable state or a replayed record.
  * @param value - candidate value.
- * @returns the value when it is a well-formed projection, else null.
+ * @param expectedLeadSessionId - Lead Session the value must belong to.
+ * @returns the value when it is a well-formed, correctly scoped projection.
  */
-export function parseProjectionView(value: unknown): FusionProjectionView | null {
-  return isProjectionView(value) ? value : null
+export function parseProjectionView(value: unknown, expectedLeadSessionId?: string): FusionProjectionView | null {
+  return parseFusionProjectionView(value, expectedLeadSessionId)
 }
 
 /** Schema validating a persisted projection before it seeds a fold. */
@@ -105,9 +72,10 @@ export const fusionProjectionSchema = z.custom<FusionProjectionView>(value => pa
  */
 export function emptyProjection(header: SessionHeader): FusionProjectionView {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     present: false,
     leadSessionId: String(header.id),
+    projectionRevision: 0,
     stateVersion: 0,
     phase: 'idle',
     convergence: 'idle',
@@ -138,8 +106,17 @@ export const fusionProjectionDefinition = {
   init: (header: SessionHeader): FusionProjectionView => emptyProjection(header),
   apply: (state: FusionProjectionView, event: { readonly type: string; readonly data: unknown }): FusionProjectionView => {
     if (event.type !== FUSION_PROJECTION_RECORD) return state
-    const parsed = parseProjectionView(event.data)
-    return parsed === null ? state : parsed
+    const parsed = parseProjectionView(event.data, state.leadSessionId)
+    if (parsed === null) return state
+    // A projection never regresses to "not a Fusion domain" once it presented
+    // one: an absent record belongs to an earlier, unrelated Session identity.
+    if (state.present && !parsed.present) return state
+    if (parsed.projectionRevision < state.projectionRevision) return state
+    // A same-revision frame with different content has no defined order. Keep
+    // the value already folded; the Host must publish a strictly newer revision
+    // for a real change.
+    if (parsed.projectionRevision === state.projectionRevision) return state
+    return parsed
   },
   wire: {
     viewSchema: fusionProjectionSchema,
@@ -166,4 +143,17 @@ export function registerFusionProjection(registry: SessionProjectionRegistry): P
  */
 export function appendFusionProjection(session: Session, view: FusionProjectionView): void {
   appendPluginRecord(session, FUSION_PROJECTION_RECORD, view)
+}
+
+/**
+ * Append one published handoff occurrence to the Lead Session log.
+ *
+ * The record is durable, log-only and idempotent by handoff identity: the
+ * client Definition folds later records for the same id into one card, and a
+ * refresh rebuilds the card from this log instead of from live state.
+ * @param session - Lead Session that owns the conversation.
+ * @param event - bounded handoff occurrence.
+ */
+export function appendFusionHandoff(session: Session, event: FusionHandoffEvent): void {
+  appendPluginRecord(session, FUSION_HANDOFF_RECORD, event)
 }

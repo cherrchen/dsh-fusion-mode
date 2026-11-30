@@ -40,6 +40,7 @@ import {
   type FusionModelCatalog,
 } from './components.tsx'
 import { clientSessions, installPendingInteractions, installSidekickWorkspace, setSidekickVisible } from './controller.ts'
+import { installFusionHandoffs } from './handoffs.tsx'
 import { en, FUSION_NS, zh } from './locales.ts'
 
 export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
@@ -75,6 +76,7 @@ export const inject = [
   'remote.session',
   'remote.agentPresets',
   'uiSession',
+  'uiConversation',
   'sidebarRight',
 ]
 
@@ -90,6 +92,7 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(FUSION_NS)
 
   ctx.effect(() => installPendingInteractions(ctx), 'dsh-fusion-mode:pending-displays')
+  ctx.effect(() => installFusionHandoffs(ctx), 'dsh-fusion-mode:handoff-cards')
   ctx.inject(['sidebarRight', 'sidebarRightTabs', 'resources'], (scope) => {
     console.info('[dsh-fusion-mode] workspace services ready')
     try {

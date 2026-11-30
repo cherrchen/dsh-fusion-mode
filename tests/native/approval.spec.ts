@@ -158,7 +158,7 @@ describe('Sidekick independent approval (E2, M2 regression of M1-A)', () => {
       const [held] = harness.service.pendingApprovals('lead-hold')
       const activation = harness.service.snapshot('lead-hold')!.activations[0]!
       expect(held?.sessionId).toBe(String(activation.nativeSessionId))
-      expect(harness.service.decideApproval('lead-hold', held!.approvalId, 'allow-once')).toBe(true)
+      expect(harness.service.decideApproval('lead-hold', held!.approvalId, held!.observationToken, 'allow-once')).toBe(true)
       await until(() => effects.executed === 1, 'probe executed after allow')
     } finally {
       await harness.dispose()

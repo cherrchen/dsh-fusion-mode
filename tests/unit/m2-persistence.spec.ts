@@ -284,6 +284,7 @@ describe('durable persistence, restart and recovery (E1)', () => {
       batchId: null,
       epoch: world.coordinator.authorityOf('lead-a')!.epoch,
       operationFingerprint: 'fingerprint-' + suffix,
+      operationSummary: 'bash | command: probe ' + suffix,
       state,
       title: 'approval ' + suffix,
       summary: 'approval probe ' + suffix,

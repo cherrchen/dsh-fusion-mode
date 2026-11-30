@@ -30,6 +30,7 @@ import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
 import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import { isPlainRecord } from './guards.ts'
 import { useForeignProjection, useFusionLead } from './projection.ts'
+import { resolveFusionSidekickTarget } from './resource.ts'
 
 /** Resource value retained by one Sidekick pane occurrence. */
 export interface FusionChatResource {
@@ -74,11 +75,7 @@ export function fusionChatResourceProvider(sessions: ISessions): ResourceProvide
       const parsed = parseFusionSidekickAddress(address)
       if (parsed === undefined) throw new Error('dsh-fusion-mode: invalid Sidekick resource address "' + address + '"')
       if (signal.aborted) return
-      const target = sessions.subagentAddress(parsed.sidekickSessionId as SessionId) ?? {
-        parentSessionId: parsed.leadSessionId as SessionId,
-        childSessionId: parsed.sidekickSessionId as SessionId,
-        mode: 'continuable' as const,
-      }
+      const target = resolveFusionSidekickTarget(sessions, parsed)
       const reference = sessions.retain(target, { source: 'fusionSidekick', signal })
       try {
         yield { ok: true, value: { address, reference } }
@@ -355,23 +352,40 @@ export function ControlPanel({
         {view.stopRequested ? <span data-fusion-field="stop">stop</span> : null}
         {view.pauseRequested ? <span data-fusion-field="pause">pause</span> : null}
       </div>
-      {view.approvals.map(approval => (
-        <div key={approval.approvalId} data-fusion-approval={approval.approvalId} style={{
-          display: 'grid', gap: 4, padding: 6,
-          border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 8,
-        }}>
-          <span style={{ color: 'var(--dsw-alias-text-primary)' }}>
-            {t('approvalTitle')}: {approval.title}
-          </span>
-          {approval.summary === '' ? null : <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{approval.summary}</span>}
-          <div style={row}>
-            <Button size="sm" variant="primary" data-fusion-action="approve" data-fusion-approval-id={approval.approvalId}
-              onClick={() => { submit('/fusion approve ' + approval.approvalId) }}>{t('allowOnce')}</Button>
-            <Button size="sm" variant="outline" data-fusion-action="deny" data-fusion-approval-id={approval.approvalId}
-              onClick={() => { submit('/fusion deny ' + approval.approvalId) }}>{t('deny')}</Button>
+      {view.approvals.map(approval => {
+        const token = approval.observationToken
+        const decidable = approval.decidable && token !== null
+        const decide = (action: 'approve' | 'deny'): void => {
+          if (token === null) return
+          submit('/fusion ' + action + ' ' + approval.approvalId + ' ' + token)
+        }
+        return (
+          <div key={approval.approvalId} data-fusion-approval={approval.approvalId}
+            data-fusion-approval-token={token ?? ''} data-fusion-approval-decidable={String(decidable)} style={{
+              display: 'grid', gap: 4, padding: 6,
+              border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 8,
+            }}>
+            <span style={{ color: 'var(--dsw-alias-text-primary)' }}>
+              {t('approvalTitle')}: {approval.title}
+            </span>
+            <span data-fusion-approval-operation="" style={{ color: 'var(--dsw-alias-text-primary)' }}>
+              {t('operationLabel')}: {approval.operationSummary === '' ? t('operationUnavailable') : approval.operationSummary}
+            </span>
+            {approval.summary === '' ? null : (
+              <span data-fusion-approval-reason="" style={{ color: 'var(--dsw-alias-text-secondary)' }}>
+                {t('reasonLabel')}: {approval.summary}
+              </span>
+            )}
+            {decidable ? null : <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('approvalNotDecidable')}</span>}
+            <div style={row}>
+              <Button size="sm" variant="primary" data-fusion-action="approve" data-fusion-approval-id={approval.approvalId}
+                disabled={!decidable} onClick={() => { decide('approve') }}>{t('allowOnce')}</Button>
+              <Button size="sm" variant="outline" data-fusion-action="deny" data-fusion-approval-id={approval.approvalId}
+                disabled={!decidable} onClick={() => { decide('deny') }}>{t('deny')}</Button>
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
       {recovery === null ? null : (
         <div data-fusion-recovery={recovery.caseId} style={{
           display: 'grid', gap: 4, padding: 6,

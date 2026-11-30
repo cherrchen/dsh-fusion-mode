@@ -56,7 +56,7 @@ describe('M7-PF09/PF10 approval occurrence identity (E2)', () => {
       const queueBefore = harness.service.controlView('lead-pf-occurrence')!.approvals
       expect(queueBefore.map(entry => entry.approvalId)).toEqual([first!.approvalId])
 
-      expect(harness.service.decideApproval('lead-pf-occurrence', first!.approvalId, 'allow-once')).toBe(true)
+      expect(harness.service.decideApproval('lead-pf-occurrence', first!.approvalId, first!.observationToken, 'allow-once')).toBe(true)
       await until(() => harness.service.pendingApprovals('lead-pf-occurrence').length === 1, 'second held approval', 30_000)
       const [second] = harness.service.pendingApprovals('lead-pf-occurrence')
       // A second real request is a different native occurrence, never the first id.
@@ -67,7 +67,7 @@ describe('M7-PF09/PF10 approval occurrence identity (E2)', () => {
       const firstRecord = harness.service.controlView('lead-pf-occurrence')!.approvals.find(entry => entry.approvalId === first!.approvalId)
       expect(firstRecord).toBeUndefined()
 
-      expect(harness.service.decideApproval('lead-pf-occurrence', second!.approvalId, 'deny')).toBe(true)
+      expect(harness.service.decideApproval('lead-pf-occurrence', second!.approvalId, second!.observationToken, 'deny')).toBe(true)
       await until(() => effects.executed === 1, 'the allowed probe executed exactly once', 30_000)
       await until(() => harness.adapter.requests.length >= 3, 'the sidekick continued after the decisions', 30_000)
       expect(effects.executed).toBe(1)

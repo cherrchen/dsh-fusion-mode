@@ -24,7 +24,7 @@ describe('M7-A1 structured projection (E2)', () => {
       await until(() => harness.service.projectionOf('lead-projection')?.present === true, 'initial projection', 30_000)
       const initial = harness.service.projectionOf('lead-projection')!
       expect(initial.leadSessionId).toBe('lead-projection')
-      expect(initial.schemaVersion).toBe(1)
+      expect(initial.schemaVersion).toBe(2)
       expect(initial.legalActions).toContain('status')
       const initialVersion = initial.stateVersion
       expect(initial.stopRequested).toBe(false)
@@ -79,7 +79,7 @@ describe('M7-A1 structured projection (E2)', () => {
       await new Promise(resolve => setTimeout(resolve, 20))
       const after = harness.service.projectionOf('lead-projection-guard')!
       expect(after.leadSessionId).toBe(before.leadSessionId)
-      expect(after.schemaVersion).toBe(1)
+      expect(after.schemaVersion).toBe(2)
       expect(after.stateVersion).toBe(before.stateVersion)
     } finally {
       await harness.dispose()
@@ -113,6 +113,95 @@ describe('M7-A1 structured projection (E2)', () => {
     } finally {
       await second.dispose()
       await import('node:fs/promises').then(async fs => await fs.rm(directory, { recursive: true, force: true }))
+    }
+  })
+})
+
+describe('M7 projection publication semantics (E2)', () => {
+  it('does not append an identical semantic view after real time passes', async () => {
+    const harness = await mountFusionHarness({ script: [textResponse('idle lead'), textResponse('task done')], sidekickPreset: null })
+    try {
+      const lead = await harness.createLead('lead-projection-idle')
+      await until(() => harness.service.projectionOf('lead-projection-idle')?.present === true, 'initial projection', 30_000)
+      const records = (): readonly { readonly projectionRevision: number }[] => harness.eventsOf('lead-projection-idle')
+        .filter(event => event.type === 'plugin:fusion/projection')
+        .map(event => event.data as { readonly projectionRevision: number })
+      const before = records()
+      expect(before.length).toBeGreaterThan(0)
+      await new Promise(resolve => setTimeout(resolve, 1100))
+      harness.service.publishProjection('lead-projection-idle')
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(records().length).toBe(before.length)
+
+      ask(lead, 'open a projected task')
+      await until(() => harness.service.projectionOf('lead-projection-idle')!.userTaskId !== null, 'task projection', 30_000)
+      const after = records()
+      expect(after.length).toBeGreaterThan(before.length)
+      expect(after.at(-1)!.projectionRevision).toBeGreaterThan(before.at(-1)!.projectionRevision)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  it('retries a failed append on the next legitimate publication trigger', async () => {
+    const harness = await mountFusionHarness({ script: [textResponse('handled')], sidekickPreset: null })
+    try {
+      const lead = await harness.createLead('lead-projection-retry')
+      ask(lead, 'open a task before the injected failure')
+      await until(() => harness.service.projectionOf('lead-projection-retry')!.userTaskId !== null, 'task projection', 30_000)
+      const records = (): readonly { readonly projectionRevision: number; readonly phase: string }[] => harness.eventsOf('lead-projection-retry')
+        .filter(event => event.type === 'plugin:fusion/projection')
+        .map(event => event.data as { readonly projectionRevision: number; readonly phase: string })
+      const before = records()
+      const original = lead.session.append.bind(lead.session)
+      const mutable = lead.session as unknown as { append: (...args: never[]) => unknown }
+      mutable.append = () => { throw new Error('injected projection append failure') }
+      try {
+        const paused = harness.service.pause('lead-projection-retry', 'pause under an injected failure', { commandId: 'cmd-projection-retry', payloadHash: 'projection-retry' })
+        expect(paused.persisted).toBe(true)
+      } finally {
+        mutable.append = original as unknown as (...args: never[]) => unknown
+      }
+      harness.service.publishProjection('lead-projection-retry')
+      const after = records()
+      expect(after.length).toBeGreaterThan(before.length)
+      expect(after.at(-1)!.phase).toBe('paused')
+      expect(after.at(-1)!.projectionRevision).toBeGreaterThan(before.at(-1)!.projectionRevision)
+    } finally {
+      await harness.dispose()
+    }
+  })
+})
+
+describe('M7 handoff event card record (E2)', () => {
+  it('publishes a durable handoff occurrence into the Lead conversation', async () => {
+    const harness = await mountFusionHarness({
+      script: [
+        toolCallResponse('call-delegate', 'run_code', {
+          code: "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'render the handoff card' })",
+          description: 'handoff card fixture',
+        }),
+        textResponse('sidekick finished'),
+        textResponse('lead finished'),
+      ],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+    })
+    try {
+      const lead = await harness.createLead('lead-handoff-card')
+      ask(lead, 'delegate so the handoff card is published')
+      await until(() => harness.eventsOf('lead-handoff-card').some(event => event.type === 'plugin:fusion/handoff'), 'handoff record', 30_000)
+      const records = harness.eventsOf('lead-handoff-card')
+        .filter(event => event.type === 'plugin:fusion/handoff')
+        .map(event => event.data as { readonly handoffId: string; readonly kind: string; readonly phase: string; readonly schemaVersion: number })
+      expect(records.length).toBeGreaterThan(0)
+      expect(new Set(records.map(record => record.handoffId)).size).toBe(1)
+      expect(records.every(record => record.schemaVersion === 1 && record.kind === 'delegate')).toBe(true)
+      // The card is a real log-only plugin record, never a system message and
+      // never a second model turn.
+      expect(harness.eventsOf('lead-handoff-card').some(event => event.type === 'system/message' && JSON.stringify(event.data).includes('render the handoff card'))).toBe(false)
+    } finally {
+      await harness.dispose()
     }
   })
 })

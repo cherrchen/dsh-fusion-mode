@@ -130,6 +130,12 @@ export interface RuntimeInterventionRecord {
 export interface ApprovalDecisionInput {
   /** Approval identity shown to the user. */
   readonly approvalId: string
+  /**
+   * Opaque observation token the Host published with exactly this occurrence,
+   * operation and generation. The client must submit the token it observed; the
+   * Host recomputes it from the durable row and refuses a mismatch.
+   */
+  readonly observationToken: string
   /** Native approval occurrence identity the user was looking at. */
   readonly nativeRequestId: string
   /** Decision the user made. */
@@ -196,8 +202,24 @@ export interface ApprovalView {
   readonly epoch: number
   /** Bounded user-facing title. */
   readonly title: string
-  /** Bounded user-facing summary. */
+  /** Bounded operation facts the user is actually approving. */
+  readonly operationSummary: string
+  /** The asker's bounded explanation; never a substitute for the operation facts. */
   readonly summary: string
+  /**
+   * Opaque token binding the exact occurrence, operation, activation, batch,
+   * user task, Session and epoch the user observed. A decision must carry it;
+   * legacy rows without a provable occurrence expose `null` and are not
+   * decidable.
+   */
+  readonly observationToken: string | null
+  /**
+   * Whether this Host process still owns the native callback for the
+   * occurrence. A durable row without a live callback is shown for audit but is
+   * never actionable; a decision cannot settle a request the process no longer
+   * holds.
+   */
+  readonly decidable: boolean
   /** Durable state. */
   readonly state: ApprovalMetadataState
   /** UTC ISO creation time. */
