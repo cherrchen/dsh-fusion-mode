@@ -139,3 +139,21 @@ FND-R 在同一工作树（继承上一轮未提交成果）上补齐全套阻�
 关键实现增量：Schema v8 `route_overrides`；`/fusion route`；客户端生产模块（Projection store、控制条、右栏 Sidekick pane/resource、只读 composer、Hero 过滤、显示用待交互、Recovery 面板、统计折叠、布局偏好）；steering correction turn 不再计入被撤回代际（修复 `return_to_batch` 被“上一代未收敛”拒绝）；Stop/Pause 继续把 Lead 在途 turn 纳入收敛。
 
 **FND-01～10：全部 PASS。** 判定与限制见 [验证报告](../../reference/m7-foundation-verification-report.md) §9。Foundation 退出条件满足；本计划不判定 G7、不授权 M7-B～G，交由维护者审查。
+
+## 12. FND-RF 审查修复（2026-11-30）
+
+维护者对 `d8594341ef70105fd1a7af443806907da634fcfc` 的增量审查发现 PF-14～18、V-01、V-02。FND-RF 在同一工作树完成修复，不新增 Milestone，不进入 M7-B～G：
+
+| 项目 | 修复 | 证据 |
+| :--- | :--- | :--- |
+| PF-14 审批角色隔离 | Lead/非 Fusion/无绑定内部 Sidekick/撤回 Sidekick 不再进入错误 hold；合法 Sidekick 按 live binding + started activation + 当前 epoch + open batch + active user task 判定 | `m7-role-isolation.spec.ts`；E3 lead-approval 24/24 |
+| PF-15 occurrence/操作/观察状态 | created/duplicate/terminal/conflict；真实操作摘要与指纹；唯一 ask 匹配；observationToken + decidable；`/fusion approve|deny <id> <token>`；Schema v9 `operation_summary` | `m6-control`、`m7-pf`；E3 allow 43/43、deny 41/41 |
+| PF-16 收敛 | Lead dispose 不清 Sidekick 跟踪；旧 handle 不影响新 generation；sent/uncertain effect 不伪造 settled | `m7-convergence-race.spec.ts`；`m7-pf` |
+| PF-17 Projection | wire v2 `projectionRevision`；语义去重；append 成功后缓存；durable revision 恢复；Host/Client 共享 validator；真实断线重连 | `m7-projection`、`m7-projection-fold`、`m7-client-projection`；E3 dual 45/45 |
+| PF-18 Recovery occurrence | open case 复用、确认后新 UUID、旧确认拒绝 | `m6-control`；E3 recovery 20/20；E2P 28/28 |
+| V-01 packed/生产默认 | 正式 Tarball 装入仓库外 `DSH_HOME`；删除 service overlay；记录 SHA/成员/安装位置 | Tarball SHA `fc117954…`；E3 allow/simple/lead-approval/deny/stop/dual/recovery；Sandbox 46/46 |
+| V-02 验收合同/接缝 | 恢复 FND-01～10 原始语义；Handoff 独立卡片；直接输入退役 Session；Resource 归属校验 | 验证报告 §12.3；`m7-projection`、`m7-sidekick-input` |
+
+工程门禁：`pnpm verify:all` exit 0；47 文件 298 passed / 1 skipped；packed composition 32/32；`docs:check` 通过。
+
+**FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW；G7 = NOT RUN。** 不 commit/push/tag/Release；不授权 M7-B～G。

@@ -833,7 +833,7 @@ M1 已验证裸包名 loader + `dsh.client`、原生 preset selector 与 subagen
 
 ### 11.4 M7 前置修复及停止条件
 
-远端 M6 静态审查提出 PF-09（Approval occurrence identity 与持久化关联）、PF-10（审批角色隔离/唯一结算入口/多审批）、PF-11（Pause/Resume 与安全收敛竞态）、PF-12（Recovery Case 发生身份/真实 CAS/保守收敛）、PF-13（Runtime 事件去重、代际与进度重置）。**FND-R 已关闭 PF-09～13**：E1/E2 定点复核、真实 SIGKILL 双 Case、早到取消回执与结束回执时序均已取得证据；非嵌套 macOS Sandbox 44/44。结论见 [M7 Foundation 验证报告](../reference/m7-foundation-verification-report.md) §3。
+远端 M6 静态审查提出 PF-09（Approval occurrence identity 与持久化关联）、PF-10（审批角色隔离/唯一结算入口/多审批）、PF-11（Pause/Resume 与安全收敛竞态）、PF-12（Recovery Case 发生身份/真实 CAS/保守收敛）、PF-13（Runtime 事件去重、代际与进度重置）。**FND-R 已关闭 PF-09～13**：E1/E2 定点复核、真实 SIGKILL 双 Case、早到取消回执与结束回执时序均已取得证据；非嵌套 macOS Sandbox 46/46。结论见 [M7 Foundation 验证报告](../reference/m7-foundation-verification-report.md) §3。
 
 M7-A 真实接缝证据已形成，技术方案由 [ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) 冻结；正式 UI 仍属 M7-B～G，G7 见 [验收标准](../requirements/dsh-fusion-mode-acceptance.md) 的 M7 细化门槛。
 
@@ -856,7 +856,7 @@ SQLite 协作域（业务权威）
 - **Sidekick 面板**：右栏 resource + `sidebarRightTabs` + `sidebar.right.pane.tab` + `conversation.content(embedded)`；与 Files 同屏/独立关闭；`conversation.composer` 由 priority 0 的只读 Fusion 条替换，原生审批 priority 1 优先。
 - **显示与授权**：held 审批用 Fusion-owned 卡片；Lead 黄点来自显示用待交互（approval -1 / recovery question -2），不是 `PendingApproval`，不能结算。
 - **内部 preset**：Hero 遮蔽 `fusion-sidekick`；Host 对无合法 Delegate 的 Sidekick 拒绝工具/用户输入；Settings roster 仍可见（残余）。
-- **证据**：E3 allow 34/34、deny 32/32、stop 34/34、simple 19/19、dual 36/36、recovery 18/18；非嵌套 Sandbox 44/44；E2 路由/统计/Projection。详见 [技术架构](../architecture/m7-client-technical-design.md) 与 [验证报告](../reference/m7-foundation-verification-report.md)。
+- **证据**：FND-RF 正式 packed E3 allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45（含真实断线重连）、recovery 20/20；非嵌套 Sandbox 46/46；E2 路由/统计/Projection。详见 [技术架构](../architecture/m7-client-technical-design.md) 与 [验证报告](../reference/m7-foundation-verification-report.md)。
 
 ---
 
@@ -1193,7 +1193,7 @@ M4 已于 2026-11-29 完成，实际形态见 §16。
 
 - 控制通道复用 rc.5 公开的原生命令注册表：Host 注册 `/fusion`（`status|stop|pause|resume|approve <id>|deny <id>|recover <caseId>`），客户端用既有 `ctx.remote.commands.execute` 提交；命令以 `command/run {source:{kind:'user'}}` 审计、不进入模型上下文、不产生模型请求。
 - 信任来自 Host 解析的 `Agent`（`preset=fusion`、无 parent、已是本域 Lead 绑定），客户端 `sessionId` 仅定位；不新增 Remote endpoint / forwarded 事件 / HTTP 路由 / RPC 前缀。
-- Sidekick 审批由 Host 在原生 `approval/request` waterfall 上 `prepend` 持有（`approvalBridge:'hold'`），写入正式关联记录；用户以 `/fusion approve|deny` 决议，Host 校验后在安全边界调用原生 settle。原生 ApprovalService/Sandbox 仍是唯一执行权威。
+- Sidekick 审批由 Host 在原生 `approval/request` waterfall 上 `prepend` 持有（`approvalBridge:'hold'`），写入正式关联记录；用户以 `/fusion approve|deny <approvalId> <observationToken>` 决议，Host 校验观察 token 后在安全边界调用原生 settle。原生 ApprovalService/Sandbox 仍是唯一执行权威。
 
 ### 18.2 Stop / Pause / Steering 与收敛
 
@@ -1225,7 +1225,7 @@ M4 已于 2026-11-29 完成，实际形态见 §16。
 ### 18.6 Schema v6 与验证
 
 - Schema v6 详见 [M6 状态参考](../reference/m6-state-schema.md)：`collaborations` +4 列、`approvals` +7 列、新增 `control_commands`/`steering_records`/`recovery_cases`/`runtime_interventions`。
-- 验证：E1/E2 覆盖控制、审批、恢复、Runtime fallback、PF-07/PF-08；M6-Final 新增审批策略来源负例与非 Fusion 原生审批对照；E2P 锁与真实 SIGKILL 崩溃恢复通过；真实 Web 覆盖 allow/deny/Stop/Steering/Pause/Stop-active/Restart/Abandon，macOS 非嵌套 Sandbox 44/44。M6-Final `verify:all` exit 0（37 测试文件，252 passed / 1 skipped），新鲜 allow/deny/restart 为 36/36、38/38、39/39。
+- 验证：E1/E2 覆盖控制、审批、恢复、Runtime fallback、PF-07/PF-08；M6-Final 新增审批策略来源负例与非 Fusion 原生审批对照；E2P 锁与真实 SIGKILL 崩溃恢复通过；真实 Web 覆盖 allow/deny/Stop/Steering/Pause/Stop-active/Restart/Abandon，macOS 非嵌套 Sandbox 46/46。M6-Final `verify:all` exit 0（37 测试文件，252 passed / 1 skipped），新鲜 allow/deny/restart 为 36/36、38/38、39/39。
 - **保留限制**：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型阈值校准属 M9/OQ-025。
 
 ### 18.7 与早期正文的差异清单

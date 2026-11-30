@@ -29,6 +29,8 @@
 > **M6 进度说明（2026-11-29）**：REQ-005/007/009/013/015/016 的用户控制、Steering、独立审批、Runtime 兜底与保守恢复已由 M6 落地，Schema 升级到 v6；OQ-005/OQ-022 已关闭，OQ-016 权限撤销路径转为已验证但发布级平台覆盖留 M8，OQ-025 仅保留真实模型阈值校准给 M9，OQ-028/029 的正式面板/UI 留 M7。证据见 [M6 验证报告](./m6-verification-report.md) 与 [M6 证据索引](./m6-evidence-index.md)。
 
 > **M7 Foundation 进度说明（2026-11-30，FND-R）**：REQ-016（用户可见角色视图、独立审批与原生集成）的 M7 技术接缝已验证：结构化 Projection、`/fusion` 命令、右栏 Sidekick pane、显示用 Lead 黄点、Recovery 面板、Hero 内部 preset 过滤、同 Native Session 路由（Schema v8）与统计折叠均取得 E2/E3 证据；OQ-028/OQ-029 的机制层面已验证。正式 UI、历史/Handoff/Plan 卡片与生命周期收尾仍在 M7-B～G；G7 未判定。证据见 [M7 Foundation 验证报告](./m7-foundation-verification-report.md)、[证据索引](./m7-foundation-evidence-index.md)与[技术架构](../architecture/m7-client-technical-design.md)。
+>
+> **FND-RF 进度说明（2026-11-30）**：维护者审查发现的 PF-14～18 与 V-01/V-02 已关闭。真实审批角色隔离、approval occurrence/操作事实/观察 token、Lead dispose 独立收敛、Projection wire v2 与真实断线重连、Recovery occurrence、正式 Tarball 生产默认装配、Handoff 独立卡片接缝、Sidekick 直接输入退役与 Resource 归属校验均已落地并取得 E1/E2/E3 证据。正式 packed E3：allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45、recovery 20/20；非嵌套 macOS Sandbox 46/46。**FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW；G7 = NOT RUN**。FND-01～10 的原始语义已恢复（验证报告 §12.3）；正式 UI/历史/生命周期仍属 M7-B～G。
 
 
 ## 1. 需求追踪矩阵（REQ → 决策 / 开放问题 / 里程碑 / 验收）
@@ -192,7 +194,7 @@ OQ 移动：OQ-006、OQ-007、OQ-010 由待验证/待讨论转为部分验证（
 
 ## M7 产品设计追踪（目标，非实施证据）
 
-详细 UI-01～31 以 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 为准；决策为 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) / DEC-053，具体断言以 [验收标准 §7](../requirements/dsh-fusion-mode-acceptance.md) 为准。UI-31 继承安全合同；G7 尚未执行。PF-09～13 为远端 M6 静态审查发现，待 M7 Foundation 复现/修复，不是已通过证据。
+详细 UI-01～31 以 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 为准；决策为 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) / DEC-053，具体断言以 [验收标准 §7](../requirements/dsh-fusion-mode-acceptance.md) 为准。UI-31 继承安全合同；G7 尚未执行。PF-09～13 与 FND-RF 的 PF-14～18 均已在 M7 Foundation/FND-RF 中复现、修复并取得证据；G7 仍未执行。
 
 | UI | 关联需求 | 验收门槛 |
 | --- | --- | --- |

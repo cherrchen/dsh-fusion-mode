@@ -1,6 +1,6 @@
-# M7 Foundation 证据索引（FND-R）
+# M7 Foundation 证据索引（FND-R / FND-RF）
 
-> 对应验证报告：[m7-foundation-verification-report.md](./m7-foundation-verification-report.md)。证据等级沿用项目口径：E0 源码/公开接口；E1 单测/真实 SQLite/确定性竞态；E2 Native Testkit + Scripted Provider；E2P 真实 OS 进程；E3 真实 Host + 浏览器；E4 真实 Provider（未授权）。`/evidence/` 按 ADD §13 归档、不进提交；本索引是这些运行的可复现入口与结果记录。
+> 对应验证报告：[m7-foundation-verification-report.md](./m7-foundation-verification-report.md)。第 1～9 节保留 FND-R 历史；FND-RF 的新鲜证据与最终判定见第 10 节。证据等级沿用项目口径：E0 源码/公开接口；E1 单测/真实 SQLite/确定性竞态；E2 Native Testkit + Scripted Provider；E2P 真实 OS 进程；E3 真实 Host + 浏览器；E4 真实 Provider（未授权）。`/evidence/` 按 ADD §13 归档、不进提交；本索引是这些运行的可复现入口与结果记录。
 
 ## 1. 环境与门禁（2026-11-30 收尾）
 
@@ -131,7 +131,7 @@ pnpm e2e:m6:stop-active
 pnpm e2e:m6:restart
 pnpm e2e:m6:abandon
 pnpm e2e:m6:crash
-pnpm e2e:m6:sandbox          # 非嵌套 44/44
+pnpm e2e:m6:sandbox          # 非嵌套 46/46
 
 # PF-12 进程级
 node scripts/e2e/m7-recovery-crash.mjs   # 28/28 两次真实故障
@@ -152,3 +152,83 @@ node scripts/e2e/m7-recovery-crash.mjs   # 28/28 两次真实故障
 | M9 Runtime 阈值校准 | 未执行 | 属 M9/OQ-025 |
 | M7-B～G 正式 UI | 未开始 | Foundation 退出后停止，等待维护者审查 |
 | G7 判定 | NOT RUN | 不在 Foundation 授权范围 |
+
+---
+
+## 10. FND-RF：审查修复新鲜证据（2026-11-30）
+
+> 本节取代第 1～9 节中与本轮冲突的计数/结论；历史 FND-R 记录保留。审查基线 `d8594341ef70105fd1a7af443806907da634fcfc`。
+
+### 10.1 工程门禁
+
+| 门禁 | 结果 |
+| :--- | :--- |
+| `pnpm lint` | 通过 |
+| `pnpm typecheck` | 四包通过 |
+| `pnpm build` | exit 0；JS bundling + 模块化 DTS；heap 1536 MB |
+| `pnpm test` | **47 文件，298 passed / 1 skipped** |
+| `pnpm smoke` / `pnpm smoke:packed` | **32/32** composition checks；packed 工件通过 |
+| `pnpm pack:check` | 98 members；导出/声明闭包通过 |
+| `pnpm types:packed` | 真实 Tarball + 27 peers；`skipLibCheck:false` 严格消费者通过 |
+| `pnpm compat:check` | allowlist / peers / dev pin / 实装树一致（`0.2.2-rc.5`） |
+| `pnpm docs:check` | 通过 |
+| `git diff --check` | 通过 |
+| `pnpm verify:all` | **exit 0** |
+
+### 10.2 正式 packed E3
+
+最终 Tarball：`dsh-fusion-mode-0.0.0.tgz`，SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members。安装命令：`dsh plugin --profile <profile> add <tarball>`；安装目录位于仓库外临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-mode`；生产 `cordis.patch.yml` 的 service row 为 `approvalBridge: hold`，无测试 `databasePath`/routing overlay。
+
+| 场景 | 入口 | 结果 | 证据目录 |
+| :--- | :--- | :--- | :--- |
+| allow（Sidekick 审批 + 操作事实 + token + Handoff 卡片） | `pnpm e2e:m7` | **43/43** | `evidence/m7/e2e-web` |
+| simple（无委派） | `pnpm e2e:m7:simple` | **22/22** | `evidence/m7/e2e-web-simple` |
+| Lead 原生审批 | `pnpm e2e:m7:lead-approval` | **24/24** | `evidence/m7/e2e-web-lead-approval` |
+| deny | `pnpm e2e:m7:deny` | **41/41** | `evidence/m7/e2e-web-deny` |
+| Stop | `pnpm e2e:m7:stop` | **43/43** | `evidence/m7/e2e-web-stop` |
+| dual + 真实断线重连 | `pnpm e2e:m7:dual` | **45/45** | `evidence/m7/e2e-web-dual` |
+| 非 Fusion 原生审批 | `pnpm e2e:m7:nonfusion-approval` | **27/27** | `evidence/m7/e2e-web-nonfusion-approval` |
+| Recovery（真实 Host 重启） | `pnpm e2e:m7:recovery` | **20/20** | `evidence/m7/recovery-web` |
+
+关键新增断言：
+
+- allow：`approvalOperation` 显示真实工具参数；`approvalReason` 单独标注模型理由；`approvalToken` 非空且 `decidable=true`；`/fusion approve <id> <token>` 后 durable `allowed`、marker 精确一次、正式 acceptance 2 条；真实对话流渲染 `delegate`/`complete` 两张独立 Handoff 卡片，刷新后仍为 2 张、无重复。
+- lead-approval：`[data-approval-key]` 原生卡片出现；Fusion 队列 0、Sidekick pane 0、durable approvals 0、无 Sidekick activation；原生 allow-once 写 marker 一次。
+- nonfusion-approval：standard Session 的原生卡片出现；无 Fusion panel/pane/approval/activation；原生 allow-once 写 marker 一次。
+- deny：durable `denied`；无 marker；无替换 Sidekick。
+- stop：`stop_requested=1`、phase `stopped`；无 marker；无替换 activation。
+- dual：真实 `Network.emulateNetworkConditions offline/online`；重连后同一 Lead 投影、同一 Session 行、模型请求 7→7；双 Lead 投影/行隔离。
+- recovery：UUID Case `recovery-...`；陈旧 stateVersion 拒绝；合法确认后旧审批 `cancelled`、activation `uncertain`、unknown native work 保持 `uncertain`、零模型请求。
+
+### 10.3 E1/E2 新增/强化
+
+| 证据 | 入口 | 覆盖 |
+| :--- | :--- | :--- |
+| 审批角色隔离 | `tests/native/m7-role-isolation.spec.ts` | Lead 原生、无绑定内部 Sidekick、Pause 后迟到审批 |
+| 直接输入边界 | `tests/native/m7-sidekick-input.spec.ts` | 无额外模型请求、无上下文泄漏、Session 退役、Batch interrupted |
+| Lead dispose 收敛 | `tests/native/m7-convergence-race.spec.ts` | Lead dispose 后仍 `cancel-requested`、Resume 拒绝、真实 Sidekick 结束后 settled |
+| Projection 语义/重试 | `tests/native/m7-projection.spec.ts` | 真实时间间隔去重、append 失败重试、handoff 记录、模型上下文零注入 |
+| Host fold | `tests/unit/m7-projection-fold.spec.ts` | 异域、revision 倒退、同 revision 冲突、嵌套 approval/recovery 畸形 |
+| Client store | `tests/unit/m7-client-projection.spec.ts` | 同 revision 冲突、旧 revision、dispose |
+| 审批 occurrence/资格 | `tests/unit/m6-control.spec.ts` | created/duplicate/conflict/terminal、错误观察 token、activation/batch/task 资格、Recovery occurrence |
+| 旧行可读不可决议 | `tests/unit/m2-persistence.spec.ts`、`tests/unit/m6-control.spec.ts` | v6/v7 legacy 行、pending/resolving 启动恢复 uncertain |
+
+### 10.4 非嵌套 macOS Sandbox
+
+`pnpm e2e:m6:sandbox`：**46/46**。证据 `evidence/m6-s/sandbox-e2e`。覆盖工作区内写成功、未授权工作区外写真实拒绝、allow-once 精确一次、deny 无副作用、Stop 后旧审批不授权、审批关联 durable allowed、无未收敛控制动作、刷新零请求。被测 DSH 原生 Sandbox 保持启用，未用 `danger-full-access` 替代强制测试。
+
+### 10.5 复现命令
+
+```bash
+pnpm verify:all
+pnpm docs:check
+
+pnpm e2e:m7
+pnpm e2e:m7:simple
+pnpm e2e:m7:lead-approval
+pnpm e2e:m7:deny
+pnpm e2e:m7:stop
+pnpm e2e:m7:dual
+pnpm e2e:m7:recovery
+pnpm e2e:m6:sandbox
+```

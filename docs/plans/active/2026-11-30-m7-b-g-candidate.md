@@ -3,18 +3,20 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 计划编号 | PLAN-2026-11-30-M7-B-G-CANDIDATE |
-| 状态 | 候选计划（**仍未授权执行**；M7 Foundation = PASS WITH LIMITATIONS，Readiness = READY FOR MAINTAINER REVIEW；GATE-A/B/C 已验证，GATE-D 决策已记录） |
+| 状态 | 候选计划（**仍未授权执行**；FND-RF = COMPLETED，M7 Foundation = PASS WITH LIMITATIONS，Readiness = READY FOR FINAL MAINTAINER REVIEW；GATE-A/B/C/D 已验证） |
 | 依据 | [M7 Foundation 验证报告](../../reference/m7-foundation-verification-report.md)、[原生 Client 能力矩阵](../../reference/m7-native-client-capability-matrix.md)、[正式 Client 技术架构](../../architecture/m7-client-technical-design.md)、[UI/UX 设计规范](../../requirements/m7-client-ui-design.md) |
 | 前置 | M7 Foundation 评审通过，且 §1 的阻塞项由维护者决定 / 在非嵌套环境补齐证据 |
 
 ## 1. 进入第二轮前必须先关闭的门槛
 
+> **FND-RF 结论（2026-11-30）**：维护者审查发现已关闭，GATE-A/B/C/D 均取得新鲜证据。M7-B～G 仍需维护者明确授权；本候选计划不构成授权。
+
 | 编号 | 门槛 | 现状 |
 | :--- | :--- | :--- |
-| GATE-A | E3 结构化 Projection 读取与可信命令往返（真实 Host + 浏览器，刷新零额外请求） | **已取得**：allow 34/34、dual 36/36、刷新零请求 |
-| GATE-B | E3 最小纵向原型 VS-01～05（真实 Tarball + packed profile） | **已取得**：allow/deny/stop/simple/dual + recovery 共 173 项检查 |
-| GATE-C | 非嵌套 macOS 原生 Sandbox 强制回归（合法写入 / 越界拒绝 / allow-once 精确执行 / deny 无副作用 / Stop 后迟到审批不可执行） | **已取得**：SEC 44/44 |
-| GATE-D | 维护者对 A2 面板形态、Lead 黄点语义、`fusion-sidekick` Hero 泄漏、同 Session 模型路由探针、zod 依赖作出决定 | **已记录**：DEC-FND-R-01～06；A2 右栏 pane、显示用黄点、Hero+Host 双层、v8 路由、zod 4.6.6 已证明 |
+| GATE-A | E3 结构化 Projection 读取与可信命令往返（真实 Host + 浏览器，刷新/真实重连零额外请求） | **已取得（FND-RF 刷新）**：allow 43/43、dual 45/45（真实断线重连）、刷新/重连零请求；Projection wire v2 |
+| GATE-B | E3 最小纵向原型 VS-01～05（真实 Tarball + packed profile） | **已取得（FND-RF 刷新）**：allow 43、simple 22、lead-approval 24、deny 41、stop 43、dual 45、recovery 20；正式 Tarball SHA `fc117954…` |
+| GATE-C | 非嵌套 macOS 原生 Sandbox 强制回归（合法写入 / 越界拒绝 / allow-once 精确执行 / deny 无副作用 / Stop 后迟到审批不可执行） | **已取得（FND-RF 刷新）**：SEC 46/46；生产默认审批来自安装包 patch |
+| GATE-D | 维护者对 A2 面板形态、Lead 黄点语义、`fusion-sidekick` Hero 泄漏、同 Session 模型路由探针、zod 依赖作出决定 | **已记录**：DEC-FND-R-01～06 + FND-RF DEC-FND-RF-01～08；A2 右栏 pane、显示用黄点、Hero+Host 双层、v8 路由、zod 4.6.6 已证明；PF-14～18/V-01/V-02 已关闭 |
 
 ## 2. 工作包
 

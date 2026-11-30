@@ -2,7 +2,7 @@
 
 | 属性 | 内容 |
 | --- | --- |
-| Status | Accepted（FND-R 技术架构冻结；正式 UI 未开始；随本次文档落库生效） |
+| Status | Accepted；FND-RF Revision（2026-11-30）修正审批、收敛、Projection、Recovery 与 packed 装配合同；正式 UI 未开始 |
 | Date | 2026-11-30 |
 | Deciders | 项目维护者（M7 Foundation Closeout 授权） |
 | Scope | M7 Client 的结构化读通道、可信写通道、Sidekick 面板、审批/Recovery 展示、内部 preset 与同 Session 路由 |
@@ -38,7 +38,7 @@ ADR-0034 冻结了产品设计（UI-01～31），但把结构化读通道、Side
 ## Consequences
 
 - 读/写通道、Sidekick pane、审批展示、内部 preset 过滤和同 Session 路由进入正式模块，不再作为测试 overlay；M7-B～G 在此基础上补正式视觉与生命周期，不重建协议。
-- E3 证据覆盖 allow 34/34（面板/审批/黄点/只读 composer/刷新）、deny 32/32、stop 34/34、simple 19/19、dual 36/36、recovery 18/18，以及 M6 控制/审批回归（allow 36/36、deny 38/38、pause 38/38、steer 36/36、stop-active 38/38、restart 39/39、abandon 36/36、crash 11/11）。非嵌套 Sandbox 44/44。
+- E3 证据在 FND-RF 后刷新为 allow 43/43、lead-approval 24/24、deny 41/41、stop 43/43、simple 22/22、dual 45/45（含真实断线重连）、recovery 20/20；M6 控制/审批回归与 M6-S Sandbox 44/44 保留为历史证据。FND-R 当时的 34/32/34/19/36/18 记录保留在验证报告历史章节。
 - 残余限制：Settings roster 仍列出内部 preset；原生 Approval Card 不参与 held 审批；A2 是右栏 pane 而非第三列；无原生布局持久化/跨会话统计聚合（Fusion 自有）；真实 Provider E4、M8 外平台、M9 阈值校准未执行。
 - 本 ADR 不授权 M7-B～G、不判定 G7、不发版。
 
@@ -50,3 +50,32 @@ ADR-0034 冻结了产品设计（UI-01～31），但把结构化读通道、Side
 - [原生 Client 能力矩阵](../reference/m7-native-client-capability-matrix.md)
 - [ADR-0034](./ADR-0034-m7-native-first-client-ui.md)、[ADR-0026](./ADR-0026-user-control-seam-and-approval-holding.md)、[ADR-0027](./ADR-0027-control-convergence-and-steering.md)、[ADR-0033](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md)
 - [Roadmap](../roadmap/README.md)
+
+---
+
+## Revision 2026-11-30 — FND-RF
+
+维护者对 `d8594341ef70105fd1a7af443806907da634fcfc` 的增量审查发现 PF-14～18、V-01、V-02。以下决定修正原 ADR 的实现合同；原 DEC-FND-R-07～12 的技术方向不变，历史文本保留。
+
+**DEC-FND-RF-01 — 审批按真实角色与当前代际隔离。** 只有真实 Sidekick binding（live、started activation、当前 epoch、开放 batch、active user task、非 Stop/Pause/steering）进入 Fusion hold。Lead 与非 Fusion Session 保持原生 answerer；内部 Sidekick preset 但无合法绑定的请求直接 `unavailable`；已撤回/暂停/停止/过期的 Sidekick 不得退回原生授权。`holdApproval`、持久化与 `beginApprovalDecision` 都复核同一资格。
+
+**DEC-FND-RF-02 — 审批 occurrence、操作事实与用户观察状态。** 唯一 occurrence 身份仍是原生 `ApprovalRequestId`。`recordApprovalRequest` 返回 created/duplicate/terminal/conflict，只有 created 建立可决议 callback。操作指纹绑定真实 tool-call 参数；`operationSummary` 只保存有界脱敏的实际操作，模型 reason 单独展示；无法取得操作事实时 fail closed。Schema v9 增加 `operation_summary`。`ApprovalView` 暴露 `observationToken`/`decidable`；`/fusion approve|deny` 与编程入口必须提交用户观察到的 token，Host 从 durable 行重算并校验。审批行仍不是授权令牌，唯一 settlement 仍是 durable CAS → 原生 settle → 原生 `approval/decided` 写终态。
+
+**DEC-FND-RF-03 — 收敛按角色独立跟踪。** Lead dispose 只结束 Lead turn；Sidekick activation 继续跟踪到自己的原生结束；旧 Agent handle 的 disposed 不影响同一 Native Session 的新 generation。sent/uncertain effect 存在时 convergence 写 `uncertain`，不伪造 settled；Resume 继续拒绝。Stop latch 永久性、steering correction turn 例外不变。
+
+**DEC-FND-RF-04 — Projection wire v2 与发布顺序。** `FusionProjectionView` 升级为 `schemaVersion=2`，增加独立 `projectionRevision`；业务 CAS 继续用 `stateVersion`。语义去重排除 `updatedAt`/revision；append 成功后才更新缓存；失败由下一次合法触发重试；revision 从 durable record 恢复。Host fold 与 Client store 复用 contracts 的同一 validator，拒绝异域、旧 revision、同 revision 冲突与畸形嵌套数据。`plugin:fusion/handoff` 作为独立 Conversation 卡片记录，不进入模型上下文。
+
+**DEC-FND-RF-05 — Recovery Case 是发生实例。** 未解决 facts 的重复观察复用同一 open Case（`occurrenceKey`）；已确认 Case 不再成为当前 Case；新故障使用新 UUID case id，即使 facts 相同。旧确认、陈旧/未来版本与 Stop 后确认继续拒绝；确认不把未知 effect 写成已收敛。
+
+**DEC-FND-RF-06 — 正式 packed 装配是 E3 的唯一对象。** E3 使用 `pnpm pack` 正式 Tarball 装入仓库外临时 `DSH_HOME`；不安装仓库 Bundle 目录，不覆盖 service row。生产 `approvalBridge: hold` 必须来自安装包 patch，并由真实 Sidekick 审批进入 Fusion 证明。非嵌套 macOS Sandbox 必须在受影响实现上重跑正反例。
+
+**DEC-FND-RF-07 — 直接输入与 Resource 归属的最小安全修复。** rc.5 无公开 pre-append veto；直接用户消息在 Sidekick Session 被观察后同步取消并退役该 Session（binding ended、activation uncertain、batch interrupted），禁止同 Session resume 重放拒绝文本；用户任务只能通过新 Batch 继续。`fusionchat` resource provider 必须校验 native parent 或 Host projection，不能只信任地址声称的父子关系。
+
+**DEC-FND-RF-08 — 原始 FND-01～10 语义恢复。** FND-01～10 按维护者原始授权语义执行（见验证报告 §12.3）；PF-14～18 是补充修复，不新建 Milestone 验收体系。G7 仍未执行。
+
+### FND-RF Consequences
+
+- 审批角色隔离、观察 token、操作事实、Lead dispose 收敛、Projection v2/真实重连、Recovery occurrence、正式 packed E3 与 Sandbox 均有新鲜证据；`verify:all` exit 0。
+- 最终 packed E3：allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45、recovery 20/20；非嵌套 Sandbox 46/46。
+- 显式限制：原生 Settings roster 仍列出 `fusion-sidekick`；held 审批使用 Fusion 卡片；A2 是右栏 pane；本轮只做一种 Handoff 卡片接缝；原生 ApprovalRequest 不公开权限范围；直接输入退役 Session 会终止该 Batch 的 same-Session resume；E4/M8/M9 未执行；G7 未判定。
+- 本修订不授权 M7-B～G、不判定 G7、不发版。

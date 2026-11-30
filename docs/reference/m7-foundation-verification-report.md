@@ -3,8 +3,8 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-FND-VERIFY |
-| 状态 | **FND-R 完成（2026-11-30）；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR MAINTAINER REVIEW；G7 = NOT RUN；M7-B～G 未开始** |
-| 参考基线 | `33c0abacc82fcf8c5e000936439813e87339f45b`（M7 UI/UX 设计冻结），分支 `main` |
+| 状态 | **FND-RF 完成（2026-11-30）；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW；G7 = NOT RUN；M7-B～G 未开始** |
+| 参考基线 | FND-R：`33c0abacc82fcf8c5e000936439813e87339f45b`；FND-RF 审查基线：`d8594341ef70105fd1a7af443806907da634fcfc`；分支 `main` |
 | 产品设计 | [M7 Client UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结） |
 | 技术架构 | [m7-client-technical-design.md](../architecture/m7-client-technical-design.md) |
 | 决策 | [ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md)、[ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) |
@@ -13,6 +13,7 @@
 | DSH 基线 | 精确 `0.2.2-rc.5`（最低支持 = 开发 Pin = 实装版本，`pnpm compat:check` 通过） |
 | 版本 | `v0.0.0`（未发版） |
 | 本轮未执行 | commit / push / tag / Release / npm publish；M7-B～G；G7 判定；M8/M9；上游修改；真实 Provider E4 |
+| 历史说明 | 第 1～11 节保留 FND-R 当时报告；与第 12 节冲突处，以 FND-RF 第 12 节为准 |
 
 ## 1. 结论摘要
 
@@ -248,7 +249,7 @@ G7 = NOT RUN
 | FND-06 Sidekick 面板 / A2 / 只读 Composer | PASS | E3 | allow 34/34：右栏 pane + Files 同屏 + 原生会话 + 只读条 + 隐藏/恢复 | 右栏而非第三列 |
 | FND-07 E3 最小纵向原型 VS-01～05 | PASS | E3 | 5 个 UI 场景 + recovery；真实 Tarball、真实 Chromium、临时 packed profile | 正式视觉/历史归 M7-B |
 | FND-08 内部 preset 与 Host 创建门禁 | PASS | E3/E2 | Hero roster 不含 `fusion-sidekick`；Host 拒绝无 Delegate 的 Sidekick 工具/输入 | 原生 Settings roster 仍可见 |
-| FND-09 非嵌套 macOS 原生 Sandbox | PASS | E3 | `pnpm e2e:m6:sandbox` 44/44；真实写入/越界/allow-once/deny | M8 外平台未执行 |
+| FND-09 非嵌套 macOS 原生 Sandbox | PASS | E3 | `pnpm e2e:m6:sandbox` 46/46；真实写入/越界/allow-once/deny | M8 外平台未执行 |
 | FND-10 工程门禁、文档与范围 | PASS | — | `verify:all` exit 0；42/281+1；packed 291 KB/27 peers/32 smoke；docs:check；未 commit/push/tag/发版 | E4/M8/M9 未执行 |
 
 ```text
@@ -290,3 +291,131 @@ G7 = NOT RUN
 - [证据索引](./m7-foundation-evidence-index.md)
 - [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md)
 - [Roadmap](../roadmap/README.md)
+
+---
+
+## 12. FND-RF：M7 Foundation 审查修复（2026-11-30）
+
+> 本节是维护者对 `d8594341ef70105fd1a7af443806907da634fcfc` 增量审查后的修复记录。它不重写第 1～11 节的历史事实；FND-R 当时报告的结果仍然保留，但其中已被审查发现推翻或已被本轮修复替代的结论，以本节为准。
+
+### 12.1 总体判定
+
+```text
+M7 Design                    = ACCEPTED
+M7 Foundation Architecture   = ACCEPTED
+FND-RF                       = COMPLETED
+
+RF-01 / PF-14                = PASS
+RF-02 / PF-15                = PASS WITH LIMITATIONS
+RF-03 / PF-16                = PASS
+RF-04 / PF-17                = PASS
+RF-05 / PF-18                = PASS
+RF-06 / V-01                 = PASS
+RF-07 / V-02                 = PASS WITH LIMITATIONS
+
+PF-09..13 Regression         = PASS
+FND-01..10                   = PASS（按第 12.3 节恢复的原始语义）
+M7 Foundation                = PASS WITH LIMITATIONS
+M7 Implementation Readiness  = READY FOR FINAL MAINTAINER REVIEW
+G7                           = NOT RUN
+Version                      = v0.0.0
+DSH Support                  = exact 0.2.2-rc.5
+```
+
+### 12.2 审查发现逐项关闭
+
+| 项目 | 审查发现 | 实际源码/可达性 | 修复 | 证据 | 判定 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| PF-14 | `approval/request` 只检查 RoleBinding 存在，Lead/非 Fusion/非法 Sidekick 可能进入 hold | 真实存在：Lead 绑定也满足旧条件；`holdApproval` 固定写 `role:'sidekick'` | Hook 区分 Lead/非 Fusion/内部 Sidekick/合法 Sidekick；`evaluateApprovalRequest` 校验 live binding、started activation、当前 epoch、开放 batch、active user task、非 Stop/Pause/steering；无绑定内部 Sidekick fail closed；`beginApprovalDecisionTx` 复核同一资格 | E2 `tests/native/m7-role-isolation.spec.ts`（Lead 原生、无绑定内部 Sidekick、Pause 后迟到审批）；E3 `e2e:m7:lead-approval` 24/24；E3 allow 43/43 | PASS |
+| PF-15 | `recordApprovalRequest()` 返回值未决定行为；指纹过窄；FIFO 只按 toolName+callId；UI 不显示实际操作；决议无观察状态 | 真实存在：旧实现无论返回值都注册 callback；指纹只有 toolName/nativeRequestId/sessionId；UI 只显示模型 reason | `recordApprovalRequest` 返回 created/duplicate/terminal/conflict；只有 created 建立 hold；操作指纹绑定 occurrence/Session/Activation/epoch/Call ID/toolName/native turn/真实参数；`operationSummary` 有界脱敏；唯一匹配才消费 ask；`ApprovalView` 暴露 observationToken/decidable；`/fusion approve|deny` 与编程入口必须提交观察 token；Schema v9 增加 `operation_summary` | E1 `m6-control`（重复/冲突/终态/错误 token/legacy）；E2 `m7-pf`（双 occurrence）；E3 allow 43/43 显示实际操作与模型理由并精确执行一次；deny 41/41；Lead native 24/24 | PASS WITH LIMITATIONS：原生 ApprovalRequest 只公开 toolName/callId/reason，权限范围与规范化目标需从 tool-call 参数推导；无法解析参数时 hold 直接 fail closed，不伪装知情授权 |
+| PF-16 | Lead dispose 清除整个 Sidekick 收敛集合；未知 effect 可被误判 settled | 真实存在：`agent/disposed` 对 Lead 执行 `converging.delete`；`markConverged` 只检查 `sent` effect | Lead dispose 只清 Lead turn；旧 Agent handle dispose 不影响新 generation；sent/uncertain effect 存在时写 `uncertain` 而非 settled | E2 `tests/native/m7-convergence-race.spec.ts`（stubborn Sidekick、Pause、Lead dispose、Resume 拒绝、真实结束后 settled）；E2 `m7-pf` 既有重复 Pause/Lead in-flight；E1 `m6-control` | PASS |
+| PF-17 | Projection 去重含 `updatedAt`；发布缓存先于 append；Host fold 过浅；版本只靠 aggregate stateVersion | 真实存在：`JSON.stringify(view)` 含时间戳；`lastProjection` 在 append 前更新；fold 只检查 `isRecord`；client 只比较 stateVersion | Wire schema v2 增加 `projectionRevision`；语义去重排除时间戳/revision；append 成功后才更新缓存；失败由下一次合法触发重试；从 durable record 恢复 revision；Host fold 校验 Lead/schema/revision/嵌套字段；Client 复用同一 validator 并拒绝同 revision 冲突 | E1 `m7-projection-fold`、`m7-client-projection`；E2 `m7-projection`（真实时间间隔去重、注入 append 失败后重试、handoff 记录、模型上下文零注入）；E3 dual 45/45 含真实断线重连，allow/dual 刷新零请求 | PASS |
+| PF-18 | Recovery Case ID 是 facts 哈希，已确认 Case 可能被复用 | 真实存在：`openStartupRecoveryCase` 只要历史存在同 id 就复用；`openRecoveryCase` 按 stateVersion+reasonCode 复用 | 未解决 facts 的重复观察复用 open case（occurrenceKey）；已确认 Case 不再成为当前；新故障使用新 UUID case id，即使 facts 相同；旧确认/陈旧版本/Stop 后确认继续拒绝 | E1 `m6-control`（open 复用、确认后新 occurrence、旧确认拒绝）；E2P 两次 SIGKILL 28/28；E3 recovery 20/20（UUID Case、陈旧版本拒绝、unknown effect 仍 uncertain） | PASS |
+| V-01 | E3 安装仓库 Bundle 目录并显式 overlay `approvalBridge: hold` | 真实存在：M6/M7 E3 用 `join(REPO,'packages','bundle')` 与 service overlay | E3 改用 `pnpm pack` 正式 Tarball，装到仓库外临时 `DSH_HOME`；删除 service overlay；生产默认来自安装包 patch；记录 SHA/成员/安装位置/数据库路径 | 最终 Tarball SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members；安装路径在仓库外；E3 allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45、recovery 20/20 | PASS |
+| V-02 | FND-01～10 编号语义漂移；Handoff 卡片、Sidekick 直接输入、Resource 归属缺证据 | 真实存在：FND-R 报告重排了退出语义；Handoff 仅 ControlPanel 折叠列表；直接输入只做异步 cancel；Resource provider 信任地址 | 恢复第 12.3 节原始 FND 语义；新增 `plugin:fusion/handoff` + `conversation.chat.node` 独立卡片；直接输入同步取消并退役 Session（binding ended、activation uncertain、batch interrupted），禁止同 Session resume 重放；Resource provider 校验 native parent 或 Host projection | E2 `m7-projection` handoff 记录；`m7-sidekick-input`（无额外请求、无上下文泄漏、Session 退役）；E3 allow/dual 的 pane 与资源地址；FND 矩阵见 12.3 | PASS WITH LIMITATIONS：本轮只做一种 Handoff 卡片的接缝证明；七类正式卡片、历史导航与完整面板生命周期仍属 M7-B/D |
+
+### 12.3 原始 FND-01～10 退出语义（恢复）
+
+| FND | 核心验收要求 | 当前状态 | 新鲜/复用证据 | 未执行/非阻塞限制 |
+| :--- | :--- | :--- | :--- | :--- |
+| FND-01 | PF-09～13 工程修复及对应安全一致性验证 | PASS | E1 `m6-control`/`m7-pf`/`sqlite`；E2 `m7-pf`/`m7-role-isolation`/`m7-convergence-race`；E3 allow/deny/stop | 无 |
+| FND-02 | 结构化 Projection、可信 Commands、版本、隔离及重连 | PASS | E1 `m7-projection-fold`/`m7-client-projection`；E2 `m7-projection`；E3 allow 43/43、dual 45/45（真实断线重连、双 Lead 隔离、刷新零请求） | 无 |
+| FND-03 | A2 独立面板、Files 共存及只读 Renderer | PASS WITH LIMITATIONS | E3 allow/dual：右栏 Sidekick pane、Files 同屏、原生会话、只读 composer、隐藏/恢复 | 右栏 pane，不是第三列；正式视觉/历史 M7-B |
+| FND-04 | Approval UI、Lead 黄点及可信结算 | PASS WITH LIMITATIONS | E3 allow 43/43（实际操作、token、黄点、折叠、刷新、精确一次）、deny 41/41、lead-approval 24/24；E2 role isolation | held 审批使用 Fusion-owned 卡片，不使用原生 Approval Card 工厂；原生 Lead 审批保持原生 |
+| FND-05 | Hero、Composer、模型菜单及同 Session 路由 | PASS WITH LIMITATIONS | E3 Hero/Composer/两层菜单；E2 `m7-routing`；Schema v8 | 原生 Settings roster 仍列出 `fusion-sidekick`；正式设置页 M7-E |
+| FND-06 | Handoff、Recovery、Plan、统计、主题及布局关键接缝 | PASS WITH LIMITATIONS | E2 handoff 记录、`m7-stats`；E3 recovery 20/20；历史 Plan/Theme/Locale 证据 | 本轮只做一种 Handoff 卡片；七类卡片/Plan 正式视图 M7-D；统计正式条 M7-E |
+| FND-07 | 真实纵向原型 VS-01～05 | PASS | 正式 packed E3：allow 43、simple 22、lead-approval 24、nonfusion-approval 27、deny 41、stop 43、dual 45、recovery 20 | 正式视觉/历史 M7-B～G |
+| FND-08 | 正式 packed Profile、生产默认装配及工程门禁 | PASS | Tarball SHA `fc117954…`、317,937 B、98 members；安装路径在仓库外；生产 patch `approvalBridge: hold`；`verify:all` exit 0 | 无 |
+| FND-09 | 受影响的原生权限、审批、控制及 Sandbox 安全验证 | PASS | `pnpm e2e:m6:sandbox` 46/46；allow-once/deny/Stop/旧审批/Lead native；E2 role isolation/convergence | Windows/Linux/SSH/WSL 属 M8 |
+| FND-10 | 技术架构、文档、证据索引及下一轮计划 | PASS | 本报告、证据索引、能力矩阵、技术架构、Traceability、ADR-0035 修订、双语 Note、Roadmap、AGENTS.md、M7-B～G 候选计划 | 无 |
+
+### 12.4 新鲜证据汇总
+
+| 证据 | 入口 | 结果 |
+| :--- | :--- | :--- |
+| 单元/原生回归 | `pnpm test` | **47 文件，298 passed / 1 skipped** |
+| 全工程门禁 | `pnpm verify:all` | **exit 0**（lint/typecheck/build/test/smoke/pack:check/types:packed/smoke:packed） |
+| 正式 packed allow | `pnpm e2e:m7` | **43/43**（含 Handoff 独立卡片），Tarball SHA `fc117954…` |
+| 正式 packed simple | `pnpm e2e:m7:simple` | **22/22** |
+| 正式 packed Lead 原生审批 | `pnpm e2e:m7:lead-approval` | **24/24** |
+| 正式 packed deny | `pnpm e2e:m7:deny` | **41/41** |
+| 正式 packed Stop | `pnpm e2e:m7:stop` | **43/43** |
+| 正式 packed dual + 真实断线重连 | `pnpm e2e:m7:dual` | **45/45** |
+| 正式 packed 非 Fusion 原生审批 | `pnpm e2e:m7:nonfusion-approval` | **27/27** |
+| 正式 packed Recovery | `pnpm e2e:m7:recovery` | **20/20** |
+| 非嵌套 macOS Sandbox | `pnpm e2e:m6:sandbox` | **46/46**（packed） |
+| Packed composition | `pnpm smoke` / `pnpm smoke:packed` | **32/32** |
+| Packed types | `pnpm types:packed` | 真实 Tarball + 27 peers，`skipLibCheck:false` 通过 |
+
+### 12.5 审批安全合同（FND-RF 后）
+
+- **角色隔离**：Lead 绑定走原生 answerer；非 Fusion Session 走原生；内部 Sidekick preset 但无绑定直接 `unavailable`；已撤回/暂停/停止/过期 Sidekick 不再获得原生授权机会。
+- **Occurrence**：唯一身份是原生 `ApprovalRequestId`；重复 occurrence 不覆盖 hold；冲突 facts 拒绝；终态不复活；FIFO 只接受唯一可证明匹配。
+- **持久化结果**：只有 `created` 建立可决议 callback；DB 写入失败不提供按钮；callback 消失的行 `decidable=false`。
+- **操作绑定**：`operationFingerprint` 覆盖真实工具参数；`operationSummary` 是有界脱敏的实际操作，模型 reason 单独展示；无法取得操作事实时 fail closed。
+- **观察状态**：`observationToken` 绑定 occurrence/operation/activation/batch/user task/Session/epoch；`/fusion approve|deny` 与编程入口必须提交；错误 token 拒绝。
+- **唯一 settlement**：durable CAS → 一次原生 settle → 原生 `approval/decided` 写终态；没有第二条路径；Stop/Pause/Steering 后旧审批不可执行。
+- **原生 outcome**：allowed-once/rejected/cancelled/unavailable 分别写 allowed/denied/cancelled/uncertain；提交决议不等于操作已执行。
+
+### 12.6 控制与 Recovery
+
+- Lead dispose 只结束 Lead turn；Sidekick activation 继续跟踪到自己的原生结束。
+- 旧 Agent handle 的 disposed 不影响同一 Native Session 的新 generation。
+- sent/uncertain effect 存在时 convergence 写 `uncertain`，不伪造 settled；Resume 被拒绝。
+- Recovery Case 使用 occurrence identity：同一未解决 facts 复用 open case；已确认 case 不复用；新故障新 UUID；旧确认/陈旧版本/Stop 后确认拒绝。
+- E3 recovery 20/20 证明真实重启、陈旧版本拒绝、合法确认、旧审批不重放、零模型请求；unknown effect 仍 uncertain。
+
+### 12.7 Projection
+
+- Wire schema v2：业务 `stateVersion` 与发布 `projectionRevision` 分离。
+- 语义去重排除 `updatedAt`/revision；真实时间间隔后重复发布不再增长日志。
+- append 失败不更新成功缓存；下一次合法触发重试当前状态。
+- Host fold 校验 Lead 归属、schema、revision 倒退/同版本冲突、嵌套 approval/recovery/plan/handoff/routing/legalActions。
+- Client 使用同一 validator；旧 revision/同 revision 冲突/异域/畸形拒绝。
+- E3 dual 45/45 含真实 transport 断线重连：同一 Lead 投影、同一 Session 行、零模型请求。
+- 模型上下文零注入与 Native Compaction 零注入由 E2 `m7-projection` 继续覆盖。
+
+### 12.8 正式 packed E3 与 Sandbox
+
+- 正式 Tarball：`dsh-fusion-mode-0.0.0.tgz`，SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members。
+- 安装：`dsh plugin --profile <profile> add <tarball>`；安装目录在临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-mode`，真实路径不在仓库内。
+- 生产默认：安装包 `cordis.patch.yml` 的 service row 为 `approvalBridge: hold`，没有测试 `databasePath`/routing overlay；真实 Sidekick 审批进入 Fusion 面板并精确执行一次。
+- E3 场景：allow 43/43、simple 22/22、lead-approval 24/24、nonfusion-approval 27/27、deny 41/41、stop 43/43、dual 45/45、recovery 20/20。allow 的真实对话流渲染 `delegate`/`complete` 两张独立 Handoff 卡片，刷新后仍为 2 张、无重复；dual 含真实 transport 断线重连。
+- Sandbox：非嵌套 macOS `pnpm e2e:m6:sandbox` 46/46；工作区内写成功、未授权工作区外写真实拒绝、allow-once 精确一次、deny 无副作用、Stop/旧审批不授权；没有用 `danger-full-access` 代替强制测试。
+
+### 12.9 剩余限制（非阻塞）
+
+1. 原生 Settings roster 仍列出 `fusion-sidekick`；Hero 已过滤，Host 拒绝执行；正式设置页 M7-E。
+2. held 审批使用 Fusion-owned 卡片而非原生 Approval Card 工厂；原生 Lead/非 Fusion 审批保持原生。
+3. A2 是右栏 pane，不是第三列；正式面板生命周期/历史 M7-B。
+4. 本轮只完成一种 Handoff 独立卡片接缝；七类正式卡片、详情展开、历史筛选 M7-D。
+5. 原生 ApprovalRequest 不公开权限范围/规范化目标；操作事实从真实 tool-call 参数推导，无法取得时 fail closed。
+6. 直接输入在缺少原生 pre-append veto 时采用退役 Session 的最小安全修复；该 Batch 不能同 Session resume，需要 Lead 放弃并新建 Batch。
+7. E4 真实 Provider、M8 跨平台、M9 阈值校准未执行。
+8. G7 未判定；M7-B～G 未开始。
+
+### 12.10 历史与范围声明
+
+- 第 1～11 节保留 FND-R 历史报告，不删除旧失败或重写历史。
+- 本轮未 commit/push/tag/Release/npm publish；版本 `v0.0.0`；DSH 支持保持精确 `0.2.2-rc.5`。
+- 未修改上游 DSH；未修改已冻结 UI-01～31；未进入 M7-B～G/M8/M9。

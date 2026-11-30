@@ -5,8 +5,8 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-29 |
-| 文档状态 | 目标验收标准。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）；M5 提供 AC-02/03/09/12（只读投影）/17（正式验收与返工工作流）/S-07（无用户编辑入口、刷新零副作用）的机制与证据映射（见 [M5 验证报告](../reference/m5-verification-report.md)）；M6 提供 AC-07/S-02（Stop 与纠正收敛）、AC-10/AC-16/S-08（Runtime 兜底）、AC-13（同批修订与废弃替代）、S-03（独立审批安全）与 S-06（保守恢复）的机制与证据映射（见 [M6 验证报告](../reference/m6-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
+| 更新日期 | 2026-11-30 |
+| 文档状态 | 目标验收标准。FND-RF 已关闭 PF-14～18/V-01/V-02，恢复 FND-01～10 原始语义（见 M7 Foundation 验证报告 §12）；G7 仍未执行。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）；M5 提供 AC-02/03/09/12（只读投影）/17（正式验收与返工工作流）/S-07（无用户编辑入口、刷新零副作用）的机制与证据映射（见 [M5 验证报告](../reference/m5-verification-report.md)）；M6 提供 AC-07/S-02（Stop 与纠正收敛）、AC-10/AC-16/S-08（Runtime 兜底）、AC-13（同批修订与废弃替代）、S-03（独立审批安全）与 S-06（保守恢复）的机制与证据映射（见 [M6 验证报告](../reference/m6-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
 | 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
 | 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
@@ -186,7 +186,7 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 
 依据 [M7 UI/UX 设计规范](./m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。以下 G7-01～12 为既有 AC/S 在 M7 的可执行子门槛，不重编号 AC/S，不改写 G1～G6 历史证据。所有项目初始为 NOT RUN；M7-A 的纵向原型不等同 G7 正式验收。
 
-> **M7 Foundation 状态（2026-11-30，FND-R）**：PF-09～13、生产审批装配与 `types:packed` 门禁已完成；原生 Client 接缝形成能力矩阵；结构化 Projection、右栏 Sidekick pane、Lead 黄点显示适配、Recovery 面板、同 Native Session 路由（Schema v8）与 GAP-01～08 收敛均已取得真实证据。**M7 Foundation = PASS WITH LIMITATIONS，M7 Implementation Readiness = READY FOR MAINTAINER REVIEW**；真实浏览器 E3 为 allow 34/34、deny 32/32、stop 34/34、simple 19/19、dual 36/36、recovery 18/18，非嵌套 macOS Sandbox 44/44。**G7-01～12 仍全部为 NOT RUN**：Foundation 不等于 G7，正式视觉/历史/生命周期属 M7-B～G。详见[Foundation 验证报告](../reference/m7-foundation-verification-report.md)与[技术架构](../architecture/m7-client-technical-design.md)。E0 为实际源码/公开接口调查，E1 单元/SQLite，E2 真实 Native Testkit，E2P OS 进程，E3 真实 Host/浏览器 + Scripted Provider，E4 真实 Provider（未授权）。
+> **M7 Foundation 状态（2026-11-30，FND-RF）**：维护者审查发现的 PF-14～18 与 V-01/V-02 已关闭。审批角色隔离、occurrence/操作绑定/观察 token、Lead dispose 收敛、Projection wire v2 与真实重连、Recovery occurrence、正式 Tarball 生产默认装配均已取得新鲜证据。**FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW**。正式 packed E3 为 allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45（含真实断线重连）、recovery 20/20；非嵌套 macOS Sandbox 46/46；`verify:all` exit 0（47 文件，298 passed / 1 skipped）。**G7-01～12 仍全部为 NOT RUN**：Foundation 不等于 G7，正式视觉/历史/生命周期属 M7-B～G。FND-01～10 的原始退出语义已恢复，逐项证据见[Foundation 验证报告第 12.3 节](../reference/m7-foundation-verification-report.md)。
 
 | 编号 | UI 追踪 | AC/S | 必须观察到的正反例 | 最低证据 |
 | --- | --- | --- | --- | --- |
