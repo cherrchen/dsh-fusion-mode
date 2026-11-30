@@ -11,7 +11,7 @@
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低支持版本同为 rc.5）与前期原生接口调研结果 |
-| 文档状态 | M1～M6 实测合同与后续目标设计；历史证据见 [路线图](../roadmap/README.md) 与各阶段验证报告。M7 产品设计已确认，§11 为待验证目标，尚未实现 |
+| 文档状态 | M1～M6 实测合同与 M7 Foundation 已验证的客户端技术架构；历史证据见 [路线图](../roadmap/README.md) 与各阶段验证报告。M7 产品设计已确认；Foundation 的 Projection/命令/右栏面板/审批显示/路由已作为实装合同（§11.5），正式 UI 仍属 M7-B～G。 |
 
 ---
 
@@ -389,7 +389,7 @@ interface ApprovalRequest extends Scope {
 ### 5.2 物理存储与预算参数
 
 - **存储位置（M2 已实现）**：插件私有数据目录中的 `$DSH_HOME/fusion-mode/<profile-scope>/state.sqlite`（`DSH_HOME` 空时为 `~/.dsh`；profile scope 由加载器 baseUrl 推导，部署可用 `databasePath` 覆盖）；目录 0700、数据库/WAL/SHM 0600，不写用户工作区、不依赖 cwd。DSH 原生 Session 日志仍是消息与工具事件的权威来源；SQLite 是插件业务状态的唯一权威；客户端投影仅作派生镜像。
-- **单写者与防并发（M4 收紧）**：私有 `<db>.lock` pid 文件 + 存活探测保证单 Host 写者；主锁与 takeover 标记都以「临时文件 + fsync + 排他硬链接」原子发布，陈旧锁/陈旧标记一律「rename 到唯一 quarantine → 复核内容 → 必要时 link 还原」，绝不 `unlink` 未验证归属的记录；归属不可确认时报告 `locked` 并要求人工清理（ADR-0019）。SQLite 写锁只保证事务原子性，不被解释为协作执行资格。
+- **单写者与防并发（M4 收紧）**：私有 `<db>.lock` pid 文件 + 存活探测保证单 Host 写者；主锁与 takeover 标记都以「临时文件 + fsync + 排他硬链接」原子发布，陈旧锁/陈旧标记一律「rename 到唯一 quarantine → 复核内容 → 必要时 link 还原」，绝不 `unlink` 未验证归属的记录；归属不可确认时报告 `locked` 并要求人工清理（ADR-0019）。SQLite 写锁只保证事务原子性，不被解释为协作执行资格。M5 PF-05 之后进一步收紧为保守接管：已存在的 takeover 标记一律不自动删除、不自动接管，主锁陈旧性在删除前重新核验；归属不可确认时 fail closed 并保留人工清理路径。历史上被废弃的自动接管逻辑不得恢复。
 - **Schema 版本（M4）**：`FUSION_SCHEMA_VERSION = 4`；v1 = M1 PTC 证据表，v2 = 领域状态，v3 = 多 Activation 与 `handoffs.strategy`/`effects.payload_text`，v4 = `tool_evidence` 唯一证据索引、通信/续接的作用域与字节/完整性列、Handoff 选定证据与策略解析列、Repair 版本关联、`activation_contexts` 与 `artifacts`。迁移只增不改、单调、整步失败回滚，未知更高版本在写入前拒绝；逐列定义与迁移规则见 [M4 状态参考](../reference/m4-state-schema.md)。
 
 | 数据表 | 主键与关键唯一约束 | 核心用途 |
@@ -787,9 +787,9 @@ interface CollaborationRemote {
 - 生产装配**不再降级为内存**：数据库不可用时拒绝新的 Fusion 业务操作，非 Fusion 模式继续运行；不存在“打开失败就换空库”的路径。
 - 单写者由私有 pid 锁文件保证，M4 起陈旧锁清理采用「rename 到 quarantine → 复核内容 → 必要时 link 还原」协议（§16.9、ADR-0019）；关闭通过 Cordis `ctx.effect` disposer（WAL checkpoint + 释放锁）。详细合同与 Schema 见 [M4 状态参考](../reference/m4-state-schema.md)，v2/v3 历史见 M2/M3 参考。
 
-## 11. 客户端工程设计（M7 Target Design）
+## 11. 客户端工程设计（M7 Foundation 实装 + 正式 UI 目标）
 
-> 产品布局与交互已确认，详见 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。本节为 M7 目标架构与验证约束，**不是 as-built**。M6 实际合同见 §18 与 M6 验证报告。
+> 产品布局与交互已确认，详见 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。§11.5 是 FND-R 已验证的 as-built 合同（Projection/命令/右栏面板/审批显示/路由）；其余正式 UI 行为仍是 M7-B～G 目标。M6 实际合同见 §18 与 M6 验证报告。
 
 ### 11.1 原生优先的模块边界
 
@@ -833,9 +833,30 @@ M1 已验证裸包名 loader + `dsh.client`、原生 preset selector 与 subagen
 
 ### 11.4 M7 前置修复及停止条件
 
-远端 M6 静态审查提出 PF-09（Approval occurrence identity 与持久化关联）、PF-10（审批角色隔离/唯一结算入口/多审批）、PF-11（Pause/Resume 与安全收敛竞态）、PF-12（Recovery Case 发生身份/真实 CAS/保守收敛）、PF-13（Runtime 事件去重、代际与进度重置）。它们是待复现/修复事项，不是已发生安全事故或已修复事实。PF-09～12 必须先于对应生产操作面，PF-13 在 M7 Foundation 处理。若变更影响原生权限或执行资格，针对性重跑非嵌套 macOS Sandbox；其他平台 M8、E4/M9 不提前启动。
+远端 M6 静态审查提出 PF-09（Approval occurrence identity 与持久化关联）、PF-10（审批角色隔离/唯一结算入口/多审批）、PF-11（Pause/Resume 与安全收敛竞态）、PF-12（Recovery Case 发生身份/真实 CAS/保守收敛）、PF-13（Runtime 事件去重、代际与进度重置）。**FND-R 已关闭 PF-09～13**：E1/E2 定点复核、真实 SIGKILL 双 Case、早到取消回执与结束回执时序均已取得证据；非嵌套 macOS Sandbox 44/44。结论见 [M7 Foundation 验证报告](../reference/m7-foundation-verification-report.md) §3。
 
-先形成 M7-A 真实接缝证据及技术方案评审；不足则记录 blocker、最小复现与合法替代方案，不擅自修改上游或降低已冻结产品目标。G7 验收见 [验收标准](../requirements/dsh-fusion-mode-acceptance.md) 的 M7 细化门槛。
+M7-A 真实接缝证据已形成，技术方案由 [ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) 冻结；正式 UI 仍属 M7-B～G，G7 见 [验收标准](../requirements/dsh-fusion-mode-acceptance.md) 的 M7 细化门槛。
+
+### 11.5 Foundation as-built（已验证）
+
+```text
+SQLite 协作域（业务权威）
+  → plugin:fusion/projection（log-only，schemaVersion/stateVersion/leadSessionId，去重）
+  → 原生 Session Projection `fusion`
+  → 浏览器 FusionLeadStore（形状/作用域/版本围栏）
+  → Lead 控制条 / 待交互显示 / Sidekick pane / 只读 composer
+
+浏览器 ctx.remote.commands.execute('/fusion …')
+  → Host ctx.commands（status/stop/pause/resume/approve/deny/recover/route）
+  → 域事务 / 原生 ApprovalService / 原生 model.select
+```
+
+- **读**：只走原生 Session Projection；不新增 Remote endpoint / forwarded event / HTTP / RPC 前缀。发布在事件派发外、从已提交状态重建；相同 JSON 去重；旧日志不授予执行资格。
+- **写**：只走 `/fusion`；审批唯一入口 `beginApprovalDecision`；Recovery 要求用户观察的聚合 `stateVersion`；路由写 Schema v8 `route_overrides` 并调用原生 `agent.model.select`。
+- **Sidekick 面板**：右栏 resource + `sidebarRightTabs` + `sidebar.right.pane.tab` + `conversation.content(embedded)`；与 Files 同屏/独立关闭；`conversation.composer` 由 priority 0 的只读 Fusion 条替换，原生审批 priority 1 优先。
+- **显示与授权**：held 审批用 Fusion-owned 卡片；Lead 黄点来自显示用待交互（approval -1 / recovery question -2），不是 `PendingApproval`，不能结算。
+- **内部 preset**：Hero 遮蔽 `fusion-sidekick`；Host 对无合法 Delegate 的 Sidekick 拒绝工具/用户输入；Settings roster 仍可见（残余）。
+- **证据**：E3 allow 34/34、deny 32/32、stop 34/34、simple 19/19、dual 36/36、recovery 18/18；非嵌套 Sandbox 44/44；E2 路由/统计/Projection。详见 [技术架构](../architecture/m7-client-technical-design.md) 与 [验证报告](../reference/m7-foundation-verification-report.md)。
 
 ---
 

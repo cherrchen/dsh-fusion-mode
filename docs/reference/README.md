@@ -44,6 +44,9 @@
 - [m6-state-schema.md](./m6-state-schema.md) — M6 协作状态与 SQLite v6 Schema：控制命令、审批、Steering、Recovery Case、Runtime Intervention 与收敛合同。
 - [m6-verification-report.md](./m6-verification-report.md) — M6 用户控制、独立审批与 Runtime 兜底的最终验证报告：FC-01～06、G6-01～15 验收矩阵、M6/M6-R/M6-S/M6-Final 证据与限制；[证据索引](./m6-evidence-index.md) 为复现命令与原始断言目录。
 - [m6-evidence-index.md](./m6-evidence-index.md) — M6/M6-R/M6-S/M6-Final 可复现命令、run-id、断言摘要与证据边界。
+- [m7-foundation-verification-report.md](./m7-foundation-verification-report.md) — M7 Foundation 验证报告（FND-R）：PF-09～13、E3 纵向原型、非嵌套 Sandbox、Projection、GAP 收敛、FND-01～10 判定。
+- [m7-foundation-evidence-index.md](./m7-foundation-evidence-index.md) — M7 Foundation 可复现命令、逐场景检查数、门禁结果、证据目录与未执行项。
+- [m7-native-client-capability-matrix.md](./m7-native-client-capability-matrix.md) — 精确 `0.2.2-rc.5` 原生 Client 能力矩阵（公开性、复用方式、证据等级、FND-R GAP 结论）。
 
 ## 推荐命名
 

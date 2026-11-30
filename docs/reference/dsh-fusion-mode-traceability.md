@@ -28,6 +28,8 @@
 ---
 > **M6 进度说明（2026-11-29）**：REQ-005/007/009/013/015/016 的用户控制、Steering、独立审批、Runtime 兜底与保守恢复已由 M6 落地，Schema 升级到 v6；OQ-005/OQ-022 已关闭，OQ-016 权限撤销路径转为已验证但发布级平台覆盖留 M8，OQ-025 仅保留真实模型阈值校准给 M9，OQ-028/029 的正式面板/UI 留 M7。证据见 [M6 验证报告](./m6-verification-report.md) 与 [M6 证据索引](./m6-evidence-index.md)。
 
+> **M7 Foundation 进度说明（2026-11-30，FND-R）**：REQ-016（用户可见角色视图、独立审批与原生集成）的 M7 技术接缝已验证：结构化 Projection、`/fusion` 命令、右栏 Sidekick pane、显示用 Lead 黄点、Recovery 面板、Hero 内部 preset 过滤、同 Native Session 路由（Schema v8）与统计折叠均取得 E2/E3 证据；OQ-028/OQ-029 的机制层面已验证。正式 UI、历史/Handoff/Plan 卡片与生命周期收尾仍在 M7-B～G；G7 未判定。证据见 [M7 Foundation 验证报告](./m7-foundation-verification-report.md)、[证据索引](./m7-foundation-evidence-index.md)与[技术架构](../architecture/m7-client-technical-design.md)。
+
 
 ## 1. 需求追踪矩阵（REQ → 决策 / 开放问题 / 里程碑 / 验收）
 
@@ -48,7 +50,7 @@
 | **REQ-013** | Runtime 兜底与故障分流 | 已确认 | DEC-010, 011, 023, 034, 038, 045, 046 | OQ-005, 013, 014, 025 | M6, M9 | AC-10, AC-16 |
 | **REQ-014** | Model Pair Profile 与策略适配 | 待确认 | DEC-024 | OQ-012, 014 | M3（基础路由）, M9（研究） | AC-11 |
 | **REQ-015** | 权限、可靠持久化与审计 | 已确认（M4 隔离/预算/证据完整性、M5 审计与 v5 持久化已验） | DEC-014, 015, 016, 025, 035, 036, 039, 043, 045, 047 | OQ-005, 006, 007, 008, 010, 015, 016, 026 | M1～M8 | AC-05, AC-07, AC-12, AC-14, S-01～S-08 |
-| **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 已确认（M7 产品设计冻结，技术待验） | DEC-004, 005, 007, 033, 037, 040, 047, 053 | OQ-011, 015, 019, 024, 027, 028, 029 | M1, M6, M7 | AC-12, AC-15, AC-18, S-03, S-07；G7-01～12 |
+| **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 已确认（M7 产品设计冻结；Foundation 技术接缝已验证；正式 UI 待 M7-B～G） | DEC-004, 005, 007, 033, 037, 040, 047, 053 | OQ-011, 015, 019, 024, 027, 028, 029 | M1, M6, M7 | AC-12, AC-15, AC-18, S-03, S-07；G7-01～12 |
 | **REQ-017** | 性能与兼容性验证目标 | 待确认 | DEC-025, 026, 027, 038, 040, 048 | OQ-001, 002, 003, 005, 006, 014, 015, 020, 025 | M1, M8, M9 | AC-11, AC-16, AC-18 |
 | **REQ-018** | 明确排除用户计划编辑 | 已确认（不做；M5 只读投影无写入口已验） | DEC-005 | OQ-011 | 全部模块 | AC-02, AC-15, S-07 |
 | **REQ-019** | 独立 Fusion Mode（原生 Agent Preset） | 已确认（M1 实现） | DEC-049 | OQ-029 | M1（完成）、M2～M9 | AC-19, S-09 |
@@ -101,7 +103,7 @@
 | DEC-037 | Lead/Sidekick 独立视图与视觉活动状态 | 已确认 | — | M7 |
 | DEC-038 | Runtime 检测机制与触发阈值交由真实数据实验校准 | 已确认（已更新） | DEC-046 明确参数在真实模型轨迹后完善 | M6, M9 |
 | DEC-039 | Lead 亲自修复后采用增量补充组装至后任 System Prompt | 已确认 | — | M4, M5 |
-| DEC-040 | 具体 UI 布局在基础接口验证后再决策 | 已履行产品评审；技术验证仍待 M7-A | DEC-053 / ADR-0034 | M7 |
+| DEC-040 | 具体 UI 布局在基础接口验证后再决策 | 已履行产品评审；Foundation 技术验证已完成 | DEC-053 / ADR-0034 / ADR-0035 | M7 |
 | DEC-041 | 简化串行控制、原生中断与安全暂停（非必需并发） | 已确认 | 更新 DEC-011, 017 | M3, M6 |
 | DEC-042 | 整体协作域 Stop、不自动恢复，保留历史 | 已确认 | — | M6, M7 |
 | DEC-043 | 以 Lead Session 为隔离域，永久禁止跨 Session Communication Pool | 已确认 | 包含同 Workspace 亦不共享 | M2, M4, M7 |
@@ -114,7 +116,7 @@
 | DEC-050 | Lead/Sidekick 统一复用原生 PTC；`collab_*` 只以生成 SDK 绑定暴露 | 已确认（M1 冻结） | 新增；见 ADR-0003 | M1（完成） |
 | DEC-051 | Handoff 两阶段终止：工具成功 + concludeTurn + 外层 root `tools/result` 提交 + 单调 guard | 已确认（M1 冻结） | 新增；见 ADR-0003；M3 以统一 Effect Dispatch 强化（ADR-0012） | M1（完成）, M3 |
 | DEC-052 | Sidekick 独立审批恢复原生 `ask` + 原生 UI；out-of-tree 客户端不新增 Remote endpoint | 已确认（M1 冻结） | 新增；见 ADR-0004 / ADR-0006 | M1（接口完成）, M6, M7 |
-| DEC-053 | Native-first Fusion Client 产品基线与可信交互 | 已确认产品设计、未验证正式实现 | [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) | M7 |
+| DEC-053 | Native-first Fusion Client 产品基线与可信交互 | 产品设计已确认；Foundation 技术接缝已验证；正式实现待 M7-B～G | [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) | M7 |
 
 ---
 
@@ -149,8 +151,8 @@
 | **OQ-025** | Runtime 停滞检测机制与触发阈值校准 | 部分已验证 | M6 机制已验；M9 真实轨迹校准 |
 | **OQ-026** | Lead 修复后知识同步（已确认采用增量补充追加） | 已关闭（产品规则） | M4/M5 验收；历史引用范围见 OQ-007/010 |
 | **OQ-027** | 角色分离视图具体布局、展示粒度与交互细节 | 已关闭（产品决策） | UI-01～31；M7-A/G7 待验证 |
-| **OQ-028** | Sidekick 独立审批的原生调用链、跨会话审批面板聚合 | 机制已验证；产品设计已确认；技术待验证 | UI-14/19/27；M7-A/G7-05 |
-| **OQ-029** | 整体 Stop 接线、Client 投影扩展点与正式 Fusion UI 布局 | M6 命令机制已验；产品设计已确认；技术待验证 | UI-04/05/24/28/31；M7-A/G7-04/10 |
+| **OQ-028** | Sidekick 独立审批的原生调用链、跨会话审批面板聚合 | 机制与展示适配已验证；正式视觉待 M7-C | UI-14/19/27；G7-05 |
+| **OQ-029** | 整体 Stop 接线、Client 投影扩展点与正式 Fusion UI 布局 | 命令/投影/右栏 pane 已验证；正式布局待 M7-B | UI-04/05/24/28/31；G7-04/10 |
 | **OQ-030** | 插件私有 SQLite 与 `dsh-storage-domain` 关系及 M2 领域 Schema 迁移路径 | **已关闭（M2/M3）** | storage-domain 只有 JSON backend、无跨表事务；保留直接 `node:sqlite`，M2 v2、M3 v3 单调迁移（ADR-0007/0008/0013）。 |
 
 ---
@@ -168,7 +170,7 @@
 | DEC-044 | continuation candidate→valid/revoked/superseded | E1 `m3-core`；E2 `m3-chain` |
 | DEC-051 | 两阶段边界 + 统一 Effect Dispatch | E1 `m3-core`；E2 `handoff`/`stop` |
 
-M5 起补齐 Plan/Batch 与验收工作流；M6 已补齐纠错/兜底/用户恢复；M7 交付正式 UI，M9 完成真实模型评估。
+M5 起补齐 Plan/Batch 与验收工作流；M6 已补齐纠错/兜底/用户恢复；M7 Foundation 已验证客户端技术接缝，M7-B～G 交付正式 UI；M9 完成真实模型评估。
 
 ---
 

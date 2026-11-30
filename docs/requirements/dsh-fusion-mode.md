@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | RDR-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 文档状态 | 需求基线（M1～M6 已实现并验证；M7 UI 产品设计已确认、技术接缝待验证；M7～M9 待实施，立项治理事项见 DEP-005） |
+| 文档状态 | 需求基线（M1～M6 已实现并验证；M7 UI 产品设计已确认，M7 Foundation 技术接缝已验证；M7-B～G 与 M8/M9 待实施，立项治理事项见 DEP-005） |
 | 负责人 | 待指定（产品 / 项目负责人） |
 | 需求确认人 | 项目需求提出与决策确认方 |
 | 验收标准 | [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) |
@@ -219,7 +219,7 @@
 | **REQ-013** | Runtime 兜底与故障分流 | 必须有 | 已确认 | DEC-010, 011, 023, 034, 038, 045, 046 |
 | **REQ-014** | Model Pair Profile 与策略适配 | 应该有 | 待确认 | DEC-024 |
 | **REQ-015** | 权限、可靠持久化与审计 | 必须有 | 已确认 | DEC-014, 015, 016, 025, 035, 036, 039, 043, 045, 047 |
-| **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 必须有 | 已确认（M7 UI 产品设计已定，接口待验） | DEC-004, 005, 007, 033, 037, 040, 047, 053 |
+| **REQ-016** | 用户可见角色视图、独立审批与原生集成 | 必须有 | 已确认（M7 UI 产品设计已定；Foundation 技术接缝已验证；正式 UI 待 M7-B～G） | DEC-004, 005, 007, 033, 037, 040, 047, 053 |
 | **REQ-017** | 性能与兼容性验证目标 | 必须有 | 待确认 | DEC-025, 026, 027, 038, 040, 048 |
 | **REQ-018** | 明确排除用户计划编辑 | 不做 | 已确认 | DEC-005 |
 | **REQ-019** | 独立 Fusion Mode（原生 Agent Preset） | 必须有 | 已确认（M1 实现） | DEC-049 |
@@ -306,7 +306,7 @@
 #### REQ-016 — 用户可见角色视图、独立审批与原生集成
 - **目标**：在不增加用户心智负担与 Lead 额外推理的前提下，保持协作过程透明可控。
 - **范围**：按 [M7 UI/UX 设计规范](./m7-client-ui-design.md) 实现 Native-first 正式 Client：Lead 主会话、独立只读 Sidekick 面板与原生文件面板并存；模型选择、整体控制、独立审批、持久恢复、Handoff 卡片、只读折叠 Plan、运行统计与重连。
-- **规则与约束**：UI-01～30 产品设计已确认，UI-31 继承 Host 操作资格；底层接缝仍须 M7-A 验证。无 Sidekick 则不显示占位；历史只读；Sidekick 折叠仍可审批；视图更新不触发模型/工具请求；永久不提供计划编辑。详见 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。
+- **规则与约束**：UI-01～30 产品设计已确认，UI-31 继承 Host 操作资格；M7-A 的 Foundation 技术接缝已验证（真实浏览器 E3、非嵌套 Sandbox、同 Native Session 路由），技术架构见 [ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md)。无 Sidekick 则不显示占位；历史只读；Sidekick 折叠仍可审批；视图更新不触发模型/工具请求；永久不提供计划编辑。
 
 #### REQ-017 — 性能与兼容性验证目标（待确认）
 - **目标**：通过真实 Host 与真实模型对照实验，客观评估架构收益与兼容边界。
@@ -551,7 +551,7 @@ flowchart TD
 | **RSK-015** | 误将静态测试或 mock 结果当作真实模型普遍收益 | 高 | 中 | 严格区分测试层级，真实收益必须由独立授权的真模型对照证明 |
 | **RSK-016** | 角色交互不透明或计划过长增加用户负担 | 中 | 低至中 | 仅简短重述、视图分离与视觉状态、永久禁止计划编辑 |
 | **RSK-017** | 非嵌套宿主环境限制（如开发机本身处于 macOS seatbelt）导致 Sandbox 强制路径无法在本地验证 | 中 | 中 | 区分“接口验证”与“强制验证”；强制路径在非嵌套 CI 环境重跑，不以 danger-full-access 结果冒充 |
-| **RSK-018** | out-of-tree 客户端不能新增 Remote endpoint / forwarded 事件，限制正式 Fusion UI 与审批聚合 | 中至高 | 高 | M7 复用原生 cancel/interrupt 与 approval；需要更优体验时提交最小上游接口 ADR |
+| **RSK-018** | out-of-tree 客户端不能新增 Remote endpoint / forwarded 事件，限制正式 Fusion UI 与审批聚合 | 中至高 | 高 | 整体 Stop/Pause/Resume 与审批决议一律经 M6 已验证的可信 Host 控制命令（`ctx.commands.register` / `remote.commands.execute`）由 Host 协作域事务处理，不再使用客户端组合 cancel/interrupt；原生 ApprovalService/Sandbox 仍是唯一执行与权限权威；客户端只读数据走原生 Session Projection。需要更优体验时提交最小上游接口 ADR，不得新增 Remote endpoint/forwarded 事件 |
 | **RSK-019** | Fusion 与 `fusion-sidekick` preset 出现在客户端 roster（Custom 分组），可能造成用户困惑 | 低 | 中 | M7 产品边界已确认：Hero 仅提供用户可创建的 Fusion，Sidekick 不得直接创建/交互；原生 roster 接缝待验证 |
 
 ### 13.2 核心外部依赖

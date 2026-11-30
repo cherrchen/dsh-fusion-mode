@@ -1,0 +1,177 @@
+# M7 正式 Client 技术架构
+
+| 属性 | 内容 |
+| :--- | :--- |
+| 状态 | **FND-R 完成（2026-11-30）：技术路线已由精确 `0.2.2-rc.5` 的真实 Host + 浏览器证据冻结；正式产品 UI 尚未开始；G7 = NOT RUN** |
+| 产品权威 | [M7 Client UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结） |
+| 决策 | [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) |
+| 证据 | [FND-R 验证报告](../reference/m7-foundation-verification-report.md)、[证据索引](../reference/m7-foundation-evidence-index.md)、[能力矩阵](../reference/m7-native-client-capability-matrix.md) |
+| 适用版本 | 仅精确 DSH `0.2.2-rc.5`；插件 `v0.0.0`（未发版） |
+| 约束 | Host 是业务与授权权威；Client 只消费结构化投影；控制只经可信命令；不新增 Remote endpoint / forwarded event / HTTP 路由 / RPC 前缀；不改上游 |
+
+本文记录 **已经运行证据支撑的 Foundation 技术架构**，不把目标设计写成已实现能力。证据等级：E0 源码/公开接口；E1 单元/真实 SQLite；E2 Native Testkit + Scripted Provider；E2P 独立 OS 进程；E3 真实 Web Host + 真实 Chromium + Scripted Provider；E4 真实 Provider（未授权）。
+
+## 1. 总体数据流
+
+```text
+Host（权威）                                      Browser（只读投影 + 可信命令）
+┌───────────────────────────────────┐            ┌────────────────────────────────────┐
+│ SQLite 协作域（业务唯一权威）       │            │ FusionLeadStore                    │
+│   ↓ 安全边界 / 短事务               │            │  · 校验 wire 形状与 leadSessionId   │
+│ plugin:fusion/projection 记录       │            │  · stateVersion 单调，拒绝旧帧       │
+│   ↓ 原生 Session Projection `fusion`│──wire────▶ │  · 订阅 face，随 binding 释放        │
+│ 有界只读 FusionProjectionView       │  原生生    │  ↓                                 │
+│                                   │  成流       │ Lead 控制条 / 待交互显示 / Sidekick │
+│ 可信控制事务（/fusion ...）        │◀─commands/  │ 面板 / 只读 Composer                │
+│ 原生 ApprovalService / Sandbox     │  execute    │                                    │
+│ 原生 Agent / Session / 模型选择     │            │ 原生 slots / primitives / locale    │
+└───────────────────────────────────┘            └────────────────────────────────────┘
+```
+
+读通道只有一条：Host 把有界视图写入 Lead Session 日志的 `plugin:fusion/projection` 记录，注册在原生 Session projection 的 `fusion` 键上；浏览器通过 `ctx.sessions.binding(sessionId).session.projections.faceOf('fusion')` 读取。写通道只有一条：浏览器用 `ctx.remote.commands.execute(sessionId, '/fusion …')` 提交可信命令，Host 在域事务中决定是否执行。没有新增协议、服务器或数据库直读。
+
+## 2. Projection 合同
+
+### 2.1 值、版本与作用域
+
+`FusionProjectionView`（`packages/contracts/src/projection.ts`）是 wire 合同：
+
+- `schemaVersion=1`：wire 形状版本；Host 和 Client 都做形状校验，旧/异形值被忽略。
+- `stateVersion`：域聚合版本，单调递增；Client `FusionLeadStore` 拒绝低于已接受值的帧，并计数 `staleRejected`。
+- `leadSessionId`：投影只属于一个 Lead；Client 拒绝 `leadSessionId !== 当前 Session` 的值（外域/伪造值不会进入 UI）。
+- `present=false`：非 Fusion Session 的明确值，不是缺失键。
+- 有界字段：角色活动、审批**队列**、Recovery Case、Plan 计数、最近 20 个 Handoff 摘要、合法动作集合、路由；不含通信池全文、Continuation Prompt、Effect Journal、原始工具参数/结果、模型上下文。
+
+Host 端 `packages/host/src/projection.ts` 用 zod schema 在重放时再校验一次；`packages/client/src/projection.ts` 有独立的边界校验和 store。两个校验器不是两套业务权威，只防旧版本/异形/异域数据。
+
+### 2.2 发布顺序、去重与安全边界
+
+- 发布由 `publishProjection(leadSessionId)` 触发；它从**当前持久化状态**重新构建整个视图，不维护增量事件。
+- `JSON.stringify(view)` 与上一次发布相同则不写记录；同一状态不会重复增长日志。
+- 发布记录是 `appendPluginRecord` 的 log-only 事件，**永不进入模型上下文**；E2 用 Scripted Provider 捕获的真实请求与一次 Native Compaction 输入验证了这一点。
+- Session 事件派发中的发布会 `queueMicrotask` 到下一个微任务，保证不会在 Session 追加的派发栈内重入；控制事务（Stop/Pause/Resume/审批/恢复）在事务完成后同步发布。由于每次发布都从已提交状态构建，乱序的旧微任务不会把旧状态写回新版本——它要么读到相同状态（去重），要么读到更新状态。
+- **holdApproval** 在持久化审批关联后额外发布一次：`approval/asked` 事件发布时该行还不存在，若不补发，UI 会停在 `waiting-approval` 而没有可决议条目。
+- Host 重启后，投影由日志中的记录折叠重建；旧记录必须重新通过 schema 校验，且不授予任何执行资格。审批、Recovery、收敛状态在启动恢复时重新核实，HOST 事务仍是唯一权威。
+- 插件 dispose 后不再发布；客户端 store 随 Session binding 释放。
+
+### 2.3 客户端读取与版本围栏
+
+`FusionLeadStore`：
+
+1. 取 `sessions.binding(leadSessionId)` 的 `faceOf('fusion')`；
+2. 每次 face 变化校验形状、作用域、`stateVersion`；
+3. 只接受 `stateVersion >= lastVersion`，并对相同值去重；
+4. 通知 React 订阅者；store 随 binding 的 `ctx.effect` 释放。
+
+E1 `tests/unit/m7-client-projection.spec.ts` 覆盖：接受新版本、拒绝旧帧、拒绝异域/异形值、dispose 后停止通知。E3 的刷新/双域场景验证真实浏览器重建与作用域隔离。
+
+### 2.4 日志增长实测
+
+E3 allow 场景（真实 Host、一个 Lead、一次委派/审批/完成）：
+
+| 指标 | 实测 |
+| :--- | :--- |
+| `plugin:fusion/projection` 记录数 | 14 |
+| 累计序列化体积 | 14,666 B |
+| 单条平均 / 最大 | 1,048 B / 1,553 B |
+| 最后 stateVersion | 27 |
+
+双域场景中第二个 Lead（简单任务）为 3 条 / 1,773 B / 最大 619 B，未与前一个域合并。发布去重避免了状态未变时的重复记录；没有引入分布式事件系统或增量协议。
+
+## 3. 可信命令合同
+
+Host 通过 M6 已建立的 `ctx.commands.register` 暴露 `/fusion`，浏览器通过 `ctx.remote.commands.execute` 调用。命令是**无模型**路径，Host 解析接收 Agent，Session ID 只作定位，不是授权。
+
+| 动作 | 参数 | Host 校验 |
+| :--- | :--- | :--- |
+| `status` | — | 只读；返回投影摘要；失败时附批准通道/诊断 |
+| `stop` | `[reason]` | 域事务写永久 Stop latch、撤回代际、取消审批；不要求版本 |
+| `pause` / `resume` | `[reason]` | Pause 可逆；Resume 要求 `convergence='settled'` 且无有效 Activation |
+| `approve` / `deny` | `<approvalId>` | 唯一入口 `beginApprovalDecision`：域/角色/状态/epoch/CAS/冻结/命令幂等；原生 outcome 写终态 |
+| `recover` | `<caseId> <stateVersion> [note]` | 版本必须由用户提交并与当前聚合版本精确相等；Case 必须属于本域 |
+| `route` | `<lead\|sidekick> <provider> <model> [effort]` | 原生 LLM registry 校验；写 v8 `route_overrides`；对 live Agent 调 `model.select`，不打断在途请求 |
+
+命令不产生模型请求；结果由原生命令卡显示。Client 不解析 `/fusion status` 文本作为投影协议。
+
+## 4. 审批、Recovery 与显示边界
+
+### 4.1 审批发生身份
+
+- 原生 `approval/asked` 的 `ApprovalRequestId` 是唯一发生身份；`native_request_id` + `request_seq` 持久化。
+- Host 在 `session/event` 中同步观察 `approval/asked`；`holdApproval` 按 (session, toolName, callId) 取最旧未消费 ask，**只做候选关联**，授权仍由原生 ApprovalService/Sandbox 执行。
+- 无法匹配、无法持久化、缺 RoleBinding 时返回 `unavailable`（关闭失败），不退回自动授权。
+- 原生 `approval/decided` outcome 写 durable 终态；旧 callback/旧 epoch 不能结算新发生实例。
+- 审批行是审计关联，不是授权令牌；`beginApprovalDecision` 成功前不结算原生请求。
+
+### 4.2 显示用待交互
+
+`installPendingInteractions` 从 Lead 的实时投影发布 `SessionPendingInteractionBase` 对象：
+
+- 审批：`kind='approval'`，precedence `-1`；Recovery：`kind='question'`，precedence `-2`。
+- 它不是 `PendingApproval` 实例，原生审批 composer（`instanceof PendingApproval`）不会选中它，原生组件没有任何结算旁路；原生审批的 precedence 0 始终优先。
+- 该发布只驱动原生 Session 行的 warning 黄点（`approval|plan-review|question` 三值映射）。
+- 用户决议仍走 `/fusion approve|deny`；黄点消失由投影中审批队列清空触发。
+
+### 4.3 Recovery 展示
+
+Recovery Case 是发生实例，ID 由 unresolved facts 的稳定内容键生成（未知 effect / uncertain activation / uncertain approval / cancelled batch 的排序集合）；同一故障重观察复用同一 Case，新故障产生新 Case。启动恢复打开 Case，不自动确认。Fusion-owned 面板展示 Case、原因、**当前聚合 stateVersion**，要求用户输入自己观察到的版本；Host 绝不自动填充。确认不把未知原生效果写成已收敛：仍有 uncertain effect/activation 时 convergence 保持 `uncertain`。
+
+## 5. 原生组件复用矩阵（Foundation 已实测）
+
+| 能力 | 采用方式 | 实现/证据 | 限制 |
+| :--- | :--- | :--- | :--- |
+| Session Projection 读取 | Native Reuse | `faceOf('fusion')`；E2 + E3 | wire 值需客户端再校验 |
+| `/fusion` 命令 | Native Reuse | 原生 commands 注册/执行；E3 allow/deny/stop/recovery | 无按插件能力边界 |
+| Hero 模式选择 | Native Extension（slot 遮蔽）+ 自有过滤 | `conversation.hero.agentPreset` priority -1；E3 roster 不含 `fusion-sidekick` | 原生 Settings roster 仍列出内部 preset；Host 拒绝其执行 |
+| A2 Sidekick 面板 | Native Extension + 自有内容 | `sidebarRightTabs` + `sidebar.right.pane.tab` + resource `dsh-resource://fusionchat/...` + `conversation.content(embedded)`；E3 与 Files 同屏 | 右栏 pane，不是第三列；宽度/窄窗归右栏 |
+| 只读 Composer | Native Extension（chain） | `conversation.composer` priority 0，仅 `fusion-sidekick`；E3 | 原生审批 priority 1 仍优先 |
+| Approval 显示/决议 | Fusion-owned Adapter | Lead 控制条卡片；按钮执行 `/fusion approve|deny`；E3 | 不使用原生 Approval Card 工厂（held 请求不进入客户端） |
+| Lead 黄点 | Native Extension（显示发布） | `registerPendingInteraction` precedence -1/-2；E3 出现/消失 | 显示不是授权；子会话本身无原生黄点 |
+| Recovery Presenter | Fusion-owned Adapter | Lead 控制条；真实 Case、版本输入、刷新/重启；E3 18/18 | 完整视觉打磨留 M7-C |
+| Handoff | Fusion-owned 摘要 | 投影 `handoffs` 有界列表；E3 面板 | 正式七类卡片留 M7-D |
+| Global Plan | Fusion-owned 只读 | 投影 `plan{accepted,total,revision}`；E3 折叠计数 | 正式折叠条留 M7-D；无编辑 |
+| 两层模型菜单 | Fusion-owned（原生 Menu/MenuSurface + catalog） | 面板 Model 菜单：角色→模型→Effort；E3 两层探针；Host `/fusion route` | 正式设置页留 M7-E |
+| 统计聚合 | Fusion-owned（原生 projection 读） | `sessionStats`/`tokenUsage` 读 Lead + 历史 Sidekick；E2 聚合正反例；E3 条 | 缓存率用原始分子/分母；速率按活动角色；不做费用 |
+| 布局偏好 | Fusion-owned 持久化 | 每 Lead localStorage 可见性；原生 tab layout 持久化；E3 hide/show/refresh | 完整历史选择器留 M7-B |
+| 主题 / Locale | Native Reuse | `--dsw-*` token、原生 primitives、`ctx.locale`；E3 中文 UI | 复刻组件只走 token |
+| Ask User Question 壳 | Fusion-owned（不复用） | Recovery 使用自有面板 | 原生壳与模型工具生命周期焊接 |
+| 内部 preset 隐藏 | Blocked（上游）→ 适配 | Hero 槽位过滤 + Host 拒绝执行；GAP-01 | 上游无 `internal`/hidden 字段 |
+| 跨会话统计聚合 | Fusion-owned（无原生实现） | 客户端按 Lead 折叠 Sidekick | 仅活动域/已绑定 Session |
+| out-of-tree Remote 扩展 | Blocked | 不新增；只走 projection + commands | 固定装配/allowlist |
+
+## 6. 模块边界与生产装配
+
+- `packages/contracts`：`FusionProjectionView`、控制/审批/Recovery/路由类型与错误码；无 Node/React/DSH 依赖。
+- `packages/host`：投影构建/注册/发布、`/fusion` 命令、审批 hold、Recovery Case、v8 `route_overrides`、SQLite 域权威。
+- `packages/client`：`FusionLeadStore`、控制条、Sidekick pane/resource、只读 composer、Hero 过滤、显示用待交互、布局偏好；只依赖 `contracts` 与原生 client 服务面。
+- `packages/bundle`：唯一发布包；`cordis.patch.yml` 生产默认 `approvalBridge: hold`、compat 门禁、bare-name client anchor；客户端 bundle 只把 workspace 包内联，原生 client 服务包外部化。
+- 新增运行时依赖仅 `zod@4.6.6`（Host wire schema）；不把历史 contracts 层迁移到 zod。
+- 声明装配继续使用 M6-R 的 `tsc` 模块化装配，不恢复 DTS bundling；`types:packed` 使用仓库外真实消费者与 `skipLibCheck: false`。
+- 打包后的 client 依赖声明闭包新增 `@deepseek-ai/dsh-api-session-controller`、`dsh-client-resources`、`dsh-client-ui-conversation`、`dsh-client-ui-session`、`react` 与 `@types/react` 作为可选 peer；它们由 Web 客户端图/React shell 提供，不新增服务器。
+
+## 7. 安全与保守失败
+
+- 审批显示与授权分离；不修改 `PendingApproval.sessionId`，不伪造模型 Question，不修改原生会话列表 DOM。
+- Client 不直接 settle 任何审批；唯一决议是 Host 事务；断线后不自动重放结果未知的命令。
+- 投影只读、版本围栏、作用域校验；不在客户端折叠业务事件或自造协议。
+- 关闭/隐藏 Sidekick 面板不是 Stop/Pause/Abandon；布局偏好不决定 Agent 是否活动。
+- 读取失败、审批通道不可用、Recovery 不收敛都显式呈现；不静默回退。
+- 内部 preset：Hero 不可选；Host 对无合法 Delegate/Activation 的 `fusion-sidekick` Session 拒绝工具执行、拒绝直接用户消息、且历史导航不重写已终止 Activation。
+
+## 8. 原型复用与 M7-B～G
+
+Foundation 的原型（`packages/client/src` + `scripts/e2e/drive-m7.mjs` + M7 场景）已经是**生产装配的一部分**，不是测试 overlay：
+
+- `FusionLeadStore`、控制条、Sidekick pane/resource、只读 composer、Hero 过滤、显示用待交互、布局偏好、`/fusion route` 与 v8 表直接进入正式模块；
+- E3 只使用正式构建的 Tarball/插件包、真实 Host、真实 Chromium、真实 SQLite、生产默认 `approvalBridge: hold`；
+- 正式 M7-B～G 在此基础上补视觉、历史、完整 Handoff/Plan/统计/设置与生命周期收尾，不重建数据通道。
+
+M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视觉）、M7-D（Handoff/Plan）、M7-E（模型/统计/设置完整页）、M7-F（生产装配/禁用/卸载）、M7-G（G7）的工作包与依赖见 [M7-B～G 候选计划](../plans/active/2026-11-30-m7-b-g-candidate.md)。本文件不构成第二轮授权。
+
+## 9. 仍需维护者决定
+
+1. 是否接受右栏 pane（与原生 Files pane 并列、可独立关闭/宽度调整）作为 A2 的正式落地；Foundation 已证明可行。
+2. 是否接受 Lead 行的 warning 黄点由 Fusion 自有“显示用待交互”驱动（身份仍是真实 Sidekick occurrence，显示不是授权）；原生 Approval Card 不参与 held 请求。
+3. 内部 `fusion-sidekick` 在原生 Settings roster 仍可见；可用 M7-B 的设置分区遮蔽或推动上游 `internal` 字段。它不能执行工具/不能被直接输入，但“可创建顶层会话”的产品语义需确认。
+4. 模型配置的正式设置页（全局默认 + Lead 覆盖）与路由覆盖的 UI 细节留 M7-E；`route_overrides` 语义已证明。
+5. 真实 Provider E4、Runtime 阈值校准（M9/OQ-025）与外平台 Sandbox（M8）仍未授权。

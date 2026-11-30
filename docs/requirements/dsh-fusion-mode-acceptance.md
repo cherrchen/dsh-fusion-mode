@@ -184,7 +184,9 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 
 ## 7. M7 正式客户端细化验收（G7，目标门槛；尚未执行）
 
-依据 [M7 UI/UX 设计规范](./m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。以下 G7-01～12 为既有 AC/S 在 M7 的可执行子门槛，不重编号 AC/S，不改写 G1～G6 历史证据。所有项目初始为 NOT RUN；M7-A 的纵向原型不等同 G7 正式验收。E0 为实际源码/公开接口调查，E1 单元/SQLite，E2 真实 Native Testkit，E2P OS 进程，E3 真实 Host/浏览器 + Scripted Provider，E4 真实 Provider（未授权）。
+依据 [M7 UI/UX 设计规范](./m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。以下 G7-01～12 为既有 AC/S 在 M7 的可执行子门槛，不重编号 AC/S，不改写 G1～G6 历史证据。所有项目初始为 NOT RUN；M7-A 的纵向原型不等同 G7 正式验收。
+
+> **M7 Foundation 状态（2026-11-30，FND-R）**：PF-09～13、生产审批装配与 `types:packed` 门禁已完成；原生 Client 接缝形成能力矩阵；结构化 Projection、右栏 Sidekick pane、Lead 黄点显示适配、Recovery 面板、同 Native Session 路由（Schema v8）与 GAP-01～08 收敛均已取得真实证据。**M7 Foundation = PASS WITH LIMITATIONS，M7 Implementation Readiness = READY FOR MAINTAINER REVIEW**；真实浏览器 E3 为 allow 34/34、deny 32/32、stop 34/34、simple 19/19、dual 36/36、recovery 18/18，非嵌套 macOS Sandbox 44/44。**G7-01～12 仍全部为 NOT RUN**：Foundation 不等于 G7，正式视觉/历史/生命周期属 M7-B～G。详见[Foundation 验证报告](../reference/m7-foundation-verification-report.md)与[技术架构](../architecture/m7-client-technical-design.md)。E0 为实际源码/公开接口调查，E1 单元/SQLite，E2 真实 Native Testkit，E2P OS 进程，E3 真实 Host/浏览器 + Scripted Provider，E4 真实 Provider（未授权）。
 
 | 编号 | UI 追踪 | AC/S | 必须观察到的正反例 | 最低证据 |
 | --- | --- | --- | --- | --- |

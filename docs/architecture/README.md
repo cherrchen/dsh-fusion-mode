@@ -40,3 +40,4 @@
 ```text
 <subsystem-or-topic>.md
 ```
+- [m7-client-technical-design.md](./m7-client-technical-design.md) — M7 正式 Client 技术架构：Projection、命令、Sidekick pane、审批显示、Recovery、路由与模块边界（Foundation 冻结）。
