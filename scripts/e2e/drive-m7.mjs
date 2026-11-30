@@ -63,21 +63,151 @@ async function readPanel(session) {
     const panel = document.querySelector('[data-fusion-panel]')
     if (!panel) return null
     const approval = panel.querySelector('[data-fusion-approval]')
+    const plan = panel.querySelector('[data-fusion-plan]')
+    const stats = panel.querySelector('[data-fusion-stats]')
+    const controls = document.querySelector('[data-fusion-controls]')
+    const header = document.querySelector('[data-fusion-workbench-header]')
+    const button = (root, action) => {
+      if (!root) return null
+      const el = root.querySelector('[data-fusion-action="' + action + '"]')
+      if (!el) return null
+      return { disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true' }
+    }
     return {
       lead: panel.getAttribute('data-fusion-lead'),
       sidekick: panel.getAttribute('data-fusion-sidekick'),
       phase: panel.getAttribute('data-fusion-phase'),
       stateVersion: Number(panel.getAttribute('data-fusion-state-version')),
       approvals: Number(panel.getAttribute('data-fusion-approvals')),
+      offline: panel.getAttribute('data-fusion-offline') === 'true',
+      status: panel.querySelector('[data-fusion-status]')?.innerText ?? null,
+      onlineText: panel.innerText,
       recovery: panel.querySelector('[data-fusion-recovery]')?.getAttribute('data-fusion-recovery') ?? null,
       approvalId: approval?.getAttribute('data-fusion-approval') ?? null,
       approvalToken: approval?.getAttribute('data-fusion-approval-token') ?? null,
       approvalDecidable: approval?.getAttribute('data-fusion-approval-decidable') ?? null,
       approvalOperation: panel.querySelector('[data-fusion-approval-operation]')?.innerText ?? null,
       approvalReason: panel.querySelector('[data-fusion-approval-reason]')?.innerText ?? null,
+      plan: plan === null ? null : {
+        accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+        total: Number(plan.getAttribute('data-fusion-plan-total')),
+        revision: Number(plan.getAttribute('data-fusion-plan-revision')),
+        tasks: [...panel.querySelectorAll('[data-fusion-plan-task]')].map(x => ({
+          id: x.getAttribute('data-fusion-plan-task'),
+          status: x.getAttribute('data-fusion-plan-task-status'),
+          text: x.innerText,
+        })),
+        text: plan.innerText,
+      },
+      stats: stats === null ? null : {
+        cache: stats.getAttribute('data-fusion-stats-cache'),
+        rate: stats.getAttribute('data-fusion-stats-rate'),
+        turns: stats.getAttribute('data-fusion-stats-turns'),
+        tokens: stats.getAttribute('data-fusion-stats-tokens'),
+        sidekickSessions: Number(stats.getAttribute('data-fusion-stats-sidekick-sessions')),
+        text: stats.innerText,
+      },
+      controls: controls === null ? null : {
+        online: controls.getAttribute('data-fusion-online') === 'true',
+        stop: button(controls, 'stop'),
+        pause: button(controls, 'pause'),
+        resume: button(controls, 'resume'),
+        model: button(controls, 'model'),
+      },
+      workbench: header === null ? null : {
+        viewingHistory: header.getAttribute('data-fusion-viewing-history') === 'true',
+        text: header.innerText,
+        historyButton: header.querySelector('[data-fusion-action="sidekick-history"]') !== null,
+        returnButton: header.querySelector('[data-fusion-action="return-current"]') !== null,
+      },
+      handoffAcceptance: [...panel.ownerDocument.querySelectorAll('[data-fusion-handoff-acceptance]')].map(x => x.getAttribute('data-fusion-handoff-acceptance')),
       text: panel.innerText,
     }
   })()`)
+}
+
+/**
+ * Probe the connection gating: drop the real transport, read the stale-state
+ * affordance, restore the transport and read the recovered state.
+ * @param session - CDP page session.
+ * @returns the before/offline/online observations.
+ */
+async function probeConnectionGating(session) {
+  const before = await readPanel(session)
+  const diagnostics = await session.evaluate(`(() => ({
+    origin: location.origin,
+    transport: typeof globalThis.__DSH_TRANSPORT__ === 'object' && globalThis.__DSH_TRANSPORT__ !== null ? Object.keys(globalThis.__DSH_TRANSPORT__) : null,
+    onLine: navigator.onLine,
+  }))()`)
+  const controlDir = process.env.FUSION_TRANSPORT_DIR
+  if (controlDir === undefined || controlDir === '') {
+    // No transport breaker is composed (for example a scenario that only proves
+    // layout): report the observation as unavailable rather than faking one.
+    return { available: false, before, diagnostics }
+  }
+  const request = controlDir + '/disconnect.request'
+  const killed = controlDir + '/disconnect.killed'
+  const restored = controlDir + '/disconnect.restored'
+  writeFileSync(request, String(Date.now()))
+  const waitFile = async (path, timeoutMs) => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      if (existsSync(path)) return true
+      await sleep(200)
+    }
+    return false
+  }
+  if (!(await waitFile(killed, 15_000))) return { available: false, before, error: 'the transport breaker did not acknowledge the request' }
+  let offlinePanel = null
+  for (let attempt = 0; attempt < 70; attempt += 1) {
+    await sleep(500)
+    offlinePanel = await readPanel(session)
+    if (offlinePanel?.offline === true) break
+  }
+  const offlineBody = await session.evaluate('document.body.innerText')
+  await session.screenshot(outDir + '/05c-transport-lost.png')
+  if (!(await waitFile(restored, 30_000))) return { available: true, before, offlinePanel, offlineBody, error: 'the transport was not restored' }
+  let onlinePanel = null
+  for (let attempt = 0; attempt < 90; attempt += 1) {
+    await sleep(500)
+    onlinePanel = await readPanel(session)
+    if (onlinePanel?.offline === false && onlinePanel?.controls?.online === true) break
+  }
+  return { available: true, before, diagnostics, offlinePanel, offlineBody: offlineBody.slice(0, 1200), onlinePanel }
+}
+
+/**
+ * Read the Sidekick history selector, open the first historical entry, read the
+ * read-only view and return to the current Sidekick.
+ * @param session - CDP page session.
+ * @param outDir - evidence directory.
+ * @returns the navigation observations.
+ */
+async function probeHistory(session, outDir) {
+  const capturePath = process.env.FUSION_CAPTURE_PATH
+  const paneAddress = async () => await session.evaluate("document.querySelector('[data-fusion-sidekick-pane]')?.getAttribute('data-fusion-pane-address') ?? null")
+  const before = capturePath === undefined ? 0 : readLineCount(capturePath)
+  const currentAddress = await paneAddress()
+  const opened = await clickAction(session, 'sidekick-history')
+  await sleep(900)
+  const entries = await session.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(x => ({ text: x.innerText, disabled: (x.getAttribute('aria-disabled') || '') === 'true' }))")
+  const clicked = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x => (x.getAttribute('aria-disabled') || '') !== 'true' && x.getAttribute('role') === 'menuitem')")
+  await sleep(2600)
+  const historicalAddress = await paneAddress()
+  const historicalPanel = await readPanel(session)
+  const historicalBody = await session.evaluate('document.body.innerText')
+  await session.screenshot(outDir + '/12a-history.png')
+  const returned = await clickAction(session, 'return-current')
+  await sleep(2600)
+  const returnedAddress = await paneAddress()
+  const returnedPanel = await readPanel(session)
+  const after = capturePath === undefined ? 0 : readLineCount(capturePath)
+  await session.screenshot(outDir + '/12b-returned-current.png')
+  return {
+    opened, clicked, entries, currentAddress, historicalAddress, returnedAddress,
+    historicalPanel, returnedPanel, historicalBody: historicalBody.slice(0, 1200),
+    captureBefore: before, captureAfter: after, returned,
+  }
 }
 
 /** Read the current session rows' text and keys. */
@@ -305,6 +435,12 @@ try {
     observations.treeDot = hasWarningDot(observations.rowsPending)
     await session.screenshot(`${outDir}/05-approval-pending.png`)
 
+    // The stale-state and connection-gating affordance is observed while a real
+    // approval is pending: a decision must be disabled while disconnected.
+    observations.connectionGating = await probeConnectionGating(session)
+    await session.screenshot(`${outDir}/05b-after-reconnect-pending.png`)
+    await waitFor(session, "document.querySelector('[data-fusion-approval][data-fusion-approval-decidable=true]') !== null", 'the approval decidable again after the reconnect', 60_000)
+
     // Two-layer model menu Probe: role -> model -> effort, from the native
     // catalog. No selection is made here, so the scenario state is unchanged.
     try {
@@ -353,6 +489,12 @@ try {
       observations.afterShow = { paneCount: await session.evaluate("document.querySelectorAll('[data-fusion-sidekick-pane]').length") }
     }
 
+    if (scenario.scenario === 'lifecycle') {
+      // A historical Sidekick is visible while the current one waits for an
+      // approval: the history selector must open it read-only and return.
+      observations.history = await probeHistory(session, outDir)
+    }
+
     const capturePath = process.env.FUSION_CAPTURE_PATH
     observations.captureBeforeDecision = capturePath === undefined ? 0 : readLineCount(capturePath)
     if (scenario.scenario === 'deny') {
@@ -374,6 +516,30 @@ try {
     }
     await sleep(1500)
     observations.panelFinal = await readPanel(session)
+    observations.controlsFinal = await session.evaluate(`(() => {
+      const controls = document.querySelector('[data-fusion-controls]')
+      const read = (action) => {
+        const el = controls?.querySelector('[data-fusion-action="' + action + '"]')
+        return el === null || el === undefined ? null : { disabled: el.disabled === true }
+      }
+      return { online: controls?.getAttribute('data-fusion-online') === 'true', stop: read('stop'), pause: read('pause'), resume: read('resume') }
+    })()`)
+    observations.planFinal = await session.evaluate(`(() => {
+      const plan = document.querySelector('[data-fusion-plan]')
+      return plan === null ? null : {
+        accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+        total: Number(plan.getAttribute('data-fusion-plan-total')),
+        text: plan.innerText,
+      }
+    })()`)
+    observations.statsFinal = await session.evaluate(`(() => {
+      const stats = document.querySelector('[data-fusion-stats]')
+      return stats === null ? null : { text: stats.innerText, text2: stats.innerText }
+    })()`)
+    observations.workbenchFinal = await session.evaluate(`(() => {
+      const header = document.querySelector('[data-fusion-workbench-header]')
+      return header === null ? null : { text: header.innerText, viewingHistory: header.getAttribute('data-fusion-viewing-history') }
+    })()`)
     observations.rowsFinal = await readRows(session)
     observations.treeDotFinal = hasWarningDot(observations.rowsFinal)
     observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
