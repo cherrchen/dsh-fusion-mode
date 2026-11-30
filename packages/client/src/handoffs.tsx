@@ -1,19 +1,25 @@
 /**
- * Independent Fusion handoff event card (M7-D seam probe).
+ * Independent Fusion handoff event cards.
  *
- * The card is a native Conversation node: a durable `plugin:fusion/handoff`
+ * A card is a native Conversation node: a durable `plugin:fusion/handoff`
  * record is matched into one Definition keyed by the handoff identity, folded
  * into the Lead Session's chat flow, and rendered by a `conversation.chat.node`
- * entry. It is not a system message, it never wakes a model, and a refresh
- * rebuilds it from the Session log.
+ * entry. The seven contract handoff kinds each get a stable title, and the
+ * delivery state is shown honestly: a prepared or failed handoff never reads as
+ * delivered, and a Sidekick completion is never shown as an acceptance.
+ *
+ * The card is not a system message, never wakes a model and is rebuilt from the
+ * Session log on refresh.
  *
  * @module @dsh-fusion-mode/client/handoffs
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { FusionHandoffEvent } from '@dsh-fusion-mode/contracts'
-import { FUSION_NS } from './locales.ts'
+import { FUSION_NS, type FusionStrings } from './locales.ts'
 
 /** Chat node kind owned by this plugin. */
 export const FUSION_HANDOFF_NODE_KIND = 'fusion-handoff'
@@ -46,29 +52,72 @@ function cardEventOf(node: unknown): FusionHandoffEvent | null {
   return parseHandoffEvent(data)
 }
 
+/** Localized title of one contract handoff kind. */
+function handoffTitle(event: FusionHandoffEvent, t: PropsLocale<'fusion'>['t']): string {
+  switch (event.kind) {
+    case 'delegate': return t('handoffDelegate')
+    case 'escalate': return t('handoffEscalate')
+    case 'return_to_batch': return t('handoffReturn')
+    case 'rework': return t('handoffRework')
+    case 'complete': return t('handoffComplete')
+    case 'interrupt': return t('handoffInterrupt')
+    case 'forced': return t('handoffForced')
+    default: return t('handoffOther')
+  }
+}
+
+/** Localized delivery state of one handoff phase. */
+function handoffPhaseLabel(event: FusionHandoffEvent, t: PropsLocale<'fusion'>['t']): string {
+  switch (event.phase) {
+    case 'prepared': return t('handoffPrepared')
+    case 'committed': return t('handoffCommitted')
+    case 'delivered': return t('handoffDelivered')
+    case 'rejected': return t('handoffRejected')
+    case 'cancelled': return t('handoffCancelled')
+    case 'uncertain': return t('handoffUncertain')
+    default: return event.phase
+  }
+}
+
+/** Tag tone of one delivery phase: success only for a delivered handoff. */
+function handoffTone(event: FusionHandoffEvent): 'success' | 'warning' | 'neutral' | 'danger' {
+  if (event.phase === 'delivered') return 'success'
+  if (event.phase === 'uncertain' || event.phase === 'prepared' || event.phase === 'committed') return 'warning'
+  if (event.phase === 'rejected') return 'danger'
+  return 'neutral'
+}
+
 /**
  * Render one independent handoff event card.
- * @param props - Chat node renderer props.
+ * @param props - Chat node renderer props plus localized copy.
  * @returns the card, or null when the payload is unreadable.
  */
-export function FusionHandoffCard(props: { readonly node?: unknown }) {
+export function FusionHandoffCard(props: { readonly node?: unknown } & Partial<PropsLocale<'fusion'>>) {
   const event = cardEventOf(props.node)
-  if (event === null) return null
+  const t = props.t
+  if (event === null || t === undefined) return null
+  const title = handoffTitle(event, t)
   return (
     <div data-fusion-handoff-card="" data-fusion-handoff-id={event.handoffId}
       data-fusion-handoff-kind={event.kind} data-fusion-handoff-phase={event.phase}
       style={{
-        display: 'grid', gap: 3, padding: '8px 10px',
+        display: 'grid', gap: 4, padding: '8px 10px', margin: '2px 0',
         border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))',
         borderRadius: 10, fontSize: 12,
       }}>
-      <strong style={{ color: 'var(--dsw-alias-text-primary)' }}>
-        Fusion handoff · {event.kind}
-      </strong>
-      <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{event.phase}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span aria-hidden style={{ color: 'var(--dsw-alias-text-secondary)' }}>⇄</span>
+        <strong style={{ color: 'var(--dsw-alias-text-primary)' }}>{title}</strong>
+        <Tag tone={handoffTone(event)} data-fusion-handoff-state="">{handoffPhaseLabel(event, t)}</Tag>
+      </div>
       {event.summary === '' ? null : (
         <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{event.summary}</span>
       )}
+      {event.kind === 'complete' && event.phase === 'delivered' ? (
+        <span data-fusion-handoff-acceptance="separate-decision" style={{ color: 'var(--dsw-alias-text-secondary)' }}>
+          {t('handoffAwaitingAcceptance')}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -129,3 +178,6 @@ export function installFusionHandoffs(ctx: ClientContext): () => void {
   } as never, FusionHandoffCard as never))
   return disposeNode
 }
+
+/** Re-export the string keys the card mapping uses, for the traceability docs. */
+export type HandoffStringKey = Extract<keyof FusionStrings, 'handoffDelegate' | 'handoffEscalate' | 'handoffReturn' | 'handoffRework' | 'handoffComplete' | 'handoffInterrupt' | 'handoffForced'>

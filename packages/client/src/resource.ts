@@ -2,10 +2,11 @@
  * Ownership resolution for one Fusion Sidekick resource address.
  *
  * A resource address is navigation input, never authority. The client may open
- * a Sidekick pane only when the native Session relation names the claimed Lead
- * as parent, or, when the client controller has no relation yet, when the
- * Host-published projection of that exact Lead names the exact Sidekick. The
- * provider never trusts the address's own parent claim.
+ * a Sidekick pane only when the Host-published projection of the claimed Lead
+ * proves that the claimed Session is a Sidekick the domain really created
+ * (current or historical), and any known native Session relation agrees with
+ * that Lead. The provider never trusts the address's own parent claim, and a
+ * matching native parent alone never admits an ordinary Agent Team child.
  *
  * @module @dsh-fusion-mode/client/resource
  */
@@ -24,23 +25,35 @@ export interface FusionSidekickTarget {
 
 /**
  * Resolve the verified native target of one Sidekick resource address.
+ *
+ * Three independent facts must agree before a pane may open:
+ *
+ * 1. the claimed Lead is a real Fusion Lead (its Host projection says so);
+ * 2. the claimed Sidekick is an identity that domain actually created, either
+ *    the current Sidekick or one in its bounded history — a native child
+ *    relation alone never proves Fusion ownership, and an ordinary Agent Team
+ *    child with the same parent is refused;
+ * 3. when the native relation is known, its parent must be that same Lead.
+ *
+ * The address itself is navigation input and proves nothing.
  * @param sessions - client Session controller.
  * @param parsed - parsed resource address.
  * @returns the target to retain.
- * @throws when the address names a different native parent or no projection
- *   binds the exact Sidekick to the claimed Lead.
+ * @throws when any of the three facts disagrees.
  */
 export function resolveFusionSidekickTarget(sessions: ISessions, parsed: FusionSidekickAddress): FusionSidekickTarget {
+  const view = leadStoreOf(sessions, parsed.leadSessionId)?.getSnapshot() ?? null
+  if (view === null || !view.present || view.leadSessionId !== parsed.leadSessionId) {
+    throw new Error('dsh-fusion-mode: the resource address does not name a Fusion Lead')
+  }
+  const current = view.sidekickSessionId === parsed.sidekickSessionId
+  const historical = (view.sidekickHistory ?? []).some(entry => entry.sessionId === parsed.sidekickSessionId)
+  if (!current && !historical) {
+    throw new Error('dsh-fusion-mode: the resource address names a Session that this Fusion domain never created as a Sidekick')
+  }
   const native = sessions.subagentAddress(parsed.sidekickSessionId as SessionId)
   if (native !== undefined && String(native.parentSessionId) !== parsed.leadSessionId) {
     throw new Error('dsh-fusion-mode: the Sidekick resource address names a different native parent')
-  }
-  if (native === undefined) {
-    const view = leadStoreOf(sessions, parsed.leadSessionId)?.getSnapshot() ?? null
-    if (view === null || !view.present || view.leadSessionId !== parsed.leadSessionId
-      || view.sidekickSessionId !== parsed.sidekickSessionId) {
-      throw new Error('dsh-fusion-mode: the Sidekick resource address is not bound to the claimed Lead')
-    }
   }
   return native ?? {
     parentSessionId: parsed.leadSessionId as SessionId,

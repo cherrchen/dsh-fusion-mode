@@ -30,6 +30,7 @@ function view(leadSessionId: string, stateVersion: number, projectionRevision = 
     batchId: null,
     sidekickSessionId: null,
     activationId: null,
+    sidekickHistory: [],
     leadActivity: 'idle',
     sidekickActivity: null,
     approvals: [],
