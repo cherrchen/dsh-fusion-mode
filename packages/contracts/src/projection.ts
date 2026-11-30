@@ -28,6 +28,30 @@ export interface FusionHandoffSummary {
   readonly createdAt: string
 }
 
+/** One Sidekick identity the domain really created, in creation order. */
+export interface FusionSidekickEntry {
+  /** Native Session of the Sidekick. */
+  readonly sessionId: string
+  /** Batch the Sidekick executed, when known. */
+  readonly batchId: string | null
+  /** Durable binding lifecycle at publication time. */
+  readonly state: 'created' | 'live' | 'retained' | 'ended'
+  /** UTC ISO time the binding was created. */
+  readonly boundAt: string
+  /** UTC ISO time the binding ended, when it did. */
+  readonly endedAt: string | null
+}
+
+/** One read-only task of the active Global Plan. */
+export interface FusionPlanTaskView {
+  /** Plan task identity. */
+  readonly taskId: string
+  /** Task title as the Lead stated it. */
+  readonly title: string
+  /** Durable task lifecycle. */
+  readonly status: 'pending' | 'running' | 'implemented' | 'accepted' | 'blocked' | 'cancelled' | 'superseded'
+}
+
 /** Read-only completion counts of the active Global Plan. */
 export interface FusionPlanSummary {
   /** Plan identity. */
@@ -38,6 +62,8 @@ export interface FusionPlanSummary {
   readonly accepted: number
   /** Active tasks counted in the denominator. */
   readonly total: number
+  /** Bounded active tasks in presentation order, for an expanded read-only view. */
+  readonly tasks: readonly FusionPlanTaskView[]
 }
 
 /** Routing the Host would use for the next legal request of each role. */
@@ -94,6 +120,12 @@ export interface FusionProjectionView {
   readonly sidekickSessionId: string | null
   /** Activation of the current Sidekick, when one exists. */
   readonly activationId: string | null
+  /**
+   * Every Sidekick identity this domain really created, oldest first and
+   * bounded by the Host. A client may open one of these Sessions read-only;
+   * a native child relation alone never proves Fusion ownership.
+   */
+  readonly sidekickHistory: readonly FusionSidekickEntry[]
   /** Activity of the Lead role. */
   readonly leadActivity: FusionRoleActivity
   /** Activity of the Sidekick role, when one exists. */
@@ -110,6 +142,13 @@ export interface FusionProjectionView {
   readonly legalActions: readonly FusionLegalAction[]
   /** Routing of the next legal request of each role. */
   readonly routing: FusionRoutingView
+  /**
+   * Deployment-level default routing a new Session inherits.
+   *
+   * It never changes an existing Session's routing: the Session's own override
+   * or its creation-time snapshot stays authoritative.
+   */
+  readonly defaultRouting: FusionRoutingView
   /** UTC ISO time the Host published this view. */
   readonly updatedAt: string
 }
@@ -191,11 +230,35 @@ function isRecovery(value: unknown): boolean {
   return typeof value.createdAt === 'string'
 }
 
+const PROJECTION_TASK_STATUSES = ['pending', 'running', 'implemented', 'accepted', 'blocked', 'cancelled', 'superseded'] as const
+
+/** Validate one read-only plan task. */
+function isPlanTask(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.taskId !== 'string' || value.taskId.length === 0) return false
+  if (typeof value.title !== 'string') return false
+  return isMember(value.status, PROJECTION_TASK_STATUSES)
+}
+
 /** Validate one plan summary. */
 function isPlan(value: unknown): boolean {
   if (!isRecord(value)) return false
   if (typeof value.planId !== 'string' || value.planId.length === 0) return false
-  return isVersion(value.revision) && isVersion(value.accepted) && isVersion(value.total)
+  if (!isVersion(value.revision) || !isVersion(value.accepted) || !isVersion(value.total)) return false
+  const tasks = value.tasks ?? []
+  return Array.isArray(tasks) && tasks.every(isPlanTask)
+}
+
+const PROJECTION_SIDEKICK_STATES = ['created', 'live', 'retained', 'ended'] as const
+
+/** Validate one Sidekick identity entry. */
+function isSidekickEntry(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.sessionId !== 'string' || value.sessionId.length === 0) return false
+  if (!isNullableString(value.batchId)) return false
+  if (!isMember(value.state, PROJECTION_SIDEKICK_STATES)) return false
+  if (typeof value.boundAt !== 'string') return false
+  return isNullableString(value.endedAt)
 }
 
 /** Validate one handoff summary. */
@@ -235,12 +298,30 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
   if (new Set(value.approvals.map(entry => entry.approvalId)).size !== value.approvals.length) return null
   if (value.recovery !== null && !isRecovery(value.recovery)) return null
   if (value.plan !== null && !isPlan(value.plan)) return null
+  // Older wire-v2 records predate the deployment defaults field; an absent value
+  // is read as "no global default", never as another Session's routing.
+  const defaultRouting = value.defaultRouting ?? { lead: null, sidekick: null }
+  if (!isRecord(defaultRouting) || !isRoute(defaultRouting.lead) || !isRoute(defaultRouting.sidekick)) return null
   if (!Array.isArray(value.handoffs) || !value.handoffs.every(isHandoff)) return null
   if (new Set(value.handoffs.map(entry => entry.handoffId)).size !== value.handoffs.length) return null
+  // Wire v2 predates the Sidekick history field; a replayed record without it is
+  // read as an empty history, never as a foreign identity. A present value must
+  // be well formed and name each Session once.
+  const historyRaw = value.sidekickHistory ?? []
+  if (!Array.isArray(historyRaw) || !historyRaw.every(isSidekickEntry)) return null
+  if (new Set(historyRaw.map(entry => entry.sessionId)).size !== historyRaw.length) return null
   if (!Array.isArray(value.legalActions) || !value.legalActions.every(entry => isMember(entry, PROJECTION_ACTIONS))) return null
   if (!isRecord(value.routing) || !isRoute(value.routing.lead) || !isRoute(value.routing.sidekick)) return null
   if (typeof value.updatedAt !== 'string') return null
-  return value as unknown as FusionProjectionView
+  return {
+    ...(value as unknown as FusionProjectionView),
+    sidekickHistory: historyRaw as readonly FusionSidekickEntry[],
+    plan: value.plan === null ? null : {
+      ...(value.plan as unknown as FusionPlanSummary),
+      tasks: ((value.plan as Record<string, unknown>).tasks ?? []) as readonly FusionPlanTaskView[],
+    },
+    defaultRouting: defaultRouting as unknown as FusionRoutingView,
+  }
 }
 
 /**

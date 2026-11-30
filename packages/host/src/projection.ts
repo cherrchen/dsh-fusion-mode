@@ -86,6 +86,7 @@ export function emptyProjection(header: SessionHeader): FusionProjectionView {
     batchId: null,
     sidekickSessionId: null,
     activationId: null,
+    sidekickHistory: [],
     leadActivity: 'unknown',
     sidekickActivity: null,
     approvals: [],
@@ -94,6 +95,7 @@ export function emptyProjection(header: SessionHeader): FusionProjectionView {
     handoffs: [],
     legalActions: [],
     routing: { lead: null, sidekick: null },
+    defaultRouting: { lead: null, sidekick: null },
     updatedAt: new Date(0).toISOString(),
   }
 }

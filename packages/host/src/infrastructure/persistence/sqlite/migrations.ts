@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 9
+export const FUSION_SCHEMA_VERSION = 10
 
 /** One schema migration step. */
 export interface Migration {
@@ -733,6 +733,26 @@ function applyV9(db: DatabaseSync): void {
   `)
 }
 
+/**
+ * Persist deployment-level model defaults (M7-E).
+ *
+ * Global default routing is deployment configuration, not business state, but
+ * it must survive a Host restart and be readable by every Session. A small
+ * key/value table keeps it beside the domain authority without inventing a
+ * second settings service. Existing Sessions never read it after creation: a
+ * Session's effective routing keeps its durable override or its creation-time
+ * snapshot.
+ */
+function applyV10(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS fusion_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
@@ -744,6 +764,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 7, description: 'native approval occurrence identity', apply: applyV7 },
   { version: 8, description: 'per-domain routing preference', apply: applyV8 },
   { version: 9, description: 'approval operation facts', apply: applyV9 },
+  { version: 10, description: 'deployment-level model defaults', apply: applyV10 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

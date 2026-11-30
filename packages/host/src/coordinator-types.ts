@@ -271,6 +271,23 @@ export interface StoppedActivation {
   readonly sessionId: NativeSessionId
 }
 
+/** Scope of one direct-Sidekick-input refusal. */
+export type SidekickInputRefusalScope =
+  /** The addressed Session owned the current generation; the domain was withdrawn. */
+  | 'domain-withdrawal'
+  /** Only the addressed (non-current) Session was quarantined; current work kept. */
+  | 'session-quarantine'
+  /** The Session was already retired; nothing was written. */
+  | 'refused'
+
+/** Result of refusing a direct user message delivered to a Sidekick Session. */
+export interface SidekickInputRefusal {
+  /** Native activations the caller must cancel, when any are still live. */
+  readonly liveActivations: readonly StoppedActivation[]
+  /** How far the refusal reached. */
+  readonly scope: SidekickInputRefusalScope
+}
+
 /** Result of one Stop command. */
 export interface StopOutcome {
   /** Whether the durable Stop latch committed. */

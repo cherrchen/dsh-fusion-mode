@@ -74,6 +74,7 @@ import {
   type FusionProjectionView,
   type FusionModeView,
   type FusionPlanSummary,
+  type FusionSidekickEntry,
   type FusionRole,
   type FusionRoleView,
   type FusionRoutingConfig,
@@ -353,6 +354,16 @@ export function parseConfig(raw: unknown): Config {
 }
 
 /** Base prompt a first activation receives. */
+/**
+ * Maximum number of Sidekick identities the projection carries for history
+ * navigation. A bounded list keeps the wire value small; the durable binding
+ * records remain the full authority.
+ */
+const SIDEKICK_HISTORY_LIMIT = 20
+
+/** Maximum number of plan tasks the read-only projection carries. */
+const PLAN_TASK_VIEW_LIMIT = 40
+
 const START_PROMPT = 'Execute the delegated batch now. Follow the delegated objective and the role protocol; report the result through collab_handoff.'
 
 /** Base prompt a continuation-seeded first activation receives. */
@@ -1011,6 +1022,66 @@ export default class DshFusionModeService extends Service implements FusionModeR
         ok: true,
         text: 'route updated for ' + role + ': ' + selection.provider + '/' + selection.model
           + (selection.reasoningEffort === undefined ? '' : ' effort=' + selection.reasoningEffort) + applied,
+      }
+    }
+    if (input.action === 'default-route' || input.action === 'route-reset') {
+      const llm = this.ctx.get('llm')
+      if (input.action === 'default-route') {
+        const role = input.args[0]
+        const provider = input.args[1]
+        const model = input.args[2]
+        const effort = input.args[3]
+        if ((role !== 'lead' && role !== 'sidekick') || provider === undefined || model === undefined) {
+          return { ok: false, text: 'usage: /fusion default-route <lead|sidekick> <provider> <model> [effort]' }
+        }
+        if (llm === undefined) return { ok: false, text: 'the native LLM registry is unavailable' }
+        let resolved: Awaited<ReturnType<typeof llm.resolveCallConfig>>
+        try {
+          resolved = await llm.resolveCallConfig({
+            provider,
+            model,
+            ...effort === undefined ? {} : { reasoningEffort: effort as never },
+          })
+        } catch (error) {
+          return { ok: false, text: 'the model selection was refused: ' + (error instanceof Error ? error.message : String(error)) }
+        }
+        const selection = {
+          provider: resolved.provider,
+          model: resolved.model,
+          ...resolved.reasoningEffort === undefined ? {} : { reasoningEffort: String(resolved.reasoningEffort) },
+        }
+        coordinator.setGlobalRoute(role, selection)
+        this.publishProjection(leadSessionId)
+        return {
+          ok: true,
+          text: 'deployment default for ' + role + ': ' + selection.provider + '/' + selection.model
+            + (selection.reasoningEffort === undefined ? '' : ' effort=' + selection.reasoningEffort)
+            + '; new Sessions inherit it, existing Sessions keep their own configuration',
+        }
+      }
+      const requested = input.args[0]
+      if (requested !== undefined && requested !== 'lead' && requested !== 'sidekick') {
+        return { ok: false, text: 'usage: /fusion route-reset [lead|sidekick]' }
+      }
+      coordinator.clearRouteOverrides(target.leadSessionId, requested)
+      let applied = ''
+      if (requested !== 'sidekick') {
+        const globalLead = coordinator.globalRouteOf('lead')
+        if (globalLead !== undefined && globalLead.provider !== undefined && globalLead.model !== undefined) {
+          applied += this.applyRouteToLiveAgent(leadSessionId, 'lead', globalLead)
+        }
+      }
+      if (requested !== 'lead') {
+        const globalSidekick = coordinator.globalRouteOf('sidekick')
+        if (globalSidekick !== undefined && globalSidekick.provider !== undefined && globalSidekick.model !== undefined) {
+          applied += this.applyRouteToLiveAgent(leadSessionId, 'sidekick', globalSidekick)
+        }
+      }
+      this.publishProjection(leadSessionId)
+      return {
+        ok: true,
+        text: 'session routing reset to the deployment defaults'
+          + (requested === undefined ? ' for both roles' : ' for ' + requested) + applied,
       }
     }
     if (input.action === 'recover') {
@@ -1854,6 +1925,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       batchId: control.batchId,
       sidekickSessionId,
       activationId: boundSidekick?.activationId === null || boundSidekick?.activationId === undefined ? null : String(boundSidekick.activationId),
+      sidekickHistory: this.sidekickHistoryOf(snapshot),
       leadActivity: leadAgent === undefined ? 'unknown' : leadAgent.status === 'idle' ? 'idle' : 'running',
       sidekickActivity,
       approvals: control.approvals,
@@ -1869,6 +1941,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       routing: {
         lead: this.projectedRoute('lead', leadSessionId, leadAgent, snapshot),
         sidekick: this.projectedRoute('sidekick', leadSessionId, undefined, snapshot, boundSidekick?.activationId ?? null),
+      },
+      defaultRouting: {
+        lead: this.storedGlobalRoute('lead'),
+        sidekick: this.storedGlobalRoute('sidekick'),
       },
       updatedAt: new Date().toISOString(),
     }
@@ -1906,6 +1982,33 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * List the Sidekick identities one domain really created.
+   *
+   * The list is the only navigation authority for the read-only history: a
+   * native child relation alone never proves that a Session is a Fusion
+   * Sidekick, and a resource address is not evidence at all. It is bounded to
+   * the most recent identities, oldest first, so the wire value stays small.
+   * @param snapshot - durable domain snapshot.
+   * @returns bounded Sidekick identities in creation order.
+   */
+  private sidekickHistoryOf(snapshot: DomainSnapshot): readonly FusionSidekickEntry[] {
+    return snapshot.bindings
+      .filter(binding => binding.role === 'sidekick')
+      .slice()
+      .sort((left, right) => left.boundAt.localeCompare(right.boundAt))
+      .slice(-SIDEKICK_HISTORY_LIMIT)
+      .map(binding => ({
+        sessionId: String(binding.nativeSessionId),
+        batchId: binding.batchId === null ? null : String(binding.batchId),
+        state: binding.lifecycle === 'created' || binding.lifecycle === 'live'
+          ? 'live'
+          : binding.lifecycle === 'retained' ? 'retained' : 'ended',
+        boundAt: binding.boundAt,
+        endedAt: binding.endedAt,
+      }))
+  }
+
+  /**
    * Count the formally accepted tasks of the active plan.
    * @param snapshot - domain snapshot.
    * @returns bounded counts, or null when no plan exists.
@@ -1913,14 +2016,29 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private planSummaryOf(snapshot: DomainSnapshot): FusionPlanSummary | null {
     const plan = snapshot.plans.at(-1)
     if (plan === undefined) return null
-    const tasks = snapshot.planTasks.filter(task => task.planId === plan.planId)
+    const tasks = snapshot.planTasks
+      .filter(task => task.planId === plan.planId)
+      .slice()
+      .sort((left, right) => left.position - right.position)
     const active = tasks.filter(task => task.status !== 'cancelled' && task.status !== 'superseded')
     return {
       planId: plan.planId,
       revision: plan.revision,
       accepted: active.filter(task => task.status === 'accepted').length,
       total: active.length,
+      // Read-only presentation of the current plan; the client never writes it.
+      tasks: active.slice(0, PLAN_TASK_VIEW_LIMIT).map(task => ({
+        taskId: String(task.planTaskId),
+        title: task.title.slice(0, 200),
+        status: task.status,
+      })),
     }
+  }
+
+  /** Read the stored deployment default route of one role. */
+  private storedGlobalRoute(role: 'lead' | 'sidekick'): ModelRoute | null {
+    if (this.coordinatorImpl === null) return null
+    return this.coordinatorImpl.globalRouteOf(role) ?? null
   }
 
   /**
@@ -2160,8 +2278,19 @@ export default class DshFusionModeService extends Service implements FusionModeR
               brandAs<'NativeSessionId'>(sessionId),
               'a direct user message was refused at the Sidekick boundary',
             )
-            this.convergeControl(String(leadSessionId), refusal.liveActivations, false)
-            this.publishProjection(String(leadSessionId))
+            // A current-generation withdrawal settles like any other control
+            // action. A Session-scoped quarantine cancels only that Session's
+            // own native work; it must never abort the current generation's held
+            // approvals or declare the domain converged.
+            if (refusal.scope === 'domain-withdrawal') {
+              this.convergeControl(String(leadSessionId), refusal.liveActivations, false)
+            } else if (refusal.liveActivations.length > 0) {
+              for (const entry of refusal.liveActivations) {
+                void this.handles.cancel(String(entry.activationId))
+                this.ctx.get('subagents')?.interrupt(sessionIdOf(String(entry.sessionId)), { kind: 'user' })
+              }
+            }
+            if (refusal.scope !== 'refused') this.publishProjection(String(leadSessionId))
           } catch (error) {
             this.note('fusion mode: could not retire the Sidekick Session after direct input: ' + String(error))
           }
@@ -2431,7 +2560,28 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
     if (meta.agentPreset === FUSION_MODE_ID && meta.parentSession === undefined) {
-      coordinator.observeLeadSession(this.leadObservation(agent, source))
+      // A brand-new Fusion Session inherits the deployment default that is
+      // current now. An existing domain keeps its own override or its recorded
+      // creation-time route: changing the default never rewrites it.
+      const fresh = coordinator.snapshot(brandAs<'LeadSessionId'>(sessionId)).collaboration === null
+      const globalLead = fresh && coordinator.routeOverrideOf(brandAs<'LeadSessionId'>(sessionId), 'lead') === undefined
+        ? coordinator.globalRouteOf('lead')
+        : undefined
+      let appliedRoute: ModelRoute | undefined
+      if (globalLead !== undefined && globalLead.provider !== undefined && globalLead.model !== undefined) {
+        try {
+          agent.model.select({
+            provider: globalLead.provider as never,
+            model: globalLead.model as never,
+            ...globalLead.reasoningEffort === undefined ? {} : { reasoningEffort: globalLead.reasoningEffort as never },
+          })
+          appliedRoute = globalLead
+        } catch (error) {
+          this.note('fusion mode: could not apply the deployment Lead route to a new Session: ' + String(error))
+        }
+      }
+      const observation = this.leadObservation(agent, source)
+      coordinator.observeLeadSession(appliedRoute === undefined ? observation : { ...observation, route: appliedRoute })
       this.installGuard(agent)
       this.publishProjection(sessionId)
       return
@@ -3118,11 +3268,31 @@ export default class DshFusionModeService extends Service implements FusionModeR
 }
 
 /** Bounded operation facts resolved from one native tool-call event. */
-interface OperationFacts {
+export interface OperationFacts {
   /** Canonical arguments used only inside the operation fingerprint. */
   readonly canonical: string
   /** Bounded, redacted user-facing description of the operation. */
   readonly summary: string
+}
+
+/** One committed Session event the operation-facts resolver reads. */
+export interface OperationEventView {
+  /** Native event type. */
+  readonly type: string
+  /** Session sequence of the event. */
+  readonly seq: number
+  /** Event payload. */
+  readonly data: unknown
+}
+
+/** The approval occurrence whose operation must be resolved. */
+export interface OperationAskView {
+  /** Native Call ID the approval is about, when the request carries one. */
+  readonly callId: string | null
+  /** Session sequence of the observed `approval/asked` event. */
+  readonly seq: number
+  /** Session sequence of the Native Turn that contains the ask, when known. */
+  readonly nativeTurn: string | null
 }
 
 /** Whether a value is one plain JSON object. */
@@ -3130,12 +3300,19 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Bound one free-form string while keeping both ends of a long target. */
+function boundedText(value: string, limit = 300): string {
+  if (value.length <= limit) return value
+  const head = Math.ceil(limit * 0.6)
+  const tail = limit - head - 5
+  return value.slice(0, head) + ' … ' + value.slice(value.length - tail)
+}
+
 /** Replace obvious credentials in a free-form string. */
 function redactSecretText(value: string): string {
-  return value
+  return boundedText(value
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/giu, '$1[redacted]')
-    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[redacted]')
-    .slice(0, 300)
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[redacted]'))
 }
 
 /** Redact one operation value by key and shape. */
@@ -3179,52 +3356,154 @@ function summarizeOperation(toolName: string, argumentsValue: unknown): string {
  * Resolve the exact native operation one approval request is about.
  *
  * The pinned approval event carries only the tool name, the Call ID and the
- * asker's reason; the operation itself is the native `tool/call` or
- * `tool/ptc-dispatch-start` event with the same Call ID, appended before the
- * tool body asks. The lookup is bounded to events at or before the
- * `approval/asked` sequence and returns null when no exact match exists.
+ * asker's reason; the operation itself is the `tool/call` or
+ * `tool/ptc-dispatch-start` event with the same Call ID. A Call ID is reused
+ * across turns and Activations, so the lookup is bounded to the Native Turn that
+ * contains the ask: an operation fact from another turn is never substituted.
+ *
+ * The resolver fails closed when the turn boundary is unknown, when no
+ * call-phase event matches, when more than one distinct candidate exists, or
+ * when the arguments are missing or not durable JSON. The caller then provides
+ * no Allow affordance rather than showing an authorization the user cannot
+ * truthfully verify.
  * @param session - Session that asked.
- * @param ask - observed `approval/asked` occurrence.
+ * @param ask - observed `approval/asked` occurrence and its Native Turn.
  * @param toolName - tool the waterfall request is about.
  * @returns the canonical arguments and bounded summary, or null.
  */
 function operationFactsOf(
-  session: { readonly ownEvents: () => readonly { readonly type: string; readonly seq: number; readonly data: unknown }[] },
+  session: { readonly ownEvents: () => readonly OperationEventView[] },
   ask: NativeAsk,
   toolName: string,
 ): OperationFacts | null {
+  return resolveOperationFacts(session.ownEvents(), ask, toolName)
+}
+
+/**
+ * Resolve one approval's operation facts from a Session's committed events.
+ *
+ * Extracted as a pure function so the turn-bound and fail-closed rules are
+ * testable without a live approval waterfall.
+ * @param events - committed events of the asking Session, in sequence order.
+ * @param ask - observed `approval/asked` occurrence and its Native Turn.
+ * @param toolName - tool the waterfall request is about.
+ * @returns the canonical arguments and bounded summary, or null.
+ */
+export function resolveOperationFacts(
+  events: readonly OperationEventView[],
+  ask: OperationAskView,
+  toolName: string,
+): OperationFacts | null {
   if (ask.callId === null) return null
-  let argumentsValue: unknown
-  let found = false
-  for (const event of session.ownEvents()) {
+  const turnStart = nativeTurnStart(events, ask)
+  if (turnStart === null) return null
+  const candidates = callPhaseArguments(events, ask, toolName, turnStart)
+  if (candidates.length !== 1) return null
+  const parsed = parseOperationArguments(candidates[0])
+  if (parsed === null) return null
+  return {
+    canonical: parsed.canonical,
+    summary: summarizeOperation(toolName, parsed.value),
+  }
+}
+
+/**
+ * Find the sequence of the Native Turn that contains one ask.
+ *
+ * The Host records the turn sequence synchronously when it observes
+ * `turn/start`; a replayed event stream is also acceptable evidence. Without a
+ * turn boundary the operation cannot be attributed, so the resolver fails.
+ * @param events - committed Session events.
+ * @param ask - observed ask.
+ * @returns the turn start sequence, or null when no boundary is provable.
+ */
+function nativeTurnStart(events: readonly OperationEventView[], ask: OperationAskView): number | null {
+  if (ask.nativeTurn !== null) {
+    const recorded = Number(ask.nativeTurn)
+    if (Number.isInteger(recorded) && recorded >= 0) return recorded
+    return null
+  }
+  let start: number | null = null
+  for (const event of events) {
     if (event.seq > ask.seq) break
-    const data = event.data as { readonly name?: unknown; readonly callId?: unknown; readonly subCallId?: unknown; readonly arguments?: unknown }
+    if (event.type === 'turn/start') start = event.seq
+  }
+  return start
+}
+
+/**
+ * Collect the call-phase arguments of one Call ID in one Native Turn.
+ *
+ * Only `tool/call` and `tool/ptc-dispatch-start` are call-phase facts; the
+ * result events (`tool/result`, `tool/ptc-dispatch`) never carry the
+ * authorization target. Anything outside the turn, or after the ask, is not
+ * this occurrence.
+ * @param events - committed Session events.
+ * @param ask - observed ask.
+ * @param toolName - expected tool name.
+ * @param turnStart - sequence of the containing turn start.
+ * @returns the distinct candidate argument values, in event order.
+ */
+function callPhaseArguments(
+  events: readonly OperationEventView[],
+  ask: OperationAskView,
+  toolName: string,
+  turnStart: number,
+): unknown[] {
+  const candidates: unknown[] = []
+  for (const event of events) {
+    if (event.seq <= turnStart) continue
+    if (event.seq > ask.seq) break
+    const data = event.data as {
+      readonly name?: unknown
+      readonly callId?: unknown
+      readonly subCallId?: unknown
+      readonly arguments?: unknown
+    }
     if (event.type === 'tool/call') {
-      if (String(data.callId) !== ask.callId || data.name !== toolName) continue
-      if (typeof data.arguments === 'string') {
-        try {
-          argumentsValue = JSON.parse(data.arguments)
-        } catch {
-          argumentsValue = data.arguments
-        }
-      } else {
-        argumentsValue = data.arguments
-      }
-      found = true
+      if (data.name !== toolName || data.callId === undefined || String(data.callId) !== ask.callId) continue
+      candidates.push(data.arguments)
       continue
     }
-    if (event.type === 'tool/ptc-dispatch-start' || event.type === 'tool/ptc-dispatch') {
-      if (String(data.subCallId) !== ask.callId || data.name !== toolName) continue
-      argumentsValue = data.arguments
-      found = true
+    if (event.type === 'tool/ptc-dispatch-start') {
+      if (data.name !== toolName || data.subCallId === undefined || String(data.subCallId) !== ask.callId) continue
+      candidates.push(data.arguments)
     }
   }
-  if (!found) return null
-  const canonical = typeof argumentsValue === 'string' ? argumentsValue : JSON.stringify(argumentsValue)
-  return {
-    canonical: canonical.length === 0 ? '{}' : canonical,
-    summary: summarizeOperation(toolName, argumentsValue),
+  return candidates
+}
+
+/**
+ * Parse one call-phase argument value into durable JSON.
+ *
+ * The native call event stores the model's arguments as a JSON string; a
+ * malformed string, a missing value or a value that cannot be serialized
+ * without loss is not a trustworthy operation fact.
+ * @param value - raw argument value from the call event.
+ * @returns the canonical JSON text and parsed value, or null.
+ */
+function parseOperationArguments(value: unknown): { readonly canonical: string; readonly value: unknown } | null {
+  if (value === undefined || value === null) return null
+  let parsed: unknown
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      return null
+    }
+  } else {
+    parsed = value
   }
+  if (parsed === null || parsed === undefined) return null
+  let serialized: string
+  try {
+    const text = JSON.stringify(parsed)
+    if (text === undefined) return null
+    serialized = text
+  } catch {
+    return null
+  }
+  return { canonical: serialized.length === 0 ? '{}' : serialized, value: parsed }
 }
 
 /** Preparation result of one activation start. */

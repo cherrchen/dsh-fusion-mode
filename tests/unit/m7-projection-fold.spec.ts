@@ -29,6 +29,7 @@ function view(leadSessionId: string, revision: number, overrides: Partial<Fusion
     batchId: null,
     sidekickSessionId: null,
     activationId: null,
+    sidekickHistory: [],
     leadActivity: 'idle',
     sidekickActivity: null,
     approvals: [],
@@ -69,6 +70,19 @@ describe('M7 projection fold (E1)', () => {
     expect(conflict).toBe(base)
     const absent = apply(base, view('lead-fold-conflict', 3, { present: false }))
     expect(absent).toBe(base)
+  })
+
+  it('reads a legacy wire-v2 record without the Sidekick history as an empty history', () => {
+    const legacy: Record<string, unknown> = { ...view('lead-fold-legacy', 4) }
+    delete legacy.sidekickHistory
+    const folded = apply(initial('lead-fold-legacy'), legacy)
+    expect(folded.projectionRevision).toBe(4)
+    expect(folded.sidekickHistory).toEqual([])
+    // A present but malformed history is refused as a whole value.
+    const malformed = apply(folded, view('lead-fold-legacy', 5, {
+      sidekickHistory: [{ sessionId: 'sk-1', batchId: null, state: 'bogus', boundAt: 'x', endedAt: null } as never],
+    }))
+    expect(malformed).toBe(folded)
   })
 
   it('rejects malformed nested approvals and recovery values', () => {

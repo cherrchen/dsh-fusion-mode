@@ -129,6 +129,7 @@ import type {
   SettlementOutcome,
   SidekickClaim,
   SidekickClaimRequest,
+  SidekickInputRefusal,
   StopOutcome,
   StoppedActivation,
   TrustedActor,
@@ -671,40 +672,94 @@ export class FusionCoordinator {
    * Refuse a direct user message delivered to a Sidekick Session.
    *
    * The pinned runtime has no public pre-append veto: the message is already in
-   * the Sidekick's durable log when the Host observes it. Cancelling the turn
-   * prevents the immediate request, but the committed user text would still
-   * enter a later same-Session resume. The Session is therefore retired as a
-   * security-tainted executor: its binding ends, its activation becomes
-   * uncertain, its batch is interrupted, and the domain returns to the Lead so
-   * the user task can be continued only through a new batch/Sidekick. No
-   * context containing the refused message is ever replayed.
-   * @param leadSessionId - domain owning the Sidekick.
+   * the Sidekick's durable log when the Host observes it. The only safe
+   * response is to retire the tainted execution identity so the refused text
+   * can never enter a later same-Session resume. That retirement is scoped to
+   * the identity that was actually addressed:
+   *
+   * - The current live owner is withdrawn together with the generation it owns:
+   *   its approvals are cancelled, its activation becomes uncertain, its batch
+   *   is interrupted and the domain returns to the Lead.
+   * - A historical, retained or retired Sidekick is quarantined alone. Its own
+   *   binding ends, its own batch is interrupted and any stale activation it
+   *   still holds is marked uncertain, but the current generation's epoch, owner,
+   *   approvals, pending handoff and convergence are left untouched. A historical
+   *   Session whose binding already ended is an idempotent refusal with no
+   *   domain write at all.
+   * - After a permanent Stop nothing in the Stop contract is relaxed; only the
+   *   tainted Session's own residual activation is quarantined.
+   *
+   * The caller never creates a replacement Sidekick and never replays the
+   * refused text: the user task continues only through a new batch.
+   * @param leadSessionId - domain the caller believes owns the Session.
    * @param sessionId - Sidekick Session that received direct input.
    * @param reason - bounded audit reason.
-   * @returns the native activation the caller must cancel, when one exists.
+   * @returns the native activations to cancel and the scope of the withdrawal.
    */
-  refuseSidekickInput(leadSessionId: LeadSessionId, sessionId: NativeSessionId, reason: string): { readonly liveActivations: readonly StoppedActivation[] } {
-    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+  refuseSidekickInput(leadSessionId: LeadSessionId, sessionId: NativeSessionId, reason: string): SidekickInputRefusal {
+    // The durable activation names the real domain; the caller's locator is only
+    // a fallback for a binding that has no activation yet.
+    const located = this.store.findActivationBySession(sessionId)
+    const lead = brandAs<'LeadSessionId'>(String(located?.leadSessionId ?? leadSessionId))
     const outcome = this.store.transaction(lead, tx => {
       const collaboration = tx.collaboration()
-      if (collaboration === undefined) return { liveActivations: [] }
+      if (collaboration === undefined) return { liveActivations: [], scope: 'refused' as const }
       const binding = tx.bindingBySession(sessionId)
-      if (binding === undefined || binding.role !== 'sidekick') return { liveActivations: [] }
+      if (binding === undefined || binding.role !== 'sidekick') return { liveActivations: [], scope: 'refused' as const }
       const stamp = this.nowIso()
-      const liveActivations: StoppedActivation[] = []
-      this.cancelApprovalsTx(tx, reason)
-      if (binding.activationId !== null) {
-        const activation = tx.activationById(String(binding.activationId))
-        if (activation !== undefined && (activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started')) {
+      const activation = binding.activationId === null ? undefined : tx.activationById(String(binding.activationId))
+      const activationLive = activation !== undefined
+        && (activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started')
+      const batch = binding.batchId === null ? undefined : tx.batch(String(binding.batchId))
+      const ownsGeneration = collaboration.ownerSessionId !== null
+        && String(collaboration.ownerSessionId) === String(sessionId)
+        && binding.lifecycle === 'live'
+        && activationLive
+        && activation.nativeSessionId === sessionId
+        && activation.epoch === collaboration.epoch
+        && batch !== undefined
+        && isOpenBatch(batch.status)
+      if (!ownsGeneration) {
+        // The addressed identity is not the current execution generation, so a
+        // domain-wide withdrawal here would cancel work the user never touched.
+        // Quarantine only this Session's own residual authority.
+        const liveActivations: StoppedActivation[] = []
+        if (activationLive) {
           tx.updateActivation(activation.activationId, 'uncertain', stamp)
           liveActivations.push({ activationId: activation.activationId, sessionId: activation.nativeSessionId })
         }
+        const wasLive = binding.lifecycle !== 'ended'
+        if (wasLive) tx.updateRoleBinding(sessionId, 'ended', stamp)
+        let interrupted = false
+        if (batch !== undefined && isOpenBatch(batch.status)) {
+          // Only this Session's own occurrences are withdrawn: a pending approval
+          // of the current Sidekick is never cancelled by a historical input.
+          for (const record of tx.approvalsInState('pending')) {
+            if (String(record.sourceSessionId) !== String(sessionId)) continue
+            tx.updateApprovalState(record.approvalId, 'cancelled', stamp)
+            this.appendApprovalCancelAudit(tx, record, reason)
+          }
+          tx.updateBatchStatus(batch.batchId, 'interrupted', stamp)
+          interrupted = true
+        }
+        if (wasLive || interrupted || liveActivations.length > 0) {
+          this.appendAudit(tx, 'sidekick.input-refused-session', sessionId, null, {
+            reason: reason.slice(0, 300),
+            scope: 'session-quarantine',
+          })
+          return { liveActivations, scope: 'session-quarantine' as const }
+        }
+        // Already retired: an idempotent refusal writes nothing.
+        return { liveActivations, scope: 'refused' as const }
+      }
+      const liveActivations: StoppedActivation[] = []
+      this.cancelApprovalsTx(tx, reason)
+      if (activationLive) {
+        tx.updateActivation(activation.activationId, 'uncertain', stamp)
+        liveActivations.push({ activationId: activation.activationId, sessionId: activation.nativeSessionId })
       }
       tx.updateRoleBinding(sessionId, 'ended', stamp)
-      if (binding.batchId !== null) {
-        const batch = tx.batch(String(binding.batchId))
-        if (batch !== undefined && isOpenBatch(batch.status)) tx.updateBatchStatus(batch.batchId, 'interrupted', stamp)
-      }
+      if (batch !== undefined && isOpenBatch(batch.status)) tx.updateBatchStatus(batch.batchId, 'interrupted', stamp)
       const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
       const next: CollaborationRecord = {
         ...collaboration,
@@ -716,11 +771,16 @@ export class FusionCoordinator {
         pendingHandoffId: null,
         reasonCode: 'sidekick-input-refused',
       }
-      this.recordEvent(tx, next, 'sidekick.input-refused', sessionId, null, { reason: reason.slice(0, 300) })
-      return { liveActivations }
+      this.recordEvent(tx, next, 'sidekick.input-refused', sessionId, null, { reason: reason.slice(0, 300), scope: 'domain-withdrawal' })
+      return { liveActivations, scope: 'domain-withdrawal' as const }
     })
-    this.refresh(lead)
+    if (outcome.scope !== 'refused') this.refresh(lead)
     return outcome
+  }
+
+  /** Append the audit row of one approval the Session-scoped refusal cancelled. */
+  private appendApprovalCancelAudit(tx: FusionTransaction, record: ApprovalRequestMetadata, reason: string): void {
+    this.appendAudit(tx, 'approval.cancelled', record.sourceSessionId, null, { approvalId: record.approvalId, reason: reason.slice(0, 200) })
   }
 
   /**
@@ -853,6 +913,10 @@ export class FusionCoordinator {
   sidekickRouteFor(leadSessionId: LeadSessionId): ModelRoute {
     const override = this.store.getRouteOverride(leadSessionId, 'sidekick')
     if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
+    // A new Session inherits the deployment default that was current when it was
+    // created; the durable per-Session override above always wins over it.
+    const global = this.store.getGlobalRoute('sidekick')
+    if (global !== undefined && global.provider !== undefined && global.model !== undefined) return global
     const leadBinding = this.store.findRoleBindingBySession(brandAs<'NativeSessionId'>(String(leadSessionId)))
     const base = leadBinding !== undefined && isCompleteRoute(leadBinding.route)
       ? leadBinding.route
@@ -3696,6 +3760,11 @@ export class FusionCoordinator {
   private currentResumeRoute(tx: FusionTransaction, activation: ActivationIntentRecord): ModelRoute {
     const override = this.store.getRouteOverride(activation.leadSessionId, 'sidekick')
     if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
+    // A same-batch resume follows the latest legal configuration: the deployment
+    // default when the Session never chose one, never the stale activation
+    // snapshot. The snapshot stays as audit evidence only.
+    const global = this.store.getGlobalRoute('sidekick')
+    if (global !== undefined && global.provider !== undefined && global.model !== undefined) return global
     void tx
     return activation.route
   }
@@ -3712,6 +3781,48 @@ export class FusionCoordinator {
    * @param route - complete provider/model selection.
    * @returns the durable preference.
    */
+  /**
+   * Read the deployment default route of one role.
+   * @param role - role whose default is read.
+   * @returns the complete default route, or undefined when unset.
+   */
+  globalRouteOf(role: 'lead' | 'sidekick'): ModelRoute | undefined {
+    return this.store.getGlobalRoute(role)
+  }
+
+  /**
+   * Persist the deployment default route of one role.
+   *
+   * Only a new Session inherits it; an existing Session keeps its own override
+   * or creation-time snapshot. The caller has already validated the route
+   * through the native LLM registry.
+   * @param role - role being configured.
+   * @param route - complete provider/model selection.
+   * @returns the durable default.
+   */
+  setGlobalRoute(role: 'lead' | 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
+    const stamp = this.nowIso()
+    this.store.setGlobalRoute(role, route, stamp)
+    return {
+      leadSessionId: brandAs<'LeadSessionId'>(''),
+      role,
+      provider: route.provider,
+      model: route.model,
+      reasoningEffort: route.reasoningEffort ?? null,
+      updatedAt: stamp,
+    }
+  }
+
+  /**
+   * Reset one Session's explicit routing preferences to the current defaults.
+   * @param leadSessionId - domain key.
+   * @param role - role to reset, or undefined to reset both.
+   */
+  clearRouteOverrides(leadSessionId: LeadSessionId, role?: 'lead' | 'sidekick'): void {
+    this.store.clearRouteOverrides(leadSessionId, role)
+    this.refresh(leadSessionId)
+  }
+
   setRouteOverride(leadSessionId: LeadSessionId, role: 'lead' | 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
     const stamp = this.nowIso()
     const record: RouteOverrideRecord = {
