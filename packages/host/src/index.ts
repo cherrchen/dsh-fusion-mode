@@ -102,6 +102,7 @@ export type { DispatchOutcome, EffectDispatch, EffectPublication, NativeReceipt 
 export { ActivationHandleRegistry } from './infrastructure/dsh/activation/handle-registry.ts'
 export type { ActivationHandle } from './infrastructure/dsh/activation/handle-registry.ts'
 export { default as DshFusionModeService, sessionIdOf } from './service.ts'
+export { FUSION_PROJECTION_KEY, FUSION_PROJECTION_RECORD, appendFusionProjection, fusionProjectionDefinition, parseProjectionView, registerFusionProjection } from './projection.ts'
 export type { FusionStorageStatus, FusionStopResult, PendingApproval } from './service.ts'
 export { resolveDshHome, resolveFusionDatabasePath, profileScopeOf } from './storage-path.ts'
 

@@ -47,7 +47,7 @@ export interface ControlCommandTarget {
 }
 
 /** Actions this command accepts, in the help order. */
-export const CONTROL_ACTIONS = ['status', 'stop', 'pause', 'resume', 'approve', 'deny', 'recover'] as const
+export const CONTROL_ACTIONS = ['status', 'stop', 'pause', 'resume', 'approve', 'deny', 'recover', 'route'] as const
 
 /**
  * Parse one control command line without interpreting free-form text.
@@ -62,7 +62,7 @@ export function parseControlInput(rawInput: string): ParsedControlInput {
 }
 
 /** Usage line shown when the action is unknown. */
-const USAGE = 'usage: /fusion status | stop [reason] | pause [reason] | resume [reason] | approve <approvalId> | deny <approvalId> | recover <caseId> [note]'
+const USAGE = 'usage: /fusion status | stop [reason] | pause [reason] | resume [reason] | approve <approvalId> | deny <approvalId> | recover <caseId> <stateVersion> [note] | route <lead|sidekick> <provider> <model> [effort]'
 
 /**
  * Build the `/fusion` command definition.
@@ -72,8 +72,8 @@ const USAGE = 'usage: /fusion status | stop [reason] | pause [reason] | resume [
 export function controlCommandDefinitions(target: ControlCommandTarget): readonly CommandDefinition[] {
   return [{
     name: 'fusion',
-    description: 'Control the Fusion collaboration domain of this session: status, stop, pause, resume, approve, deny or confirm a recovery.',
-    input: { hint: 'status | stop | pause | resume | approve <id> | deny <id> | recover <caseId>' },
+    description: 'Control the Fusion collaboration domain of this session: status, stop, pause, resume, approve, deny, confirm a recovery, or set a role route.',
+    input: { hint: 'status | stop | pause | resume | approve <id> | deny <id> | recover <caseId> <stateVersion> | route <role> <provider> <model> [effort]' },
     recordInput: false,
     async handler(invocation: CommandInvocation): Promise<CommandResult> {
       const input = parseControlInput(invocation.rawInput)

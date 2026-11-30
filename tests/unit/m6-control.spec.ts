@@ -140,6 +140,8 @@ function approvalRecord(lead: string, sessionId: string, seed: string, epoch: nu
   return {
     leadSessionId: brandAs<'LeadSessionId'>(lead),
     approvalId: 'approval-' + seed,
+    nativeRequestId: 'request-' + seed,
+    requestSeq: null,
     nativeApprovalId: 'call-' + seed,
     activationId: null,
     toolName: 'fixture_escalation_probe',
@@ -297,6 +299,7 @@ describe('M6 approval decisions (E1)', () => {
     const stale = world.coordinator.beginApprovalDecision({
       actor,
       approvalId: 'approval-one',
+      nativeRequestId: 'request-one',
       decision: 'allow-once',
       expectedState: 'pending',
       expectedEpoch: epoch - 1,
@@ -309,6 +312,7 @@ describe('M6 approval decisions (E1)', () => {
     const foreign = world.coordinator.beginApprovalDecision({
       actor,
       approvalId: 'approval-foreign',
+      nativeRequestId: 'request-foreign',
       decision: 'deny',
       expectedState: 'pending',
       expectedEpoch: epoch,
@@ -321,6 +325,7 @@ describe('M6 approval decisions (E1)', () => {
     const valid = world.coordinator.beginApprovalDecision({
       actor,
       approvalId: 'approval-one',
+      nativeRequestId: 'request-one',
       decision: 'allow-once',
       expectedState: 'pending',
       expectedEpoch: epoch,
@@ -336,6 +341,7 @@ describe('M6 approval decisions (E1)', () => {
     const replay = world.coordinator.beginApprovalDecision({
       actor: leadActor(world, lead),
       approvalId: 'approval-one',
+      nativeRequestId: 'request-one',
       decision: 'allow-once',
       expectedState: 'pending',
       expectedEpoch: epoch,
@@ -343,6 +349,219 @@ describe('M6 approval decisions (E1)', () => {
     })
     expect(replay.replayed).toBe(true)
     expect(replay.settle).toBe(false)
+  })
+
+  it('keeps two occurrences of the same Call ID as two rows', () => {
+    const world = mount()
+    const lead = 'lead-same-call'
+    openTask(world, lead)
+    const epoch = world.coordinator.authorityOf(lead)!.epoch
+    const sharedCall = 'call-reused-by-the-asker'
+    world.store.transaction(brandAs<'LeadSessionId'>(lead), tx => {
+      const first = { ...approvalRecord(lead, 'sk-same', 'same-a', epoch), callId: sharedCall, nativeApprovalId: sharedCall }
+      const second = { ...approvalRecord(lead, 'sk-same', 'same-b', epoch), callId: sharedCall, nativeApprovalId: sharedCall }
+      tx.insertApproval(first)
+      tx.insertApproval(second)
+    })
+    const rows = world.store.listApprovals(brandAs<'LeadSessionId'>(lead))
+    expect(rows).toHaveLength(2)
+    expect(new Set(rows.map(row => row.nativeRequestId)).size).toBe(2)
+    expect(new Set(rows.map(row => row.nativeApprovalId)).size).toBe(1)
+  })
+
+  it('binds a decision to one native occurrence and never rewrites the native outcome', () => {
+    const world = mount()
+    const lead = 'lead-occurrence'
+    openTask(world, lead)
+    const actor = leadActor(world, lead)
+    const epoch = world.coordinator.authorityOf(lead)!.epoch
+    world.store.transaction(brandAs<'LeadSessionId'>(lead), tx => {
+      tx.insertApproval(approvalRecord(lead, 'sk-occurrence', 'occ', epoch))
+      // A row recorded before the occurrence identity existed stays legacy: it
+      // has no provable identity and can never be decided.
+      tx.insertApproval({ ...approvalRecord(lead, 'sk-occurrence', 'legacy', epoch), nativeRequestId: null, requestSeq: null })
+    })
+
+    // A decision that names a different occurrence is refused before settlement.
+    const wrongOccurrence = world.coordinator.beginApprovalDecision({
+      actor,
+      approvalId: 'approval-occ',
+      nativeRequestId: 'request-not-this-one',
+      decision: 'allow-once',
+      expectedState: 'pending',
+      expectedEpoch: epoch,
+      command: { commandId: 'cmd-occurrence-wrong', payloadHash: hashPayload({ occurrence: 'wrong' }) },
+    })
+    expect(wrongOccurrence.settle).toBe(false)
+    expect(wrongOccurrence.reason).toMatch(/different approval occurrence/i)
+
+    // A legacy association without an occurrence identity is never decided.
+    const legacy = world.coordinator.beginApprovalDecision({
+      actor,
+      approvalId: 'approval-legacy',
+      nativeRequestId: 'request-legacy',
+      decision: 'allow-once',
+      expectedState: 'pending',
+      expectedEpoch: epoch,
+      command: { commandId: 'cmd-occurrence-legacy', payloadHash: hashPayload({ occurrence: 'legacy' }) },
+    })
+    expect(legacy.settle).toBe(false)
+    expect(legacy.reason).toMatch(/no native occurrence identity/i)
+
+    // The exact occurrence may be decided exactly once.
+    const valid = world.coordinator.beginApprovalDecision({
+      actor,
+      approvalId: 'approval-occ',
+      nativeRequestId: 'request-occ',
+      decision: 'allow-once',
+      expectedState: 'pending',
+      expectedEpoch: epoch,
+      command: { commandId: 'cmd-occurrence-ok', payloadHash: hashPayload({ occurrence: 'ok' }) },
+    })
+    expect(valid.settle).toBe(true)
+    // The user's decision does not itself write "allowed": only the native
+    // audit outcome does, and a cancelled native request is never "allowed".
+    world.coordinator.applyApprovalNativeOutcome(brandAs<'LeadSessionId'>(lead), 'request-occ', 'cancelled', 'native request withdrawn')
+    const record = world.store.listApprovals(brandAs<'LeadSessionId'>(lead)).find(entry => entry.approvalId === 'approval-occ')
+    expect(record?.state).toBe('cancelled')
+    // A later 'allowed' claim cannot rewrite a terminal row.
+    world.coordinator.applyApprovalNativeOutcome(brandAs<'LeadSessionId'>(lead), 'request-occ', 'allowed-once', 'late claim')
+    expect(world.store.listApprovals(brandAs<'LeadSessionId'>(lead)).find(entry => entry.approvalId === 'approval-occ')?.state).toBe('cancelled')
+  })
+})
+
+describe('M6-PF11 real convergence and Resume eligibility (E1)', () => {
+  it('refuses Resume until the withdrawn generation has really cancelled', async () => {
+    const world = mount()
+    const lead = 'lead-resume-eligibility'
+    openTask(world, lead)
+    const batch = await delegateBatch(world, lead, 'resume')
+    const paused = world.coordinator.pause(brandAs<'NativeSessionId'>(lead), 'user asked to pause', {
+      commandId: 'cmd-pause-1',
+      payloadHash: hashPayload({ pause: 1 }),
+    })
+    expect(paused.persisted).toBe(true)
+    expect(paused.liveActivations).toHaveLength(1)
+    const authority = world.coordinator.authorityOf(lead)!
+    expect(authority.convergence).toBeUndefined()
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('cancel-requested')
+
+    // A repeated Pause reports the existing latch and must not itself settle it.
+    const repeated = world.coordinator.pause(brandAs<'NativeSessionId'>(lead), 'pause again', {
+      commandId: 'cmd-pause-2',
+      payloadHash: hashPayload({ pause: 2 }),
+    })
+    expect(repeated.alreadyPaused).toBe(true)
+    expect(repeated.liveActivations).toHaveLength(0)
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('cancel-requested')
+
+    const refused = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'resume too early', {
+      commandId: 'cmd-resume-early',
+      payloadHash: hashPayload({ resume: 'early' }),
+    })
+    expect(refused.resumed).toBe(false)
+    expect(refused.reason).toMatch(/has not converged/i)
+
+    // The real native end settles the withdrawal, and only then may Resume run.
+    world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('settled')
+    const resumed = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'resume now', {
+      commandId: 'cmd-resume-ok',
+      payloadHash: hashPayload({ resume: 'ok' }),
+    })
+    expect(resumed.resumed).toBe(true)
+    // The retained Sidekick Session identity is preserved, not replaced.
+    const snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(snapshot.bindings.some(binding => String(binding.nativeSessionId) === batch.sessionId)).toBe(true)
+  })
+
+  it('keeps a Stop replay from settling a cancellation the Host never observed', () => {
+    const world = mount()
+    const lead = 'lead-stop-replay'
+    openTask(world, lead)
+    const first = world.coordinator.stop(brandAs<'NativeSessionId'>(lead), 'stop', { commandId: 'cmd-stop-replay-1', payloadHash: hashPayload({ stop: 1 }) })
+    expect(first.persisted).toBe(true)
+    const cancelRequested = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence
+    expect(cancelRequested).toBe('cancel-requested')
+    // Replaying the same user action is idempotent and reports nothing new.
+    const replay = world.coordinator.stop(brandAs<'NativeSessionId'>(lead), 'stop again', { commandId: 'cmd-stop-replay-2', payloadHash: hashPayload({ stop: 2 }) })
+    expect(replay.alreadyStopped).toBe(true)
+    expect(replay.liveActivations).toHaveLength(0)
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('cancel-requested')
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.stopRequested).toBe(true)
+  })
+})
+
+describe('M6-PF12 recovery occurrence identity (E1)', () => {
+  it('opens one case per independent failure and reuses only the same unresolved facts', () => {
+    const world = mount()
+    const lead = 'lead-recovery-occurrence'
+    openTask(world, lead)
+    const base = world.coordinator.authorityOf(lead)!
+    const record = (caseId: string, stateVersion: number, reasonCode: string) => ({
+      leadSessionId: lead,
+      caseId,
+      stateVersion,
+      phase: base.phase,
+      convergence: 'uncertain' as const,
+      reasonCode,
+      summaryJson: '{}',
+      state: 'awaiting-user' as const,
+      confirmationCommandId: null,
+      confirmationNote: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })
+    const first = world.coordinator.openRecoveryCase(record('recovery-first', base.stateVersion, 'startup-recovery'))
+    // Re-running startup recovery on the same unresolved facts is the same case.
+    const replay = world.coordinator.openRecoveryCase(record('recovery-replay', base.stateVersion, 'startup-recovery'))
+    expect(replay).toBe(first)
+    // A second, independent fault is a different occurrence.
+    const second = world.coordinator.openRecoveryCase(record('recovery-second', base.stateVersion + 3, 'native-effect-uncertain'))
+    expect(second).not.toBe(first)
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).recoveryCases).toHaveLength(2)
+  })
+
+  it('never trusts a confirmation without the aggregate version the user observed', () => {
+    const world = mount()
+    const lead = 'lead-recovery-cas'
+    openTask(world, lead)
+    const actor = leadActor(world, lead)
+    const opened = world.coordinator.authorityOf(lead)!
+    world.coordinator.openRecoveryCase({
+      leadSessionId: lead,
+      caseId: 'recovery-cas',
+      stateVersion: opened.stateVersion,
+      phase: opened.phase,
+      convergence: 'uncertain',
+      reasonCode: 'startup-recovery',
+      summaryJson: '{}',
+      state: 'awaiting-user',
+      confirmationCommandId: null,
+      confirmationNote: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })
+    const current = world.coordinator.authorityOf(lead)!
+    // Missing / zero / stale versions are refused; the Host never fills them in.
+    for (const version of [0, -1, current.stateVersion - 1]) {
+      const refused = world.coordinator.confirmRecovery({
+        actor,
+        caseId: 'recovery-cas',
+        expectedStateVersion: version,
+        command: { commandId: 'cmd-cas-' + String(version), payloadHash: hashPayload({ version }) },
+        note: 'confirm',
+      })
+      expect(refused.confirmed).toBe(false)
+    }
+    const confirmed = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: 'recovery-cas',
+      expectedStateVersion: world.coordinator.authorityOf(lead)!.stateVersion,
+      command: { commandId: 'cmd-cas-ok', payloadHash: hashPayload({ ok: true }) },
+      note: 'confirm',
+    })
+    expect(confirmed.confirmed).toBe(true)
   })
 })
 
@@ -449,5 +668,55 @@ describe('M6 same-batch revision after steering (E1)', () => {
     // A new batch still creates a new Sidekick: the revision never reuses the
     // identity across batches.
     expect(after.batches[0]?.sidekickSessionId).not.toBeNull()
+  })
+})
+
+describe('M7-PF12 late recovery confirmation and occurrence reuse (E1)', () => {
+  it('refuses a new confirmation after the occurrence was confirmed and reuses only the same facts', () => {
+    const world = mount()
+    const lead = 'lead-recovery-late'
+    openTask(world, lead)
+    const opened = world.coordinator.authorityOf(lead)!
+    const caseId = world.coordinator.openStartupRecoveryCase(
+      brandAs<'LeadSessionId'>(lead),
+      opened.phase,
+      ['activation frozen as uncertain'],
+    )
+    expect(caseId).not.toBeNull()
+    // Re-observing the same unresolved facts derives the same occurrence.
+    const again = world.coordinator.openStartupRecoveryCase(
+      brandAs<'LeadSessionId'>(lead),
+      opened.phase,
+      ['activation frozen as uncertain'],
+    )
+    expect(again).toBe(caseId)
+    const observed = world.coordinator.authorityOf(lead)!.stateVersion
+    const first = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: caseId!,
+      expectedStateVersion: observed,
+      command: { commandId: 'cmd-late-confirm-first', payloadHash: hashPayload({ confirm: 'first' }) },
+      note: 'first legal decision',
+    })
+    expect(first.confirmed).toBe(true)
+    // A fresh user action against the already judged occurrence is late.
+    const late = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: caseId!,
+      expectedStateVersion: world.coordinator.authorityOf(lead)!.stateVersion,
+      command: { commandId: 'cmd-late-confirm-second', payloadHash: hashPayload({ confirm: 'second' }) },
+      note: 'late duplicate',
+    })
+    expect(late.confirmed).toBe(false)
+    expect(late.replayed).toBe(true)
+    // The exact recorded command still replays idempotently.
+    const replay = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: caseId!,
+      expectedStateVersion: observed,
+      command: { commandId: 'cmd-late-confirm-first', payloadHash: hashPayload({ confirm: 'first' }) },
+      note: 'first legal decision',
+    })
+    expect(replay.replayed).toBe(true)
   })
 })

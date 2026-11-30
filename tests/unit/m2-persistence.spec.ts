@@ -271,6 +271,8 @@ describe('durable persistence, restart and recovery (E1)', () => {
     const approval = (suffix: string, state: 'pending' | 'resolving' | 'allowed') => ({
       leadSessionId: brandAs<'LeadSessionId'>('lead-a'),
       approvalId: 'approval-' + suffix,
+      nativeRequestId: 'request-' + suffix,
+      requestSeq: null,
       nativeApprovalId: 'native-' + suffix,
       activationId: null,
       toolName: 'bash',

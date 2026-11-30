@@ -348,3 +348,53 @@ export function escalationProbeTool(effects: ProbeEffects): ToolDefinition {
     },
   })
 }
+/** One controllable long-running fixture tool. */
+export interface HoldingProbe {
+  /** The tool definition to register. */
+  readonly tool: ToolDefinition
+  /** Resolves once the tool body has started and the turn is really running. */
+  readonly started: Promise<void>
+  /** Whether the native cancellation aborted the tool. */
+  wasAborted(): boolean
+  /** Finish the tool body on its own (the non-cancelled path). */
+  release(): void
+}
+
+/**
+ * Build a fixture tool that holds its turn open until the test releases it or
+ * the native Agent is cancelled. This is the deterministic barrier a control
+ * test needs: no sleep stands in for "the Lead is still running".
+ * @returns the tool and its control handles.
+ */
+export function holdingProbeTool(): HoldingProbe {
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let aborted = false
+  const tool = defineTool({
+    name: 'fixture_hold',
+    description: 'Hold the current turn open until the native cancellation or an explicit release.',
+    parameters: {},
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(_args, exec) {
+      started.resolve()
+      const onAbort = (): void => {
+        aborted = true
+        release.resolve()
+      }
+      if (exec.signal?.aborted === true) onAbort()
+      else exec.signal?.addEventListener('abort', onAbort, { once: true })
+      await release.promise
+      exec.signal?.removeEventListener('abort', onAbort)
+      return aborted ? 'aborted' : 'released'
+    },
+  })
+  return {
+    tool,
+    started: started.promise,
+    wasAborted: () => aborted,
+    release: () => { release.resolve() },
+  }
+}

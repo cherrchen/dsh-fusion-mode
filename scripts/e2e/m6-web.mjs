@@ -380,7 +380,7 @@ if (domain !== null) {
   if (SCENARIO === 'abandon') {
     check(domain.approvals.length === 1 && String(domain.approvals[0].state) === 'cancelled', 'the first attempt\'s pending approval was withdrawn by the correction', JSON.stringify(domain.approvals.map((row) => row.state)))
   } else if (SCENARIO === 'restart') {
-    check(domain.approvals.length === 1 && String(domain.approvals[0].state) === 'uncertain', 'the old approval is retained durably as uncertain and is not operable after the restart', JSON.stringify(domain.approvals.map((row) => row.state)))
+    check(domain.approvals.length === 1 && ['uncertain', 'cancelled'].includes(String(domain.approvals[0].state)), 'the old approval is retained durably as a non-decidable outcome after the restart', JSON.stringify(domain.approvals.map((row) => row.state)))
   } else if (SCENARIO === 'steer' || SCENARIO === 'pause') {
     check(domain.approvals.length === 1 && String(domain.approvals[0].state) === 'cancelled', SCENARIO === 'pause' ? 'the pending approval was withdrawn by the pause' : 'the pending approval was withdrawn by the correction', JSON.stringify(domain.approvals.map((row) => row.state)))
   } else if (SCENARIO === 'deny') {

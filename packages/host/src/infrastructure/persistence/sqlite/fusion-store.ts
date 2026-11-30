@@ -60,6 +60,7 @@ import type {
   RepairSupplementRecord,
   RoleBindingRecord,
   RoleLifecycle,
+  RouteOverrideRecord,
   RuntimeFaultClass,
   RuntimeInterventionRecord,
   SteeringRecord,
@@ -116,6 +117,18 @@ function orNull(value: string | null | undefined): SqlValue {
 /** Normalize an optional number for SQLite. */
 function numberOrNull(value: number | null | undefined): SqlValue {
   return value === undefined ? null : value
+}
+
+/** Map one durable routing override row. */
+function routeOverrideOf(row: Row): RouteOverrideRecord {
+  return {
+    leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
+    role: text(row, 'role') as FusionRole,
+    provider: text(row, 'provider'),
+    model: text(row, 'model'),
+    reasoningEffort: maybeText(row, 'reasoning_effort'),
+    updatedAt: text(row, 'updated_at'),
+  }
 }
 
 /** Map a collaboration row. */
@@ -459,6 +472,8 @@ function approvalOf(row: Row): ApprovalRequestMetadata {
   return {
     leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
     approvalId: text(row, 'approval_id'),
+    nativeRequestId: maybeText(row, 'native_request_id'),
+    requestSeq: row.request_seq === null || row.request_seq === undefined ? null : Number(row.request_seq),
     nativeApprovalId: text(row, 'native_approval_id'),
     activationId: maybeText(row, 'activation_id') as ActivationIntentRecord['activationId'] | null,
     toolName: text(row, 'tool_name'),
@@ -931,10 +946,37 @@ export class FusionStore {
     return rows.map(interventionOf)
   }
 
+  /**
+   * List the approval records of one domain in the given states.
+   * @param leadSessionId - domain key.
+   * @param states - durable states to include.
+   * @returns records in creation order.
+   */
+  listApprovalsInStates(leadSessionId: LeadSessionId, states: readonly ApprovalRequestMetadata['state'][]): readonly ApprovalRequestMetadata[] {
+    if (states.length === 0) return []
+    const placeholders = states.map(() => '?').join(', ')
+    const rows = this.database.prepare(
+      `SELECT * FROM approvals WHERE lead_session_id = ? AND state IN (${placeholders}) ORDER BY created_at ASC, approval_id ASC`,
+    ).all(leadSessionId, ...states) as Row[]
+    return rows.map(approvalOf)
+  }
+
   /** List every recovery case of one domain in creation order. */
   listRecoveryCases(leadSessionId: LeadSessionId): readonly RecoveryCaseRecord[] {
     const rows = this.database.prepare('SELECT * FROM recovery_cases WHERE lead_session_id = ? ORDER BY created_at ASC, case_id ASC').all(leadSessionId) as Row[]
     return rows.map(recoveryCaseOf)
+  }
+
+  /** Read the routing preference of one role, when the domain has one. */
+  getRouteOverride(leadSessionId: LeadSessionId, role: FusionRole): RouteOverrideRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM route_overrides WHERE lead_session_id = ? AND role = ?').get(leadSessionId, role) as Row | undefined
+    return row === undefined ? undefined : routeOverrideOf(row)
+  }
+
+  /** Read every routing preference of one domain. */
+  listRouteOverrides(leadSessionId: LeadSessionId): readonly RouteOverrideRecord[] {
+    const rows = this.database.prepare('SELECT * FROM route_overrides WHERE lead_session_id = ? ORDER BY role ASC').all(leadSessionId) as Row[]
+    return rows.map(routeOverrideOf)
   }
 
   /** Read one domain's acceptances in creation order. */
@@ -2088,6 +2130,8 @@ export class FusionTransaction {
     this.insert('approvals', {
       lead_session_id: record.leadSessionId,
       approval_id: record.approvalId,
+      native_request_id: orNull(record.nativeRequestId),
+      request_seq: record.requestSeq,
       native_approval_id: record.nativeApprovalId,
       source_session_id: record.sourceSessionId,
       role: record.role,
@@ -2138,9 +2182,26 @@ export class FusionTransaction {
     return row === undefined ? undefined : approvalOf(row)
   }
 
-  /** Read one approval record by its native request identity. */
+  /**
+   * Read one approval record by its historical native association.
+   *
+   * The association is the asker's Call ID (or the literal `request`), which is
+   * not unique across requests; only audit and migration checks may use it.
+   * @param nativeApprovalId - historical association value.
+   * @returns the newest matching record, when one exists.
+   */
   approvalByNative(nativeApprovalId: string): ApprovalRequestMetadata | undefined {
-    const row = this.database.prepare('SELECT * FROM approvals WHERE lead_session_id = ? AND native_approval_id = ?').get(this.leadSessionId, nativeApprovalId) as Row | undefined
+    const row = this.database.prepare('SELECT * FROM approvals WHERE lead_session_id = ? AND native_approval_id = ? ORDER BY created_at DESC LIMIT 1').get(this.leadSessionId, nativeApprovalId) as Row | undefined
+    return row === undefined ? undefined : approvalOf(row)
+  }
+
+  /**
+   * Read one approval record by its native occurrence identity.
+   * @param nativeRequestId - service-issued `ApprovalRequestId` of the ask.
+   * @returns the record, when this domain recorded that occurrence.
+   */
+  approvalByNativeRequest(nativeRequestId: string): ApprovalRequestMetadata | undefined {
+    const row = this.database.prepare('SELECT * FROM approvals WHERE lead_session_id = ? AND native_request_id = ?').get(this.leadSessionId, nativeRequestId) as Row | undefined
     return row === undefined ? undefined : approvalOf(row)
   }
 
@@ -2230,6 +2291,19 @@ export class FusionTransaction {
       confirmation_command_id: orNull(change.confirmationCommandId ?? null),
       confirmation_note: orNull(change.confirmationNote ?? null),
     })
+  }
+
+  /** Insert or replace one role's routing preference. */
+  upsertRouteOverride(record: RouteOverrideRecord): void {
+    this.database.prepare(`INSERT INTO route_overrides
+      (lead_session_id, role, provider, model, reasoning_effort, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(lead_session_id, role) DO UPDATE SET
+        provider = excluded.provider,
+        model = excluded.model,
+        reasoning_effort = excluded.reasoning_effort,
+        updated_at = excluded.updated_at
+    `).run(record.leadSessionId, record.role, record.provider, record.model, record.reasoningEffort, record.updatedAt)
   }
 
   /** Insert one Runtime intervention record. */

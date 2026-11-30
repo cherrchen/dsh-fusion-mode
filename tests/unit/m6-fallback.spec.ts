@@ -21,8 +21,12 @@ import {
   type ToolFailureSample,
 } from '../../packages/host/src/fallback/index.ts'
 
+let occurrence = 0
+
 function sample(overrides: Partial<ToolFailureSample> = {}): ToolFailureSample {
+  occurrence += 1
   return {
+    occurrenceKey: 'event-' + String(occurrence),
     toolName: 'bash',
     argumentsFingerprint: 'args-1',
     errorSignature: 'command failed: exit status 1',
@@ -45,6 +49,31 @@ describe('M6-F equivalent-failure detector (E1)', () => {
     expect(detector.observe('scope', sample({ argumentsFingerprint: 'args-2' }))).toBeNull()
     expect(detector.observe('scope', sample({ argumentsFingerprint: 'args-2' }))).toBeNull()
     expect(detector.observe('scope', sample({ argumentsFingerprint: 'args-2' }))).not.toBeNull()
+  })
+
+  it('treats a duplicated native event as one observation, never as a second failure', () => {
+    const detector = new ScopedFailureDetector({ ...DEFAULT_FALLBACK_CONFIG, equivalentFailureThreshold: 3 })
+    const repeated = sample({ occurrenceKey: 'same-native-event' })
+    expect(detector.observe('scope', repeated)).toBeNull()
+    expect(detector.observe('scope', repeated)).toBeNull()
+    expect(detector.observe('scope', repeated)).toBeNull()
+    // The threshold is not reached by delivery count: real occurrences still are.
+    expect(detector.observe('scope', sample({ occurrenceKey: 'second-native-event' }))).toBeNull()
+    expect(detector.observe('scope', sample({ occurrenceKey: 'third-native-event' }))).not.toBeNull()
+  })
+
+  it('resets the consecutive run only when the same operation succeeds', () => {
+    const detector = new ScopedFailureDetector({ ...DEFAULT_FALLBACK_CONFIG, equivalentFailureThreshold: 2 })
+    expect(detector.observe('scope', sample())).toBeNull()
+    // A success of a different tool is not progress of this operation.
+    detector.observeProgress('scope', 'run_code')
+    expect(detector.observe('scope', sample())).not.toBeNull()
+    const second = new ScopedFailureDetector({ ...DEFAULT_FALLBACK_CONFIG, equivalentFailureThreshold: 2 })
+    expect(second.observe('scope', sample())).toBeNull()
+    // The failing operation succeeding does break the run.
+    second.observeProgress('scope', 'bash')
+    expect(second.observe('scope', sample())).toBeNull()
+    expect(second.observe('scope', sample())).not.toBeNull()
   })
 
   it('never merges different tools, arguments, errors or generations', () => {

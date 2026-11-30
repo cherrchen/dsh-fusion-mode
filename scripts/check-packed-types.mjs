@@ -10,10 +10,22 @@
  * Contracts types, the Client interface and the Cordis/DSH module augmentation.
  *
  * `skipLibCheck` is NOT used to hide problems in this package: a first pass
- * compiles with it disabled. Diagnostics located in `node_modules/dsh-fusion-mode`
- * always fail the gate; diagnostics coming only from upstream DSH declaration
- * files are recorded verbatim as an upstream limitation, and a second pass with
- * `skipLibCheck` then proves that this package's own declarations still resolve.
+ * compiles with it disabled. Diagnostics are classified instead of being
+ * silently excused:
+ *
+ * - a diagnostic located in `node_modules/dsh-fusion-mode/` always fails the
+ *   gate — that is this package's own published declaration closure;
+ * - a diagnostic in the consumer program always fails the gate — that is the
+ *   gate's own bug, not evidence about the package;
+ * - an upstream diagnostic is tolerated only when the SAME compiler, tsconfig,
+ *   TypeScript version and peer set reproduce it for a control consumer that
+ *   imports the upstream packages directly and never imports this plugin. The
+ *   control program is the exact baseline: a diagnostic that appears only when
+ *   this plugin's declarations are present is attributable to the plugin and
+ *   fails the gate, and an unattributable diagnostic fails as unknown.
+ *
+ * A second pass with `skipLibCheck` then proves that this package's own
+ * declarations still resolve even when an upstream declaration problem exists.
  *
  * @module scripts/check-packed-types
  */
@@ -115,35 +127,74 @@ export const probe = [
 export type Probes = [ServiceOnContext, CompatOnContext]
 `
 
-/** The consumer tsconfig: strict NodeNext, no repo paths, no skipLibCheck. */
-const TSCONFIG = JSON.stringify({
-  compilerOptions: {
-    target: 'ES2024',
-    module: 'NodeNext',
-    moduleResolution: 'NodeNext',
-    lib: ['ES2024', 'DOM', 'DOM.Iterable'],
-    types: ['node'],
-    strict: true,
-    skipLibCheck: false,
-    exactOptionalPropertyTypes: true,
-    noUncheckedIndexedAccess: true,
-    noEmit: true,
-  },
-  include: ['consumer.ts'],
-}, null, 2) + '\n'
+/**
+ * The control consumer: the same strict compilation against the same installed
+ * peers, but without importing this plugin at all. Any diagnostic it reports is
+ * inherent to the upstream declaration set; any diagnostic the plugin consumer
+ * reports beyond this set is attributable to this package.
+ */
+const CONTROL_CONSUMER = `import type { Context } from '@deepseek-ai/cordis'
+import type { MessageSourceMap } from '@deepseek-ai/dsh-llm'
+import type { SessionEventMap } from '@deepseek-ai/dsh-session/types'
+import type { ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 
-/** Parse tsc diagnostics into { inPackage, upstream, other } lists. */
+declare const ctx: Context
+declare const agent: Agent
+declare const request: ApprovalRequest
+declare const event: SessionEventMap['approval/asked']
+const source: MessageSourceMap['user-approval'] = { kind: 'user-approval' }
+export const controlProbe = [ctx, agent, request, event, source] as const
+`
+
+/** The strict compiler options shared by the plugin consumer and the control. */
+const COMPILER_OPTIONS = {
+  target: 'ES2024',
+  module: 'NodeNext',
+  moduleResolution: 'NodeNext',
+  lib: ['ES2024', 'DOM', 'DOM.Iterable'],
+  types: ['node'],
+  strict: true,
+  skipLibCheck: false,
+  exactOptionalPropertyTypes: true,
+  noUncheckedIndexedAccess: true,
+  noEmit: true,
+}
+
+/** The consumer tsconfig: strict NodeNext, no repo paths, no skipLibCheck. */
+const TSCONFIG = JSON.stringify({ compilerOptions: COMPILER_OPTIONS, include: ['consumer.ts'] }, null, 2) + '\n'
+
+/** The control tsconfig: the same conditions without importing this plugin. */
+const CONTROL_TSCONFIG = JSON.stringify({ compilerOptions: COMPILER_OPTIONS, include: ['control.ts'] }, null, 2) + '\n'
+
+/**
+ * Normalize one tsc diagnostic line so two compilations in different temporary
+ * directories compare equal.
+ * @param line - raw tsc diagnostic line.
+ * @returns `<path>(<line>,<col>): error TS<code>: <message>` without a temp root.
+ */
+function normalizeDiagnostic(line) {
+  return line.replace(/^\/.*?(?=node_modules\/)/u, '').replace(/^[A-Za-z]:.*?(?=node_modules\/)/u, '')
+}
+
+/**
+ * Parse tsc diagnostics into classified lists.
+ * @param output - captured tsc output.
+ * @returns diagnostics grouped by location and an unknown bucket.
+ */
 function classifyDiagnostics(output) {
   const lines = output.split('\n').filter(line => /^[^\s].*\(\d+,\d+\): error TS/u.test(line))
   const inPackage = []
   const upstream = []
   const consumer = []
+  const unknown = []
   for (const line of lines) {
     if (line.includes('node_modules/dsh-fusion-mode/')) inPackage.push(line)
-    else if (line.startsWith('consumer.ts(')) consumer.push(line)
-    else upstream.push(line)
+    else if (/^consumer\.ts\(/u.test(line) || /^control\.ts\(/u.test(line) || /^tsconfig\.json\(/u.test(line)) consumer.push(line)
+    else if (line.includes('node_modules/')) upstream.push(normalizeDiagnostic(line))
+    else unknown.push(line)
   }
-  return { inPackage, upstream, consumer, total: lines.length }
+  return { inPackage, upstream, consumer, unknown, total: lines.length }
 }
 
 function main() {
@@ -196,9 +247,21 @@ function main() {
     writeFileSync(join(consumerDir, 'package.json'), JSON.stringify({ name: 'dsh-fusion-mode-types-consumer', private: true, type: 'module' }, null, 2) + '\n')
     writeFileSync(join(consumerDir, 'tsconfig.json'), TSCONFIG)
     writeFileSync(join(consumerDir, 'consumer.ts'), CONSUMER)
+    writeFileSync(join(consumerDir, 'tsconfig.control.json'), CONTROL_TSCONFIG)
+    writeFileSync(join(consumerDir, 'control.ts'), CONTROL_CONSUMER)
     console.log('[types:packed] installed tarball + ' + String(peerSpecs.length) + ' peers + toolchain in an independent project')
 
     const tsc = join(consumerDir, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc')
+
+    // Same conditions, no plugin: this compilation is the exact upstream
+    // baseline every tolerated upstream diagnostic must be reproduced by.
+    const control = run(tsc, ['-p', 'tsconfig.control.json'], { cwd: consumerDir })
+    const controlDiagnostics = classifyDiagnostics(String(control.stdout ?? '') + String(control.stderr ?? ''))
+    if (controlDiagnostics.inPackage.length > 0 || controlDiagnostics.consumer.length > 0 || controlDiagnostics.unknown.length > 0) {
+      throw new Error('the control (plugin-free) compilation is invalid, so no upstream baseline can be trusted:\n'
+        + [...controlDiagnostics.inPackage, ...controlDiagnostics.consumer, ...controlDiagnostics.unknown].slice(0, 12).join('\n'))
+    }
+
     const strict = run(tsc, ['-p', 'tsconfig.json'], { cwd: consumerDir })
     if (strict.status !== 0) {
       const diagnostics = classifyDiagnostics(String(strict.stdout ?? '') + String(strict.stderr ?? ''))
@@ -208,19 +271,40 @@ function main() {
       if (diagnostics.consumer.length > 0) {
         throw new Error('the consumer program itself is invalid (test bug, not a package bug):\n' + diagnostics.consumer.slice(0, 8).join('\n'))
       }
-      if (diagnostics.upstream.length === 0) {
-        throw new Error('consumer compilation failed with unclassified diagnostics:\n' + String(strict.stdout ?? '') + String(strict.stderr ?? ''))
+      if (diagnostics.unknown.length > 0) {
+        throw new Error('consumer compilation failed with diagnostics that cannot be attributed to any package:\n' + diagnostics.unknown.slice(0, 12).join('\n'))
       }
-      console.log('[types:packed] upstream declaration diagnostics (recorded limitation, not this package): ' + String(diagnostics.upstream.length))
-      for (const line of diagnostics.upstream.slice(0, 5)) console.log('  upstream: ' + line)
+      if (diagnostics.upstream.length === 0) {
+        throw new Error('consumer compilation failed with no classifiable diagnostic:\n' + String(strict.stdout ?? '') + String(strict.stderr ?? ''))
+      }
+      // An upstream diagnostic is tolerated only when the plugin-free control
+      // reproduces it under the same compiler, tsconfig and peer set. A
+      // diagnostic that only appears once this plugin's declarations join the
+      // program is attributable to the plugin and must fail.
+      const budget = new Map()
+      for (const line of controlDiagnostics.upstream) budget.set(line, (budget.get(line) ?? 0) + 1)
+      const attributable = []
+      for (const line of diagnostics.upstream) {
+        const remaining = budget.get(line) ?? 0
+        if (remaining <= 0) attributable.push(line)
+        else budget.set(line, remaining - 1)
+      }
+      if (attributable.length > 0) {
+        throw new Error('this package introduces ' + String(attributable.length) + ' upstream diagnostic(s) the plugin-free control does not reproduce:\n' + attributable.slice(0, 12).join('\n'))
+      }
+      console.log('[types:packed] upstream declaration diagnostics reproduced by the plugin-free control: ' + String(diagnostics.upstream.length))
+      for (const line of controlDiagnostics.upstream.slice(0, 5)) console.log('  control baseline: ' + line)
       const relaxed = run(tsc, ['-p', 'tsconfig.json', '--skipLibCheck'], { cwd: consumerDir })
       if (relaxed.status !== 0) {
         const relaxedDiagnostics = classifyDiagnostics(String(relaxed.stdout ?? '') + String(relaxed.stderr ?? ''))
-        throw new Error('with skipLibCheck the consumer still reports ' + String(relaxedDiagnostics.inPackage.length + relaxedDiagnostics.consumer.length) + ' diagnostics in this package or its consumer:\n' + [...relaxedDiagnostics.inPackage, ...relaxedDiagnostics.consumer].slice(0, 12).join('\n'))
+        throw new Error('with skipLibCheck the consumer still reports ' + String(relaxedDiagnostics.inPackage.length + relaxedDiagnostics.consumer.length + relaxedDiagnostics.unknown.length) + ' diagnostics in this package, its consumer or unattributed:\n' + [...relaxedDiagnostics.inPackage, ...relaxedDiagnostics.consumer, ...relaxedDiagnostics.unknown].slice(0, 12).join('\n'))
       }
       console.log('[types:packed] OK with skipLibCheck: this package resolves and exposes the expected surface')
     } else {
       console.log('[types:packed] strict consumer type-check passed with skipLibCheck disabled')
+      if (controlDiagnostics.upstream.length > 0) {
+        console.log('[types:packed] the plugin-free control still shows ' + String(controlDiagnostics.upstream.length) + ' upstream declaration diagnostic(s); none reached the plugin consumer')
+      }
     }
     console.log('[types:packed] all seven public entries, representative types and module augmentation resolved')
   } catch (error) {

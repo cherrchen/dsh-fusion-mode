@@ -23,8 +23,17 @@
       name: 'dsh-fusion-mode/compat'
     # The plugin's host half: the collaboration service and the native seams
     # it installs (prebinding, handoff termination, Sidekick approval).
+    #
+    # `approvalBridge: hold` is the production default, not a test overlay: an
+    # independent Sidekick approval is the product contract, so the Host holds
+    # the native request and settles it only through the trusted control
+    # transaction. A deployment may still opt into `native` explicitly, in
+    # which case the shipped native answerers settle the Sidekick request and
+    # the Fusion approval surface stays empty.
     - id: dsh-fusion-mode-service
       name: 'dsh-fusion-mode/service'
+      config:
+        approvalBridge: hold
     # The Fusion Mode itself: two agent presets registered through the native
     # preset registry. The Sidekick route is deployment configuration; omit it
     # to let a Sidekick inherit the Lead's route.

@@ -93,4 +93,13 @@ describe('inserted rows', () => {
     const anchor = inserted.find(row => row.id === 'dsh-fusion-mode-client')
     expect(anchor?.name).toBe(manifest.name)
   })
+
+  it('ships the independent Sidekick approval contract in the production composition', () => {
+    // The shipped default must hold Sidekick approvals for the trusted control
+    // transaction. Enabling `hold` only in a test overlay would mean an
+    // installed Fusion silently answers Sidekick asks through the native
+    // answerer and never records the occurrence the product contract requires.
+    const service = inserted.find(row => row.id === 'dsh-fusion-mode-service')
+    expect(service?.config).toMatchObject({ approvalBridge: 'hold' })
+  })
 })

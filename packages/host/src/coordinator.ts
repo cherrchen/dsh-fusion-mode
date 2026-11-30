@@ -48,6 +48,7 @@ import {
   type ApprovalRequestMetadata,
   type ControlCommandRecord,
   type RecoveryCaseRecord,
+  type RouteOverrideRecord,
   type ActivationId,
   type ActivationIntentRecord,
   type BatchId,
@@ -93,6 +94,7 @@ import type {
   ForcedFallbackFacts,
   ControlCommandRequest,
   PauseOutcome,
+  NativeApprovalOutcome,
   RecoveryConfirmationOutcome,
   RecoveryConfirmationRequest,
   ResumeOutcome,
@@ -594,6 +596,11 @@ export class FusionCoordinator {
       if (collaboration === undefined) return undefined
       const activation = tx.activationBySession(request.sessionId)
       if (activation === undefined || activation.activationId !== located.activationId) return undefined
+      // Opening a historical Sidekick Session is navigation, not an activation
+      // start. A terminal activation keeps its identity and its audit outcome;
+      // only a pending activation may be claimed, and only a pending one that
+      // fails the identity check is a tampering attempt worth failing.
+      if (activation.state !== 'prepared' && activation.state !== 'starting') return undefined
       const binding = tx.bindingBySession(request.sessionId)
       const reason = this.identityMismatch(collaboration, activation, request, binding)
       if (reason !== null) {
@@ -663,6 +670,24 @@ export class FusionCoordinator {
   }
 
   /**
+   * List the approval occurrences of one domain that still need action.
+   * @param leadSessionId - domain key.
+   * @returns pending and resolving records in creation order.
+   */
+  approvalQueue(leadSessionId: LeadSessionId): readonly ApprovalRequestMetadata[] {
+    return this.store.listApprovalsInStates(leadSessionId, ['pending', 'resolving'])
+  }
+
+  /**
+   * Read the open recovery case of one domain.
+   * @param leadSessionId - domain key.
+   * @returns the case that still needs the user's confirmation, when one exists.
+   */
+  openRecoveryCaseOf(leadSessionId: LeadSessionId): RecoveryCaseRecord | undefined {
+    return this.store.listRecoveryCases(leadSessionId).find(record => record.state === 'open' || record.state === 'awaiting-user')
+  }
+
+  /**
    * List one domain's communication records.
    * @param leadSessionId - domain key.
    * @returns records in domain sequence order.
@@ -681,6 +706,8 @@ export class FusionCoordinator {
    * @throws {FusionModeError} when no complete route can be resolved.
    */
   sidekickRouteFor(leadSessionId: LeadSessionId): ModelRoute {
+    const override = this.store.getRouteOverride(leadSessionId, 'sidekick')
+    if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
     const leadBinding = this.store.findRoleBindingBySession(brandAs<'NativeSessionId'>(String(leadSessionId)))
     const base = leadBinding !== undefined && isCompleteRoute(leadBinding.route)
       ? leadBinding.route
@@ -2474,7 +2501,7 @@ export class FusionCoordinator {
     return {
       kind: 'resume', leadSessionId: collaboration.leadSessionId, activationId: activation.activationId, handoffId: handoff.handoffId,
       effectId: effect.effectId, expectedEpoch: effect.expectedEpoch, sessionId: activation.nativeSessionId, preset: this.sidekickPreset,
-      route: activation.route, batchId: activation.batchId, handoffKind: handoff.kind === 'rework' ? 'rework' : 'return_to_batch',
+      route: this.currentResumeRoute(tx, activation), batchId: activation.batchId, handoffKind: handoff.kind === 'rework' ? 'rework' : 'return_to_batch',
       instruction: handoff.message, materials: this.renderMaterials(tx, handoff.communicationRefs),
     }
   }
@@ -3272,6 +3299,13 @@ export class FusionCoordinator {
         const collaboration = tx.collaboration()
         if (collaboration === undefined) return
         if (collaboration.convergence !== 'cancel-requested') return
+        // A cancellation that has not been observed must not be declared settled:
+        // an activation that is still prepared/starting/started may yet produce a
+        // native effect, and an in-flight journaled effect has no proven outcome.
+        const effective = tx.activations().filter(activation =>
+          activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started')
+        if (effective.length > 0) return
+        if (tx.effectsInState('sent').length > 0) return
         const phase: CollaborationRecord['phase'] = collaboration.stopRequested
           ? 'stopped'
           : collaboration.pauseRequested
@@ -3352,7 +3386,11 @@ export class FusionCoordinator {
   }
 
   /**
-   * Record the native settlement of one approval decision.
+   * Record the settlement of one approval decision.
+   *
+   * The durable state follows the native audit outcome, never the mere fact that
+   * the user's decision was submitted: a request the native layer cancelled or
+   * never answered is not written as `allowed`.
    * @param leadSessionId - domain of the approval.
    * @param approvalId - approval identity.
    * @param state - durable state reached after native settlement.
@@ -3362,11 +3400,52 @@ export class FusionCoordinator {
     this.store.transaction(leadSessionId, tx => {
       const record = tx.approval(approvalId)
       if (record === undefined) return
+      if (record.state === 'allowed' || record.state === 'denied' || record.state === 'cancelled' || record.state === 'expired' || record.state === 'uncertain') return
       const stamp = this.nowIso()
       tx.updateApprovalState(approvalId, state, stamp, record.decisionCommandId, state === 'allowed' || state === 'denied' ? stamp : null)
       this.appendAudit(tx, 'approval.' + state, record.sourceSessionId, null, { approvalId, detail: detail.slice(0, 200) })
     })
     this.refresh(leadSessionId)
+  }
+
+  /**
+   * Apply the native settlement outcome the approval service itself logged.
+   *
+   * This is the authoritative terminal write of one approval occurrence: the
+   * `approval/decided` audit event carries the outcome the native request
+   * actually reached, including `cancelled` and the fail-closed `unavailable`.
+   * A row without an occurrence identity is a legacy record and is never
+   * rewritten. A terminal row keeps its recorded state (idempotent).
+   * @param leadSessionId - domain of the approval.
+   * @param nativeRequestId - native approval occurrence identity.
+   * @param outcome - outcome the native audit logged.
+   * @param detail - bounded settlement facts.
+   * @returns the durable state after the write, when the row exists.
+   */
+  applyApprovalNativeOutcome(
+    leadSessionId: LeadSessionId,
+    nativeRequestId: string,
+    outcome: NativeApprovalOutcome,
+    detail: string,
+  ): ApprovalRequestMetadata['state'] | undefined {
+    const state: ApprovalRequestMetadata['state'] = outcome === 'allowed-once'
+      ? 'allowed'
+      : outcome === 'rejected'
+        ? 'denied'
+        : outcome === 'cancelled'
+          ? 'cancelled'
+          : 'uncertain'
+    const result = this.store.transaction(leadSessionId, tx => {
+      const record = tx.approvalByNativeRequest(nativeRequestId)
+      if (record === undefined) return undefined
+      if (record.state === 'allowed' || record.state === 'denied' || record.state === 'cancelled' || record.state === 'expired' || record.state === 'uncertain') return record.state
+      const stamp = this.nowIso()
+      tx.updateApprovalState(record.approvalId, state, stamp, record.decisionCommandId, state === 'allowed' || state === 'denied' ? stamp : null)
+      this.appendAudit(tx, 'approval.' + state, record.sourceSessionId, null, { approvalId: record.approvalId, outcome, detail: detail.slice(0, 200) })
+      return state
+    })
+    this.refresh(leadSessionId)
+    return result
   }
 
   /** Cancel every pending approval association of one domain inside a control transaction. */
@@ -3382,17 +3461,139 @@ export class FusionCoordinator {
   }
 
   /**
-   * Open one conservative recovery case from a startup observation.
-   * @param record - recovery case facts.
+   * Resolve the route a resume must use now.
+   *
+   * A resume keeps the Native Session but follows the latest legal routing
+   * preference: an explicit per-domain override wins, otherwise the activation's
+   * durable snapshot does. The activation snapshot stays as audit evidence.
+   * @param tx - transaction of the committing resume.
+   * @param activation - activation being resumed.
+   * @returns the complete route to select before the resumed request.
    */
-  openRecoveryCase(record: RecoveryCaseRecord): void {
+  private currentResumeRoute(tx: FusionTransaction, activation: ActivationIntentRecord): ModelRoute {
+    const override = this.store.getRouteOverride(activation.leadSessionId, 'sidekick')
+    if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
+    void tx
+    return activation.route
+  }
+
+  /**
+   * Persist one role's routing preference for later legal requests.
+   *
+   * The preference is validated by the caller through the native LLM registry;
+   * this method only records the accepted selection and an audit fact. It never
+   * applies to an in-flight request: the caller selects the route on the live
+   * Agent after the transaction, so the next step observes it.
+   * @param leadSessionId - domain whose preference is set.
+   * @param role - role the preference configures.
+   * @param route - complete provider/model selection.
+   * @returns the durable preference.
+   */
+  setRouteOverride(leadSessionId: LeadSessionId, role: 'lead' | 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
+    const stamp = this.nowIso()
+    const record: RouteOverrideRecord = {
+      leadSessionId,
+      role,
+      provider: route.provider,
+      model: route.model,
+      reasoningEffort: route.reasoningEffort ?? null,
+      updatedAt: stamp,
+    }
+    this.store.transaction(leadSessionId, tx => {
+      tx.upsertRouteOverride(record)
+      this.appendAudit(tx, 'route.preference-recorded', null, null, { role, route: routeLabel(route) })
+    })
+    this.refresh(leadSessionId)
+    return record
+  }
+
+  /**
+   * Read one role's durable routing preference.
+   * @param leadSessionId - domain key.
+   * @param role - configured role.
+   * @returns the preference, when one exists.
+   */
+  routeOverrideOf(leadSessionId: LeadSessionId, role: 'lead' | 'sidekick'): RouteOverrideRecord | undefined {
+    return this.store.getRouteOverride(leadSessionId, role)
+  }
+
+  /**
+   * Open the recovery case of one startup observation, keyed by the fault occurrence.
+   *
+   * Opening a case appends an audit event and therefore advances the aggregate
+   * version, so the pre-open version cannot identify a re-observation. The
+   * occurrence identity is the stable set of unresolved facts the pass left
+   * behind: unknown effects, uncertain activations, lost approvals and the
+   * cancelled batches. Re-running recovery against the same unresolved facts
+   * derives the same case id and reuses it; a genuinely new fault introduces
+   * new identities and opens its own case.
+   * @param leadSessionId - domain the startup pass froze.
+   * @param previousPhase - phase recorded before the pass, for presentation.
+   * @param actions - bounded recovery actions, for presentation.
+   * @returns the case identity, or null when the domain is gone.
+   */
+  openStartupRecoveryCase(leadSessionId: LeadSessionId, previousPhase: CollaborationRecord['phase'], actions: readonly string[]): string | null {
+    const collaboration = this.store.getCollaboration(leadSessionId)
+    if (collaboration === undefined) return null
+    const facts = {
+      phase: collaboration.phase,
+      reasonCode: collaboration.reasonCode,
+      effects: this.store.listEffects(leadSessionId).filter(effect => effect.state === 'uncertain').map(effect => String(effect.effectId)).sort(),
+      activations: this.store.listActivations(leadSessionId).filter(activation => activation.state === 'uncertain').map(activation => String(activation.activationId)).sort(),
+      approvals: this.store.listApprovals(leadSessionId).filter(approval => approval.state === 'uncertain').map(approval => approval.approvalId).sort(),
+      batches: this.store.listBatches(leadSessionId).filter(batch => batch.status === 'cancelled').map(batch => String(batch.batchId)).sort(),
+    }
+    const caseId = 'recovery-' + hashPayload(facts).slice(0, 32)
+    const existing = this.store.listRecoveryCases(leadSessionId).find(candidate => candidate.caseId === caseId)
+    if (existing !== undefined) return existing.caseId
+    const stamp = this.nowIso()
+    return this.openRecoveryCase({
+      leadSessionId,
+      caseId,
+      stateVersion: collaboration.stateVersion,
+      phase: previousPhase,
+      convergence: 'uncertain',
+      reasonCode: 'startup-recovery',
+      summaryJson: JSON.stringify({
+        previousPhase,
+        nextPhase: collaboration.phase,
+        actions: actions.slice(0, 20),
+        occurrence: facts,
+        nativeHistoryVerification: 'not replayed by the plugin; verify the workspace and the Session history before confirming',
+      }),
+      state: 'awaiting-user',
+      confirmationCommandId: null,
+      confirmationNote: null,
+      createdAt: stamp,
+      updatedAt: stamp,
+    })
+  }
+
+  /**
+   * Open one conservative recovery case from a startup observation.
+   *
+   * A case is a failure occurrence, not a property of the Lead Session: a second
+   * independent fault on the same Lead must open a second case. Re-running
+   * startup recovery against the same unresolved facts is the same occurrence,
+   * so an already open case for the same aggregate version and reason code is
+   * reused instead of duplicated.
+   * @param record - recovery case facts.
+   * @returns the case identity this observation now belongs to.
+   */
+  openRecoveryCase(record: RecoveryCaseRecord): string {
     const lead = brandAs<'LeadSessionId'>(record.leadSessionId)
+    const existing = this.store.listRecoveryCases(lead).find(candidate =>
+      (candidate.state === 'open' || candidate.state === 'awaiting-user') &&
+      candidate.stateVersion === record.stateVersion &&
+      candidate.reasonCode === record.reasonCode)
+    if (existing !== undefined) return existing.caseId
     this.store.transaction(lead, tx => {
       if (tx.recoveryCase(record.caseId) !== undefined) return
       tx.insertRecoveryCase(record)
       this.appendAudit(tx, 'recovery.case-opened', null, null, { caseId: record.caseId, reasonCode: record.reasonCode })
     })
     this.refresh(lead)
+    return record.caseId
   }
 
   /**
@@ -3495,6 +3696,29 @@ export class FusionCoordinator {
       if (existing !== undefined) return { resumed: true, replayed: true, stopped: false, authority: executionAuthorityOf(collaboration), reason: null }
     }
     if (!collaboration.pauseRequested) return { resumed: false, replayed: false, stopped: false, authority: executionAuthorityOf(collaboration), reason: 'the collaboration domain is not paused' }
+    // Resume starts a new execution generation, so the withdrawn one must have
+    // really converged: `cancel-requested` still has live native work, and an
+    // `uncertain` convergence means the cancellation outcome is unproven.
+    if (collaboration.convergence !== 'settled') {
+      return {
+        resumed: false,
+        replayed: false,
+        stopped: false,
+        authority: executionAuthorityOf(collaboration),
+        reason: 'the native cancellation has not converged (' + collaboration.convergence + '); Resume is refused until it is observed',
+      }
+    }
+    const effective = tx.activations().filter(activation =>
+      activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started')
+    if (effective.length > 0) {
+      return {
+        resumed: false,
+        replayed: false,
+        stopped: false,
+        authority: executionAuthorityOf(collaboration),
+        reason: 'an activation of the withdrawn generation is still effective; Resume is refused',
+      }
+    }
     this.journalControl(tx, 'resume', control, stamp)
     const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
     const next: CollaborationRecord = {
@@ -3694,6 +3918,15 @@ export class FusionCoordinator {
     if (record === undefined) {
       return { settle: false, replayed: false, state: 'cancelled', reason: 'the approval does not belong to this collaboration domain' }
     }
+    // A decision targets exactly one native occurrence. A row recorded before
+    // the occurrence identity existed has no provable identity and is never
+    // decided; neither is a decision that names a different occurrence.
+    if (record.nativeRequestId === null) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the approval has no native occurrence identity and can never be decided' }
+    }
+    if (record.nativeRequestId !== request.nativeRequestId) {
+      return { settle: false, replayed: false, state: record.state, reason: 'the decision targets a different approval occurrence' }
+    }
     const stamp = this.nowIso()
     const existingCommand = tx.controlCommand(request.command.commandId)
     if (existingCommand !== undefined && existingCommand.payloadHash !== request.command.payloadHash) {
@@ -3746,10 +3979,21 @@ export class FusionCoordinator {
       throw new FusionModeError('CONFLICT', 'the control command ' + request.command.commandId + ' was already recorded with a different payload')
     }
     if (existingCommand !== undefined) return { confirmed: record.state === 'confirmed', replayed: true, reason: null }
-    if (record.state === 'confirmed') return { confirmed: true, replayed: true, reason: null }
+    // A new confirmation of an already confirmed occurrence is late: the case
+    // was judged against its own observed version. Only the recorded command
+    // replays; a fresh user action must not be reported as a second success.
+    if (record.state === 'confirmed') {
+      return { confirmed: false, replayed: true, reason: 'the recovery case was already confirmed by an earlier decision' }
+    }
     if (record.state !== 'open' && record.state !== 'awaiting-user') return { confirmed: false, replayed: false, reason: 'the recovery case is ' + record.state }
-    if (request.expectedStateVersion !== collaboration.stateVersion || record.stateVersion > collaboration.stateVersion) {
-      return { confirmed: false, replayed: false, reason: 'the recovery case belongs to an older aggregate version' }
+    if (!Number.isInteger(request.expectedStateVersion) || request.expectedStateVersion <= 0) {
+      return { confirmed: false, replayed: false, reason: 'the confirmation must carry the aggregate version the user observed' }
+    }
+    if (request.expectedStateVersion !== collaboration.stateVersion) {
+      return { confirmed: false, replayed: false, reason: 'the confirmation targets a stale aggregate version; reload the domain state and confirm again' }
+    }
+    if (record.stateVersion > request.expectedStateVersion) {
+      return { confirmed: false, replayed: false, reason: 'the recovery case was opened against a newer aggregate version than the user observed' }
     }
     this.journalControl(tx, 'recover', request.command, stamp)
     tx.updateRecoveryCase(record.caseId, {
@@ -3759,6 +4003,11 @@ export class FusionCoordinator {
       confirmationNote: request.note.slice(0, 500),
     })
     const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
+    // Confirming a case authorizes the user's own acknowledgement of the facts.
+    // It does NOT prove that an unknown native effect converged, so the domain
+    // keeps its honest `uncertain` convergence while unknown effects remain.
+    const unknown = tx.effectsInState('uncertain').length + tx.activations().filter(activation => activation.state === 'uncertain').length
+    const convergence: CollaborationRecord['convergence'] = unknown > 0 ? 'uncertain' : 'settled'
     const next: CollaborationRecord = {
       ...collaboration,
       phase,
@@ -3766,11 +4015,11 @@ export class FusionCoordinator {
       pauseRequested: false,
       pauseReason: null,
       epoch: collaboration.epoch + 1,
-      convergence: 'settled',
-      convergenceReason: null,
-      reasonCode: null,
+      convergence,
+      convergenceReason: unknown > 0 ? 'user acknowledged an unknown native outcome; it is not proven converged' : null,
+      reasonCode: unknown > 0 ? 'user-accepted-unknown-effects' : null,
     }
-    this.recordEvent(tx, next, 'recovery.confirmed', request.actor.sessionId, null, { caseId: record.caseId })
+    this.recordEvent(tx, next, 'recovery.confirmed', request.actor.sessionId, null, { caseId: record.caseId, unknownEffects: unknown })
     return { confirmed: true, replayed: false, reason: null }
   }
 

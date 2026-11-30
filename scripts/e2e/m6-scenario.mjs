@@ -98,7 +98,7 @@ export function buildDenyScript(markerPath) {
     planAndDelegate,
     entry('Execute the delegated batch now', probe),
     entry(PROBE_TOOL, complete),
-    entry('M6-SIDEKICK-DENIED', 'M6-LEAD-DENY-FINAL: the governed operation was denied; no marker was written.'),
+    { whenContains: 'M6-SIDEKICK-DENIED', text: 'M6-LEAD-DENY-FINAL: the governed operation was denied; no marker was written.' },
   ]
 }
 

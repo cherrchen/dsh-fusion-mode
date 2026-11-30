@@ -44,6 +44,12 @@
     "e2e:m6:pause": "M6_SCENARIO=pause node scripts/e2e/m6-web.mjs",
     "e2e:m6:stop-active": "M6_SCENARIO=stop-active node scripts/e2e/m6-web.mjs",
     "e2e:m6:crash": "node scripts/e2e/m6-crash-recovery.mjs",
+    "e2e:m7:recovery": "node scripts/e2e/m7-recovery.mjs",
+    "e2e:m7": "node scripts/e2e/m7-web.mjs",
+    "e2e:m7:deny": "M7_SCENARIO=deny node scripts/e2e/m7-web.mjs",
+    "e2e:m7:stop": "M7_SCENARIO=stop node scripts/e2e/m7-web.mjs",
+    "e2e:m7:simple": "M7_SCENARIO=simple node scripts/e2e/m7-web.mjs",
+    "e2e:m7:dual": "M7_SCENARIO=dual node scripts/e2e/m7-web.mjs",
     "e2e:m6:restart": "M6_SCENARIO=restart node scripts/e2e/m6-web.mjs",
     "e2e:m6:abandon": "M6_SCENARIO=abandon node scripts/e2e/m6-web.mjs",
     "e2e:m6:sandbox": "M6_SCENARIO=sandbox node scripts/e2e/m6-web.mjs"
@@ -73,6 +79,8 @@
     "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
     "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-compaction": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-compaction-basic": "0.2.2-rc.5",
     "@deepseek-ai/dsh-error": "0.2.2-rc.5",
     "@deepseek-ai/dsh-fs": "0.2.2-rc.5",
     "@deepseek-ai/dsh-fs-local": "0.2.2-rc.5",
@@ -92,6 +100,7 @@
     "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
     "@deepseek-ai/dsh-session-projection-cache": "0.2.2-rc.5",
     "@deepseek-ai/dsh-session-query": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-stats": "0.2.2-rc.5",
     "@deepseek-ai/dsh-shell": "0.2.2-rc.5",
     "@deepseek-ai/dsh-storage": "0.2.2-rc.5",
     "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
@@ -101,6 +110,7 @@
     "@deepseek-ai/dsh-subprocess": "0.2.2-rc.5",
     "@deepseek-ai/dsh-subprocess-local": "0.2.2-rc.5",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-token-meter": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tool-bash": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tool-executor-ptc": "0.2.2-rc.5",
@@ -127,9 +137,6 @@
     "tsdown": "^0.22.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.8",
-    "yaml": "^2.9.0",
-    "@deepseek-ai/dsh-compaction": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-compaction-basic": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-token-meter": "0.2.2-rc.5"
+    "yaml": "^2.9.0"
   }
 }

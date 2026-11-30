@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 6
+export const FUSION_SCHEMA_VERSION = 8
 
 /** One schema migration step. */
 export interface Migration {
@@ -671,6 +671,52 @@ function applyV6(db: DatabaseSync): void {
   `)
 }
 
+/**
+ * Give every approval row its native occurrence identity (M7 Foundation, PF-09).
+ *
+ * Before v7 the unique association key was the asker's Call ID, which a native
+ * tool may reuse across turns, activations and even Sessions, so two real
+ * requests could collide and one durable row (or one in-process hold) could
+ * stand for the wrong occurrence. The `approval/asked` event carries a fresh
+ * service-issued `ApprovalRequestId`; that value becomes the only unique
+ * occurrence key. Rows written before v7 keep their historical association and
+ * stay without an occurrence identity: they are legacy audit records that a
+ * decision can never target, never silently re-identified.
+ */
+function applyV7(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE approvals ADD COLUMN native_request_id TEXT;
+    ALTER TABLE approvals ADD COLUMN request_seq INTEGER;
+    DROP INDEX IF EXISTS approvals_native_unique;
+    CREATE UNIQUE INDEX IF NOT EXISTS approvals_request_unique
+      ON approvals (lead_session_id, native_request_id)
+      WHERE native_request_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS approvals_native_legacy ON approvals (lead_session_id, native_approval_id);
+  `)
+}
+
+/**
+ * Persist the per-domain routing preference of each role (M7 GAP-06).
+ *
+ * The deployment routing block stays the global default. A Lead Session may
+ * choose the next legal request of its Lead or Sidekick explicitly; the value
+ * is business configuration and is re-validated through the native LLM registry
+ * before it is applied to a live Agent or the next activation.
+ */
+function applyV8(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS route_overrides (
+      lead_session_id TEXT NOT NULL REFERENCES collaborations(lead_session_id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK (role IN ('lead', 'sidekick')),
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      reasoning_effort TEXT,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (lead_session_id, role)
+    );
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
@@ -679,6 +725,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 4, description: 'formal evidence index, budgets, scope tags and activation context snapshots', apply: applyV4 },
   { version: 5, description: 'global plan, batch delegation snapshots and formal acceptance', apply: applyV5 },
   { version: 6, description: 'user control, approval decisions, steering, recovery and runtime interventions', apply: applyV6 },
+  { version: 7, description: 'native approval occurrence identity', apply: applyV7 },
+  { version: 8, description: 'per-domain routing preference', apply: applyV8 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

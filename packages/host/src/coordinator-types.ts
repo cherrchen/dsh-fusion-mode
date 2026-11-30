@@ -660,6 +660,8 @@ export interface ApprovalDecisionRequest {
   readonly actor: TrustedActor
   /** Approval identity shown to the user. */
   readonly approvalId: string
+  /** Native approval occurrence identity the user was looking at. */
+  readonly nativeRequestId: string
   /** Decision the user made. */
   readonly decision: 'allow-once' | 'deny'
   /** Approval state the user was looking at. */
@@ -671,6 +673,12 @@ export interface ApprovalDecisionRequest {
   /** Optional note retained for audit. */
   readonly note?: string
 }
+
+/**
+ * Native settlement outcome of one approval request, as reported by the
+ * approval service's own `approval/decided` audit event.
+ */
+export type NativeApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
 /** One approval decision prepared for native settlement. */
 export interface ApprovalDecisionOutcome {

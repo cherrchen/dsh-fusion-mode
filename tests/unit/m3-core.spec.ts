@@ -510,3 +510,78 @@ describe('M3 collaboration lifecycle (E1)', () => {
     expect(world.store.listActivationsBySession(brandAs<'NativeSessionId'>(session))).toHaveLength(2)
   })
 })
+describe('M7-GAP06 durable routing preference (E1)', () => {
+  it('persists one role preference across a real database reopen', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'fusion-route-persist-'))
+    try {
+      const path = join(dir, 'state.sqlite')
+      const first = FusionDatabase.open({ path })
+      const firstStore = new FusionStore(first)
+      const coordinator = new FusionCoordinator({ store: firstStore })
+      coordinator.ensureLeadDomain(brandAs<'LeadSessionId'>('lead-route-persist'))
+      const record = coordinator.setRouteOverride(brandAs<'LeadSessionId'>('lead-route-persist'), 'sidekick', {
+        provider: 'mock',
+        model: 'mock-sidekick-persisted',
+        reasoningEffort: 'high',
+      })
+      expect(record.reasoningEffort).toBe('high')
+      first.close()
+
+      const second = FusionDatabase.open({ path })
+      try {
+        const secondStore = new FusionStore(second)
+        const loaded = secondStore.getRouteOverride(brandAs<'LeadSessionId'>('lead-route-persist'), 'sidekick')
+        expect(loaded).toMatchObject({ provider: 'mock', model: 'mock-sidekick-persisted', reasoningEffort: 'high' })
+        expect(second.schemaVersion()).toBeGreaterThanOrEqual(8)
+      } finally {
+        second.close()
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('M7-GAP01 Sidekick navigation never rewrites a terminal activation (E1)', () => {
+  it('refuses to claim a failed activation and keeps its durable identity', async () => {
+    const world = mount()
+    const lead = brandAs<'LeadSessionId'>('lead-claim-terminal')
+    world.coordinator.ensureLeadDomain(lead)
+    world.coordinator.leadTurnStarted(brandAs<'NativeSessionId'>('lead-claim-terminal'))
+    world.coordinator.noteUserInput({ leadSessionId: lead, sessionId: brandAs<'NativeSessionId'>('lead-claim-terminal'), text: 'claim terminal task' })
+    const authority = world.coordinator.authorityOf(lead)!
+    const actor: TrustedActor = { leadSessionId: lead, sessionId: brandAs<'NativeSessionId'>('lead-claim-terminal'), role: 'lead', epoch: authority.epoch }
+    const acceptance = await world.coordinator.prepareHandoff({
+      actor,
+      input: { kind: 'delegate', strategy: 'fresh', message: 'reserve a sidekick' },
+      context: {
+        operationKey: deriveOperationKey({ kind: 'handoff', leadSessionId: lead, sourceSessionId: brandAs<'NativeSessionId'>('lead-claim-terminal'), rootCallId: 'root-claim', callId: 'call-claim' }),
+        payloadHash: hashPayload({ claim: true }),
+      },
+      route: { provider: 'mock', model: 'mock-sidekick' },
+    })
+    const boundary = await world.coordinator.resolveBoundary({ leadSessionId: lead, handoffId: acceptance.handoffId, success: true, reason: null })
+    if (boundary.kind !== 'start-activation') throw new Error('expected start-activation')
+    const sessionId = boundary.plan.sessionId
+    await world.coordinator.activationStartFailed({ leadSessionId: lead, activationId: boundary.plan.activationId, reason: 'simulated terminal failure' })
+    const before = world.coordinator.snapshot(lead).activations[0]!
+    expect(before.state).toBe('failed')
+
+    // Opening the historical Session is navigation, not an activation start.
+    const claim = world.coordinator.claimSidekickSession({
+      sessionId,
+      sessionPreset: 'fusion-sidekick',
+      parentSessionId: lead,
+      expectedPreset: 'fusion-sidekick',
+      source: 'resume',
+    })
+    expect(claim).toBeUndefined()
+    const after = world.coordinator.snapshot(lead).activations[0]!
+    expect(after.state).toBe('failed')
+    expect(String(after.activationId)).toBe(String(before.activationId))
+    expect(String(after.nativeSessionId)).toBe(String(before.nativeSessionId))
+  })
+})

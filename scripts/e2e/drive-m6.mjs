@@ -266,7 +266,7 @@ try {
   // Discover the pending approval with the plugin's own control command.
   const commandLog = []
   let approvalId = null
-  const discoveryDeadline = Date.now() + 150_000
+  const discoveryDeadline = Date.now() + Number(process.env.M6_DISCOVERY_MS ?? 150_000)
   while (Date.now() < discoveryDeadline && approvalId === null) {
     await sleep(1500)
     try {

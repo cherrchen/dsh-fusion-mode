@@ -78,7 +78,10 @@ describe('dependency direction', () => {
 
   it('lets the bundle assemble host, client, and contracts as build-only inputs', () => {
     const bundle = manifests.get('bundle') as Manifest
-    expect(Object.keys(bundle.dependencies ?? {})).toEqual([])
+    // The published package may carry exactly one runtime dependency: the zod
+    // instance its Session projection wire schema is built from. Every private
+    // workspace package stays a build input that tsdown inlines.
+    expect(Object.keys(bundle.dependencies ?? {})).toEqual(['zod'])
     expect(workspaceDependencies(bundle).sort()).toEqual([
       '@dsh-fusion-mode/client',
       '@dsh-fusion-mode/contracts',

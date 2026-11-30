@@ -20,6 +20,8 @@ const IGNORED_DIRECTORIES = new Set([
   // Smoke fixtures (kept only when DSH_SMOKE_KEEP=1) are scratch trees: they
   // contain seeded repositories whose README files are not project documents.
   ".dsh-smoke",
+  // Test evidence snapshots (gitignored; seeded repositories, not docs).
+  "evidence",
 ]);
 
 // Directories managed by the bilingual and structural documentation rules.

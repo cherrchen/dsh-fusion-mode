@@ -72,6 +72,12 @@ export function parseFallbackConfig(raw: unknown): FallbackConfig {
 
 /** One objective tool outcome the detector may consider. */
 export interface ToolFailureSample {
+  /**
+   * Identity of the real native event that produced this sample
+   * (`<sessionId>:<eventSeq>:<phase>`). A duplicated delivery of the same event
+   * is the same observation, never a second failure.
+   */
+  readonly occurrenceKey: string
   /** Native tool name. */
   readonly toolName: string
   /** Normalized argument fingerprint. */
@@ -129,6 +135,7 @@ export class ScopedFailureDetector {
   private readonly windows = new Map<string, ToolFailureSample[]>()
   private readonly nudged = new Map<string, string>()
   private readonly order = new Map<string, true>()
+  private readonly seen = new Map<string, string[]>()
 
   /**
    * @param config - validated fallback configuration.
@@ -142,6 +149,15 @@ export class ScopedFailureDetector {
    * @returns the candidate when the identical failure repeated enough times.
    */
   observe(scopeKey: string, sample: ToolFailureSample): FailureCandidate | null {
+    // One real native event is one observation. The same event cannot make the
+    // equivalent-failure threshold look met (duplicate delivery, replay, a
+    // second observer path) — only a *different* occurrence of the same failure
+    // may advance the count.
+    const seen = this.seen.get(scopeKey) ?? []
+    if (seen.includes(sample.occurrenceKey)) return null
+    seen.push(sample.occurrenceKey)
+    while (seen.length > this.config.observationWindow * 4) seen.shift()
+    this.seen.set(scopeKey, seen)
     const window = this.windows.get(scopeKey) ?? []
     window.push(sample)
     if (window.length > this.config.observationWindow) window.shift()
@@ -153,6 +169,7 @@ export class ScopedFailureDetector {
       this.order.delete(oldest)
       this.windows.delete(oldest)
       this.nudged.delete(oldest)
+      this.seen.delete(oldest)
     }
     const latest = window.at(-1)!
     const key = failureKey(latest)
@@ -168,6 +185,24 @@ export class ScopedFailureDetector {
   }
 
   /**
+   * Record real progress of one scope.
+   *
+   * Only a success of the operation that was failing is a progress boundary: an
+   * unrelated successful call (for example the outer program transport of a
+   * failed inner call) must not erase a genuine run of failures. A matching
+   * success breaks the run, so the next identical failure counts from one; the
+   * one-nudge-per-scope-and-failure semantics survive the reset.
+   * @param scopeKey - detection scope that made progress.
+   * @param toolName - tool that succeeded.
+   */
+  observeProgress(scopeKey: string, toolName: string): void {
+    const window = this.windows.get(scopeKey)
+    if (window === undefined || window.length === 0) return
+    if (window.at(-1)?.toolName !== toolName) return
+    this.windows.set(scopeKey, [])
+  }
+
+  /**
    * Forget one detection scope (a new generation starts a clean window).
    * @param scopeKey - scope to forget.
    */
@@ -175,6 +210,7 @@ export class ScopedFailureDetector {
     this.windows.delete(scopeKey)
     this.nudged.delete(scopeKey)
     this.order.delete(scopeKey)
+    this.seen.delete(scopeKey)
   }
 
   /** Number of retained scopes, for bounded-state assertions. */
@@ -189,8 +225,12 @@ export interface HandoffCycleSample {
   readonly kind: 'escalate' | 'return_to_batch' | 'rework' | 'forced'
   /** Batch the handoff belongs to. */
   readonly batchId: string | null
-  /** Stable signature of the blocking problem, when one is observable. */
-  readonly blockSignature: string
+  /**
+   * Stable signature of the blocking problem, when one is observable. Without
+   * one, a cycle cannot be attributed to a repeated *same* block and the
+   * detector stays silent instead of inventing an oscillation.
+   */
+  readonly blockSignature: string | null
 }
 
 /** Bounded handoff-oscillation detector. */
@@ -222,6 +262,10 @@ export class HandoffOscillationDetector {
       this.order.delete(oldest)
       this.cycles.delete(oldest)
       this.pendingEscalations.delete(oldest)
+    }
+    if (sample.blockSignature === null) {
+      this.pendingEscalations.delete(scopeKey)
+      return null
     }
     const blockKey = hashPayload({ batch: sample.batchId, block: sample.blockSignature })
     if (sample.kind === 'escalate') {

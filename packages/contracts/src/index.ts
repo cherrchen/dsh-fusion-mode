@@ -27,6 +27,7 @@ export * from './context.ts'
 export * from './plan.ts'
 export * from './task-progress.ts'
 export * from './control.ts'
+export * from './projection.ts'
 export * from './acceptance.ts'
 
 import type { CollaborationControlView } from './control.ts'

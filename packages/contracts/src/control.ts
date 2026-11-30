@@ -130,6 +130,8 @@ export interface RuntimeInterventionRecord {
 export interface ApprovalDecisionInput {
   /** Approval identity shown to the user. */
   readonly approvalId: string
+  /** Native approval occurrence identity the user was looking at. */
+  readonly nativeRequestId: string
   /** Decision the user made. */
   readonly decision: 'allow-once' | 'deny'
   /** Approval state the user was looking at. */
@@ -154,10 +156,34 @@ export interface ApprovalDecisionResult {
   readonly reason?: string
 }
 
+/** One bounded recovery case projection for the client control surface. */
+export interface RecoveryCaseView {
+  /** Recovery occurrence identity. */
+  readonly caseId: string
+  /** Aggregate version the case was opened against. */
+  readonly stateVersion: number
+  /** Phase observed when the case was opened. */
+  readonly phase: ExecutionPhase
+  /** Convergence observed when the case was opened. */
+  readonly convergence: ConvergenceStatus
+  /** Machine-readable reason the case exists. */
+  readonly reasonCode: string
+  /** Bounded human-readable facts the user must review. */
+  readonly summary: string
+  /** Case lifecycle state. */
+  readonly state: RecoveryCaseState
+  /** UTC ISO creation time. */
+  readonly createdAt: string
+}
+
 /** One bounded approval projection for the client control surface. */
 export interface ApprovalView {
   /** Approval identity. */
   readonly approvalId: string
+  /** Native approval occurrence identity, when this row has one. */
+  readonly nativeRequestId: string | null
+  /** Activation that issued the request, when it belongs to one. */
+  readonly activationId: string | null
   /** Native tool the request is about. */
   readonly toolName: string
   /** Role that asked. */
@@ -198,8 +224,18 @@ export interface CollaborationControlView {
   readonly batchId: string | null
   /** Execution generation. */
   readonly epoch: number
+  /**
+   * Whether the native approval seam this domain depends on is composed.
+   *
+   * `unavailable` means the Host is configured to hold Sidekick approvals but
+   * no native approval service is mounted, so a Sidekick operation that needs a
+   * decision fails closed instead of being silently allowed.
+   */
+  readonly approvalChannel: 'available' | 'unavailable'
   /** Whether a recovery case still needs the user's confirmation. */
   readonly recoveryPending: boolean
-  /** Pending approval requests of this domain. */
+  /** The open recovery case this domain needs the user to resolve, if any. */
+  readonly recovery: RecoveryCaseView | null
+  /** Pending approval requests of this domain, in creation order. */
   readonly approvals: readonly ApprovalView[]
 }

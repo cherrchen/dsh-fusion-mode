@@ -67,6 +67,30 @@ export interface ModelRoute {
   readonly reasoningEffort?: string
 }
 
+/**
+ * Durable per-domain routing preference of one role.
+ *
+ * The deployment routing config is the global default; this record is the
+ * Lead Session's explicit choice of the next legal request of one role. It is
+ * business configuration, never an execution authority: the Host still
+ * validates the provider/model/effort through the native LLM registry before
+ * anything is applied, and an in-flight request is never rewritten.
+ */
+export interface RouteOverrideRecord {
+  /** Collaboration domain the preference belongs to. */
+  readonly leadSessionId: LeadSessionId
+  /** Role the preference configures. */
+  readonly role: FusionRole
+  /** Provider route key. */
+  readonly provider: string
+  /** Exact model id. */
+  readonly model: string
+  /** Explicit reasoning effort, or null when the adapter default applies. */
+  readonly reasoningEffort: string | null
+  /** UTC ISO time the preference was last changed. */
+  readonly updatedAt: string
+}
+
 /** Lifecycle of one native Session's role binding. */
 export type RoleLifecycle = 'created' | 'live' | 'retained' | 'ended'
 
@@ -472,7 +496,22 @@ export interface ApprovalRequestMetadata {
   readonly leadSessionId: LeadSessionId
   /** Association identity. */
   readonly approvalId: string
-  /** Native approval request identity. */
+  /**
+   * Native approval occurrence identity: the service-issued
+   * `ApprovalRequestId` of the `approval/asked` event this row was recorded
+   * from. Fresh per request, durable in the native Session log, and the only
+   * identity a decision may target.
+   */
+  readonly nativeRequestId: string | null
+  /**
+   * Native Session event sequence of the `approval/asked` that opened this
+   * occurrence, when the Host observed it.
+   */
+  readonly requestSeq: number | null
+  /**
+   * Historical association recorded before the occurrence identity existed:
+   * the asker's Call ID, or the literal `request`. Never an occurrence identity.
+   */
   readonly nativeApprovalId: string
   /** Activation that issued the request, when it belongs to one. */
   readonly activationId: ActivationId | null

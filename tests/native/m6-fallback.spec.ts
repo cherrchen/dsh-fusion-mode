@@ -116,3 +116,81 @@ describe('M6-F runtime fallback (E2)', () => {
     }
   })
 })
+
+describe('M7-PF13 a pending nudge never crosses a control generation (E2)', () => {
+  it('drops the nudge of a withdrawn activation before the resumed request', async () => {
+    const probe = { calls: 0 }
+    const batchIdOf = (request: unknown): string => {
+      const text = assembledText(request as never)
+      const matches = [...text.matchAll(/Batch: (\S+)/g)]
+      const last = matches.at(-1)
+      if (last === undefined) throw new Error('the delivery carried no batch id')
+      return last[1]!
+    }
+    const leadDelegate = toolCallResponse('call-delegate', 'run_code', {
+      code: "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'run the failing probe until the nudge is pending' })",
+      description: 'delegate the probe batch',
+    })
+    // Three equivalent failures schedule one nudge, then the escalation ends
+    // the Sidekick turn before any later request could consume it.
+    const childEscalate = toolCallResponse('call-escalate', 'run_code', {
+      code: [
+        'for (let index = 0; index < 3; index += 1) { try { await tools.failing_probe({ value: 7 }) } catch (error) { void error } }',
+        "return await tools.collab_handoff({ kind: 'escalate', message: 'need direction after the repeated failure' })",
+      ].join('\n'),
+      description: 'fail three times then escalate',
+    })
+    const leadWaits = textResponse('lead waits for the user')
+    const leadReturn = (request: never): ReturnType<typeof textResponse> => {
+      const batchId = batchIdOf(request)
+      return toolCallResponse('call-return', 'run_code', {
+        code: "return await tools.collab_handoff({ kind: 'return_to_batch', batchId: '" + batchId + "', message: 'continue after the pause' })",
+        description: 'return to the same batch',
+      })
+    }
+    const childComplete = toolCallResponse('call-complete', 'run_code', {
+      code: "return await tools.collab_handoff({ kind: 'complete', message: 'resumed work finished' })",
+      description: 'complete the resumed batch',
+    })
+    const harness = await mountFusionHarness({
+      script: [leadDelegate, childEscalate, leadWaits, leadReturn as never, childComplete, textResponse('lead reviews')],
+      fixtureTools: [failingProbeTool(probe)],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+      fallback: { equivalentFailureThreshold: 3, observationWindow: 8, nudgeEnabled: true },
+    })
+    try {
+      const lead = await harness.createLead('lead-fallback-nudge-generation')
+      ask(lead, 'run the failing probe and escalate')
+      await until(() => harness.service.snapshot('lead-fallback-nudge-generation')?.handoffs.some(handoff => handoff.kind === 'escalate' && handoff.phase === 'delivered'), 'escalation delivered', 60_000)
+      const snapshot = harness.service.snapshot('lead-fallback-nudge-generation')!
+      const sidekickSessionId = String(snapshot.activations[0]!.nativeSessionId)
+      expect(probe.calls).toBe(3)
+      // The nudge was really produced for the withdrawn generation.
+      expect(snapshot.interventions.some(entry => entry.action === 'nudge' && entry.fault === 'equivalent-failure')).toBe(true)
+      // The ended activation cannot deliver it: its disposal drops the pending
+      // text instead of keeping it for whatever runs next in this Session.
+      expect(harness.service.pendingNudge(sidekickSessionId)).toBeNull()
+      // Pause withdraws the generation the nudge describes; Resume starts a new
+      // activation of the SAME native Session.
+      const paused = harness.service.pause('lead-fallback-nudge-generation', 'pause before the nudge is consumed')
+      expect(paused.persisted).toBe(true)
+      expect(harness.service.pendingNudge(sidekickSessionId)).toBeNull()
+      await until(() => harness.service.snapshot('lead-fallback-nudge-generation')?.collaboration?.convergence === 'settled', 'native pause convergence', 30_000)
+      const resumed = harness.service.resume('lead-fallback-nudge-generation', 'resume for the same batch')
+      expect(resumed.resumed).toBe(true)
+      await until(() => harness.service.snapshot('lead-fallback-nudge-generation')?.handoffs.some(handoff => handoff.kind === 'complete' && handoff.phase === 'delivered'), 'resumed completion', 60_000)
+      const childRequests = harness.adapter.requests.filter(request => String(request.model) === 'mock-sidekick')
+      expect(childRequests.length).toBeGreaterThanOrEqual(2)
+      // The stale observation never reaches the new generation.
+      for (const request of childRequests.slice(1)) {
+        expect(assembledText(request)).not.toContain('equivalent error repeatedly')
+      }
+      const activations = harness.service.snapshot('lead-fallback-nudge-generation')!.activations
+      expect(String(activations[1]!.nativeSessionId)).toBe(sidekickSessionId)
+      expect(String(activations[1]!.activationId)).not.toBe(String(activations[0]!.activationId))
+    } finally {
+      await harness.dispose()
+    }
+  })
+})
