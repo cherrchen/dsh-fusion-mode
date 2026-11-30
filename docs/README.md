@@ -6,7 +6,7 @@
 
 </div>
 
-该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化与 **M1～M6** 已完成：M1～M5 分别交付原生集成、持久化、双 Agent 主链、通信/证据/续接与 Global Plan/Batch 验收；M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据。G6 = PASS WITH LIMITATIONS；正式审批/恢复 UI 属 M7，其他平台 Sandbox 覆盖属 M8，真实模型校准属 M9。
+该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化与 **M1～M7** 已完成：M1～M5 分别交付原生集成、持久化、双 Agent 主链、通信/证据/续接与 Global Plan/Batch 验收；M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M7 交付正式双角色客户端，并由 2026-11-30 外部验证补齐非嵌套 `workspace-write` OS 强制与卸载专项。G6 = PASS WITH LIMITATIONS；G7 = PASS；其他平台 Sandbox 覆盖属 M8，真实模型校准属 M9。
 
 ## 文档地图
 
@@ -29,7 +29,7 @@
 | 路线图与进度总账（M1～M9、G1～G9） | [`roadmap/README.md`](./roadmap/README.md) |
 | 需求基线（REQ / BR / NFR / OQ / ASM / RSK / DEP） | [`requirements/dsh-fusion-mode.md`](./requirements/dsh-fusion-mode.md) |
 | 验收标准（AC-01～24、S-01～10、G7 细化） | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
-| M7 UI/UX 设计规范（产品设计，尚未实现） | [`requirements/m7-client-ui-design.md`](./requirements/m7-client-ui-design.md) |
+| M7 UI/UX 设计规范（已实现；G7 = PASS） | [`requirements/m7-client-ui-design.md`](./requirements/m7-client-ui-design.md) |
 | 系统架构与接口设计（ADD） | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
 | 立项决策基线（DEC-001～048） | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
 | M2 状态、SQLite Schema 与事务合同 | [`reference/m2-state-schema.md`](./reference/m2-state-schema.md) |
@@ -54,8 +54,8 @@
 ## 当前边界与状态
 
 - **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`；工程结构为 `contracts` / `host` / `client` / `bundle` 四包 pnpm workspace，对外只发布 `dsh-fusion-mode`。已验证范围、证据与限制见[版本兼容矩阵](./reference/dsh-compatibility-matrix.md)。文档中的插件工具名、TypeScript 类型与数据库表结构是工程设计合同，并非 DSH 官方内置 API 签名，实现前须在锁定源码上验证。
-- **已验证与未验证边界**：M1 已实测独立 Fusion preset、原生 PTC 工具面、Sidekick 审批（原生 `ask` 恢复）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止；M2 已实测领域事务权威、迁移/故障注入、Session 隔离、幂等与跨进程恢复；M3 已实测原生双 Agent 主链、多 Activation、五类 Handoff、独立路由与单写者锁；M4 已实测通信池 Search/Query、原始工具证据索引、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction；M5 已实测插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。仍未验证/未实现：审批产品化正式 UI、其他平台 Sandbox 覆盖、发布级安全验收、真实模型行为（M7～M9）。
-- **待确认事项**：项目治理与各模块负责人、历史数据留存期限、真实模型测试预算与发布支持矩阵。M7 UI 产品决策已确认，原生技术接缝仍待验证。
+- **已验证与未验证边界**：M1 已实测独立 Fusion preset、原生 PTC 工具面、Sidekick 审批（原生 `ask` 恢复）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止；M2 已实测领域事务权威、迁移/故障注入、Session 隔离、幂等与跨进程恢复；M3 已实测原生双 Agent 主链、多 Activation、五类 Handoff、独立路由与单写者锁；M4 已实测通信池 Search/Query、原始工具证据索引、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction；M5 已实测插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复；M6 已实测用户控制、独立审批、Stop/Pause/Steering、保守恢复、Runtime 兜底与非嵌套 macOS Sandbox 强制；M7 已实测正式双角色工作台/历史/生命周期、知情审批、Recovery、Handoff/Plan、模型配置/统计、正式 packed E3，并由外部验证补齐非嵌套 `workspace-write` 与卸载专项。仍未验证/未实现：其他平台 Sandbox 覆盖、发布级安全验收、真实模型行为（M8～M9）。
+- **待确认事项**：项目治理与各模块负责人、历史数据留存期限、真实模型测试预算与发布支持矩阵。M7 UI 产品决策与原生技术接缝均已验证（G7 = PASS）。
 - **不修改上游**：本项目的全部产物为外部 DSH 插件/bundle，不得修改 `deepseek-harness` 仓库中的任何包。
 
 ## 基本原则
@@ -66,7 +66,7 @@
 
 ### 当前事实与未来设计分离
 
-当前实现状态必须与 Proposal、Target Design 或未来规划明确区分。M1～M6 已有实现证据；M7 目标接口不得被读作“已上线能力”。
+当前实现状态必须与 Proposal、Target Design 或未来规划明确区分。M1～M7 已有实现证据；M8/M9 目标接口不得被读作“已上线能力”。
 
 ### 文档与代码共同演进
 

@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-FND-MATRIX |
-| 状态 | E0 静态能力矩阵 + FND-R 运行证据（精确 rc.5 实装）；M7 Foundation = **PASS WITH LIMITATIONS**；G7 = NOT RUN；M7-B～G 未开始 |
+| 状态 | E0 静态能力矩阵 + FND-R 运行证据（精确 rc.5 实装）；M7 Foundation = **PASS WITH LIMITATIONS**；M7 Implementation（M7-B～G）已按本轮实现与证据更新；G7 判定见 [M7 验证报告](./m7-verification-report.md) |
 | 日期 | 2026-11-30 |
 | 参考基线 | `33c0abacc82fcf8c5e000936439813e87339f45b`（M7 UI/UX 设计冻结） |
 | 产品设计 | [M7 Client UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，唯一详细产品规范） |
@@ -15,6 +15,8 @@
 本文只登记"能否用、怎么用、证据到哪一级"。它不重复产品行为，也不把任何尚未运行验证的接缝写成可用 API；矩阵中 `生产可用性` 指"该接缝本身在 rc.5 生产 profile 中存在且被原生功能使用"，不等于 Fusion 场景已验证。
 
 > **FND-RF（2026-11-30）**：本矩阵的 C-04/C-05/C-06/C-10/C-13/C-16/C-19/C-20/C-27 已按 PF-14～18/V-01/V-02 的实装复核；Projection wire 为 v2（`projectionRevision`），审批决议携带 `observationToken`，Handoff 使用 `conversation.chat.node` 独立卡片，Sidekick Resource 归属在 provider 内校验。完整证据见 [M7 Foundation 验证报告 §12](./m7-foundation-verification-report.md)。
+>
+> **M7 Implementation（2026-11-30）**：C-12 的布局偏好仍由 Fusion 按 Lead 持久化（本机存储），C-22 的跨会话统计仍由 Fusion 折叠；新增使用 C-02 的 `connection` 服务作为连接状态第一来源，并增加 Fusion 自有的只读 liveness 探针（仅原生只读 RPC）以在 socket 假连接时关闭决议入口。C-20 的全局默认 + Session 覆盖 + 重置落在 Schema v10 与既有 `route_overrides`；C-16 的 Handoff 卡片覆盖合同七类；C-18 的 Plan 折叠条展示只读任务列表。证据等级见 [M7 验证报告](./m7-verification-report.md)。
 
 ## 1. 读法与证据等级
 

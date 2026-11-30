@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 计划编号 | PLAN-2026-11-30-M7-B-G-CANDIDATE |
-| 状态 | 候选计划（**仍未授权执行**；FND-RF = COMPLETED，M7 Foundation = PASS WITH LIMITATIONS，Readiness = READY FOR FINAL MAINTAINER REVIEW；GATE-A/B/C/D 已验证） |
+| 状态 | **已由维护者授权并执行（2026-11-30）；本候选计划归档，实际执行结果见 [M7 Implementation 计划](./2026-11-30-m7-implementation.md) 与 [M7 验证报告](../../reference/m7-verification-report.md)** |
 | 依据 | [M7 Foundation 验证报告](../../reference/m7-foundation-verification-report.md)、[原生 Client 能力矩阵](../../reference/m7-native-client-capability-matrix.md)、[正式 Client 技术架构](../../architecture/m7-client-technical-design.md)、[UI/UX 设计规范](../../requirements/m7-client-ui-design.md) |
 | 前置 | M7 Foundation 评审通过，且 §1 的阻塞项由维护者决定 / 在非嵌套环境补齐证据 |
 
@@ -47,3 +47,8 @@
 ## 5. 明确不在第二轮范围
 
 真实模型阈值校准（M9）、跨平台 Sandbox 全覆盖（M8）、已建立 Session 跨 Mode 转换、用户编辑 Plan、自建 Remote endpoint/forwarded event/HTTP 路由、上游源码修改。
+
+
+## 7. 归档说明
+
+维护者于 2026-11-30 正式授权 M7 第二轮（Implementation Preflight + M7-B～G），本候选计划不再作为待授权计划保留。实际工作包拆分、执行顺序与结果记录在 [2026-11-30-m7-implementation.md](./2026-11-30-m7-implementation.md)；逐项 G7 判定与证据见 [M7 验证报告](../../reference/m7-verification-report.md)。

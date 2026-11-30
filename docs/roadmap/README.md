@@ -14,8 +14,9 @@
 
 ## 项目状态
 
-- **当前阶段**：文档基线、工程初始化与 **M1～M6** 已完成。M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。**G6 = PASS WITH LIMITATIONS，M6 = COMPLETED，Commit Readiness = READY，M7 Readiness = READY**（M6 收尾时）。后续远端审查将 M7 实施条件收敛为 READY WITH CONDITIONS（PF-09～13 与原生接缝验证）；M7 Foundation Closeout（FND-R）已于 2026-11-30 关闭这些条件。剩余限制归属明确：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型行为与 Runtime 阈值校准属 M9/OQ-025；真实 Provider E4 未授权且不是 G6 阻塞项。仓库版本仍为 `v0.0.0`（未发版）。
-- **M7 Foundation（2026-11-30，FND-RF）**：PF-09～13 与审查发现的 PF-14～18 全部修复；生产默认装配 `approvalBridge: hold`；精确 rc.5 原生 Client 接缝、结构化 Projection wire v2、同 Native Session 路由（Schema v8）与客户端生产模块成立。**FND-RF 已关闭审查阻塞**：正式 `pnpm pack` Tarball 装入仓库外临时 `DSH_HOME`，真实 Web Host + Chromium E3 为 allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45（含真实断线重连）、recovery 20/20；非嵌套 macOS Sandbox 46/46；`verify:all` exit 0（47 文件，298 passed / 1 skipped）。**FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW；G7 = NOT RUN**；M7-B～G 未开始。
+- **当前阶段**：文档基线、工程初始化与 **M1～M7** 已完成（M7 Implementation 完成；G7 = PASS；M7 Milestone 待维护者最终审查）。M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。**G6 = PASS WITH LIMITATIONS，M6 = COMPLETED，Commit Readiness = READY，M7 Readiness = READY**（M6 收尾时）。后续远端审查将 M7 实施条件收敛为 READY WITH CONDITIONS（PF-09～13 与原生接缝验证）；M7 Foundation Closeout（FND-R）已于 2026-11-30 关闭这些条件。剩余限制归属明确：正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型行为与 Runtime 阈值校准属 M9/OQ-025；真实 Provider E4 未授权且不是 G6 阻塞项。M7 Implementation 已于 2026-11-30 完成外部验证：G7-12 非嵌套 `workspace-write` 46/46、卸载专项 52/52，**G7 = PASS**。仓库版本仍为 `v0.0.0`（未发版）。
+- **M7 Foundation（2026-11-30，FND-RF）**：PF-09～13 与审查发现的 PF-14～18 全部修复；生产默认装配 `approvalBridge: hold`；精确 rc.5 原生 Client 接缝、结构化 Projection wire v2、同 Native Session 路由（Schema v8）与客户端生产模块成立。**FND-RF 已关闭审查阻塞**：正式 `pnpm pack` Tarball 装入仓库外临时 `DSH_HOME`，真实 Web Host + Chromium E3 为 allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45（含真实断线重连）、recovery 20/20；非嵌套 macOS Sandbox 46/46；`verify:all` exit 0（47 文件，298 passed / 1 skipped）。**FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW**；随后维护者正式授权 M7 第二轮（Implementation Preflight + M7-B～G）。
+- **M7 Implementation（2026-11-30，M7-B～G）**：正式双角色工作台/历史/生命周期、独立 Send 与整体 Stop、知情审批与持久 Recovery、七类 Handoff 卡片、只读 Global Plan、两层模型菜单（部署默认 + Session 覆盖 + 重置，Schema v10）、整体/分角色统计、连接与只读 liveness 门禁、临时原型清理与正式 packed 装配全部交付。Implementation Preflight 三项（PRE-01 历史 Sidekick 输入隔离、PRE-02 审批操作事实 Turn 边界、PRE-03 Resource 真实角色归属）以 E1/E2 关闭；正式 Tarball（SHA-256 `102ac206…`，364,594 B，104 members）装入仓库外 `DSH_HOME`，真实 Web Host + Chromium E3 **380/380**（allow 62、simple 23、lifecycle 58、deny 53、stop 54、dual 57、lead-approval 25、nonfusion-approval 28、recovery 20），M6 pause/steer/stop-active 回归 43/38/40。**M7-B～F = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 = PASS（G7-01～12）**；M7 Implementation = COMPLETED，M7 Milestone = READY FOR FINAL MAINTAINER REVIEW，External Validation Required = NO（已完成）。外部验证：G7-12 非嵌套 macOS `workspace-write` 46/46、deny/Stop/旧审批 40/40/41、卸载专项 52/52；Tarball 重构建 SHA-256 仍为 `102ac206…`（364,594 B / 104 members）。证据见 [M7 验证报告](../reference/m7-verification-report.md) 与 [证据索引](../reference/m7-evidence-index.md)。
 - **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
@@ -31,7 +32,7 @@
 | M4 | 通信池、工具证据与续接组装 | 已完成（2026-11-29，G4 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M4 验证报告](../reference/m4-verification-report.md)；[证据索引](../reference/m4-evidence-index.md)；[计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | M5 | Global Plan、批次与整体验收 | 已完成（2026-11-29，G5 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M5 验证报告](../reference/m5-verification-report.md)；[证据索引](../reference/m5-evidence-index.md)；[计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | M6 | 用户控制、独立审批与 Runtime 兜底 | 已完成（2026-11-29，G6 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M6 验证报告](../reference/m6-verification-report.md)；[证据索引](../reference/m6-evidence-index.md)；[计划](../plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) |
-| M7 | 客户端集成、角色视图与发布包构建 | Foundation/FND-RF 完成、第二轮未开始（M7 Foundation = PASS WITH LIMITATIONS；M7 Readiness = READY FOR FINAL MAINTAINER REVIEW） | 未发版（`v0.0.0`） | G7（NOT RUN）；[Foundation 报告](../reference/m7-foundation-verification-report.md) |
+| M7 | 客户端集成、角色视图与发布包构建 | M7-B～G 完成；外部 OS Sandbox 与卸载专项已复验（M7 Implementation = COMPLETED；G7 = PASS） | 未发版（`v0.0.0`） | G7（G7-01～12 全部 PASS）；[M7 验证报告](../reference/m7-verification-report.md) |
 | M8 | 集成回归与安全发布验收 | 未开始 | 未发版（`v0.0.0`） | G8；[AC / S](../requirements/dsh-fusion-mode-acceptance.md) 全量核对 |
 | M9 | 真实模型基准与阈值校准（独立授权） | 未开始（待独立授权） | 未发版（`v0.0.0`） | G9 |
 
@@ -109,10 +110,10 @@ flowchart TD
 - **退出门槛（G6，2026-11-29 判定：PASS WITH LIMITATIONS）**：真实 Web 端核心 Stop、独立审批、中途纠正与安全负例已通过；重启后旧 Approval 明确不可结算，非 Fusion 审批保持原生路径，macOS 原生 Sandbox 强制证据有效。限制：M7 正式 UI、M8 其他平台 Sandbox、M9 真实模型校准。
 
 ### M7 — 客户端集成、角色视图与发布包构建
-- **进入条件**：保留历史 G6 = PASS WITH LIMITATIONS；FND-RF 已完成 PF-09～18、原生接缝、正式 packed 纵向原型与非嵌套 Sandbox 复验，**FND-RF = COMPLETED，M7 Foundation = PASS WITH LIMITATIONS，M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW**。M7-B～G 仍未获授权；文档落库不构成开发授权。
-- **核心任务**：遵循 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。Foundation 已交付结构化 Projection、`/fusion` 命令、右栏 Sidekick pane、显示用黄点、Recovery 面板、同 Session 路由与客户端生产骨架；维护者审查后 M7-B～G 补正式视觉/历史/生命周期，并验证干净 profile 的安装/禁用/卸载与发布包合同。
+- **进入条件**：保留历史 G6 = PASS WITH LIMITATIONS；FND-RF 已完成 PF-09～18、原生接缝、正式 packed 纵向原型与非嵌套 Sandbox 复验，**FND-RF = COMPLETED，M7 Foundation = PASS WITH LIMITATIONS，M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW**；维护者已正式授权 M7 第二轮（Implementation Preflight + M7-B～G）。
+- **核心任务**：遵循 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。M7-B～G 已交付正式视觉/历史/生命周期、运行控制与审批/Recovery、Handoff/Plan、模型配置/统计与生产装配，并取得正式 packed E3 证据。非嵌套 macOS `workspace-write` OS 强制（46/46）与卸载期间活动 Sidekick 收尾专项（52/52）已由 2026-11-30 外部验证补齐；**G7 = PASS**，发布与 commit/push/tag 仍由维护者审查。
 - **退出门槛（G7）**：真实浏览器中角色活动/等待审批/停止状态与 Host 事件严格一致；刷新与重连不触发模型请求；无源码硬编码绝对路径；已卸载插件不残留后台运行。
-  细化见 [G7-01～12](../requirements/dsh-fusion-mode-acceptance.md)（目标门槛，尚未执行）。
+  细化见 [G7-01～12](../requirements/dsh-fusion-mode-acceptance.md)（已执行；G7 = PASS）。
 
 ### M8 — 集成回归与安全发布验收
 - **进入条件**：G1～G7 所有必需能力通过，无未披露的技术阻塞项。

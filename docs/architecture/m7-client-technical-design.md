@@ -2,7 +2,7 @@
 
 | 属性 | 内容 |
 | :--- | :--- |
-| 状态 | **FND-RF 完成（2026-11-30）：技术路线由精确 `0.2.2-rc.5` 的真实 packed Host + 浏览器证据冻结；PF-14～18/V-01/V-02 已关闭；正式产品 UI 尚未开始；G7 = NOT RUN** |
+| 状态 | **FND-RF 完成（2026-11-30）；M7 Implementation（M7-B～G）已实现并取得真实 packed Host + 浏览器证据。** 技术路线仍由精确 `0.2.2-rc.5` 冻结；G7 判定见 [M7 验证报告](../reference/m7-verification-report.md) |
 | 产品权威 | [M7 Client UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结） |
 | 决策 | [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) |
 | 证据 | [FND-R 验证报告](../reference/m7-foundation-verification-report.md)、[证据索引](../reference/m7-foundation-evidence-index.md)、[能力矩阵](../reference/m7-native-client-capability-matrix.md) |
@@ -175,7 +175,7 @@ Foundation 的原型（`packages/client/src` + `scripts/e2e/drive-m7.mjs` + M7 �
 - 最终 Tarball SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 B，98 members；E3 allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45、recovery 20/20；
 - 正式 M7-B～G 在此基础上补视觉、历史、完整 Handoff/Plan/统计/设置与生命周期收尾，不重建数据通道。
 
-M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视觉）、M7-D（Handoff/Plan）、M7-E（模型/统计/设置完整页）、M7-F（生产装配/禁用/卸载）、M7-G（G7）的工作包与依赖见 [M7-B～G 候选计划](../plans/active/2026-11-30-m7-b-g-candidate.md)。本文件不构成第二轮授权。
+M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视觉）、M7-D（Handoff/Plan）、M7-E（模型/统计/设置完整页）、M7-F（生产装配/禁用/卸载）、M7-G（G7）的工作包与依赖见 [M7-B～G 候选计划](../plans/completed/2026-11-30-m7-b-g-candidate.md)。本文件不构成第二轮授权。
 
 ## 9. 仍需维护者决定
 
@@ -184,3 +184,44 @@ M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视
 3. 内部 `fusion-sidekick` 在原生 Settings roster 仍可见；可用 M7-B 的设置分区遮蔽或推动上游 `internal` 字段。它不能执行工具/不能被直接输入，但“可创建顶层会话”的产品语义需确认。
 4. 模型配置的正式设置页（全局默认 + Lead 覆盖）与路由覆盖的 UI 细节留 M7-E；`route_overrides` 语义已证明。
 5. 真实 Provider E4、Runtime 阈值校准（M9/OQ-025）与外平台 Sandbox（M8）仍未授权。
+## 10. M7 Implementation（M7-B～G）交付补充
+
+本轮把 Foundation 的验证原型升级为正式产品面，数据通道、信任模型与安全合同没有改变：读仍只有原生 Session Projection，写仍只有 `/fusion` 可信命令。
+
+### 10.1 客户端模块
+
+| 模块 | 责任 |
+| :--- | :--- |
+| `packages/client/src/index.ts` | 注册正式槽位：状态条（`conversation.input.dock`）、紧凑控制（`conversation.input.right`）、只读 Composer、Sidekick 面板/资源、Hero 过滤、Handoff 卡片、显示用待交互 |
+| `components.tsx` | 原生容器：资源 provider、右栏 pane、embedded Conversation、只读 Composer、Hero chip。Foundation 的临时 `ControlPanel` 已移除 |
+| `control.tsx` | Lead 状态条：角色活动、状态、审批队列（实际操作 + 模型理由 + 观察 token + 可决议）、Recovery 面板（用户观察版本）、只读 Plan 折叠条（accepted/total + 任务列表）、整体/分角色统计、两层模型菜单与部署默认/重置入口 |
+| `controls.tsx` | Send 左侧的独立整体 Stop、Pause/Resume 紧凑控件、模型菜单；仅按 Host `legalActions` 与真实连接/liveness 启用 |
+| `workbench.tsx` | Sidekick 面板头：当前/历史身份、生命周期、统一历史选择器、只读历史提示与"返回当前" |
+| `handoffs.tsx` | 七类 Handoff 独立事件卡片；交付状态如实呈现，Complete 只标注"验收是独立决定" |
+| `controller.ts` | 显示用待交互、历史感知的工作台自动展开、按 Lead 的展示偏好（本机存储）、历史选择（瞬时导航，不激活 Agent） |
+| `projection.ts` / `stats.ts` / `view.ts` / `connection.ts` / `resource.ts` | 投影围栏、按 Lead 折叠统计、纯展示措辞、连接与只读 liveness、资源归属校验 |
+
+### 10.2 Host 侧补充
+
+- **Schema v10**：`fusion_settings` 保存部署级默认路由；新 Session 在 `agent/created` 时应用，既有 Session 不受影响；Sidekick 新 Activation/同批 Resume 的解析顺序为 Session 覆盖 → 部署默认 → 声明式配置。
+- **命令扩展**：`/fusion default-route <role> <provider> <model> [effort]` 与 `/fusion route-reset [role]`；既有 `/fusion route` 语义不变。
+- **Projection wire v2 扩展**：`sidekickHistory`（≤20，真实绑定）、`defaultRouting`、`plan.tasks`（≤40，只读）。旧记录缺失字段归一化为空值。
+- **审批操作事实**：`resolveOperationFacts` 以 Native Turn 为界，唯一候选、可序列化才建立 hold；同 Call ID 跨 Turn、多候选、畸形/缺失参数一律 fail closed。
+- **历史 Sidekick 输入隔离**：`refuseSidekickInput` 区分当前代际撤回与单 Session 隔离；历史/已退役 Session 的非法输入不再触碰当前 Batch 的 epoch、owner、审批、pending handoff 或 convergence。
+- **资源归属**：Resource provider 只接受"该 Lead 的 Fusion 投影中真实存在"的 Sidekick（当前或历史），Native Parent 仅作一致性校验。
+
+### 10.3 与 Foundation 的差异
+
+1. Foundation 的调试用 ControlPanel（phase/epoch/stateVersion/convergence 原文、临时审批按钮）被正式状态条/控件替代；内部控制术语不再出现在用户界面。
+2. 统计从"仅当前 Sidekick"扩展为按 Lead 折叠全部历史 Sidekick；缓存率用原始分子/分母，速率用加权总量。
+3. 布局偏好从仅可见性扩展为统一的按 Lead 偏好（含首次自动展开开关），仍只在本机存储，不进入 Host 业务状态。
+4. 新增只读 liveness 探针：当原生连接状态未及时反映真实断链时，仍能关闭过期决议入口；探针只发模型无关的只读 RPC。
+
+### 10.4 约束保持
+
+- 无新增 Remote endpoint / forwarded event / HTTP 路由 / DOM patch / 上游修改。
+- Sidekick 仍无独立 Composer、无独立模型/运行控制；历史浏览不恢复 Agent、不产生模型请求。
+- Stop 永久 latch、Pause 可逆、Resume 需 `settled`、Recovery 无超时且需观察版本、审批唯一 settlement 路径均未改变。
+- 正式装配仍是唯一发布包 `dsh-fusion-mode`；E3 使用正式 `pnpm pack` Tarball 与生产默认 `approvalBridge: hold`。
+
+证据与逐项 G7 判定见 [M7 验证报告](../reference/m7-verification-report.md)。
