@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { zstdDecompressSync } from 'node:zlib'
 import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildPauseScript, buildStopActiveScript, buildAbandonScript, buildSandboxScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, SANDBOX_TASK_TEXT, SANDBOX_FINAL_TEXT, ALLOW_MARKER, PROBE_TOOL } from './m6-scenario.mjs'
+import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -33,7 +34,6 @@ const EVIDENCE = process.env.DSH_FUSION_E2E_EVIDENCE === undefined
   : resolve(process.env.DSH_FUSION_E2E_EVIDENCE)
 const HOME = join(tmpdir(), 'fusion-m6-web-' + SCENARIO + '-home-' + String(process.pid))
 const PROFILE = 'fusion-m6-web-' + SCENARIO
-const DATABASE = join(HOME, 'fusion-state.sqlite')
 const SANDBOX_DOCUMENTS = join(REPO, 'evidence', 'm6-s', 'runtime', 'documents')
 const WORKSPACE = SCENARIO === 'sandbox' ? join(SANDBOX_DOCUMENTS, 'deepseek-harness', 'default-workspace') : join(HOME, 'workspace')
 const EXTERNAL = join(REPO, 'evidence', 'm6-s', 'runtime', 'external-b')
@@ -212,20 +212,15 @@ writeFileSync(overlayPath, [
   '      fusion-probe:',
   '        sandbox: danger-full-access',
   '        approval: ask',
-  '- id: dsh-fusion-mode-service',
-  '  config:',
-  '    databasePath: ' + DATABASE,
-  '    approvalBridge: hold',
-  '    routing:',
-  '      sidekick:',
-  '        provider: mock',
-  '        model: mock-sidekick',
 ].join('\n') + '\n')
 
 const init = await runDsh(['--profile', PROFILE, '--from-default-profile', 'web', '--dump-config'])
 check(init.code === 0, 'a Web profile can be initialized from the shipped template', 'exit ' + String(init.code))
-const install = await runDsh(['plugin', '--profile', PROFILE, 'add', join(REPO, 'packages', 'bundle')])
-check(install.code === 0, 'the plugin installs through dsh plugin add', 'exit ' + String(install.code))
+const packed = await installPackedPlugin({ profile: PROFILE, home: HOME, evidence: EVIDENCE })
+check(packed.code === 0, 'the packed tarball installs through dsh plugin add', 'exit ' + String(packed.code))
+const installed = installedPluginLocation(HOME, PROFILE, REPO)
+check(installed.real !== null && installed.outsideRepo, 'the installed plugin resolves outside the repository', String(installed.real))
+check(installedPatch(HOME, PROFILE).includes('approvalBridge: hold'), 'the installed production patch sets approvalBridge: hold', 'installed cordis.patch.yml')
 
 const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
   cwd: SCENARIO === 'sandbox' ? WORKSPACE : REPO,
@@ -337,7 +332,7 @@ const restartPhase1 = existsSync(join(EVIDENCE, 'restart-phase1.json')) ? JSON.p
 const restartPhase2 = existsSync(join(EVIDENCE, 'restart-phase2.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'restart-phase2.json'), 'utf8')) : null
 const commandLog = existsSync(join(EVIDENCE, 'command-log.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'command-log.json'), 'utf8')) : { approvalId: null, commands: [] }
 const approvedId = commandLog.approvalId
-const domain = readDomain(DATABASE)
+const domain = readDomain(findFusionDatabase(HOME, PROFILE))
 const sessions = readSessions(HOME)
 
 if (SCENARIO === 'stop' || SCENARIO === 'deny' || SCENARIO === 'steer' || SCENARIO === 'pause' || SCENARIO === 'stop-active' || SCENARIO === 'restart' || SCENARIO === 'abandon') {
@@ -467,8 +462,8 @@ if (domain !== null) {
   }
 }
 
-const leadRequests = capture.filter((record) => record.purpose === null && record.model === 'mock-lead')
-const sidekickRequests = capture.filter((record) => record.purpose === null && record.model === 'mock-sidekick')
+const leadRequests = capture.filter((record) => record.purpose === null && !String(record.sessionId ?? '').startsWith('fusion-sidekick-'))
+const sidekickRequests = capture.filter((record) => record.purpose === null && String(record.sessionId ?? '').startsWith('fusion-sidekick-'))
 check(leadRequests.length > 0 && sidekickRequests.length > 0, 'both roles produced real provider requests', 'lead=' + String(leadRequests.length) + ' sidekick=' + String(sidekickRequests.length))
 const sidekickSessions = sessions.filter((session) => session.id.startsWith('fusion-sidekick-'))
 check(SCENARIO === 'abandon' ? sessions.length === 3 : SCENARIO === 'restart' ? sidekickSessions.length === 1 : sessions.length === 2, SCENARIO === 'abandon' ? 'the run created one Lead and two distinct Sidekick Sessions (replacement is a new Sidekick)' : SCENARIO === 'restart' ? 'the restart created no replacement Sidekick (exactly one Sidekick Session)' : 'the run created exactly one Lead and one Sidekick Session', String(sessions.length) + ' sessions, ' + String(sidekickSessions.length) + ' sidekick')
@@ -518,7 +513,7 @@ writeFileSync(join(EVIDENCE, 'sessions.json'), JSON.stringify(sessions.map((sess
 })), null, 2) + '\n')
 writeFileSync(join(EVIDENCE, 'domain.json'), JSON.stringify(domain, null, 2) + '\n')
 cpSync(logPath, join(EVIDENCE, 'web.log'))
-writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ url: url.replace(/token=.*/u, 'token=…'), checks: checksRun, failures, passed: failures.length === 0, marker, finalText: SCENARIO === 'sandbox' ? SANDBOX_FINAL_TEXT : FINAL_TEXT }, null, 2) + '\n')
+writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ url: url.replace(/token=.*/u, 'token=…'), checks: checksRun, failures, passed: failures.length === 0, marker, finalText: SCENARIO === 'sandbox' ? SANDBOX_FINAL_TEXT : FINAL_TEXT, packed: tarballSummary(packed), installed: installed.real, database: findFusionDatabase(HOME, PROFILE) }, null, 2) + '\n')
 
 console.log(failures.length === 0
   ? '\n[E3-M6-WEB] ' + String(checksRun) + ' checks passed; evidence in ' + EVIDENCE

@@ -20,6 +20,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { buildStopScript, prepareWorkspace, TASK_TEXT } from './m6-scenario.mjs'
+import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -27,7 +28,6 @@ const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
 const EVIDENCE = join(REPO, 'evidence', 'm7', 'recovery-web')
 const HOME = join(tmpdir(), 'fusion-m7-recovery-home-' + String(process.pid))
 const PROFILE = 'fusion-m7-recovery'
-const DATABASE = join(HOME, 'fusion-state.sqlite')
 const DOCUMENTS = join(HOME, 'documents')
 const WORKSPACE = join(DOCUMENTS, 'deepseek-harness', 'default-workspace')
 const failures = []
@@ -60,8 +60,9 @@ function runDsh(args) {
 }
 
 function readDomain() {
-  if (!existsSync(DATABASE)) return null
-  const database = new DatabaseSync(DATABASE, { readOnly: true })
+  const path = findFusionDatabase(HOME, PROFILE)
+  if (!existsSync(path)) return null
+  const database = new DatabaseSync(path, { readOnly: true })
   try {
     return {
       collaboration: database.prepare('SELECT * FROM collaborations').all(),
@@ -172,20 +173,15 @@ writeFileSync(overlayPath, [
   '      fusion-probe:',
   '        sandbox: danger-full-access',
   '        approval: ask',
-  '- id: dsh-fusion-mode-service',
-  '  config:',
-  '    databasePath: ' + DATABASE,
-  '    approvalBridge: hold',
-  '    routing:',
-  '      sidekick:',
-  '        provider: mock',
-  '        model: mock-sidekick',
 ].join('\n') + '\n')
 
 const init = await runDsh(['--profile', PROFILE, '--from-default-profile', 'web', '--dump-config'])
 check(init.code === 0, 'a Web profile can be initialized from the shipped template', 'exit ' + String(init.code))
-const install = await runDsh(['plugin', '--profile', PROFILE, 'add', join(REPO, 'packages', 'bundle')])
-check(install.code === 0, 'the plugin installs through dsh plugin add', 'exit ' + String(install.code))
+const packed = await installPackedPlugin({ profile: PROFILE, home: HOME, evidence: EVIDENCE })
+check(packed.code === 0, 'the packed tarball installs through dsh plugin add', 'exit ' + String(packed.code))
+const installed = installedPluginLocation(HOME, PROFILE, REPO)
+check(installed.real !== null && installed.outsideRepo, 'the installed plugin resolves outside the repository', String(installed.real))
+check(installedPatch(HOME, PROFILE).includes('approvalBridge: hold'), 'the installed production patch sets approvalBridge: hold', 'installed cordis.patch.yml')
 
 let first = null
 let second = null
@@ -232,6 +228,9 @@ try {
     failures,
     phase1,
     phase2,
+    packed: tarballSummary(packed),
+    installed: installed.real,
+    database: findFusionDatabase(HOME, PROFILE),
     domain: { recoveryCases: domain?.recoveryCases, approvals: domain?.approvals, activations: domain?.activations, collaboration: domain?.collaboration },
   }, null, 2) + '\n')
 } finally {

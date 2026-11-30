@@ -50,6 +50,8 @@
     "e2e:m7:stop": "M7_SCENARIO=stop node scripts/e2e/m7-web.mjs",
     "e2e:m7:simple": "M7_SCENARIO=simple node scripts/e2e/m7-web.mjs",
     "e2e:m7:dual": "M7_SCENARIO=dual node scripts/e2e/m7-web.mjs",
+    "e2e:m7:lead-approval": "M7_SCENARIO=lead-approval node scripts/e2e/m7-web.mjs",
+    "e2e:m7:nonfusion-approval": "M7_SCENARIO=nonfusion-approval node scripts/e2e/m7-web.mjs",
     "e2e:m6:restart": "M6_SCENARIO=restart node scripts/e2e/m6-web.mjs",
     "e2e:m6:abandon": "M6_SCENARIO=abandon node scripts/e2e/m6-web.mjs",
     "e2e:m6:sandbox": "M6_SCENARIO=sandbox node scripts/e2e/m6-web.mjs"

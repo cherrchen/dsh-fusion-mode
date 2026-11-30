@@ -48,6 +48,15 @@ async function clickAction(session, action) {
   return await clickElement(session, `document.querySelector('[data-fusion-action="${action}"]')`)
 }
 
+/** Click the allow-once button of the shipped native approval card. */
+async function clickNativeApprovalAllow(session) {
+  return await clickElement(session, `(() => {
+    const card = document.querySelector('[data-approval-key]')
+    if (!card) return null
+    return [...card.querySelectorAll('button')].find(button => /允许一次|Allow once/u.test(button.innerText || '')) ?? null
+  })()`)
+}
+
 /** Read one Fusion panel observation. */
 async function readPanel(session) {
   return await session.evaluate(`(() => {
@@ -62,6 +71,10 @@ async function readPanel(session) {
       approvals: Number(panel.getAttribute('data-fusion-approvals')),
       recovery: panel.querySelector('[data-fusion-recovery]')?.getAttribute('data-fusion-recovery') ?? null,
       approvalId: approval?.getAttribute('data-fusion-approval') ?? null,
+      approvalToken: approval?.getAttribute('data-fusion-approval-token') ?? null,
+      approvalDecidable: approval?.getAttribute('data-fusion-approval-decidable') ?? null,
+      approvalOperation: panel.querySelector('[data-fusion-approval-operation]')?.innerText ?? null,
+      approvalReason: panel.querySelector('[data-fusion-approval-reason]')?.innerText ?? null,
       text: panel.innerText,
     }
   })()`)
@@ -161,8 +174,8 @@ async function openFiles(session) {
   return { guideVisible, clicked, readmeVisible: after.includes('README.md'), bodyTail: after.slice(-400) }
 }
 
-/** Onboard and select the Fusion mode through the Fusion Hero chip. */
-async function enterFusion(session) {
+/** Onboard and select one agent preset through the Fusion Hero chip. */
+async function enterPreset(session, pattern) {
   await session.clickText('继续').catch(() => undefined)
   await sleep(400)
   let picked = false
@@ -192,10 +205,15 @@ async function enterFusion(session) {
   }
   let selected = false
   if (items.length > 0) {
-    selected = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x => /^Fusion\\b|^融合/u.test((x.innerText||'').trim()))")
+    selected = await clickElement(session, `[...document.querySelectorAll('[role=menuitem]')].find(x => ${pattern}.test((x.innerText||'').trim()))`)
     await sleep(500)
   }
   return { menuObserved, items, selected }
+}
+
+/** Onboard and select the Fusion mode through the Fusion Hero chip. */
+async function enterFusion(session) {
+  return enterPreset(session, /^Fusion\b|^融合/u)
 }
 
 const { child, endpoint } = launchChrome({ port: Number(process.env.FUSION_CDP_PORT ?? '9446'), userDataDir: process.env.FUSION_CHROME_DIR ?? `/tmp/fusion-m7-chrome-${process.pid}` })
@@ -218,7 +236,9 @@ try {
   await sleep(1200)
   await session.screenshot(`${outDir}/01-client-loaded.png`)
 
-  observations.hero = await enterFusion(session)
+  observations.hero = scenario.scenario === 'nonfusion-approval'
+    ? await enterPreset(session, /^standard\b|^标准/u)
+    : await enterFusion(session)
   observations.rowsAtEntry = await readRows(session)
   observations.filesBeforeTask = await openFiles(session)
   await session.screenshot(`${outDir}/02-fusion-selected.png`)
@@ -227,13 +247,48 @@ try {
   await submitPrompt(session, scenario.taskText)
   await session.screenshot(`${outDir}/03-task-sent.png`)
 
-  if (scenario.scenario === 'simple') {
+  if (scenario.scenario === 'nonfusion-approval') {
+    // An ordinary Session must keep the shipped native approval card and must
+    // never create a Fusion panel, Sidekick pane or Fusion approval row.
+    await waitFor(session, "document.querySelector('[data-approval-key]') !== null", 'the native non-Fusion approval card', 120_000)
+    observations.nativeApprovalBody = await session.evaluate('document.body.innerText')
+    await session.screenshot(`${outDir}/04-nonfusion-native-approval.png`)
+    const nativeClicked = await clickNativeApprovalAllow(session)
+    if (!nativeClicked) throw new Error('the native approval allow-once button was not found')
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the non-Fusion native approval completion', 120_000)
+    await sleep(1200)
+    observations.panel = await readPanel(session)
+    observations.fusionPanelPresent = await session.evaluate("document.querySelector('[data-fusion-panel]') !== null")
+    observations.paneCount = await session.evaluate("document.querySelectorAll('[data-fusion-sidekick-pane]').length")
+    observations.rows = await readRows(session)
+    observations.marker = scenario.markerPath === undefined || !existsSync(scenario.markerPath)
+      ? null
+      : readFileSync(scenario.markerPath, 'utf8').trim()
+    await session.screenshot(`${outDir}/05-nonfusion-final.png`)
+  } else if (scenario.scenario === 'simple') {
     await waitForBody(session, body => body.includes(scenario.finalText), 'the simple Lead completion', 120_000)
     await sleep(1500)
     observations.panel = await readPanel(session)
     observations.paneCount = await session.evaluate("document.querySelectorAll('[data-fusion-sidekick-pane]').length")
     observations.rows = await readRows(session)
     await session.screenshot(`${outDir}/04-simple-final.png`)
+  } else if (scenario.scenario === 'lead-approval') {
+    // The Lead's own approval must stay on the shipped native approval card.
+    await waitFor(session, "document.querySelector('[data-approval-key]') !== null", 'the native Lead approval card', 180_000)
+    observations.nativeApprovalBody = await session.evaluate('document.body.innerText')
+    observations.panelAtStart = await readPanel(session)
+    await session.screenshot(`${outDir}/04-lead-native-approval.png`)
+    const nativeClicked = await clickNativeApprovalAllow(session)
+    if (!nativeClicked) throw new Error('the native approval allow-once button was not found')
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the Lead native approval completion', 120_000)
+    await sleep(1200)
+    observations.panel = await readPanel(session)
+    observations.paneCount = await session.evaluate("document.querySelectorAll('[data-fusion-sidekick-pane]').length")
+    observations.rows = await readRows(session)
+    observations.marker = scenario.markerPath === undefined || !existsSync(scenario.markerPath)
+      ? null
+      : readFileSync(scenario.markerPath, 'utf8').trim()
+    await session.screenshot(`${outDir}/05-lead-approval-final.png`)
   } else {
     await waitFor(session, "document.querySelector('[data-fusion-panel]') !== null", 'the Fusion control strip', Number(process.env.M7_PANEL_TIMEOUT_MS ?? 60_000))
     observations.panelAtStart = await readPanel(session)
@@ -321,12 +376,37 @@ try {
     observations.panelFinal = await readPanel(session)
     observations.rowsFinal = await readRows(session)
     observations.treeDotFinal = hasWarningDot(observations.rowsFinal)
+    observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
     await session.screenshot(`${outDir}/09-final.png`)
   }
 
-  // Refresh and reconnection: the projection and layout rebuild, and no model
-  // request is issued by the refresh itself.
+  // Actual transport interruption, not a page reload: the browser loses its
+  // connection while the Host stays alive, then reconnects to the same Session.
   const capturePath = process.env.FUSION_CAPTURE_PATH
+  const captureBeforeReconnect = capturePath === undefined ? 0 : readLineCount(capturePath)
+  if (scenario.scenario !== 'simple' && scenario.scenario !== 'lead-approval' && scenario.scenario !== 'nonfusion-approval') {
+    await session.send('Network.enable')
+    await session.send('Network.emulateNetworkConditions', {
+      offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+    })
+    await sleep(2500)
+    observations.offlineBody = await session.evaluate('document.body.innerText')
+    await session.send('Network.emulateNetworkConditions', {
+      offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+    })
+    await sleep(6500)
+    observations.reconnect = {
+      captureBefore: captureBeforeReconnect,
+      captureAfter: capturePath === undefined ? 0 : readLineCount(capturePath),
+      panel: await readPanel(session),
+      rows: await readRows(session),
+      body: await session.evaluate('document.body.innerText'),
+    }
+    await session.screenshot(`${outDir}/10a-after-reconnect.png`)
+  }
+
+  // Refresh: the projection and layout rebuild, and no model request is issued
+  // by the refresh itself.
   const captureBeforeRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
   const bodyBeforeRefresh = await session.evaluate('document.body.innerText')
   await session.send('Page.reload', { ignoreCache: false })
@@ -337,6 +417,7 @@ try {
   observations.captureAfterRefresh = captureAfterRefresh
   observations.rowsAfterRefresh = await readRows(session)
   observations.panelAfterRefresh = await readPanel(session)
+  observations.handoffCardsAfterRefresh = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
   await session.screenshot(`${outDir}/10-after-refresh.png`)
   writeFileSync(`${outDir}/body-before-refresh.txt`, bodyBeforeRefresh)
   writeFileSync(`${outDir}/body-after-refresh.txt`, await session.evaluate('document.body.innerText'))

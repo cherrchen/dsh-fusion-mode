@@ -99,6 +99,7 @@ try {
         batchId: binding.batchId,
         epoch: authority?.epoch ?? 0,
         operationFingerprint: hashPayload({ occurrence: 'crash-1' }),
+        operationSummary: 'm7_probe | crash occurrence',
         state: 'pending',
         title: 'Sidekick requests m7_probe',
         summary: 'pending across the crash',
@@ -162,6 +163,7 @@ try {
       : coordinator.beginApprovalDecision({
         actor: actor(),
         approvalId: approval.approvalId,
+        observationToken: coordinator.observationTokenOf(approval) ?? '',
         nativeRequestId: approval.nativeRequestId,
         decision: 'allow-once',
         expectedState: approval.state,

@@ -159,7 +159,7 @@ try {
     const recoveryVisible = statusBody.includes('/fusion recover')
     let approveResult = 'unverified'
     if (typeof phaseOne.approvalId === 'string') {
-      await submitCommand(session, '/fusion approve ' + phaseOne.approvalId)
+      await submitCommand(session, '/fusion approve ' + phaseOne.approvalId + ' ' + String(phaseOne.approvalToken ?? ''))
       try {
         await waitForBody(session, body => body.includes('no pending approval') || body.includes('approval allowed once') || body.includes('only available in the user-visible Fusion Lead Session') || body.includes('unknown control action'), 'the post-restart approve result', 25_000)
         const approveBody = await session.evaluate('document.body.innerText')
@@ -266,6 +266,7 @@ try {
   // Discover the pending approval with the plugin's own control command.
   const commandLog = []
   let approvalId = null
+  let approvalToken = null
   const discoveryDeadline = Date.now() + Number(process.env.M6_DISCOVERY_MS ?? 150_000)
   while (Date.now() < discoveryDeadline && approvalId === null) {
     await sleep(1500)
@@ -278,8 +279,12 @@ try {
     await sleep(600)
     const body = await session.evaluate('document.body.innerText')
     const match = /approval_[A-Za-z0-9_:.-]+/u.exec(body)
-    commandLog.push({ command: '/fusion status', found: match === null ? null : match[0] })
-    if (match !== null) approvalId = match[0]
+    const tokenMatch = /observationToken=([0-9a-f]{64})/u.exec(body)
+    commandLog.push({ command: '/fusion status', found: match === null ? null : match[0], token: tokenMatch === null ? null : tokenMatch[1] })
+    if (match !== null && tokenMatch !== null) {
+      approvalId = match[0]
+      approvalToken = tokenMatch[1]
+    }
   }
   await session.screenshot(`${outDir}/04-approval-pending.png`)
   if (approvalId === null) {
@@ -299,8 +304,8 @@ try {
 
   if (scenario.commandMode === 'restart') {
     // Phase one ends with the approval pending; the orchestrator restarts the Host.
-    writeFileSync(`${outDir}/restart-phase1.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
-    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/restart-phase1.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     session.close()
     process.exit(0)
@@ -334,7 +339,7 @@ try {
     await sleep(2000)
     await session.screenshot(`${outDir}/05-steer-applied.png`)
     writeFileSync(`${outDir}/steer.json`, JSON.stringify({ approvalId, beforeSteer, commands: commandLog }, null, 2))
-    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     const beforeRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
@@ -393,8 +398,8 @@ try {
     const pausedStatus = await session.evaluate('document.body.innerText')
     await session.screenshot(`${outDir}/05-paused.png`)
     // A withdrawn approval cannot be decided any more.
-    await submitCommand(session, '/fusion approve ' + approvalId)
-    commandLog.push({ command: '/fusion approve ' + approvalId + ' (must be refused)' })
+    await submitCommand(session, '/fusion approve ' + approvalId + ' ' + approvalToken)
+    commandLog.push({ command: '/fusion approve ' + approvalId + ' ' + approvalToken + ' (must be refused)' })
     let approveAfterPause = 'unverified'
     try {
       await waitForBody(session, body => body.includes('no pending approval'), 'the refused approve result', 20_000)
@@ -413,6 +418,7 @@ try {
     const afterResume = capturePath === undefined ? 0 : readLineCount(capturePath)
     writeFileSync(`${outDir}/pause.json`, JSON.stringify({
       approvalId,
+      approvalToken,
       beforePause,
       afterResume,
       approveAfterPause,
@@ -420,7 +426,7 @@ try {
       resumedStatus,
       commands: commandLog,
     }, null, 2))
-    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     await session.send('Page.reload', { ignoreCache: false })
@@ -434,13 +440,13 @@ try {
   }
   if (scenario.commandMode === 'deny') {
     // The user denies the governed operation; the marker must never exist.
-    await submitCommand(session, '/fusion deny ' + approvalId)
-    commandLog.push({ command: '/fusion deny ' + approvalId })
+    await submitCommand(session, '/fusion deny ' + approvalId + ' ' + approvalToken)
+    commandLog.push({ command: '/fusion deny ' + approvalId + ' ' + approvalToken })
     await waitForBody(session, body => body.includes('approval denied'), 'the deny control result', 30_000)
     await sleep(3000)
     await session.screenshot(`${outDir}/05-approval-denied.png`)
-    writeFileSync(`${outDir}/deny.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
-    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/deny.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     const capturePath = process.env.FUSION_CAPTURE_PATH
@@ -479,14 +485,14 @@ try {
     await session.screenshot(`${outDir}/06-after-stop-refresh.png`)
     writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
     writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore: afterStop, captureAfter: afterRefresh }, null, 2))
-    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
+    writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     session.close()
     process.exit(0)
   }
   // Settle it as the user, through the same typed control path.
-  await submitCommand(session, '/fusion approve ' + approvalId)
-  commandLog.push({ command: '/fusion approve ' + approvalId })
+  await submitCommand(session, '/fusion approve ' + approvalId + ' ' + approvalToken)
+  commandLog.push({ command: '/fusion approve ' + approvalId + ' ' + approvalToken })
   const decisionBody = await waitForBody(
     session,
     body => /approval allowed once|approval denied|no pending approval|stale|could not/i.test(body),
@@ -520,7 +526,7 @@ try {
   await session.screenshot(`${outDir}/07-after-refresh.png`)
   writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
   writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore, captureAfter }, null, 2))
-  writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, commands: commandLog }, null, 2))
+  writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
   writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
   console.log('capture-before-after-refresh:', captureBefore, captureAfter)
   session.close()

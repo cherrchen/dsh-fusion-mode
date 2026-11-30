@@ -22,15 +22,15 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { zstdDecompressSync } from 'node:zlib'
 import { buildScript, buildDenyScript, buildStopScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, ALLOW_MARKER } from './m6-scenario.mjs'
+import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
-const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual'].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
+const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual', 'lead-approval', 'nonfusion-approval'].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
 const EVIDENCE = join(REPO, 'evidence', 'm7', SCENARIO === 'allow' ? 'e2e-web' : 'e2e-web-' + SCENARIO)
 const HOME = join(tmpdir(), 'fusion-m7-web-' + SCENARIO + '-home-' + String(process.pid))
 const PROFILE = 'fusion-m7-web-' + SCENARIO
-const DATABASE = join(HOME, 'fusion-state.sqlite')
 const DOCUMENTS = join(HOME, 'documents')
 const WORKSPACE = join(DOCUMENTS, 'deepseek-harness', 'default-workspace')
 const failures = []
@@ -123,6 +123,10 @@ function providerRoutes(sessions) {
 const TASK_TEXT_SIMPLE = 'M7-TASK-SIMPLE: answer directly without a Sidekick.'
 const FINAL_TEXT_SIMPLE = 'M7-SIMPLE-FINAL: the Lead completed the task without a Sidekick.'
 const FINAL_TEXT_DENY = 'M6-LEAD-DENY-FINAL: the governed operation was denied; no marker was written.'
+const TASK_TEXT_NONFUSION = 'M7-TASK-NONFUSION: run the governed probe in a standard Session.'
+const FINAL_TEXT_NONFUSION = 'M7-NONFUSION-FINAL: the ordinary Session used the native approval path.'
+const TASK_TEXT_LEAD_APPROVAL = 'M7-TASK-LEAD-APPROVAL: run the governed probe in the Lead itself.'
+const FINAL_TEXT_LEAD_APPROVAL = 'M7-LEAD-APPROVAL-FINAL: the Lead-native approval completed without a Fusion hold.'
 const TASK_TEXT_DUAL_B = 'M7-TASK-DUAL-B: complete the second independent Fusion task.'
 const FINAL_TEXT_DUAL_B = 'M7-DUAL-B-FINAL: the second domain completed independently.'
 
@@ -137,8 +141,28 @@ const overlayPath = join(HOME, 'overlay.yml')
 const scenarioPath = join(HOME, 'scenario.json')
 const logPath = join(HOME, 'web.log')
 const driverPath = join(REPO, 'scripts', 'e2e', 'drive-m7.mjs')
+const leadApprovalScript = [
+  {
+    tool: {
+      name: 'run_code',
+      args: {
+        code: 'const result = await tools.m6_approval_probe({ marker: ' + JSON.stringify(marker) + ", label: 'Lead native approval probe' }); return { result }",
+        description: 'Lead native approval probe',
+      },
+    },
+  },
+  { whenContains: 'M7-TASK-LEAD-APPROVAL', text: FINAL_TEXT_LEAD_APPROVAL },
+]
+const nonfusionScript = [
+  { tool: { name: 'm6_approval_probe', args: { marker: marker, label: 'Non-Fusion native approval probe' } } },
+  { whenContains: 'M7-TASK-NONFUSION', text: FINAL_TEXT_NONFUSION },
+]
 const script = SCENARIO === 'simple'
   ? [{ whenContains: 'M7-TASK-SIMPLE', text: FINAL_TEXT_SIMPLE }]
+  : SCENARIO === 'lead-approval'
+    ? leadApprovalScript
+  : SCENARIO === 'nonfusion-approval'
+    ? nonfusionScript
   : SCENARIO === 'deny'
     ? buildDenyScript(marker)
     : SCENARIO === 'stop'
@@ -149,9 +173,9 @@ const script = SCENARIO === 'simple'
 writeFileSync(scriptPath, JSON.stringify(script, null, 2))
 writeFileSync(scenarioPath, JSON.stringify({
   scenario: SCENARIO,
-  taskText: SCENARIO === 'simple' ? TASK_TEXT_SIMPLE : SCENARIO === 'dual' ? TASK_TEXT : TASK_TEXT,
-  taskProbe: SCENARIO === 'simple' ? 'M7-TASK-SIMPLE' : SCENARIO === 'dual' ? 'M6-TASK-ALLOW' : 'M6-TASK-ALLOW',
-  finalText: SCENARIO === 'simple' ? FINAL_TEXT_SIMPLE : SCENARIO === 'deny' ? FINAL_TEXT_DENY : FINAL_TEXT,
+  taskText: SCENARIO === 'simple' ? TASK_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? TASK_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? TASK_TEXT_NONFUSION : SCENARIO === 'dual' ? TASK_TEXT : TASK_TEXT,
+  taskProbe: SCENARIO === 'simple' ? 'M7-TASK-SIMPLE' : SCENARIO === 'lead-approval' ? 'M7-TASK-LEAD-APPROVAL' : SCENARIO === 'nonfusion-approval' ? 'M7-TASK-NONFUSION' : SCENARIO === 'dual' ? 'M6-TASK-ALLOW' : 'M6-TASK-ALLOW',
+  finalText: SCENARIO === 'simple' ? FINAL_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? FINAL_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? FINAL_TEXT_NONFUSION : SCENARIO === 'deny' ? FINAL_TEXT_DENY : FINAL_TEXT,
   secondTaskText: SCENARIO === 'dual' ? TASK_TEXT_DUAL_B : null,
   secondFinalText: SCENARIO === 'dual' ? FINAL_TEXT_DUAL_B : null,
   markerPath: marker,
@@ -172,7 +196,7 @@ writeFileSync(overlayPath, [
   '    model: mock-lead',
   '- id: agent-preset-registry',
   '  config:',
-  '    default: fusion',
+  '    default: ' + (SCENARIO === 'nonfusion-approval' ? 'standard' : 'fusion'),
   '- id: workspace-controller',
   '  config:',
   '    documentsDirectory: ' + DOCUMENTS,
@@ -199,20 +223,17 @@ writeFileSync(overlayPath, [
   '      fusion-probe:',
   '        sandbox: danger-full-access',
   '        approval: ask',
-  '- id: dsh-fusion-mode-service',
-  '  config:',
-  '    databasePath: ' + DATABASE,
-  '    approvalBridge: hold',
-  '    routing:',
-  '      sidekick:',
-  '        provider: mock',
-  '        model: mock-sidekick',
 ].join('\n') + '\n')
 
 const init = await runDsh(['--profile', PROFILE, '--from-default-profile', 'web', '--dump-config'])
 check(init.code === 0, 'a Web profile can be initialized from the shipped template', 'exit ' + String(init.code))
-const install = await runDsh(['plugin', '--profile', PROFILE, 'add', join(REPO, 'packages', 'bundle')])
-check(install.code === 0, 'the plugin installs through dsh plugin add', 'exit ' + String(install.code))
+const packed = await installPackedPlugin({ profile: PROFILE, home: HOME, evidence: EVIDENCE })
+check(packed.code === 0, 'the packed tarball installs through dsh plugin add', 'exit ' + String(packed.code))
+const installed = installedPluginLocation(HOME, PROFILE, REPO)
+check(installed.real !== null && installed.outsideRepo, 'the installed plugin resolves outside the repository', String(installed.real))
+const patchText = installedPatch(HOME, PROFILE)
+check(patchText.includes('approvalBridge: hold'), 'the installed production patch sets approvalBridge: hold', 'installed cordis.patch.yml')
+check(!patchText.includes('databasePath'), 'the installed production patch sets no test database path', 'installed cordis.patch.yml')
 
 const port = await freePort()
 const cdpPort = await freePort()
@@ -266,6 +287,17 @@ try {
     check(ui.panel !== null && ui.panel?.phase === 'lead-active', 'the simple Lead task reaches a legal Fusion phase', JSON.stringify(ui.panel))
     check(ui.paneCount === 0, 'no Sidekick pane is rendered for a task that needed no delegation', String(ui.paneCount))
     check(ui.rows?.length === 1, 'the simple task created exactly one Session row', JSON.stringify(ui.rows?.map(row => row.key)))
+  } else if (SCENARIO === 'nonfusion-approval') {
+    check(typeof ui.nativeApprovalBody === 'string' && /允许一次|Allow once/u.test(ui.nativeApprovalBody), 'the shipped native approval card is shown for an ordinary Session', String(ui.nativeApprovalBody).slice(0, 300))
+    check(ui.fusionPanelPresent === false, 'no Fusion panel is created for an ordinary Session', String(ui.fusionPanelPresent))
+    check(ui.paneCount === 0, 'no Fusion Sidekick pane is created for an ordinary Session', String(ui.paneCount))
+    check(ui.marker === 'M6-APPROVAL-ALLOWED', 'the ordinary native decision executed the operation exactly once', String(ui.marker))
+    check(ui.rows?.length === 1, 'the ordinary task created exactly one Session row', JSON.stringify(ui.rows?.map(row => row.key)))
+  } else if (SCENARIO === 'lead-approval') {
+    check(typeof ui.nativeApprovalBody === 'string' && /允许一次|Allow once/u.test(ui.nativeApprovalBody), 'the shipped native approval card is shown for the Lead', String(ui.nativeApprovalBody).slice(0, 300))
+    check(ui.panel?.approvals === 0, 'the Lead approval never enters the Fusion-owned queue', JSON.stringify(ui.panel))
+    check(ui.paneCount === 0, 'the Lead approval creates no Sidekick pane', String(ui.paneCount))
+    check(ui.marker === 'M6-APPROVAL-ALLOWED', 'the native decision executed the Lead operation exactly once', String(ui.marker))
   } else {
     check(ui.panelPending !== null && ui.panelPending?.approvals === 1, 'the Lead strip shows the real pending approval', JSON.stringify(ui.panelPending))
     check(typeof ui.panelPending?.approvalId === 'string' && ui.panelPending.approvalId.startsWith('approval_'), 'the strip names the native approval occurrence', String(ui.panelPending?.approvalId))
@@ -290,19 +322,44 @@ try {
     ? readFileSync(capturePath, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
     : []
   check(ui.captureBeforeRefresh === ui.captureAfterRefresh, 'a page refresh issues no model request', String(ui.captureBeforeRefresh) + ' -> ' + String(ui.captureAfterRefresh))
-  check(ui.panelAfterRefresh !== null || SCENARIO === 'stop', 'the projection rebuilds after the refresh', JSON.stringify(ui.panelAfterRefresh))
+  check(ui.panelAfterRefresh !== null || SCENARIO === 'stop' || SCENARIO === 'nonfusion-approval', 'the projection rebuilds after the refresh', JSON.stringify(ui.panelAfterRefresh))
+  if (SCENARIO !== 'simple' && SCENARIO !== 'lead-approval' && SCENARIO !== 'nonfusion-approval') {
+    check(ui.reconnect !== undefined, 'the browser recorded a real transport reconnect', JSON.stringify(ui.reconnect?.panel ?? null))
+    check(ui.reconnect?.captureAfter === ui.reconnect?.captureBefore, 'a real reconnect issues no model request', String(ui.reconnect?.captureBefore) + ' -> ' + String(ui.reconnect?.captureAfter))
+    check(ui.reconnect?.panel?.lead === ui.panelFinal?.lead, 'the reconnected client returns to the same Lead projection', JSON.stringify(ui.reconnect?.panel))
+    check(ui.reconnect?.rows?.length === ui.rowsFinal?.length, 'the reconnected client keeps the same native Session rows', String(ui.reconnect?.rows?.length) + ' / ' + String(ui.rowsFinal?.length))
+    check(ui.handoffCards?.some(card => card.kind === 'delegate'), 'the real conversation renders an independent handoff card', JSON.stringify(ui.handoffCards))
+    check(ui.handoffCardsAfterRefresh?.length === ui.handoffCards?.length, 'the handoff card is rebuilt from the log without duplication', JSON.stringify(ui.handoffCardsAfterRefresh))
+  }
 
   const sessions = readSessions(HOME)
   const routes = providerRoutes(sessions)
-  const domain = readDomain(DATABASE)
+  const domain = readDomain(findFusionDatabase(HOME, PROFILE))
   const collaboration = domain?.collaboration?.[0]
   const sidekicks = routes.filter(route => route.preset === 'fusion-sidekick')
-  check(routes.some(route => route.preset === 'fusion' && route.parent === null), 'the user-visible Lead Session runs the Fusion preset', JSON.stringify(routes))
-  if (SCENARIO === 'simple') {
+  if (SCENARIO === 'nonfusion-approval') {
+    check(routes.every(route => route.preset !== 'fusion'), 'the ordinary Session does not run the Fusion preset', JSON.stringify(routes))
+    check(routes.length === 1, 'the ordinary scenario created exactly one native Session', JSON.stringify(routes))
+  } else {
+    check(routes.some(route => route.preset === 'fusion' && route.parent === null), 'the user-visible Lead Session runs the Fusion preset', JSON.stringify(routes))
+  }
+  if (SCENARIO === 'nonfusion-approval') {
+    check(sidekicks.length === 0, 'the ordinary Session created no Sidekick Session', JSON.stringify(sidekicks))
+    check(domain === null || domain.approvals?.length === 0, 'the ordinary native approval created no Fusion approval row', String(domain?.approvals?.length))
+    check(domain === null || domain.activations?.length === 0, 'the ordinary native approval created no Fusion activation', String(domain?.activations?.length))
+    check(existsSync(marker) && readFileSync(marker, 'utf8').trim() === ALLOW_MARKER, 'the ordinary native approval wrote the marker exactly once', marker)
+    const mainRequests = capture.filter(record => record.purpose === null || record.purpose === undefined)
+    check(mainRequests.length >= 1, 'the ordinary Session issued a real conversational model request', JSON.stringify(capture.map(record => record.purpose)))
+  } else if (SCENARIO === 'simple') {
     check(sidekicks.length === 0, 'the simple task created no Sidekick Session', JSON.stringify(sidekicks))
     const mainRequests = capture.filter(record => record.purpose === null || record.purpose === undefined)
     check(mainRequests.length === 1, 'the simple task issued exactly one conversational model request', JSON.stringify(capture.map(record => record.purpose)))
     check(capture.every(record => record.purpose === null || record.purpose === 'session-title'), 'no Fusion-specific auxiliary model request was created', JSON.stringify(capture.map(record => record.purpose)))
+  } else if (SCENARIO === 'lead-approval') {
+    check(sidekicks.length === 0, 'the Lead-native approval created no Sidekick Session', JSON.stringify(sidekicks))
+    check(domain?.approvals?.length === 0, 'the Lead native approval created no Fusion approval row', String(domain?.approvals?.length))
+    check(domain?.activations?.length === 0, 'the Lead native approval created no Sidekick activation', String(domain?.activations?.length))
+    check(existsSync(marker) && readFileSync(marker, 'utf8').trim() === ALLOW_MARKER, 'the Lead-native approval wrote the marker exactly once', marker)
   } else {
     check(sidekicks.length >= 1, 'a real Sidekick Native Session was created', JSON.stringify(sidekicks))
     const approval = domain?.approvals?.find(row => String(row.approval_id) === ui.panelPending?.approvalId)
@@ -327,7 +384,7 @@ try {
     check(panels.length === 2 && panels[0].lead !== panels[1].lead, 'two independent Fusion Lead Sessions expose independent projections', JSON.stringify(panels))
     check(ui.rowsTwoDomains?.length === 2, 'both Fusion Sessions appear as separate native rows', JSON.stringify(ui.rowsTwoDomains?.map(row => row.key)))
   }
-  writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ url: url.replace(/token=.*/u, 'token=…'), checks: checksRun, failures, ui, routes, capture: capture.length }, null, 2) + '\n')
+  writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ url: url.replace(/token=.*/u, 'token=…'), checks: checksRun, failures, ui, routes, capture: capture.length, packed: tarballSummary(packed), installed: installed.real, database: findFusionDatabase(HOME, PROFILE) }, null, 2) + '\n')
 } finally {
   try { writeFileSync(logPath, hostLog) } catch { /* best effort */ }
   host.kill('SIGTERM')
