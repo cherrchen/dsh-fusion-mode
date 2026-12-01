@@ -54,6 +54,16 @@ export interface EffectDispatch<TPrepared, TValidated> {
    */
   prepare(signal: AbortSignal): Promise<TPrepared>
   /**
+   * Process-local admission fence.
+   *
+   * Checked in the same synchronous block as {@link finalize}, after every
+   * awaitable preparation finished. It is the last place a teardown, a revoked
+   * generation or a durability failure can stop the native side effect without
+   * leaving an ambiguous journal entry.
+   * @returns a refusal reason, or undefined when the effect may be sent.
+   */
+  admit?(): string | undefined
+  /**
    * Re-validate authority and mark the effect sent. Must be synchronous and must
    * not await: it is the last durable step before the native invocation.
    * @param prepared - preparation result.
@@ -111,6 +121,21 @@ export async function dispatchNativeEffect<TPrepared, TValidated>(
     return 'failed'
   }
   if (controller.signal.aborted) return 'cancelled'
+  // The admission fence runs after the last await and before the durable `sent`
+  // marker: once it refuses, the effect was provably never sent, so the journal
+  // records a known failure instead of an unknown outcome.
+  if (dispatch.admit !== undefined) {
+    const denial = dispatch.admit()
+    if (denial !== undefined) {
+      try {
+        await dispatch.failed(denial)
+      } catch {
+        // The refusal itself is the safety property; a failed bookkeeping write
+        // leaves the effect `intended`, which startup recovery fails safely.
+      }
+      return 'refused'
+    }
+  }
   let validated: TValidated | null
   try {
     validated = dispatch.finalize(prepared)

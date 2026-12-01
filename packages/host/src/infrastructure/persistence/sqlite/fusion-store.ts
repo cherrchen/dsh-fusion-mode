@@ -439,6 +439,7 @@ function taskProgressOf(row: Row): TaskProgressRecord {
     note: maybeText(row, 'note'),
     evidenceRefs: json<readonly string[]>(row, 'evidence_refs_json'),
     batchRevision: row.batch_revision === null || row.batch_revision === undefined ? null : Number(row.batch_revision),
+    taskRevision: row.task_revision === null || row.task_revision === undefined ? null : Number(row.task_revision),
     payloadHash: text(row, 'payload_hash'),
     createdAt: text(row, 'created_at'),
   }
@@ -1521,6 +1522,25 @@ export class FusionTransaction {
     })
   }
 
+  /**
+   * Read the occurrence that already carries one native result event.
+   *
+   * A native result event has its own durable identity (Session, Call ID and
+   * result sequence). Finding it before pairing a result with a pending call is
+   * what stops a replayed or late result from completing a *different* call that
+   * happens to reuse the same Call ID.
+   * @param nativeSessionId - Session the result belongs to.
+   * @param nativeCallId - native Call ID the result carries.
+   * @param resultEventSeq - Session sequence of the result event.
+   * @returns the occurrence already settled by this exact result event, if any.
+   */
+  evidenceOfResultEvent(nativeSessionId: string, nativeCallId: string, resultEventSeq: number): ToolEvidenceRecord | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM tool_evidence WHERE lead_session_id = ? AND native_session_id = ? AND native_call_id = ? AND result_event_seq = ? LIMIT 1',
+    ).get(this.leadSessionId, nativeSessionId, nativeCallId, resultEventSeq) as Row | undefined
+    return row === undefined ? undefined : toolEvidenceOf(row)
+  }
+
   /** Read one durable activation-context snapshot by its activation. */
   activationContextOf(activationId: string): ActivationContextRecord | undefined {
     const row = this.database.prepare(
@@ -2121,6 +2141,7 @@ export class FusionTransaction {
       note: orNull(record.note),
       evidence_refs_json: jsonText(record.evidenceRefs),
       batch_revision: record.batchRevision,
+      task_revision: record.taskRevision,
       payload_hash: record.payloadHash,
       created_at: record.createdAt,
     })

@@ -214,9 +214,19 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
     }
   }
 
-  // 7. Decide the recovered phase. No native Agent survives a process restart,
-  //    so a domain that had a Sidekick involved becomes uncertain.
-  const hasUnknown = unknownEffects > 0
+  // 7. Decide the recovered phase from every unresolved fact the domain still
+  //    carries, not only from the effects this pass converted. A domain that was
+  //    already frozen on an unknown native outcome before this start is exactly
+  //    as unresolved as one this pass froze: an `uncertain` effect or activation
+  //    already lost its receipt, and only an explicit user acknowledgement can
+  //    move that decision forward. Counting only this pass's conversions is what
+  //    let a Pause that persisted `uncertain` before exiting be reported as a
+  //    settled cancellation on the next start.
+  // Only an unknown *effect* outcome blocks convergence here, matching the online
+  // rule in `markConverged`: an activation that was withdrawn with its generation
+  // is tracked by the effective-generation check, while a lost native effect
+  // receipt is an objectively unknown result that only the user can acknowledge.
+  const hasUnknown = tx.effectsInState('uncertain').length > 0
   const sidekickPhase = current.phase === 'sidekick-active' || current.phase === 'waiting-approval' || current.phase === 'interrupting'
   let nextPhase: ExecutionPhase = current.phase
   let reasonCode = current.reasonCode
@@ -229,19 +239,29 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
   } else if (current.phase === 'stopping') {
     nextPhase = 'uncertain'
     reasonCode = 'restarted-while-stopping'
-  } else if (current.phase === 'handoff-pending') {
-    nextPhase = 'lead-active'
-    reasonCode = 'recovered-from-handoff-pending'
   } else if (hasUnknown) {
     nextPhase = 'uncertain'
     reasonCode = 'unknown-native-effect'
+  } else if (current.phase === 'handoff-pending') {
+    nextPhase = 'lead-active'
+    reasonCode = 'recovered-from-handoff-pending'
   }
 
   const phaseChanged = nextPhase !== current.phase
   const ownerChanged = (nextPhase === 'lead-active' || nextPhase === 'idle' || nextPhase === 'paused')
     ? String(current.ownerSessionId) !== String(current.leadSessionId)
     : current.ownerSessionId !== null
-  if (!phaseChanged && !ownerChanged && actions.length === 0) {
+  // An unresolved native outcome never becomes a settled cancellation, even when
+  // the control action that requested it is long gone. `cancel-requested` may
+  // only settle when nothing is left to resolve.
+  const nextConvergence: CollaborationRecord['convergence'] = hasUnknown || nextPhase === 'uncertain'
+    ? 'uncertain'
+    : current.convergence === 'cancel-requested' ? 'settled' : current.convergence
+  const nextConvergenceReason = hasUnknown
+    ? 'unknown native outcomes remain unresolved; they were not replayed'
+    : nextPhase === 'uncertain' ? reasonCode : current.convergenceReason
+  const convergenceChanged = nextConvergence !== current.convergence || nextConvergenceReason !== current.convergenceReason
+  if (!phaseChanged && !ownerChanged && !convergenceChanged && actions.length === 0) {
     return {
       detail: nextPhase === 'uncertain' || nextPhase === 'stopped'
         ? { leadSessionId: current.leadSessionId, previousPhase: current.phase, nextPhase, actions }
@@ -261,16 +281,13 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
   // Recovery observes the domain after a real restart: a frozen domain never
   // claims its native work converged, and a recovered Lead never claims a
   // cancellation it did not observe.
-  const nextConvergence: CollaborationRecord['convergence'] = nextPhase === 'uncertain'
-    ? 'uncertain'
-    : current.convergence === 'cancel-requested' ? 'settled' : current.convergence
   const next: CollaborationRecord = {
     ...current,
     phase: nextPhase,
     ownerSessionId: owner,
     reasonCode,
     convergence: nextConvergence,
-    convergenceReason: nextPhase === 'uncertain' ? reasonCode : current.convergenceReason,
+    convergenceReason: nextConvergenceReason,
     epoch: bumpEpoch ? current.epoch + 1 : current.epoch,
     pendingHandoffId: null,
     seq: current.seq + 1,

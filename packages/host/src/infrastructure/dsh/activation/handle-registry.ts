@@ -176,6 +176,23 @@ export class ActivationHandleRegistry {
     return true
   }
 
+  /**
+   * Abort every registered attempt without releasing it.
+   *
+   * Plugin teardown calls this before {@link clear}: an activation whose native
+   * receipt has not arrived yet is still an in-flight attempt, and releasing its
+   * handle alone would leave the native call free to publish after the plugin
+   * scope is gone. Aborting first makes every awaited preparation and every
+   * cancellable native call observe the withdrawal, and a late receipt is then
+   * handled by the existing late-disposer path.
+   * @returns the activations that were live when the abort began.
+   */
+  abortAll(): readonly ActivationHandle[] {
+    const entries = [...this.handles.values()].filter(entry => !entry.released)
+    for (const entry of entries) entry.controller.abort(new Error('the plugin is unloading'))
+    return entries
+  }
+
   /** Release every handle without aborting (host teardown). */
   async clear(): Promise<void> {
     const ids = [...this.handles.keys()]

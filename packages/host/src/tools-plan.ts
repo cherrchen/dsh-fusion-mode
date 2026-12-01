@@ -310,16 +310,29 @@ function batchAcceptTool(service: DshFusionModeService, declaredRole: FusionRole
   })
 }
 
+/** One Lead-owned task acceptance nested in the global acceptance tool. */
+const TASK_ACCEPTANCE_INPUT = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', required: true, description: 'Lead-assigned plan task that is already implemented.' },
+    verdict: { type: 'string', required: true, enum: ['pass', 'fail'], description: 'Verdict for this task only.' },
+    criteriaResults: { type: 'array', required: true, items: CRITERION_RESULT_INPUT, description: "One result per criterion of this task's content." },
+    note: { type: 'string', description: 'Short note retained with the task conclusion.' },
+  },
+} as const
+
 /** The Lead-only global acceptance tool. */
 function globalAcceptTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_GLOBAL_ACCEPT_TOOL,
-    description: 'Record the formal whole-task acceptance conclusion after every necessary batch is accepted. It verifies the plan revision, the task states and the criteria results; a batch-level pass never implies a global pass.',
+    description: 'Record the formal whole-task acceptance conclusion after every necessary batch is accepted. It verifies the plan revision, the task states and the criteria results; a batch-level pass never implies a global pass. Tasks the Lead implemented itself are accepted here through taskAcceptances, with their own criteria and evidence.',
     parameters: {
       planRevision: { type: 'integer', description: 'Current plan revision; required when the user task has a plan.' },
       verdict: { type: 'string', required: true, enum: ['pass', 'fail'], description: 'Overall verdict for the user task.' },
       criteriaResults: { type: 'array', required: true, items: CRITERION_RESULT_INPUT, description: 'One result per global criterion.' },
       summary: { type: 'string', description: 'Delivery summary retained with the conclusion.' },
+      taskAcceptances: { type: 'array', items: TASK_ACCEPTANCE_INPUT, description: 'Formal acceptances of the Lead-owned implemented tasks; each binds that task content, its criteria and attributable raw evidence.' },
     },
     output: {
       schema: {
@@ -343,6 +356,14 @@ function globalAcceptTool(service: DshFusionModeService, declaredRole: FusionRol
         verdict: args.verdict,
         criteriaResults: args.criteriaResults.map(toCriterionResult),
         ...args.summary === undefined ? {} : { summary: args.summary },
+        ...args.taskAcceptances === undefined ? {} : {
+          taskAcceptances: args.taskAcceptances.map(entry => ({
+            taskId: entry.taskId,
+            verdict: entry.verdict,
+            criteriaResults: entry.criteriaResults.map(toCriterionResult),
+            ...entry.note === undefined ? {} : { note: entry.note },
+          })),
+        },
       }
       const operationKey = deriveOperationKey({
         kind: 'global-accept',

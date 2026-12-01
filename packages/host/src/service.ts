@@ -23,6 +23,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { isAbsolute, sep } from 'node:path'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -106,6 +107,7 @@ import {
   type ToolEvidenceQueryOutput,
   type ToolEvidenceSearchInput,
   type ToolEvidenceSearchOutput,
+  normalizeTokenUsage,
 } from '@dsh-fusion-mode/contracts'
 import { fusionArchiveActivityOf } from './archive-admission.ts'
 import { FusionCoordinator } from './coordinator.ts'
@@ -142,7 +144,7 @@ import { normalizeEvidenceEvent } from './evidence/index.ts'
 import { FusionModeError } from './errors.ts'
 import { FUSION_PROJECTION_RECORD, appendFusionHandoff, appendFusionProjection, registerFusionProjection } from './projection.ts'
 import { hashPayload } from './domain/identity.ts'
-import { isFrozenPhase } from './domain/execution.ts'
+import { fusionExecutionDenial } from './domain/admission.ts'
 import {
   DEFAULT_FALLBACK_CONFIG,
   HandoffOscillationDetector,
@@ -573,6 +575,27 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private readonly statsObservedSignatures = new Map<string, string>()
   /** Bounded post-unarchive republish timers of this service instance. */
   private readonly archiveRepublishTimers = new Set<ReturnType<typeof setTimeout>>()
+  /**
+   * Process-local teardown fence.
+   *
+   * Set synchronously by the first disposer to run when the plugin fiber unwinds,
+   * before any awaitable cleanup. Once set, no new native effect is published and
+   * no Fusion business tool is admitted: the plugin scope that owns the durable
+   * authority is going away, so an effect published afterwards would belong to a
+   * Host that can no longer revoke or account for it.
+   */
+  private tearingDown = false
+  /**
+   * Domains whose durable control transition could not be written.
+   *
+   * A failed durable Stop, Pause, steering correction or isolation write leaves
+   * SQLite still describing the previous, executable state. This process-local
+   * record withdraws business execution for that domain regardless: the durable
+   * rows are the authority across restarts, but a process that could not write
+   * the withdrawal must not keep accepting work. Entries are never cleared on a
+   * database recovery; only a restart re-reads durable state.
+   */
+  private readonly runtimeRevoked = new Map<string, string>()
 
   private readonly sidekickPreset: string | null
 
@@ -631,6 +654,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
       })
       const opened = database
       this.ctx.effect(() => async () => {
+        // The teardown fence already aborted every live attempt; release their
+        // handles here, while the store is still open, so a disposer that records
+        // its outcome still can.
         await this.handles.clear()
         opened.close()
       }, 'fusion-mode.database')
@@ -666,6 +692,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.ctx.effect(() => () => {
       this.disposeHeldApprovals()
     }, 'fusion-mode.held-approvals')
+    // Registered after every other effect, so plugin teardown disposes it first:
+    // admission is withdrawn and every in-flight native attempt is aborted
+    // synchronously before any held approval is settled or any handle is
+    // released. Nothing awaits here on purpose — a disposer that awaited could let
+    // a queued dispatch reach its final synchronous block. The handles are only
+    // aborted here, not released: the database effect still awaits their release
+    // before it closes the store.
+    this.ctx.effect(() => () => {
+      this.tearingDown = true
+      this.handles.abortAll()
+    }, 'fusion-mode.teardown-fence')
   }
 
   /** The single DSH release this composition started under. */
@@ -683,6 +720,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.failures.push(message)
     if (this.failures.length > 50) this.failures.shift()
     this.ctx.logger.warn(message)
+  }
+
+  /**
+   * The process-local admission fence for one native effect.
+   * @returns a refusal reason while the plugin is unloading, otherwise undefined.
+   */
+  private teardownDenial(): string | undefined {
+    return this.tearingDown ? 'the Fusion plugin is unloading; the native effect is not published' : undefined
   }
 
   /** The durable coordinator, or null when storage is unavailable. */
@@ -986,6 +1031,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // activation end delivered synchronously by cancel() is observed.
       this.trackConvergence(coordinator, leadSessionId, outcome.liveActivations, leadAgent?.status === 'running')
     }
+    if (outcome === null || (!outcome.persisted && !outcome.alreadyStopped)) {
+      // SQLite still describes a domain that may execute. The durable Stop did not
+      // happen, so it is never reported as saved; what the process can still do is
+      // refuse to act on that stale authority until a restart re-reads it.
+      this.revokeDomainRuntime(leadSessionId, outcome === null ? (this.storage.reason ?? 'storage unavailable') : (outcome.failure ?? 'the durable Stop could not be persisted'))
+    }
     this.withdrawDomainRuntime(leadSessionId, leadAgent)
     if (outcome?.persisted === true && !outcome.alreadyStopped) this.convergeIfIdle(leadSessionId)
     this.publishProjection(leadSessionId)
@@ -1022,6 +1073,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (outcome.persisted && !outcome.alreadyPaused) {
       this.clearDomainNudges(leadSessionId)
       this.convergeControl(leadSessionId, outcome.liveActivations)
+    } else if (!outcome.persisted && !outcome.alreadyPaused && !outcome.stopped) {
+      // The durable Pause did not happen, so the old generation would keep its
+      // durable eligibility. Withdraw the run-time authority anyway; the failure
+      // is reported as a failure, never as a durable pause.
+      this.revokeDomainRuntime(leadSessionId, outcome.failure ?? 'the durable Pause could not be persisted')
     }
     this.publishProjection(leadSessionId)
     return { persisted: outcome.persisted, alreadyPaused: outcome.alreadyPaused, stopped: outcome.stopped, failure: outcome.failure }
@@ -1820,6 +1876,45 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * Withdraw one domain's execution authority in this process after a durable
+   * control transition failed to persist.
+   *
+   * The durable rows keep describing the old state, so every durable check still
+   * says "allowed". The process-local record is what closes admission until a
+   * restart re-reads durable truth and startup recovery reports the real
+   * uncertainty. Native work is cancelled, held approvals are settled as
+   * cancelled, staged handoffs are dropped and nudge state is cleared; no Stop
+   * latch, Pause latch or settled convergence is ever written here.
+   * @param leadSessionId - domain whose withdrawal could not be persisted.
+   * @param reason - real failure, recorded for diagnostics and the refusal.
+   */
+  private revokeDomainRuntime(leadSessionId: string, reason: string): void {
+    if (!this.runtimeRevoked.has(leadSessionId)) this.runtimeRevoked.set(leadSessionId, reason)
+    this.settleDomainApprovals(leadSessionId, 'cancelled')
+    this.clearDomainNudges(leadSessionId)
+    this.withdrawDomainRuntime(leadSessionId, this.ctx.get('agents')?.get(sessionIdOf(leadSessionId)))
+    this.note('fusion mode: withdrew the execution authority of domain ' + leadSessionId + ' at run time: ' + reason)
+  }
+
+  /**
+   * Whether a domain lost its run-time execution authority.
+   * @param leadSessionId - domain to inspect.
+   * @returns the refusal reason, or undefined when the domain is intact.
+   */
+  private runtimeRevocationDenial(leadSessionId: string | undefined): string | undefined {
+    if (leadSessionId === undefined) return undefined
+    if (this.tearingDown) return 'the Fusion plugin is unloading; execution authority was withdrawn'
+    const reason = this.runtimeRevoked.get(leadSessionId)
+    if (reason !== undefined) {
+      return 'the execution authority of this collaboration domain was withdrawn at run time because a durable transition failed (' + reason + '); restart the host to re-read durable state'
+    }
+    if (this.archiveWithdrawn.has(leadSessionId)) {
+      return 'this archived Session had its execution withdrawn because its durable pause could not be persisted; restore and resume it explicitly'
+    }
+    return undefined
+  }
+
+  /**
    * List the approvals this service is holding for one domain.
    * @param leadSessionId - the domain to read.
    * @returns pending approvals in creation order.
@@ -1840,6 +1935,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
   decideApproval(leadSessionId: string, approvalId: string, observationToken: string, decision: 'allow-once' | 'deny'): boolean {
     const heldApproval = this.held.get(approvalId)
     if (heldApproval === undefined || heldApproval.record.leadSessionId !== leadSessionId) return false
+    // A decision for a domain whose run-time authority was withdrawn would act on
+    // stale durable eligibility.
+    if (this.runtimeRevocationDenial(leadSessionId) !== undefined) return false
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return false
     const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
@@ -2338,12 +2436,21 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const sidekickSessionId = boundSidekick === undefined ? null : String(boundSidekick.nativeSessionId)
     const sidekickActivity = sidekickSessionId === null ? null : this.activityOf(sidekickSessionId, this.pendingApprovals(leadSessionId))
     const plan = this.planSummaryOf(snapshot)
+    // Legal actions are computed per action from the durable authority the Host
+    // itself re-checks on execution, not from one shared "is frozen" guess.
+    // A paused domain is deliberately not treated as frozen: Pause is a
+    // reversible user state whose only legal next control action is Resume, and
+    // a brand-new domain (convergence `idle`) can be paused even though no
+    // cancellation has ever been requested.
     const legalActions: FusionLegalAction[] = ['status']
     if (!control.stopRequested) {
       legalActions.push('stop')
-      if (!isFrozenPhase(control.phase) && (collaboration.stopRequested === false)) {
-        if (control.convergence === 'settled' && !control.pauseRequested) legalActions.push('pause')
-        if (control.pauseRequested && control.convergence === 'settled') legalActions.push('resume')
+      const unusable = control.phase === 'uncertain' || control.phase === 'stopping' || control.phase === 'stopped'
+      if (!unusable) {
+        if (!control.pauseRequested) legalActions.push('pause')
+        // Resume starts a new generation, so it waits until the withdrawn one
+        // really converged; a cancellation still in flight is not resumable.
+        else if (control.convergence === 'settled') legalActions.push('resume')
       }
     }
     if (control.approvals.some(approval => approval.decidable && approval.observationToken !== null)) legalActions.push('approve', 'deny')
@@ -2641,17 +2748,18 @@ export default class DshFusionModeService extends Service implements FusionModeR
       const values = read?.values as Record<string, unknown> | undefined
       if (values === undefined) continue
       const stats = isPlainRecord(values.sessionStats) ? values.sessionStats : null
-      const usage = isPlainRecord(values.tokenUsage) ? values.tokenUsage : null
-      const usageTotals = usage !== null && isPlainRecord(usage.totals) ? usage.totals : null
+      // The public wire view is flat totals; the live face holds the projection
+      // state. One shared normalization keeps the historical fold and the client
+      // live view reading the same counters the same way.
+      const usageTotals = normalizeTokenUsage(values.tokenUsage)
       // The rc.5 modelSelection projection state is { lastUsed, pending }; the
-      // wire view carries { lastUsed, next }. Only a real selection names the
-      // model a request used, so an empty state contributes nothing.
-      const selection = isPlainRecord(values.modelSelection)
-        ? [values.modelSelection.lastUsed, values.modelSelection.next]
-          .find(candidate => isPlainRecord(candidate)) ?? null
+      // wire view carries { lastUsed, next }. Only lastUsed names a model a
+      // request actually used: next/pending is configuration, never execution.
+      const lastUsed = isPlainRecord(values.modelSelection) && isPlainRecord(values.modelSelection.lastUsed)
+        ? values.modelSelection.lastUsed
         : null
-      if (selection !== null && typeof selection.model === 'string') {
-        models.add((typeof selection.provider === 'string' ? selection.provider + '/' : '') + selection.model)
+      if (lastUsed !== null && typeof lastUsed.model === 'string') {
+        models.add((typeof lastUsed.provider === 'string' ? lastUsed.provider + '/' : '') + lastUsed.model)
       }
       let contributed = false
       if (stats !== null) {
@@ -2664,10 +2772,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
         contributed = true
       }
       if (usageTotals !== null) {
-        fold('inputTokens', countOf(usageTotals.uncachedInputTokens))
-        fold('outputTokens', countOf(usageTotals.outputTokens))
-        fold('cacheReadTokens', countOf(usageTotals.cacheReadTokens))
-        fold('cacheWriteTokens', countOf(usageTotals.cacheWriteTokens))
+        fold('inputTokens', usageTotals.uncachedInputTokens)
+        fold('outputTokens', usageTotals.outputTokens)
+        fold('cacheReadTokens', usageTotals.cacheReadTokens)
+        fold('cacheWriteTokens', usageTotals.cacheWriteTokens)
         withTokens += 1
         contributed = true
       }
@@ -2804,6 +2912,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.nudgeSections.delete(sessionId)
       this.pendingNudges.delete(sessionId)
       this.pendingStartPrompts.delete(sessionId)
+      // Fusion-derived content of a Session whose Agent is gone is no longer used
+      // by any live generation; do not keep it resident.
+      this.turnSeqOf.delete(sessionId)
+      this.closingText.delete(sessionId)
+      this.pendingAsks.delete(sessionId)
       if (sessionId === lead) {
         // The Lead turn is over, but its dispose is not evidence that a
         // Sidekick Activation ended. Keep every Sidekick activation in the
@@ -2867,6 +2980,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
         // The Lead keeps the native approval mechanism: only a real Sidekick
         // binding enters the Fusion hold path.
         if (binding.role !== 'sidekick') return next()
+        // A domain that lost its run-time authority cannot accept an approval:
+        // the durable rows still describe the old generation, and holding a
+        // request would let the stale generation drive a governed operation.
+        const revoked = this.runtimeRevocationDenial(String(binding.leadSessionId))
+        if (revoked !== undefined) {
+          this.note('fusion mode: refused a Sidekick approval whose domain lost its run-time authority: ' + revoked)
+          return Promise.resolve('unavailable')
+        }
         const eligibility = this.coordinatorImpl?.evaluateApprovalRequest(sessionId)
         if (eligibility === undefined || !eligibility.allowed) {
           this.note('fusion mode: refused a Sidekick approval outside its legal generation: ' + String(eligibility?.reason ?? 'the collaboration state is unavailable'))
@@ -2877,6 +2998,25 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
   }
 
+  /**
+   * Whether one native Session is a real Fusion role of this Host.
+   *
+   * The trusted header preset is the first signal; a presetless composition (a
+   * test or a host-composed profile) is recognized through its durable role
+   * binding. Neither grants execution authority — this only decides whether
+   * Fusion-derived content may be retained.
+   * @param sessionId - native Session identity.
+   * @param session - Session header.
+   * @returns whether this Session belongs to the Fusion collaboration surface.
+   */
+  private isFusionSession(
+    sessionId: string,
+    session: { readonly header: { readonly agentPreset?: string; readonly parentSession?: unknown } },
+  ): boolean {
+    if (session.header.agentPreset === FUSION_MODE_ID || session.header.agentPreset === FUSION_SIDEKICK_MODE_ID) return true
+    return this.coordinatorImpl?.bindingOf(sessionId) !== undefined
+  }
+
   /** Handle one durable session event: turn boundaries, user input and PTC evidence. */
   private onSessionEvent(
     sessionId: string,
@@ -2884,7 +3024,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
     event: { readonly type: string; readonly seq: number; readonly data: unknown },
   ): void {
     if (event.type === 'turn/start') {
-      this.turnSeqOf.set(sessionId, event.seq)
+      // The plugin subscribes to every native Session, but a Fusion-only derived
+      // cache must only ever hold a Session this Host really recognized as a
+      // Fusion role. An ordinary conversation's turn sequence is not Fusion data.
+      if (this.isFusionSession(sessionId, session)) this.turnSeqOf.set(sessionId, event.seq)
       this.publishProjectionForSession(sessionId)
       if (session.header.agentPreset === FUSION_MODE_ID && session.header.parentSession === undefined && this.coordinatorImpl !== null) {
         this.coordinatorImpl.leadTurnStarted(brandAs<'NativeSessionId'>(sessionId))
@@ -2930,9 +3073,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
           return
         }
         const actualText = userTextOf(event.data)
+        // Diagnostics keep controlled facts only: the source, the length and the
+        // refusal classification. The message text itself stays in the native
+        // conversation log and never reaches a plugin log or the error list.
         this.note('fusion mode: refused a direct user message to a Sidekick Session (source=' + String(source)
-          + ' expected=' + String(expected?.length ?? 'none') + ' actual=' + String(actualText.length)
-          + ' head=' + actualText.slice(0, 60).replaceAll('\n', ' '))
+          + ' expected=' + String(expected?.length ?? 'none') + ' actual=' + String(actualText.length))
         // Cancel synchronously inside the append observer. The direct message is
         // already committed to the log, and the pinned public contract has no
         // pre-append veto. Retire the Session as a tainted executor so a later
@@ -2972,8 +3117,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
       return
     }
     if (event.type === 'assistant/message') {
-      const text = assistantTextOf(event.data)
-      if (text.length > 0) this.closingText.set(sessionId, text)
+      // Only a Sidekick's closing text is ever consumed (as the closing report of
+      // a resumed activation). Keeping an ordinary Session's assistant text here
+      // retained unrelated conversation content in Fusion memory for no purpose.
+      if (this.coordinatorImpl?.bindingOf(sessionId)?.role === 'sidekick') {
+        const text = assistantTextOf(event.data)
+        if (text.length > 0) this.closingText.set(sessionId, text)
+      }
       return
     }
     if (event.type === 'approval/asked') {
@@ -3190,37 +3340,41 @@ export default class DshFusionModeService extends Service implements FusionModeR
       }
       coordinator.noteUserInput(observation)
     } catch (error) {
-      this.note('fusion mode: could not record user input: ' + String(error))
+      // The user asked to correct the running work and the durable transaction
+      // failed. Falling through would let the old generation keep executing on
+      // stale authority, so the domain loses its run-time admission instead.
+      this.revokeDomainRuntime(String(observation.leadSessionId), 'the steering correction could not be recorded: ' + String(error))
     }
   }
 
-  /** Decide whether a tool call of this Agent must be refused before execution. */
+  /**
+   * Decide whether a tool call of this Agent must be refused before execution.
+   *
+   * The decision itself lives in {@link fusionExecutionDenial}; this method only
+   * gathers the trusted native header, the process-local revocation state and the
+   * durable authority the coordinator reports.
+   * @param agent - native Agent about to run a tool.
+   * @returns one refusal reason, or undefined when the call may proceed.
+   */
   private executionDenial(agent: Agent): string | undefined {
     const sessionId = String(agent.session.id)
-    const preset = agent.session.header.agentPreset
-    if (this.turnLatch.has(sessionId)) {
-      return 'this turn already handed off; the host withdrew its execution authority'
-    }
     const coordinator = this.coordinatorImpl
     const domainOfSession = coordinator?.evidenceLeadOf(sessionId)
-    if (domainOfSession !== undefined && this.frozen.has(String(domainOfSession))) {
-      return 'an unknown native effect could not be persisted for this collaboration domain; it is frozen until the host is restarted'
-    }
-    if (coordinator === null) {
-      if (preset === FUSION_MODE_ID || preset === FUSION_SIDEKICK_MODE_ID) {
-        return 'the Fusion collaboration state database is unavailable; business operations are disabled'
-      }
-      return undefined
-    }
-    const binding = coordinator.bindingOf(sessionId)
-    if (binding === undefined) {
-      if (preset === FUSION_SIDEKICK_MODE_ID) {
-        return 'this Sidekick Session has no durable activation binding'
-      }
-      return undefined
-    }
-    const decision = coordinator.evaluateExecution(sessionId)
-    return decision.allowed ? undefined : decision.reason ?? 'this Session may not execute a business tool'
+    return fusionExecutionDenial({
+      preset: agent.session.header.agentPreset,
+      storageAvailable: coordinator !== null,
+      local: {
+        turnWithdrawn: this.turnLatch.has(sessionId),
+        domainFrozen: (domainOfSession !== undefined && this.frozen.has(String(domainOfSession)))
+          || this.runtimeRevocationDenial(domainOfSession === undefined ? undefined : String(domainOfSession)) !== undefined,
+        tearingDown: this.tearingDown,
+      },
+      durable: coordinator === null
+        ? { bound: false, decision: undefined }
+        : coordinator.bindingOf(sessionId) === undefined
+          ? { bound: false, decision: undefined }
+          : { bound: true, decision: coordinator.evaluateExecution(sessionId) },
+    })
   }
 
   /** Bind one freshly created or resumed Agent to its durable role identity. */
@@ -3553,6 +3707,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         }
         return { subagents, params }
       },
+      admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
       finalize: () => coordinator.markStartSentSync(plan.activationId),
       invoke: async (validated, prepared, publication: EffectPublication) => {
         publication.markPublished()
@@ -3628,6 +3783,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         })
         return { agents, message, route: plan.route }
       },
+      admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
       finalize: () => coordinator.markResumeSentSync(plan.activationId),
       invoke: async (_validated, prepared, publication: EffectPublication) => {
         publication.markPublished()
@@ -3812,6 +3968,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         })
         return { lead, message }
       },
+      admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
       finalize: () => coordinator.markResumeDeliverySentSync(plan.effectId),
       invoke: (_validated, prepared, publication: EffectPublication) => {
         publication.markPublished()
@@ -3820,6 +3977,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       },
       accepted: async (receipt) => {
         await coordinator.resumeDeliveryDelivered({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, receipt: receipt.id })
+        // A delivered Resume is a real control handoff back to the Lead. It gets
+        // the same deduplicated card publication every other delivered handoff
+        // uses; publishing a card is presentation only and never re-runs the
+        // trusted delivery.
+        this.publishHandoff(String(plan.leadSessionId), String(plan.handoffId))
       },
       failed: async (reason) => {
         await coordinator.resumeDeliveryFailed({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, reason })
@@ -3872,6 +4034,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         })
         return { lead, message }
       },
+      admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
       finalize: () => coordinator.markReportSentSync(plan.effectId),
       invoke: (_validated, prepared, publication: EffectPublication) => {
         publication.markPublished()
@@ -3964,7 +4127,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       epoch,
       callId,
       nativeTurn: ask.nativeTurn,
+      // The fingerprint binds the operation the user is actually looking at: the
+      // arguments alone cannot distinguish the same relative command run in two
+      // different working directories.
       operation: operation.canonical,
+      operationTarget: operation.summary,
     })
     const record: ApprovalRequestMetadata = {
       leadSessionId: brandAs<'LeadSessionId'>(leadSessionId),
@@ -4070,12 +4237,36 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 }
 
+/** One labeled fact of the native operation a user is being asked to authorize. */
+export interface OperationFact {
+  /** Short field name the user can scan, such as `Workdir`. */
+  readonly label: string
+  /** Bounded, redacted value of that field. */
+  readonly value: string
+}
+
 /** Bounded operation facts resolved from one native tool-call event. */
 export interface OperationFacts {
   /** Canonical arguments used only inside the operation fingerprint. */
   readonly canonical: string
-  /** Bounded, redacted user-facing description of the operation. */
+  /** Rendered operation facts, one `label: value` line each, in display order. */
   readonly summary: string
+  /**
+   * The same facts as structured fields. The approval surface renders these
+   * separately from the asker's justification, and a tool whose real target
+   * cannot be established yields no facts at all instead of a summary.
+   */
+  readonly facts: readonly OperationFact[]
+}
+
+/** Native operation semantics of one tool: what the user is really authorizing. */
+interface OperationContext {
+  /** Immutable Session header directory (the original project). */
+  readonly sessionCwd: string | undefined
+  /** Events of the asking Session, used to resolve the effective directory. */
+  readonly events: readonly OperationEventView[]
+  /** Sequence of the ask; a later directory change is not this operation's target. */
+  readonly askSeq: number
 }
 
 /** One committed Session event the operation-facts resolver reads. */
@@ -4126,33 +4317,135 @@ function redactOperation(value: unknown, depth = 0): unknown {
   if (!isPlainRecord(value)) return value
   const out: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value).slice(0, 16)) {
+    // Credentials stay out of the card, and the asker's own justification is
+    // model text shown separately from the operation facts, never merged into them.
     out[key] = /token|secret|password|credential|authorization|api[-_]?key|env/iu.test(key)
       ? '[redacted]'
-      : redactOperation(entry, depth + 1)
+      : /^(justification|description)$/iu.test(key)
+        ? '[model-provided text shown separately]'
+        : redactOperation(entry, depth + 1)
   }
   return out
 }
 
-/** Compose one bounded operation summary from the native call arguments. */
-function summarizeOperation(toolName: string, argumentsValue: unknown): string {
-  const redacted = redactOperation(argumentsValue)
-  const parts: string[] = [toolName]
-  if (isPlainRecord(redacted)) {
-    for (const key of ['description', 'command', 'path', 'file_path', 'url', 'query', 'pattern', 'sandbox_permissions'] as const) {
-      const value = redacted[key]
-      if (typeof value === 'string' && value.length > 0) parts.push(key + ': ' + value)
-    }
-    if (parts.length === 1) {
-      const text = JSON.stringify(redacted)
-      if (text.length > 0 && text !== '{}') parts.push(text)
-      else parts.push('(no arguments)')
-    }
-  } else if (typeof redacted === 'string') {
-    parts.push(redacted)
-  } else {
-    parts.push(JSON.stringify(redacted))
+/**
+ * Resolve the effective working directory of one Session at one event sequence.
+ *
+ * The immutable Session header keeps the original project directory, while
+ * `working-directory/change` records every committed transition. A directory
+ * change that happened after the ask does not describe the authorization the user
+ * is looking at.
+ * @param context - session directory facts and the ask position.
+ * @returns the effective directory, or undefined when none is recorded.
+ */
+function effectiveCwdOf(context: OperationContext): string | undefined {
+  let cwd = context.sessionCwd
+  for (const event of context.events) {
+    if (event.seq > context.askSeq) break
+    if (event.type !== 'working-directory/change') continue
+    const data = event.data as { readonly cwd?: unknown }
+    if (typeof data.cwd === 'string' && data.cwd.length > 0) cwd = data.cwd
   }
-  return parts.join(' | ').slice(0, 1000)
+  return cwd
+}
+
+/**
+ * Resolve a bash `workdir` exactly as the native tool does before executing.
+ *
+ * The model may omit `workdir` entirely, in which case the real target is the
+ * Session's effective directory, and a relative `workdir` is resolved against
+ * it. An unresolved target is never replaced by a plausible-looking path.
+ * @param modelWorkdir - `workdir` argument the model sent, when any.
+ * @param sessionCwd - effective Session directory, when known.
+ * @returns the absolute target directory, or undefined when it cannot be proven.
+ */
+function resolveOperationWorkdir(modelWorkdir: unknown, sessionCwd: string | undefined): string | undefined {
+  const target = modelWorkdir === undefined || modelWorkdir === null
+    ? sessionCwd
+    : typeof modelWorkdir !== 'string' || modelWorkdir.length === 0
+      ? undefined
+      : sessionCwd !== undefined && !isAbsolute(modelWorkdir) ? sessionCwd + sep + modelWorkdir : modelWorkdir
+  // A target the card cannot state absolutely is not a target the user can
+  // verify; the request is refused instead of shown with a plausible-looking path.
+  return target !== undefined && isAbsolute(target) ? target : undefined
+}
+
+/** Append the sandbox permission scope of an escalating operation, when it has one. */
+function pushSandboxScope(facts: OperationFact[], value: Record<string, unknown>, subject: string): void {
+  const requested = value.sandbox_permissions
+  if (typeof requested !== 'string' || requested.length === 0) return
+  facts.push({ label: 'Sandbox scope', value: 'requests ' + requested + ' for this ' + subject + ' (in addition to the standing policy)' })
+}
+
+/**
+ * Render one fact value on a single line.
+ *
+ * The approval surface renders one fact per line, so a multi-line program or
+ * command keeps its exact content with escaped newlines instead of being split
+ * into facts that no longer belong to their label.
+ * @param value - bounded fact value.
+ * @returns the same content with line breaks escaped.
+ */
+function oneLineFact(value: string): string {
+  return value.replaceAll('\n', '\\n')
+}
+
+/**
+ * Compose the real operation facts of one native tool call.
+ *
+ * Each shipped tool is described by its own execution semantics rather than by a
+ * fixed key list: a bash command's target is its command *and* its effective
+ * working directory, while a `run_code` escalation authorizes a whole program
+ * and must show that program. The asker's free-form justification is deliberately
+ * absent here — it is model text, and the approval surface shows it separately.
+ * @param toolName - native tool name.
+ * @param argumentsValue - parsed call arguments.
+ * @param context - session directory facts and ask position.
+ * @returns the ordered operation facts, or null when the real target is unprovable.
+ */
+function describeOperation(toolName: string, argumentsValue: unknown, context: OperationContext): OperationFact[] | null {
+  if (!isPlainRecord(argumentsValue)) {
+    if (typeof argumentsValue === 'string' && argumentsValue.length > 0) {
+      return [{ label: 'Operation', value: boundedText(redactSecretText(argumentsValue), 700) }]
+    }
+    return null
+  }
+  const value = argumentsValue
+  const facts: OperationFact[] = []
+  if (toolName === 'bash') {
+    const command = value.command
+    if (typeof command !== 'string' || command.trim().length === 0) return null
+    facts.push({ label: 'Command', value: boundedText(redactSecretText(command), 700) })
+    const workdir = resolveOperationWorkdir(value.workdir, effectiveCwdOf(context))
+    if (workdir === undefined) return null
+    facts.push({ label: 'Workdir', value: boundedText(redactSecretText(workdir), 300) })
+    if (value.run_in_background === true) facts.push({ label: 'Execution', value: 'background job; the command outlives this turn' })
+    if (typeof value.timeoutMs === 'number' && Number.isFinite(value.timeoutMs)) {
+      facts.push({ label: 'Timeout', value: String(value.timeoutMs) + ' ms' })
+    }
+    pushSandboxScope(facts, value, 'command')
+    return facts
+  }
+  if (toolName === 'run_code') {
+    const code = value.code
+    if (typeof code !== 'string' || code.trim().length === 0) return null
+    const description = value.description
+    facts.push({ label: 'Program', value: boundedText(code, 900) })
+    if (typeof description === 'string' && description.trim().length > 0) {
+      facts.push({ label: 'Program label', value: boundedText(description.trim(), 200) })
+    }
+    if (typeof value.timeoutMs === 'number' && Number.isFinite(value.timeoutMs)) {
+      facts.push({ label: 'Timeout', value: String(value.timeoutMs) + ' ms' })
+    }
+    pushSandboxScope(facts, value, 'program')
+    return facts
+  }
+  const redacted = redactOperation(value)
+  const rendered = isPlainRecord(redacted) ? JSON.stringify(redacted) : String(redacted)
+  return [
+    { label: 'Tool', value: toolName },
+    { label: 'Arguments', value: boundedText(redacted === null ? '{}' : rendered, 700) },
+  ]
 }
 
 /**
@@ -4175,11 +4468,11 @@ function summarizeOperation(toolName: string, argumentsValue: unknown): string {
  * @returns the canonical arguments and bounded summary, or null.
  */
 function operationFactsOf(
-  session: { readonly ownEvents: () => readonly OperationEventView[] },
+  session: { readonly ownEvents: () => readonly OperationEventView[], readonly header: { readonly cwd?: string } },
   ask: NativeAsk,
   toolName: string,
 ): OperationFacts | null {
-  return resolveOperationFacts(session.ownEvents(), ask, toolName)
+  return resolveOperationFacts(session.ownEvents(), ask, toolName, session.header.cwd)
 }
 
 /**
@@ -4196,6 +4489,7 @@ export function resolveOperationFacts(
   events: readonly OperationEventView[],
   ask: OperationAskView,
   toolName: string,
+  sessionCwd?: string,
 ): OperationFacts | null {
   if (ask.callId === null) return null
   const turnStart = nativeTurnStart(events, ask)
@@ -4204,9 +4498,13 @@ export function resolveOperationFacts(
   if (candidates.length !== 1) return null
   const parsed = parseOperationArguments(candidates[0])
   if (parsed === null) return null
+  const facts = describeOperation(toolName, parsed.value, { sessionCwd, events, askSeq: ask.seq })
+  if (facts === null || facts.length === 0) return null
+  const rendered = facts.map(fact => ({ label: fact.label, value: oneLineFact(fact.value) }))
   return {
     canonical: parsed.canonical,
-    summary: summarizeOperation(toolName, parsed.value),
+    summary: rendered.map(fact => fact.label + ': ' + fact.value).join('\n').slice(0, 2400),
+    facts: rendered,
   }
 }
 

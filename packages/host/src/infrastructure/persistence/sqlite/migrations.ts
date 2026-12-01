@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 10
+export const FUSION_SCHEMA_VERSION = 11
 
 /** One schema migration step. */
 export interface Migration {
@@ -753,6 +753,20 @@ function applyV10(db: DatabaseSync): void {
   `)
 }
 
+/**
+ * Record the original result of one task-progress operation.
+ *
+ * The operation journal already made the write idempotent, but a replay rebuilt
+ * its return value from the *current* task head: a late retry of an old
+ * transition reported whatever a later operation produced. The task revision the
+ * transition itself produced is the missing immutable fact. Historical rows stay
+ * NULL, which means their original value cannot be proven; a replay of such a
+ * row reports the current head and never invents a revision.
+ */
+function applyV11(db: DatabaseSync): void {
+  db.exec('ALTER TABLE task_progress ADD COLUMN task_revision INTEGER;')
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
@@ -765,6 +779,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 8, description: 'per-domain routing preference', apply: applyV8 },
   { version: 9, description: 'approval operation facts', apply: applyV9 },
   { version: 10, description: 'deployment-level model defaults', apply: applyV10 },
+  { version: 11, description: 'original task-progress result for exact operation replay', apply: applyV11 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

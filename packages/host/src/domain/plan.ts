@@ -158,6 +158,28 @@ export function sameTaskContent(current: PlanTaskRecord, next: PlanTaskContent):
 }
 
 /**
+ * Whether one stored plan task still carries the content an immutable batch
+ * snapshot froze.
+ *
+ * Acceptance binds the work a batch actually implemented, not the task identity:
+ * a task revised after the snapshot (same `taskId`, different content) was never
+ * implemented by that batch and must not inherit its pass. Status and progress
+ * are deliberately excluded — only the judged content identity matters, so an
+ * unrelated plan edit never invalidates an old valid snapshot.
+ * @param record - current plan task.
+ * @param snapshot - immutable batch task snapshot.
+ * @returns whether the current content is exactly the frozen content.
+ */
+export function taskContentMatchesSnapshot(record: PlanTaskRecord, snapshot: { readonly title: string; readonly description: string; readonly assignee: string; readonly dependsOn: readonly string[]; readonly criteria: readonly unknown[] }): boolean {
+  return record.title === snapshot.title &&
+    record.description === snapshot.description &&
+    record.assignee === snapshot.assignee &&
+    record.dependsOn.length === snapshot.dependsOn.length &&
+    record.dependsOn.every((dependency, index) => String(dependency) === snapshot.dependsOn[index]) &&
+    JSON.stringify(record.criteria) === JSON.stringify(snapshot.criteria)
+}
+
+/**
  * Whether one stored task may keep its status when a revision keeps it.
  * @param status - current status.
  * @returns whether the status survives a content update.

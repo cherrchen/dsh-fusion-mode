@@ -44,6 +44,7 @@ import {
   MINIMAL_BATCH_CRITERION_ID,
   MINIMAL_GLOBAL_CRITERION_ID,
   type AcceptanceRecord,
+  type CollabTaskAcceptanceInput,
   type ApprovalRequestMetadata,
   type ControlCommandRecord,
   type RecoveryCaseRecord,
@@ -161,6 +162,7 @@ import {
   renderBatchBrief,
   sameTaskContent,
   snapshotsOf,
+  taskContentMatchesSnapshot,
   taskStatusSurvivesRevision,
 } from './domain/plan.ts'
 import { assembleActivationContext } from './application/context-assembly.ts'
@@ -1695,9 +1697,14 @@ export class FusionCoordinator {
       if (replay.payloadHash !== request.payloadHash) {
         throw new FusionModeError('CONFLICT', 'the same native operation was submitted with a different plan payload')
       }
-      const plan = tx.plan(replay.planId)
-      if (plan === undefined) throw new FusionModeError('INVALID_STATE', 'the recorded plan revision no longer exists')
-      return this.planSetOutcomeOf(tx, plan)
+      // The original result is the immutable revision record, not the plan head:
+      // a later revision must never be reported as what this operation produced.
+      return {
+        planId: replay.planId,
+        revision: replay.revision,
+        status: replay.status,
+        taskIds: replay.tasks.map(task => task.taskId),
+      }
     }
     const userTaskId = collaboration.activeUserTaskId
     if (userTaskId === null) throw new FusionModeError('INVALID_STATE', 'there is no active user task to plan')
@@ -1831,9 +1838,14 @@ export class FusionCoordinator {
       if (replay.payloadHash !== request.payloadHash) {
         throw new FusionModeError('CONFLICT', 'the same native operation was submitted with a different batch payload')
       }
-      const batch = tx.batch(String(replay.batchId))
-      if (batch === undefined) throw new FusionModeError('INVALID_STATE', 'the recorded batch revision no longer exists')
-      return { batchId: String(batch.batchId), revision: batch.revision, status: batch.status, taskIds: batch.taskIds.map(String) }
+      // The batch revision record is the immutable result of this operation: a
+      // later revision or a delegate must never rewrite what the definition returned.
+      return {
+        batchId: String(replay.batchId),
+        revision: replay.revision,
+        status: 'planned',
+        taskIds: replay.tasks.map(task => task.taskId),
+      }
     }
     const userTaskId = collaboration.activeUserTaskId
     if (userTaskId === null) throw new FusionModeError('INVALID_STATE', 'there is no active user task for this batch')
@@ -1842,6 +1854,23 @@ export class FusionCoordinator {
     const input = request.input
     if (input.planRevision !== plan.revision) {
       throw new FusionModeError('STALE_REVISION', 'the plan is at revision ' + String(plan.revision) + ', not ' + String(input.planRevision) + '; define the batch against the current plan')
+    }
+    // The batch under revision is resolved and validated before occupancy:
+    // revising a planned batch keeps (or reshapes) its own member set, so its own
+    // current members are not an "other open batch" conflict. The exclusion is
+    // limited to this verified identity — a task held by any other open batch is
+    // still refused.
+    const previous = input.batchId === undefined ? undefined : tx.batch(input.batchId)
+    if (input.batchId !== undefined && previous === undefined) throw new FusionModeError('INVALID_ARGUMENT', 'batch ' + String(input.batchId) + ' does not exist in this collaboration domain')
+    if (previous !== undefined) {
+      if (String(previous.userTaskId) !== String(userTaskId)) throw new FusionModeError('NOT_AUTHORIZED', 'that batch belongs to another user task')
+      if (input.expectedBatchRevision === undefined) throw new FusionModeError('STALE_REVISION', 'revising a batch requires expectedBatchRevision ' + String(previous.revision))
+      if (input.expectedBatchRevision !== previous.revision) {
+        throw new FusionModeError('STALE_REVISION', 'the batch is at revision ' + String(previous.revision) + ', not ' + String(input.expectedBatchRevision))
+      }
+      if (previous.status !== 'planned') {
+        throw new FusionModeError('INVALID_STATE', 'batch ' + String(previous.batchId) + ' is ' + previous.status + '; only a batch that has not been delegated may be revised')
+      }
     }
     const taskIds = [...new Set(input.taskIds.map(taskId => taskId.trim()).filter(taskId => taskId.length > 0))]
     if (taskIds.length === 0) throw new FusionModeError('INVALID_ARGUMENT', 'a batch needs at least one plan task')
@@ -1856,7 +1885,9 @@ export class FusionCoordinator {
         throw new FusionModeError('INVALID_STATE', 'task ' + taskId + ' is ' + task.status + ' and cannot start a new batch')
       }
       if (task.assignee === 'lead') throw new FusionModeError('INVALID_ARGUMENT', 'task ' + taskId + ' is assigned to the Lead; a batch is executed by a Sidekick')
-      if (this.taskInOpenBatch(tx, task.planTaskId)) throw new FusionModeError('INVALID_STATE', 'task ' + taskId + ' already belongs to an open batch')
+      if (this.taskInOpenBatch(tx, task.planTaskId, previous === undefined ? undefined : String(previous.batchId))) {
+        throw new FusionModeError('INVALID_STATE', 'task ' + taskId + ' already belongs to an open batch')
+      }
     }
     for (const task of tasks) {
       for (const dependency of task.dependsOn) {
@@ -1873,18 +1904,6 @@ export class FusionCoordinator {
     const objective = (input.objective?.trim() ?? '') === '' ? plan.objective : (input.objective?.trim() ?? plan.objective)
     const constraints = input.constraints === undefined ? plan.constraints : [...new Set(input.constraints.map(constraint => constraint.trim()).filter(constraint => constraint.length > 0))]
     const stamp = this.nowIso()
-    const previous = input.batchId === undefined ? undefined : tx.batch(input.batchId)
-    if (input.batchId !== undefined && previous === undefined) throw new FusionModeError('INVALID_ARGUMENT', 'batch ' + String(input.batchId) + ' does not exist in this collaboration domain')
-    if (previous !== undefined) {
-      if (String(previous.userTaskId) !== String(userTaskId)) throw new FusionModeError('NOT_AUTHORIZED', 'that batch belongs to another user task')
-      if (input.expectedBatchRevision === undefined) throw new FusionModeError('STALE_REVISION', 'revising a batch requires expectedBatchRevision ' + String(previous.revision))
-      if (input.expectedBatchRevision !== previous.revision) {
-        throw new FusionModeError('STALE_REVISION', 'the batch is at revision ' + String(previous.revision) + ', not ' + String(input.expectedBatchRevision))
-      }
-      if (previous.status !== 'planned') {
-        throw new FusionModeError('INVALID_STATE', 'batch ' + String(previous.batchId) + ' is ' + previous.status + '; only a batch that has not been delegated may be revised')
-      }
-    }
     const reason = input.reason?.trim() ?? ''
     const snapshotTasks = snapshotsOf(tasks)
     if (previous === undefined) {
@@ -1931,6 +1950,11 @@ export class FusionCoordinator {
     const nextRevision = previous.revision + 1
     tx.updateBatchContract({
       ...previous,
+      // The current row and its immutable revision record must name one source
+      // plan revision. Keeping the previous value here made delegation, audit and
+      // acceptance read different plan versions for the same batch revision.
+      planId: plan.planId,
+      planRevision: plan.revision,
       revision: nextRevision,
       objective,
       constraints,
@@ -1969,12 +1993,17 @@ export class FusionCoordinator {
       if (replay.payloadHash !== request.payloadHash) {
         throw new FusionModeError('CONFLICT', 'the same native operation was submitted with a different progress payload')
       }
-      const replayPlan = tx.plan(replay.planId)
-      const replayTask = replayPlan === undefined ? undefined : tx.planTask(replay.planId, String(replay.planTaskId))
+      // The recorded transition owns its result. A legacy row (written before the
+      // original revision was persisted) cannot prove its value, so replay falls
+      // back to the current head instead of inventing one.
+      const replayPlan = replay.taskRevision === null ? tx.plan(replay.planId) : undefined
+      const replayTask = replayPlan === undefined || replay.taskRevision !== null
+        ? undefined
+        : tx.planTask(replay.planId, String(replay.planTaskId))
       return {
         taskId: String(replay.planTaskId),
         status: replay.toStatus,
-        revision: replayTask === undefined ? 1 : replayTask.revision,
+        revision: replay.taskRevision ?? (replayTask === undefined ? 1 : replayTask.revision),
         ...(replay.batchId === null ? {} : { batchId: String(replay.batchId) }),
       }
     }
@@ -2026,6 +2055,9 @@ export class FusionCoordinator {
       note: note.length === 0 ? null : note,
       evidenceRefs: evidenceRefs.map(ref => mintRef(scope, ref)),
       batchRevision: request.input.expectedBatchRevision ?? (batchId === null ? null : tx.batch(String(batchId))?.revision ?? null),
+      // The immutable original result: a replay of this operation returns exactly
+      // the task revision this transition produced, never a later head.
+      taskRevision: nextRevision,
       payloadHash: request.payloadHash,
       createdAt: stamp,
     })
@@ -3282,6 +3314,15 @@ export class FusionCoordinator {
       if (record.status !== 'implemented' && record.status !== 'accepted') {
         throw new FusionModeError('INVALID_STATE', 'task ' + taskId + ' is ' + record.status + '; a batch cannot be accepted before its work is implemented')
       }
+      // The batch evaluated the frozen snapshot. A task whose content changed
+      // after that freeze was never implemented or re-verified by this batch, so
+      // writing `accepted` onto the new content would grant an unearned state.
+      if (!taskContentMatchesSnapshot(record, entry.snapshot)) {
+        throw new FusionModeError(
+          'INVALID_STATE',
+          'task ' + taskId + ' was revised after batch ' + String(batch.batchId) + ' froze its snapshot; this acceptance judged the frozen content and cannot accept the current content. Define a new batch for the revised task.',
+        )
+      }
       for (const dependency of entry.snapshot.dependsOn) {
         const inBatch = snapshots.some(other => String(other.planTaskId) === dependency)
         if (inBatch) continue
@@ -3529,8 +3570,11 @@ export class FusionCoordinator {
       if (outcome !== null) this.refresh(lead)
       return outcome
     } catch (error) {
+      // A persistence failure is not "this input was not a steering": the caller
+      // must withdraw the domain's run-time execution authority instead of falling
+      // through to a different interpretation of the user's words.
       this.logger?.error('fusion mode: a steering correction could not be recorded: ' + String(error))
-      return null
+      throw error
     }
   }
 
@@ -4049,6 +4093,21 @@ export class FusionCoordinator {
         reason: 'an activation of the withdrawn generation is still effective; Resume is refused',
       }
     }
+    // Defensive authority re-check. Resume starts a new execution generation, so
+    // no unresolved native fact of the withdrawn one may remain. The durable
+    // facts are read again here instead of trusting the convergence flag: a
+    // startup pass, a stale status or a failed persistence could each have left
+    // that flag more optimistic than the real journal.
+    const unresolved = tx.effectsInState('sent').length + tx.effectsInState('uncertain').length
+    if (unresolved > 0) {
+      return {
+        resumed: false,
+        replayed: false,
+        stopped: false,
+        authority: executionAuthorityOf(collaboration),
+        reason: 'unknown native outcomes of the withdrawn generation remain unresolved (' + String(unresolved) + '); confirm the recovery case before resuming',
+      }
+    }
     this.journalControl(tx, 'resume', control, stamp)
     const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
     const next: CollaborationRecord = {
@@ -4371,8 +4430,22 @@ export class FusionCoordinator {
     const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
     // Confirming a case authorizes the user's own acknowledgement of the facts.
     // It does NOT prove that an unknown native effect converged, so the domain
-    // keeps its honest `uncertain` convergence while unknown effects remain.
-    const unknown = tx.effectsInState('uncertain').length + tx.activations().filter(activation => activation.state === 'uncertain').length
+    // keeps its honest `uncertain` convergence while unknown facts remain; what
+    // changes is that those facts are now *acknowledged*, which is what lets a
+    // later legal generation settle without silently erasing them. Converting
+    // them here is also what keeps a second restart from re-freezing the domain
+    // and opening a duplicate case for an occurrence the user already resolved.
+    const unknownEffects = [...tx.effectsInState('uncertain')]
+    for (const effect of unknownEffects) {
+      tx.updateEffect(effect.effectId, 'acknowledged', effect.nativeReceipt, 'the user acknowledged an unknown native outcome; it is not proven converged', stamp)
+    }
+    // Acknowledging an effect settles the decision, not the native fact. An
+    // Activation frozen at restart is an unresolved native fact of its own (it
+    // was started and never reported its end), and the user cannot prove it
+    // either, so the two sets are counted separately and neither may be
+    // dropped: an activation-only case must stay honestly uncertain.
+    const unknownActivations = tx.activations().filter(activation => activation.state === 'uncertain').length
+    const unknown = unknownEffects.length + unknownActivations
     const convergence: CollaborationRecord['convergence'] = unknown > 0 ? 'uncertain' : 'settled'
     const next: CollaborationRecord = {
       ...collaboration,
@@ -4385,7 +4458,7 @@ export class FusionCoordinator {
       convergenceReason: unknown > 0 ? 'user acknowledged an unknown native outcome; it is not proven converged' : null,
       reasonCode: unknown > 0 ? 'user-accepted-unknown-effects' : null,
     }
-    this.recordEvent(tx, next, 'recovery.confirmed', request.actor.sessionId, null, { caseId: record.caseId, unknownEffects: unknown })
+    this.recordEvent(tx, next, 'recovery.confirmed', request.actor.sessionId, null, { caseId: record.caseId, unknownEffects: unknownEffects.length, unknownActivations })
     return { confirmed: true, replayed: false, reason: null }
   }
 
@@ -4597,24 +4670,53 @@ export class FusionCoordinator {
     await this.queue.run(request.leadSessionId, () => {
       this.store.transaction(request.leadSessionId, (tx) => {
         const occurrence = request.occurrence
+        // 1. A result event is identified by its own durable (Session, Call ID,
+        //    result sequence) triple. Replaying or re-delivering a result that is
+        //    already recorded must never complete another pending call, so the
+        //    deduplication happens before any pairing.
+        if (request.phase === 'result' && occurrence.resultEventSeq !== null) {
+          const alreadySettled = tx.evidenceOfResultEvent(occurrence.nativeSessionId, occurrence.nativeCallId, occurrence.resultEventSeq)
+          if (alreadySettled !== undefined) return
+        }
         const pending = request.phase === 'result' ? tx.pendingEvidenceOf(occurrence.nativeSessionId, occurrence.nativeCallId) : undefined
-        const occurrenceSeq = pending === undefined ? occurrence.occurrenceSeq : pending.occurrenceSeq
-        const binding = pending === undefined ? tx.bindingBySession(brandAs<'NativeSessionId'>(occurrence.nativeSessionId)) : undefined
-        const toolName = occurrence.toolName.length > 0 ? occurrence.toolName : pending?.toolName ?? 'unknown-tool'
-        const attribution = pending === undefined
-          ? {
-              role: binding === undefined ? null : binding.role,
-              userTaskId: binding === undefined ? null : binding.userTaskId,
-              batchId: binding === undefined ? null : binding.batchId,
-              activationId: binding === undefined ? null : binding.activationId,
-              originKnown: binding !== undefined,
-            }
+        // 2. A result cannot belong to a call that happens after it. When the only
+        //    pending occurrence starts later than this result event, the two are
+        //    different facts and must not be paired.
+        const paired = pending !== undefined
+          && (pending.callEventSeq === null || occurrence.resultEventSeq === null || pending.callEventSeq <= occurrence.resultEventSeq)
+          ? pending
+          : undefined
+        const occurrenceSeq = paired === undefined ? occurrence.occurrenceSeq : paired.occurrenceSeq
+        const toolName = occurrence.toolName.length > 0 ? occurrence.toolName : paired?.toolName ?? 'unknown-tool'
+        // 3. A call event is attributed by the binding that was live when the call
+        //    happened; a late result continues the attribution its call was
+        //    recorded under. An *unmatched result* keeps an honest unknown
+        //    attribution — reading the domain's current binding there would
+        //    attribute a historical native event to whatever batch happens to be
+        //    open when the result arrives.
+        const callBinding = request.phase === 'call' ? tx.bindingBySession(brandAs<'NativeSessionId'>(occurrence.nativeSessionId)) : undefined
+        const attribution = paired === undefined
+          ? request.phase === 'call' && callBinding !== undefined
+            ? {
+                role: callBinding.role,
+                userTaskId: callBinding.userTaskId,
+                batchId: callBinding.batchId,
+                activationId: callBinding.activationId,
+                originKnown: true,
+              }
+            : {
+                role: null,
+                userTaskId: null,
+                batchId: null,
+                activationId: null,
+                originKnown: false,
+              }
           : {
-              role: pending.sourceRole,
-              userTaskId: pending.userTaskId,
-              batchId: pending.batchId,
-              activationId: pending.activationId,
-              originKnown: pending.originKnown,
+              role: paired.sourceRole,
+              userTaskId: paired.userTaskId,
+              batchId: paired.batchId,
+              activationId: paired.activationId,
+              originKnown: paired.originKnown,
             }
         const stamp = this.nowIso()
         const record: ToolEvidenceRecord = {
@@ -4625,12 +4727,12 @@ export class FusionCoordinator {
           rootCallId: occurrence.rootCallId,
           parentCallId: occurrence.parentCallId,
           subCallId: occurrence.subCallId,
-          callEventSeq: pending === undefined ? occurrence.callEventSeq : pending.callEventSeq,
+          callEventSeq: paired === undefined ? occurrence.callEventSeq : paired.callEventSeq,
           resultEventSeq: occurrence.resultEventSeq,
           occurrenceSeq,
           toolName,
           category: occurrence.category,
-          argumentsJson: pending?.argumentsJson ?? occurrence.argumentsJson,
+          argumentsJson: paired?.argumentsJson ?? occurrence.argumentsJson,
           resultJson: occurrence.resultJson,
           errorText: occurrence.errorText,
           resultStatus: occurrence.resultStatus,
@@ -4642,7 +4744,7 @@ export class FusionCoordinator {
           batchId: attribution.batchId,
           activationId: attribution.activationId,
           originKnown: attribution.originKnown,
-          createdAt: pending?.createdAt ?? stamp,
+          createdAt: paired?.createdAt ?? stamp,
           updatedAt: stamp,
         }
         if (request.phase === 'call') tx.insertToolEvidence(record)
@@ -4991,9 +5093,26 @@ export class FusionCoordinator {
       }
       const open = tx.batches().filter(batch => batch.planId === plan.planId && isOpenBatch(batch.status))
       if (open.length > 0) throw new FusionModeError('INVALID_STATE', 'batches are still open: ' + open.map(batch => String(batch.batchId)).join(', '))
+      // The Lead's own share of the plan is accepted here, in the same structured
+      // transaction as the global conclusion: a formal verdict bound to the task
+      // content the Lead implemented, never a direct status write and never a
+      // batch pass. A Lead-assigned task has no Sidekick batch, so this is the
+      // only legal acceptance path for it.
+      if (input.taskAcceptances !== undefined && input.taskAcceptances.length > 0) {
+        this.applyLeadTaskAcceptancesTx(tx, collaboration, binding, plan, plan.revision, input.taskAcceptances, request, this.nowIso())
+      }
       const tasks = tx.planTasksOf(plan.planId)
       const unfinished = tasks.filter(task => !isTerminalPlanTaskStatus(task.status))
-      if (unfinished.length > 0) throw new FusionModeError('INVALID_STATE', 'plan tasks are not finished: ' + unfinished.map(task => String(task.planTaskId) + ' (' + task.status + ')').join(', '))
+      if (unfinished.length > 0) {
+        const leadPending = unfinished.filter(task => task.assignee === 'lead' && task.status === 'implemented').map(task => String(task.planTaskId))
+        if (leadPending.length > 0) {
+          throw new FusionModeError(
+            'INVALID_STATE',
+            'Lead-owned tasks ' + leadPending.join(', ') + ' are implemented but not accepted; submit their structured acceptance through taskAcceptances',
+          )
+        }
+        throw new FusionModeError('INVALID_STATE', 'plan tasks are not finished: ' + unfinished.map(task => String(task.planTaskId) + ' (' + task.status + ')').join(', '))
+      }
       if (plan.criteria.length === 0) throw new FusionModeError('INVALID_STATE', 'the plan has no global exit criteria to verify')
       criteria = plan.criteria
       planRevision = plan.revision
@@ -5038,6 +5157,124 @@ export class FusionCoordinator {
       userTaskId: String(userTaskId), acceptanceId, planRevision, summary: summary.length === 0 ? null : summary.slice(0, 500),
     })
     return { userTaskId: String(userTaskId), status: 'accepted', verdict: 'pass', acceptanceId, failedCriteria: [], unverifiedCriteria: [] }
+  }
+
+  /**
+   * Apply the Lead's own task acceptances inside the global acceptance transaction.
+   *
+   * Each submission is a formal verdict over one Lead-assigned task that is
+   * currently `implemented`: the task content is pinned by the plan revision the
+   * caller judged, the criteria are the task's own frozen conditions, and the
+   * evidence must be attributable Lead work of this domain. A Sidekick-assigned
+   * task, an unknown task, a duplicate submission or a task that is not yet
+   * implemented is refused, so this can never become a general status write.
+   * @param tx - domain transaction.
+   * @param collaboration - aggregate observed inside the transaction.
+   * @param binding - Lead binding that submitted the decision.
+   * @param plan - plan the tasks belong to.
+   * @param planRevision - plan revision the caller judged.
+   * @param submissions - Lead task acceptances.
+   * @param request - the enclosing global acceptance request.
+   * @param stamp - transaction timestamp.
+   */
+  private applyLeadTaskAcceptancesTx(
+    tx: FusionTransaction,
+    collaboration: CollaborationRecord,
+    binding: RoleBindingRecord,
+    plan: GlobalPlanRecord,
+    planRevision: number,
+    submissions: readonly CollabTaskAcceptanceInput[],
+    request: GlobalAcceptRequest,
+    stamp: string,
+  ): void {
+    const seen = new Set<string>()
+    for (const submission of submissions) {
+      const taskId = submission.taskId.trim()
+      if (taskId.length === 0) throw new FusionModeError('INVALID_ARGUMENT', 'a task acceptance needs a taskId')
+      if (seen.has(taskId)) throw new FusionModeError('INVALID_ARGUMENT', 'task ' + taskId + ' was accepted twice in one global acceptance')
+      seen.add(taskId)
+      const task = tx.planTask(plan.planId, taskId)
+      if (task === undefined) throw new FusionModeError('INVALID_ARGUMENT', 'task ' + taskId + ' does not belong to the current plan')
+      if (task.assignee !== 'lead') {
+        throw new FusionModeError('NOT_AUTHORIZED', 'task ' + taskId + ' is not assigned to the Lead; Sidekick work is accepted through its batch')
+      }
+      if (task.status === 'accepted') throw new FusionModeError('INVALID_STATE', 'task ' + taskId + ' is already accepted')
+      if (task.status !== 'implemented') {
+        throw new FusionModeError('INVALID_STATE', 'task ' + taskId + ' is ' + task.status + '; only an implemented Lead task can be accepted')
+      }
+      const evaluation = evaluateCriteria(task.criteria, submission.criteriaResults, submission.verdict, 'task ' + taskId)
+      this.assertLeadTaskEvidence(tx, collaboration, task, evaluation.records, submission.verdict)
+      const note = submission.note?.trim() ?? ''
+      const acceptanceId = this.generateId('accept')
+      tx.insertAcceptance({
+        leadSessionId: collaboration.leadSessionId,
+        acceptanceId,
+        kind: 'task',
+        userTaskId: task.userTaskId,
+        batchId: null,
+        planId: plan.planId,
+        planRevision,
+        batchRevision: null,
+        revision: planRevision,
+        verdict: submission.verdict,
+        criteria: evaluation.records,
+        note: note.length === 0 ? null : note,
+        summary: null,
+        // The enclosing operation identity is unique per native call; the task
+        // suffix keeps each task conclusion its own idempotent key.
+        operationKey: brandAs<'OperationKey'>(String(request.operationKey) + '#task#' + taskId),
+        payloadHash: hashPayload({ planRevision, taskId, submission }),
+        sourceSessionId: binding.nativeSessionId,
+        createdAt: stamp,
+      })
+      if (submission.verdict === 'fail') {
+        this.appendAudit(tx, 'task.acceptance-failed', binding.nativeSessionId, null, {
+          planTaskId: taskId, acceptanceId, failedCriteria: evaluation.failed, unverifiedCriteria: evaluation.unverified,
+        })
+        continue
+      }
+      tx.updatePlanTaskStatus(plan.planId, taskId, 'accepted', task.revision + 1, stamp)
+      this.appendAudit(tx, 'task.accepted', binding.nativeSessionId, null, { planTaskId: taskId, acceptanceId, planRevision })
+    }
+  }
+
+  /**
+   * Refuse Lead-task acceptance evidence that cannot support the conclusion.
+   * @param tx - domain transaction.
+   * @param collaboration - aggregate observed inside the transaction.
+   * @param task - Lead-assigned experimental task being accepted.
+   * @param records - per-criterion conclusions.
+   * @param verdict - overall task verdict.
+   */
+  private assertLeadTaskEvidence(
+    tx: FusionTransaction,
+    collaboration: CollaborationRecord,
+    task: PlanTaskRecord,
+    records: readonly CriterionResultRecord[],
+    verdict: 'pass' | 'fail',
+  ): void {
+    const scope = this.scopeOf(collaboration)
+    const userTask = tx.userTask(String(task.userTaskId))
+    const taskStart = userTask?.createdAt ?? null
+    for (const result of records) {
+      for (const ref of result.evidenceRefs) {
+        const authorized = authorizeRef(ref, 'ev', scope)
+        const evidence = tx.toolEvidenceByRefs([authorized.rawId])[0]
+        if (evidence === undefined) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' does not exist in this collaboration domain')
+        if (evidence.category !== 'work') throw new FusionModeError('INVALID_ARGUMENT', 'evidence ' + ref + ' is a control call, not raw work evidence')
+        if (!evidence.originKnown) throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' has no provable task attribution')
+        const attributed = String(evidence.userTaskId ?? '') === String(task.userTaskId) ||
+          (evidence.sourceRole === 'lead' && String(evidence.nativeSessionId) === String(collaboration.leadSessionId) &&
+            (taskStart === null || evidence.createdAt >= taskStart))
+        if (!attributed) throw new FusionModeError('NOT_AUTHORIZED', 'evidence ' + ref + ' belongs to another user task')
+        if (verdict === 'pass' && result.result === 'pass') {
+          if (evidence.resultStatus !== 'success') throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' is ' + evidence.resultStatus + ', not a successful tool result')
+          if (evidence.completeness === 'unavailable' || evidence.completeness === 'pruned') {
+            throw new FusionModeError('EVIDENCE_UNAVAILABLE', 'evidence ' + ref + ' is ' + evidence.completeness + ' and cannot prove a pass')
+          }
+        }
+      }
+    }
   }
 
   /** Project one replayed global acceptance. */
@@ -5161,9 +5398,17 @@ export class FusionCoordinator {
   }
 
   /** Whether one plan task already belongs to an open batch. */
-  private taskInOpenBatch(tx: FusionTransaction, planTaskId: PlanTaskId): boolean {
+  /**
+   * Whether a plan task is held by an open batch other than one verified batch.
+   * @param tx - domain transaction.
+   * @param planTaskId - plan task to test.
+   * @param excludeBatchId - a batch whose own membership is being revised.
+   * @returns whether another open batch holds the task.
+   */
+  private taskInOpenBatch(tx: FusionTransaction, planTaskId: PlanTaskId, excludeBatchId?: string): boolean {
     for (const batch of tx.batches()) {
       if (!isOpenBatch(batch.status)) continue
+      if (excludeBatchId !== undefined && String(batch.batchId) === excludeBatchId) continue
       if (tx.batchTasks(String(batch.batchId)).some(entry => String(entry.planTaskId) === String(planTaskId))) return true
     }
     return false
