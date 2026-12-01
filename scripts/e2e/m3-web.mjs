@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -195,18 +196,31 @@ for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get p
   check(!hostLog.includes(warning), `the host composition activates without "${warning}"`, warning === 'did not activate' ? '' : hostLog.slice(0, 200))
 }
 
+const browsers = createRunContext({ label: 'm3-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
+browsers.trackChild(host, 'web-host')
+let browser = null
 try {
-  await new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [join(REPO, 'scripts', 'e2e', 'drive-m3.mjs'), url, EVIDENCE, scenarioPath], {
-      cwd: REPO,
-      stdio: 'inherit',
-      env: { ...process.env, FUSION_CAPTURE_PATH: capturePath },
-    })
-    drive.on('exit', code => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error(`client drive exited ${code}`))))
+  browser = await browsers.launchBrowser('drive')
+  const drive = await runChildProcess(browsers, {
+    label: 'client-drive',
+    command: process.execPath,
+    args: [join(REPO, 'scripts', 'e2e', 'drive-m3.mjs'), url, EVIDENCE, scenarioPath],
+    cwd: REPO,
+    env: { FUSION_CAPTURE_PATH: capturePath, ...browsers.envForBrowser(browser) },
+    timeoutMs: 30 * 60 * 1000,
   })
+  if (drive.code !== 0) throw new Error('client drive exited ' + String(drive.code))
 } finally {
+  if (browser !== null) {
+    const report = await browser.dispose()
+    const failure = describeCleanupFailure(report, 'drive')
+    if (failure !== null) check(false, failure)
+  }
   host.kill('SIGTERM')
   await new Promise(resolveExit => host.on('exit', resolveExit))
+  const run = await browsers.shutdown()
+  if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
 }
 writeFileSync(logPath, hostLog)
 
@@ -277,7 +291,7 @@ try {
 
 // Client extension and refresh behavior.
 const consoleLog = existsSync(join(EVIDENCE, 'console.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'console.json'), 'utf8')) : { lines: [] }
-check(consoleLog.lines.some(line => line.includes('[dsh-fusion-mode] client module loaded')), "the plugin's client module executes in the browser graph")
+check(consoleLog.lines.some(line => line.includes('[dsh-fusion-mode] workspace services ready')), "the plugin's client module executes in the browser graph")
 for (const shot of ['01-client-loaded.png', '02-fusion-mode-selected.png', '03-batch-one.png', '04-batch-two.png', '05-after-refresh.png']) {
   check(existsSync(join(EVIDENCE, shot)), `browser screenshot ${shot} captured`)
 }

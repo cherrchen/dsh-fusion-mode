@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -291,23 +292,36 @@ for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get p
 }
 let standardProbeReady = false
 
+const browsers = createRunContext({ label: 'm4-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
+browsers.trackChild(host, 'web-host')
+let browser = null
 try {
-  await new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [join(REPO, 'scripts', 'e2e', 'drive-m3.mjs'), url, EVIDENCE, scenarioPath], {
-      cwd: REPO,
-      stdio: 'inherit',
-      env: { ...process.env, FUSION_CAPTURE_PATH: capturePath },
-    })
-    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('client drive exited ' + String(code)))))
+  browser = await browsers.launchBrowser('drive')
+  const drive = await runChildProcess(browsers, {
+    label: 'client-drive',
+    command: process.execPath,
+    args: [join(REPO, 'scripts', 'e2e', 'drive-m3.mjs'), url, EVIDENCE, scenarioPath],
+    cwd: REPO,
+    env: { FUSION_CAPTURE_PATH: capturePath, ...browsers.envForBrowser(browser) },
+    timeoutMs: 30 * 60 * 1000,
   })
+  if (drive.code !== 0) throw new Error('client drive exited ' + String(drive.code))
   // The probe Session is created only after the browser flow, so the client
   // starts from the same zero-session landing state the M3 lane expects.
   writeFileSync(triggerPath, 'go')
   standardProbeReady = await waitFor(() => existsSync(standardResultPath), 'the standard-preset probe Session', 90_000)
   check(standardProbeReady, 'a standard-preset Session can be created by the real Host composition', '')
 } finally {
+  if (browser !== null) {
+    const report = await browser.dispose()
+    const failure = describeCleanupFailure(report, 'drive')
+    if (failure !== null) check(false, failure)
+  }
   host.kill('SIGTERM')
   await new Promise((resolveExit) => host.on('exit', resolveExit))
+  const run = await browsers.shutdown()
+  if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
 }
 writeFileSync(logPath, hostLog)
 

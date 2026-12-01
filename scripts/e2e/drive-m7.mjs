@@ -14,7 +14,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { launchChrome, waitForTarget, CdpSession } from './cdp.mjs'
+import { withManagedBrowser } from './browser.mjs'
 
 const url = process.argv[2]
 const outDir = process.argv[3] ?? 'evidence/m7/e2e-web'
@@ -577,12 +577,11 @@ async function enterFusion(session) {
   return enterPreset(session, /^Fusion\b|^融合/u)
 }
 
-const { child, endpoint } = launchChrome({ port: Number(process.env.FUSION_CDP_PORT ?? '9446'), userDataDir: process.env.FUSION_CHROME_DIR ?? `/tmp/fusion-m7-chrome-${process.pid}` })
 const observations = { scenario: scenario.scenario, rows: [], panels: [], steps: [] }
 const consoleLines = []
+await withManagedBrowser({ label: 'drive-m7' }, async (browser) => {
 try {
-  const page = await waitForTarget(endpoint)
-  const session = await CdpSession.connect(page)
+  const session = await browser.connectPage()
   await session.send('Page.enable')
   await session.send('Runtime.enable')
   session.on('Runtime.consoleAPICalled', payload => {
@@ -1030,17 +1029,13 @@ try {
   })()`)
   writeFileSync(`${outDir}/ui.json`, JSON.stringify(observations, null, 2) + '\n')
   session.close()
-  process.exit(0)
+  return
 } catch (error) {
   observations.error = String(error && error.message).slice(0, 2000)
   observations.console = consoleLines.slice(-60)
   try {
     if (existsSync(outDir)) {
-      const list = await (await fetch(`${endpoint}/json/list`)).json().catch(() => [])
-      if (Array.isArray(list)) {
-        const page = list.find(target => target.type === 'page')
-        if (page !== undefined) {
-          const session = await CdpSession.connect(page)
+          const session = await browser.connectPage({ timeoutMs: 5000, connectTimeoutMs: 3000 })
           observations.diagnostics = await session.evaluate(`(() => {
             const missing = document.querySelector('[data-fusion-panel-missing]')
             return {
@@ -1052,11 +1047,9 @@ try {
           writeFileSync(`${outDir}/body-on-failure.txt`, await session.evaluate('document.body.innerText'))
           await session.screenshot(`${outDir}/failure.png`)
           session.close()
-        }
-      }
     }
   } catch { /* best-effort failure evidence */ }
   writeFileSync(`${outDir}/ui.json`, JSON.stringify(observations, null, 2) + '\n')
-  child.kill('SIGKILL')
   throw error
-}
+  }
+})

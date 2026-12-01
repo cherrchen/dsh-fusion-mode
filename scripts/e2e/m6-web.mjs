@@ -24,6 +24,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { zstdDecompressSync } from 'node:zlib'
 import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildPauseScript, buildStopActiveScript, buildAbandonScript, buildSandboxScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, SANDBOX_TASK_TEXT, SANDBOX_FINAL_TEXT, ALLOW_MARKER, PROBE_TOOL } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -125,9 +126,6 @@ function readDomain(databasePath) {
   }
 }
 
-const CHROME_DIR = join(tmpdir(), 'fusion-m6-chrome-' + String(process.pid))
-const cdpPort1 = await freePort()
-const cdpPort2 = await freePort()
 const port = await freePort()
 const scriptPath = join(HOME, 'script.json')
 const capturePath = join(HOME, 'capture.jsonl')
@@ -232,6 +230,32 @@ host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
 host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
 let host2 = null
 
+// The parent runner owns every real browser of this scenario: each phase gets
+// its own managed Chrome, and the runner disposes it after the driver exits.
+const browsers = createRunContext({ label: 'm6-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
+browsers.trackChild(host, 'web-host')
+
+/** Run one browser-driver phase against one parent-owned browser. */
+async function runDrivePhase(url, phaseLabel, extraArgs) {
+  const browser = await browsers.launchBrowser(phaseLabel, { profileDir: join(HOME, 'chrome-' + phaseLabel) })
+  try {
+    const drive = await runChildProcess(browsers, {
+      label: phaseLabel,
+      command: process.execPath,
+      args: [driverPath, url, EVIDENCE, scenarioPath, ...extraArgs],
+      cwd: REPO,
+      env: { FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, ...browsers.envForBrowser(browser) },
+      timeoutMs: 30 * 60 * 1000,
+    })
+    if (drive.code !== 0) throw new Error('the browser drive exited ' + String(drive.code))
+  } finally {
+    const report = await browser.dispose()
+    const failure = describeCleanupFailure(report, phaseLabel)
+    if (failure !== null) check(false, failure)
+  }
+}
+
 let url = ''
 try {
   await new Promise((resolveUrl, rejectUrl) => {
@@ -252,14 +276,7 @@ try {
     check(!hostLog.includes(warning), 'the host composition activates without "' + warning + '"', hit)
   }
 
-  await new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [driverPath, url, EVIDENCE, scenarioPath], {
-      cwd: REPO,
-      stdio: 'inherit',
-      env: { ...process.env, FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, FUSION_CHROME_DIR: CHROME_DIR + '-p1', FUSION_CDP_PORT: String(cdpPort1) },
-    })
-    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the browser drive exited ' + String(code)))))
-  })
+  await runDrivePhase(url, 'drive-phase-1', [])
   if (SCENARIO === 'restart') {
     // Restart the REAL Host process on the same home and database, then let the
     // browser user inspect the domain again.
@@ -275,6 +292,7 @@ try {
     let hostLog2 = ''
     host2.stdout.on('data', (chunk) => { hostLog2 += String(chunk) })
     host2.stderr.on('data', (chunk) => { hostLog2 += String(chunk) })
+    browsers.trackChild(host2, 'web-host-2')
     const url2 = await new Promise((resolveUrl, rejectUrl) => {
       const timer = setTimeout(() => rejectUrl(new Error('the restarted Web Host did not print a tokenized URL:\n' + hostLog2.slice(0, 4000))), 60_000)
       const poll = setInterval(() => {
@@ -290,14 +308,7 @@ try {
     for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
       check(!hostLog2.includes(warning), 'the restarted host composition activates without "' + warning + '"', '')
     }
-    await new Promise((resolveDrive, rejectDrive) => {
-      const drive = spawn(process.execPath, [driverPath, url2, EVIDENCE, scenarioPath, '2'], {
-        cwd: REPO,
-        stdio: 'inherit',
-        env: { ...process.env, FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, FUSION_CHROME_DIR: CHROME_DIR + '-p2', FUSION_CDP_PORT: String(cdpPort2) },
-      })
-      drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the browser drive phase 2 exited ' + String(code)))))
-    })
+    await runDrivePhase(url2, 'drive-phase-2', ['2'])
   }
   check(true, SCENARIO === 'stop-active'
     ? 'the real browser user stopped the domain while a governed tool was actively executing'
@@ -319,6 +330,8 @@ try {
     new Promise((resolveExit) => host.once('exit', resolveExit)),
     new Promise((resolveExit) => setTimeout(resolveExit, 20_000)),
   ])
+  const run = await browsers.shutdown()
+  if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   writeFileSync(logPath, hostLog)
   cpSync(logPath, join(EVIDENCE, 'web.log'))
 }

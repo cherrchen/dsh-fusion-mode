@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { launchChrome, waitForTarget, CdpSession } from './cdp.mjs'
+import { withManagedBrowser } from './browser.mjs'
 
 /**
  * M3 E3 driver: runs a multi-batch conversation in the real Web client.
@@ -52,10 +52,8 @@ async function sendPrompt(session, text) {
   if (!sent) throw new Error('the send button was not found')
 }
 
-const { child, endpoint } = launchChrome({ port: 9345, userDataDir: `/tmp/fusion-m3-chrome-${process.pid}` })
-try {
-  const page = await waitForTarget(endpoint)
-  const session = await CdpSession.connect(page)
+await withManagedBrowser({ label: 'drive-m3' }, async (browser) => {
+  const session = await browser.connectPage()
   await session.send('Page.enable')
   await session.send('Runtime.enable')
   const consoleLines = []
@@ -112,6 +110,4 @@ try {
   console.log('console-lines:', consoleLines.length)
   console.log('capture-before-after-refresh:', captureBefore, captureAfter)
   session.close()
-} finally {
-  child.kill('SIGKILL')
-}
+})

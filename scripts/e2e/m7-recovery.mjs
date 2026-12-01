@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { buildStopScript, prepareWorkspace, TASK_TEXT } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -96,6 +97,7 @@ async function startHost(overlayPath) {
   let log = ''
   host.stdout.on('data', (chunk) => { log += String(chunk) })
   host.stderr.on('data', (chunk) => { log += String(chunk) })
+  browsers.trackChild(host, 'web-host')
   const url = await new Promise((resolveUrl, rejectUrl) => {
     const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + log.slice(0, 3000))), 60_000)
     const poll = setInterval(() => {
@@ -110,15 +112,24 @@ async function startHost(overlayPath) {
   return { host, url, log: () => log }
 }
 
-function runDriver(url, phase, scenarioPath, cdpPort, chromeDir) {
-  return new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [join(REPO, 'scripts', 'e2e', 'drive-m7-recovery.mjs'), url, EVIDENCE, phase, scenarioPath], {
+/** Run one recovery browser phase on a parent-owned browser. */
+async function runDriver(url, phase, scenarioPath) {
+  const browser = await browsers.launchBrowser('drive-' + phase, { profileDir: join(HOME, 'chrome-' + phase) })
+  try {
+    const drive = await runChildProcess(browsers, {
+      label: 'browser-drive-' + phase,
+      command: process.execPath,
+      args: [join(REPO, 'scripts', 'e2e', 'drive-m7-recovery.mjs'), url, EVIDENCE, phase, scenarioPath],
       cwd: REPO,
-      stdio: 'inherit',
-      env: { ...process.env, FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, FUSION_CHROME_DIR: chromeDir, FUSION_CDP_PORT: String(cdpPort) },
+      env: { FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, ...browsers.envForBrowser(browser) },
+      timeoutMs: 30 * 60 * 1000,
     })
-    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the recovery browser drive exited ' + String(code)))))
-  })
+    if (drive.code !== 0) throw new Error('the recovery browser drive exited ' + String(drive.code))
+  } finally {
+    const report = await browser.dispose()
+    const failure = describeCleanupFailure(report, 'drive-' + phase)
+    if (failure !== null) check(false, failure)
+  }
 }
 
 function readJson(file) {
@@ -129,6 +140,8 @@ rmSync(HOME, { recursive: true, force: true })
 rmSync(EVIDENCE, { recursive: true, force: true })
 mkdirSync(HOME, { recursive: true })
 mkdirSync(EVIDENCE, { recursive: true })
+const browsers = createRunContext({ label: 'm7-recovery', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
 const marker = prepareWorkspace(HOME, WORKSPACE)
 const scriptPath = join(HOME, 'script.json')
 const capturePath = join(HOME, 'capture.jsonl')
@@ -194,9 +207,8 @@ let first = null
 let second = null
 let third = null
 try {
-  const cdp1 = await freePort()
   first = await startHost(overlayPath)
-  await runDriver(first.url, '1', scenarioPath, cdp1, join(HOME, 'chrome-1')).catch((error) => {
+  await runDriver(first.url, '1', scenarioPath).catch((error) => {
     check(false, 'phase 1 opened the Fusion Session and exposed the pending approval', String(error && error.message).slice(0, 400))
   })
   const phase1 = readJson(join(EVIDENCE, 'phase1.json'))
@@ -209,9 +221,8 @@ try {
 
   first.host.kill('SIGTERM')
   await sleep(3000)
-  const cdp2 = await freePort()
   second = await startHost(overlayPath)
-  await runDriver(second.url, '2', scenarioPath, cdp2, join(HOME, 'chrome-2')).catch((error) => {
+  await runDriver(second.url, '2', scenarioPath).catch((error) => {
     check(false, 'phase 2 settled the durable Recovery Case through the Fusion presenter', String(error && error.message).slice(0, 400))
   })
   const phase2 = readJson(join(EVIDENCE, 'phase2.json'))
@@ -235,9 +246,8 @@ try {
 
   second.host.kill('SIGTERM')
   await sleep(3000)
-  const cdp3 = await freePort()
   third = await startHost(overlayPath)
-  await runDriver(third.url, '3', scenarioPath, cdp3, join(HOME, 'chrome-3')).catch((error) => {
+  await runDriver(third.url, '3', scenarioPath).catch((error) => {
     check(false, 'phase 3 reopened the session after a second Host restart', String(error && error.message).slice(0, 400))
   })
   const phase3 = readJson(join(EVIDENCE, 'phase3.json'))
@@ -281,6 +291,8 @@ try {
   second?.host.kill('SIGTERM')
   third?.host.kill('SIGTERM')
   await sleep(1000)
+  const run = await browsers.shutdown()
+  if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   if (existsSync(logPath)) cpSync(logPath, join(EVIDENCE, 'web.log'))
 }
 

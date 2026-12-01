@@ -1,133 +1,252 @@
 /**
- * Minimal Chrome DevTools Protocol client for the M1 real-browser evidence runs.
+ * Minimal Chrome DevTools Protocol client for the real-browser evidence tiers.
  *
  * Node 24 ships a global WebSocket, so the browser tier needs no automation
- * dependency: this module launches the installed Chrome in headless mode, opens
- * the tokenized Web URL, evaluates page script, and captures screenshots.
+ * dependency: this module only speaks CDP. Chrome process ownership, endpoint
+ * verification and lifecycle live in `./browser.mjs`.
+ *
+ * A session owns every listener and pending request it creates: closing it
+ * rejects unfinished requests, releases listeners and ignores late frames, so a
+ * browser that exits mid-command never leaves an unresolved promise behind.
  *
  * @module scripts/e2e/cdp
  */
 
-import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 
-const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+/** Default request timeout for one protocol command. */
+export const CDP_REQUEST_TIMEOUT_MS = 20_000
 
-/**
- * Launch a headless Chrome with the DevTools endpoint enabled.
- * @param options - debugging port and profile directory.
- * @returns the child process and the DevTools HTTP endpoint.
- */
-export function launchChrome(options) {
-  const userDataDir = options.userDataDir
-  mkdirSync(userDataDir, { recursive: true })
-  const child = spawn(CHROME, [
-    // The legacy headless implementation is the stable one inside a nested
-    // macOS sandbox; the new headless browser process aborts its page target.
-    '--headless',
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
-    '--disable-crash-reporter',
-    '--remote-allow-origins=*',
-    '--disable-extensions',
-    `--remote-debugging-port=${options.port}`,
-    `--user-data-dir=${userDataDir}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--hide-scrollbars',
-    'about:blank',
-  ], { stdio: ['ignore', 'pipe', 'pipe'] })
-  return { child, endpoint: `http://127.0.0.1:${options.port}` }
-}
-
-/**
- * Wait until the DevTools endpoint answers.
- * @param endpoint - DevTools HTTP endpoint.
- * @param timeoutMs - deadline.
- * @returns the page target.
- */
-export async function waitForTarget(endpoint, timeoutMs = 20_000) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
-      const page = targets.find(target => target.type === 'page')
-      if (page !== undefined) return page
-    } catch {
-      // Chrome is still starting.
-    }
-    await new Promise(resolve => setTimeout(resolve, 200))
+/** Rejection used when a session is closed or the browser disappears. */
+export class CdpSessionClosedError extends Error {
+  /** Create the error for one session close. */
+  constructor(message, options) {
+    super(message, options)
+    this.name = 'CdpSessionClosedError'
   }
-  throw new Error('timed out waiting for the Chrome DevTools page target')
 }
 
-/** One CDP session over the page target's WebSocket. */
+/** One CDP session over a page or browser target WebSocket. */
 export class CdpSession {
   #socket
   #nextId = 1
   #pending = new Map()
   #listeners = new Map()
+  #closed = false
+  #closeReason = null
+  #onMessage = null
+  #onClose = null
+  #onError = null
 
   /**
-   * Connect to the page target.
-   * @param page - DevTools page target record.
+   * Connect to one CDP target.
+   * @param target - target record carrying `webSocketDebuggerUrl`.
+   * @param options - connection timeout.
    * @returns the connected session.
    */
-  static async connect(page) {
+  static async connect(target, options = {}) {
+    const timeoutMs = options.timeoutMs ?? 10_000
+    const webSocketDebuggerUrl = target?.webSocketDebuggerUrl
+    if (typeof webSocketDebuggerUrl !== 'string' || webSocketDebuggerUrl.length === 0) {
+      throw new Error('CDP target has no webSocketDebuggerUrl')
+    }
     const session = new CdpSession()
-    session.#socket = new WebSocket(page.webSocketDebuggerUrl)
+    let socket
+    try {
+      socket = new WebSocket(webSocketDebuggerUrl)
+    } catch (error) {
+      throw new CdpSessionClosedError('CDP socket could not be created: ' + String(error && error.message ? error.message : error), { cause: error })
+    }
+    session.#socket = socket
     await new Promise((resolve, reject) => {
-      session.#socket.addEventListener('open', () => resolve(undefined), { once: true })
-      session.#socket.addEventListener('error', event => reject(new Error(`CDP socket error: ${String(event)}`)), { once: true })
-    })
-    session.#socket.addEventListener('message', (event) => {
-      const raw = event.data
-      const text = typeof raw === 'string'
-        ? raw
-        : raw instanceof ArrayBuffer
-          ? Buffer.from(raw).toString('utf8')
-          : String(raw)
-      const payload = JSON.parse(text)
-      if (payload.id !== undefined) {
-        const pending = session.#pending.get(payload.id)
-        if (pending !== undefined) {
-          session.#pending.delete(payload.id)
-          if (payload.error !== undefined) pending.reject(new Error(JSON.stringify(payload.error)))
-          else pending.resolve(payload.result)
-        }
-        return
+      const timer = setTimeout(() => {
+        cleanup()
+        try { socket.close() } catch { /* already closing */ }
+        reject(new CdpSessionClosedError('CDP socket connect timed out after ' + String(timeoutMs) + 'ms: ' + webSocketDebuggerUrl))
+      }, timeoutMs)
+      const onOpen = () => { cleanup(); resolve(undefined) }
+      const onError = (event) => {
+        cleanup()
+        reject(new CdpSessionClosedError('CDP socket error while connecting: ' + describeEvent(event)))
       }
-      for (const listener of session.#listeners.get(payload.method) ?? []) listener(payload.params)
+      const onClose = () => {
+        cleanup()
+        reject(new CdpSessionClosedError('CDP socket closed while connecting: ' + webSocketDebuggerUrl))
+      }
+      function cleanup() {
+        clearTimeout(timer)
+        socket.removeEventListener('open', onOpen)
+        socket.removeEventListener('error', onError)
+        socket.removeEventListener('close', onClose)
+      }
+      socket.addEventListener('open', onOpen)
+      socket.addEventListener('error', onError)
+      socket.addEventListener('close', onClose)
     })
+    session.#onMessage = (event) => session.#handleMessage(event)
+    session.#onClose = () => session.#close('the CDP socket closed')
+    session.#onError = (event) => session.#close('the CDP socket failed: ' + describeEvent(event))
+    socket.addEventListener('message', session.#onMessage)
+    socket.addEventListener('close', session.#onClose)
+    socket.addEventListener('error', session.#onError)
     return session
+  }
+
+  /** Whether this session is closed (explicitly or because its socket closed). */
+  get closed() {
+    return this.#closed
+  }
+
+  /** Why the session closed, if it did. */
+  get closeReason() {
+    return this.#closeReason
   }
 
   /**
    * Send one protocol command.
-   * @param method - protocol method.
+   * @param method - protocol method name.
    * @param params - method parameters.
-   * @returns the result.
+   * @param options - request timeout.
+   * @returns the protocol result.
    */
-  send(method, params = {}) {
+  send(method, params = {}, options = {}) {
+    if (this.#closed) {
+      return Promise.reject(new CdpSessionClosedError('cannot send ' + method + ': ' + (this.#closeReason ?? 'session already closed')))
+    }
+    const timeoutMs = options.timeoutMs ?? CDP_REQUEST_TIMEOUT_MS
     const id = this.#nextId++
-    return new Promise((resolve, reject) => {
-      this.#pending.set(id, { resolve, reject })
-      this.#socket.send(JSON.stringify({ id, method, params }))
+    const promise = new Promise((resolve, reject) => {
+      const timer = timeoutMs > 0
+        ? setTimeout(() => {
+          this.#pending.delete(id)
+          reject(new Error('CDP request timed out after ' + String(timeoutMs) + 'ms: ' + method))
+        }, timeoutMs)
+        : null
+      this.#pending.set(id, {
+        resolve: value => { if (timer !== null) clearTimeout(timer); resolve(value) },
+        reject: error => { if (timer !== null) clearTimeout(timer); reject(error) },
+      })
+      try {
+        this.#socket.send(JSON.stringify({ id, method, params }))
+      } catch (error) {
+        this.#pending.delete(id)
+        if (timer !== null) clearTimeout(timer)
+        reject(new CdpSessionClosedError('cannot send ' + method + ': ' + String(error && error.message ? error.message : error), { cause: error }))
+      }
     })
+    // A caller that stops awaiting a command (for example because the page
+    // navigated) must not turn the session close into an unhandled rejection.
+    promise.catch(() => undefined)
+    return promise
   }
 
   /**
    * Subscribe to one protocol event.
-   * @param method - event method.
+   * @param method - event method name.
    * @param listener - event listener.
+   * @returns a disposer removing this listener.
    */
   on(method, listener) {
     const listeners = this.#listeners.get(method) ?? []
     listeners.push(listener)
     this.#listeners.set(method, listeners)
+    return () => {
+      const current = this.#listeners.get(method) ?? []
+      const index = current.indexOf(listener)
+      if (index >= 0) current.splice(index, 1)
+      if (current.length === 0) this.#listeners.delete(method)
+    }
+  }
+
+  /**
+   * Stop listening for one protocol event.
+   * @param method - event method name.
+   * @param listener - previously registered listener.
+   */
+  off(method, listener) {
+    const current = this.#listeners.get(method) ?? []
+    const index = current.indexOf(listener)
+    if (index >= 0) current.splice(index, 1)
+    if (current.length === 0) this.#listeners.delete(method)
+  }
+
+  /**
+   * Close this session and reject every unfinished request.
+   * @param reason - short reason recorded on the close error.
+   */
+  close(reason = 'the session was closed') {
+    this.#close(reason)
+  }
+
+  #close(reason) {
+    if (this.#closed) return
+    this.#closed = true
+    this.#closeReason = reason
+    const pending = [...this.#pending.values()]
+    this.#pending.clear()
+    for (const entry of pending) entry.reject(new CdpSessionClosedError(reason))
+    this.#listeners.clear()
+    const socket = this.#socket
+    if (socket !== undefined) {
+      try { socket.removeEventListener('message', this.#onMessage) } catch { /* socket from another realm */ }
+      try { socket.removeEventListener('close', this.#onClose) } catch { /* socket from another realm */ }
+      try { socket.removeEventListener('error', this.#onError) } catch { /* socket from another realm */ }
+      try { socket.close() } catch { /* already closing */ }
+    }
+  }
+
+  #handleMessage(event) {
+    if (this.#closed) return
+    const raw = event.data
+    let text
+    if (typeof raw === 'string') text = raw
+    else if (raw instanceof ArrayBuffer) text = Buffer.from(raw).toString('utf8')
+    else if (ArrayBuffer.isView(raw)) text = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength).toString('utf8')
+    else text = String(raw)
+    let payload
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      // A malformed frame cannot be matched to a request; CDP has no error
+      // channel for it, so drop it rather than breaking the session.
+      return
+    }
+    if (payload === null || typeof payload !== 'object') return
+    if (payload.id !== undefined) {
+      const pending = this.#pending.get(payload.id)
+      if (pending === undefined) return
+      this.#pending.delete(payload.id)
+      if (payload.error !== undefined) pending.reject(new Error('CDP ' + String(payload.method ?? 'error') + ': ' + JSON.stringify(payload.error)))
+      else pending.resolve(payload.result)
+      return
+    }
+    const listeners = this.#listeners.get(payload.method)
+    if (listeners === undefined) return
+    for (const listener of [...listeners]) {
+      try {
+        listener(payload.params)
+      } catch {
+        // A listener failure must not break delivery to the other listeners.
+      }
+    }
+  }
+
+  /**
+   * Evaluate an expression in the page and return its JSON value.
+   * @param expression - page script.
+   * @returns the evaluated value.
+   */
+  async evaluate(expression) {
+    const result = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+      userGesture: true,
+    })
+    if (result.exceptionDetails !== undefined) {
+      throw new Error('page evaluation failed: ' + JSON.stringify(result.exceptionDetails))
+    }
+    return result.result.value
   }
 
   /**
@@ -163,24 +282,6 @@ export class CdpSession {
   }
 
   /**
-   * Evaluate an expression in the page and return its JSON value.
-   * @param expression - page script.
-   * @returns the evaluated value.
-   */
-  async evaluate(expression) {
-    const result = await this.send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-      userGesture: true,
-    })
-    if (result.exceptionDetails !== undefined) {
-      throw new Error(`page evaluation failed: ${JSON.stringify(result.exceptionDetails)}`)
-    }
-    return result.result.value
-  }
-
-  /**
    * Wait until a page predicate is truthy.
    * @param expression - page script returning a truthy value.
    * @param label - failure label.
@@ -191,12 +292,13 @@ export class CdpSession {
     while (Date.now() < deadline) {
       try {
         if (await this.evaluate(expression)) return
-      } catch {
+      } catch (error) {
+        if (this.#closed) throw error
         // The app may still be booting; retry until the deadline.
       }
       await new Promise(resolve => setTimeout(resolve, 250))
     }
-    throw new Error(`timed out waiting for ${label}`)
+    throw new Error('timed out waiting for ' + label)
   }
 
   /**
@@ -207,9 +309,11 @@ export class CdpSession {
     const result = await this.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
     writeFileSync(path, Buffer.from(result.data, 'base64'))
   }
+}
 
-  /** Close the DevTools socket. */
-  close() {
-    this.#socket.close()
-  }
+/** Describe one DOM event without assuming a specific event class. */
+function describeEvent(event) {
+  if (event === undefined || event === null) return 'unknown event'
+  if (typeof event.message === 'string') return event.message
+  try { return JSON.stringify(event) } catch { return String(event) }
 }

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { launchChrome, waitForTarget, CdpSession } from './cdp.mjs'
+import { withManagedBrowser } from './browser.mjs'
 
 /**
  * M6 E3 browser driver: a real user drives the real Web client.
@@ -116,10 +116,8 @@ async function waitForBody(session, predicate, label, timeoutMs) {
   throw new Error('timed out waiting for ' + label)
 }
 
-const { child, endpoint } = launchChrome({ port: Number(process.env.FUSION_CDP_PORT ?? '9346'), userDataDir: process.env.FUSION_CHROME_DIR ?? `/tmp/fusion-m6-chrome-${process.pid}` })
-try {
-  const page = await waitForTarget(endpoint)
-  const session = await CdpSession.connect(page)
+await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
+  const session = await browser.connectPage()
   await session.send('Page.enable')
   await session.send('Runtime.enable')
   const consoleLines = []
@@ -189,7 +187,7 @@ try {
     writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore: captureAtEnd, captureAfter: afterRefresh }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     session.close()
-    process.exit(0)
+    return
   }
 
   await session.clickText('继续')
@@ -260,7 +258,7 @@ try {
     writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId: null, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     session.close()
-    process.exit(0)
+    return
   }
 
   // Discover the pending approval with the plugin's own control command.
@@ -308,7 +306,7 @@ try {
     writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     session.close()
-    process.exit(0)
+    return
   }
 
   if (scenario.commandMode === 'steer') {
@@ -350,7 +348,7 @@ try {
     await session.screenshot(`${outDir}/06-after-steer-refresh.png`)
     writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore: beforeRefresh, captureAfter: afterRefresh }, null, 2))
     session.close()
-    process.exit(0)
+    return
   }
   if (scenario.commandMode === 'abandon') {
     // A correction abandons the interrupted batch; the Lead decides what
@@ -383,7 +381,7 @@ try {
     await session.screenshot(`${outDir}/06-after-abandon-refresh.png`)
     writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore: after, captureAfter: afterRefresh }, null, 2))
     session.close()
-    process.exit(0)
+    return
   }
   if (scenario.commandMode === 'pause') {
     // Pause is reversible: it withdraws the generation (and the pending
@@ -436,7 +434,7 @@ try {
     await session.screenshot(`${outDir}/07-after-pause-refresh.png`)
     writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore: afterResume, captureAfter: afterRefresh }, null, 2))
     session.close()
-    process.exit(0)
+    return
   }
   if (scenario.commandMode === 'deny') {
     // The user denies the governed operation; the marker must never exist.
@@ -458,7 +456,7 @@ try {
     await session.screenshot(`${outDir}/06-after-deny-refresh.png`)
     writeFileSync(`${outDir}/refresh.json`, JSON.stringify({ captureBefore: beforeRefresh, captureAfter: afterRefresh }, null, 2))
     session.close()
-    process.exit(0)
+    return
   }
   if (scenario.commandMode === 'stop') {
     // The user stops the whole collaboration domain instead of deciding.
@@ -488,7 +486,7 @@ try {
     writeFileSync(`${outDir}/command-log.json`, JSON.stringify({ approvalId, approvalToken, commands: commandLog }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     session.close()
-    process.exit(0)
+    return
   }
   // Settle it as the user, through the same typed control path.
   await submitCommand(session, '/fusion approve ' + approvalId + ' ' + approvalToken)
@@ -530,6 +528,4 @@ try {
   writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
   console.log('capture-before-after-refresh:', captureBefore, captureAfter)
   session.close()
-} finally {
-  child.kill('SIGKILL')
-}
+})

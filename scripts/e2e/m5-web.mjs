@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { buildScenario, buildScript, prepareWorkspace, FINAL_TEXT } from './m5-scenario.mjs'
 import { chainChecks } from './m5-analysis.mjs'
 
@@ -186,6 +187,10 @@ let hostLog = ''
 host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
 host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
 
+const browsers = createRunContext({ label: 'm5-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
+browsers.trackChild(host, 'web-host')
+let browser = null
 let url = ''
 try {
   await new Promise((resolveUrl, rejectUrl) => {
@@ -205,14 +210,16 @@ try {
     check(!hostLog.includes(warning), 'the host composition activates without "' + warning + '"', '')
   }
 
-  await new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [join(REPO, 'scripts', 'e2e', 'drive-m3.mjs'), url, EVIDENCE, scenarioPath], {
-      cwd: REPO,
-      stdio: 'inherit',
-      env: { ...process.env, FUSION_CAPTURE_PATH: capturePath },
-    })
-    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the browser drive exited ' + String(code)))))
+  browser = await browsers.launchBrowser('drive')
+  const drive = await runChildProcess(browsers, {
+    label: 'client-drive',
+    command: process.execPath,
+    args: [join(REPO, 'scripts', 'e2e', 'drive-m3.mjs'), url, EVIDENCE, scenarioPath],
+    cwd: REPO,
+    env: { FUSION_CAPTURE_PATH: capturePath, ...browsers.envForBrowser(browser) },
+    timeoutMs: 30 * 60 * 1000,
   })
+  if (drive.code !== 0) throw new Error('client drive exited ' + String(drive.code))
   check(true, 'the real browser client drove the two-batch chain to its final answer', '')
 
   // Hand the browser-created Session id to the in-host snapshot driver.
@@ -224,11 +231,18 @@ try {
   const snapshotted = await waitFor(() => existsSync(resultPath), 'the in-host chain snapshot', 120_000)
   check(snapshotted, 'the in-host snapshot driver observed the accepted chain', '')
 } finally {
+  if (browser !== null) {
+    const report = await browser.dispose()
+    const failure = describeCleanupFailure(report, 'drive')
+    if (failure !== null) check(false, failure)
+  }
   host.kill('SIGTERM')
   await Promise.race([
     new Promise((resolveExit) => host.once('exit', resolveExit)),
     new Promise((resolveExit) => setTimeout(resolveExit, 20_000)),
   ])
+  const run = await browsers.shutdown()
+  if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
 }
 writeFileSync(logPath, hostLog)
 

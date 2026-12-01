@@ -14,7 +14,7 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { launchChrome, waitForTarget, CdpSession } from './cdp.mjs'
+import { withManagedBrowser } from './browser.mjs'
 
 const url = process.argv[2]
 const outDir = process.argv[3] ?? 'evidence/m7/recovery-web'
@@ -145,11 +145,10 @@ async function submitPrompt(session, text) {
 
 const scenario = JSON.parse(readFileSync(process.argv[5], 'utf8'))
 const capturePath = process.env.FUSION_CAPTURE_PATH
-const { child, endpoint } = launchChrome({ port: Number(process.env.FUSION_CDP_PORT ?? '9546'), userDataDir: process.env.FUSION_CHROME_DIR ?? `/tmp/fusion-m7-recovery-chrome-${process.pid}` })
 const observations = { phase }
-try {
-  const page = await waitForTarget(endpoint)
-  const session = await CdpSession.connect(page)
+await withManagedBrowser({ label: 'drive-m7-recovery' }, async (browser) => {
+  try {
+  const session = await browser.connectPage()
   await session.send('Page.enable')
   await session.send('Runtime.enable')
   const consoleLines = []
@@ -169,7 +168,7 @@ try {
     writeFileSync(`${outDir}/phase1.json`, JSON.stringify({ panel, capture: readLineCount(capturePath), console: consoleLines.slice(-20) }, null, 2) + '\n')
     await session.screenshot(`${outDir}/01-pending-before-restart.png`)
     session.close()
-    process.exit(0)
+    return
   }
 
   // Phase 2/3 open the existing Lead Session and inspect the durable Recovery Case.
@@ -208,7 +207,7 @@ try {
       console: consoleLines.slice(-20),
     }, null, 2) + '\n')
     session.close()
-    process.exit(0)
+    return
   }
 
   // Phase 3: a second Host restart; the settled case must still be settled.
@@ -222,20 +221,16 @@ try {
     panel, recoveryVisible, capture: readLineCount(capturePath), body: body.slice(0, 1500), console: consoleLines.slice(-20),
   }, null, 2) + '\n')
   session.close()
-  process.exit(0)
+  return
 } catch (error) {
   observations.error = String(error && error.message).slice(0, 2000)
   try {
-    const list = await (await fetch(`${endpoint}/json/list`)).json()
-    const page = list.find(target => target.type === 'page')
-    if (page !== undefined) {
-      const session = await CdpSession.connect(page)
-      writeFileSync(`${outDir}/body-on-failure.txt`, await session.evaluate('document.body.innerText'))
-      await session.screenshot(`${outDir}/failure-${phase}.png`)
-      session.close()
-    }
+    const session = await browser.connectPage({ timeoutMs: 5000, connectTimeoutMs: 3000 })
+    writeFileSync(`${outDir}/body-on-failure.txt`, await session.evaluate('document.body.innerText'))
+    await session.screenshot(`${outDir}/failure-${phase}.png`)
+    session.close()
   } catch { /* best effort */ }
   writeFileSync(`${outDir}/observations-${phase}.json`, JSON.stringify(observations, null, 2) + '\n')
-  child.kill('SIGKILL')
   throw error
-}
+  }
+})

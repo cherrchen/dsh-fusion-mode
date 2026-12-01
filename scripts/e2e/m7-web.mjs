@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { zstdDecompressSync } from 'node:zlib'
 import { buildScript, buildDenyScript, buildStopScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, ALLOW_MARKER } from './m6-scenario.mjs'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
@@ -488,7 +489,6 @@ check(patchText.includes('approvalBridge: hold'), 'the installed production patc
 check(!patchText.includes('databasePath'), 'the installed production patch sets no test database path', 'installed cordis.patch.yml')
 
 const port = await freePort()
-const cdpPort = await freePort()
 // The allow and connection scenarios carry the formal transport interruption
 // evidence; the other scenarios keep the plain connection so their state
 // machines stay focused on the decision under test.
@@ -508,6 +508,9 @@ let ui = null
 let ui2 = null
 let profilePatchAfterSave = ''
 
+const browsers = createRunContext({ label: 'm7-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
+
 /** Start one real Web Host and append its output to the shared log. */
 function spawnHost() {
   host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
@@ -517,6 +520,7 @@ function spawnHost() {
   })
   host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
   host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
+  browsers.trackChild(host, 'web-host')
 }
 
 /** Wait for the tokenized client URL printed after one Host start. */
@@ -534,27 +538,30 @@ function waitForHostUrl(fromIndex) {
   })
 }
 
-/** Run one browser-driver phase; a failed drive is a check, not a crash. */
+/** Run one browser-driver phase on a parent-owned browser; a failure is a check, not a crash. */
 async function runBrowserDrive(driveUrl, phase) {
-  const driveCdp = phase === '1' ? cdpPort : await freePort()
-  await new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [driverPath, driveUrl, EVIDENCE, scenarioPath], {
+  const browser = await browsers.launchBrowser('drive-' + phase, { profileDir: join(HOME, 'chrome-' + phase) })
+  try {
+    const drive = await runChildProcess(browsers, {
+      label: 'browser-drive-' + phase,
+      command: process.execPath,
+      args: [driverPath, driveUrl, EVIDENCE, scenarioPath],
       cwd: REPO,
-      stdio: 'inherit',
       env: {
-        ...process.env,
         FUSION_CAPTURE_PATH: capturePath,
         FUSION_SCRIPT_PATH: scriptPath,
-        FUSION_CHROME_DIR: join(HOME, 'chrome-' + phase),
-        FUSION_CDP_PORT: String(driveCdp),
         M7_DRIVE_PHASE: phase,
         ...TRANSPORT_DIR === null ? {} : { FUSION_TRANSPORT_DIR: TRANSPORT_DIR },
+        ...browsers.envForBrowser(browser),
       },
+      timeoutMs: 30 * 60 * 1000,
     })
-    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the browser drive exited ' + String(code)))))
-  }).catch((error) => {
-    check(false, 'the browser user completed the Fusion UI scenario', String(error && error.message).slice(0, 400))
-  })
+    if (drive.code !== 0) throw new Error('the browser drive exited ' + String(drive.code))
+  } finally {
+    const report = await browser.dispose()
+    const failure = describeCleanupFailure(report, 'drive-' + phase)
+    if (failure !== null) check(false, failure)
+  }
 }
 
 spawnHost()
@@ -929,6 +936,8 @@ try {
   try { writeFileSync(logPath, hostLog) } catch { /* best effort */ }
   host.kill('SIGTERM')
   await sleep(1200)
+  const run = await browsers.shutdown()
+  if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   if (existsSync(logPath)) cpSync(logPath, join(EVIDENCE, 'web.log'))
 }
 

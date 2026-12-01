@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { launchChrome, waitForTarget, CdpSession } from './cdp.mjs'
+import { withManagedBrowser } from './browser.mjs'
 
 const url = process.argv[2]
 const prompt = process.argv[3] ?? 'Delegate a small batch to the Fusion Sidekick.'
@@ -26,10 +26,8 @@ async function clickElement(session, expression) {
   return true
 }
 
-const { child, endpoint } = launchChrome({ port: 9343, userDataDir: `/tmp/fusion-e3-chrome-${process.pid}` })
-try {
-  const page = await waitForTarget(endpoint)
-  const session = await CdpSession.connect(page)
+await withManagedBrowser({ label: 'drive-m1' }, async (browser) => {
+  const session = await browser.connectPage()
   await session.send('Page.enable')
   await session.send('Runtime.enable')
   const consoleLines = []
@@ -89,6 +87,4 @@ try {
   console.log('console-lines:', consoleLines.length)
   console.log('capture-before-after-refresh:', captureBefore, captureAfter)
   session.close()
-} finally {
-  child.kill('SIGKILL')
-}
+})

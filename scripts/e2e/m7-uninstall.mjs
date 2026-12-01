@@ -24,17 +24,17 @@
  */
 
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { zstdDecompressSync } from 'node:zlib'
 import { buildStopScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
-import { CdpSession, launchChrome, waitForTarget } from './cdp.mjs'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { runArchiveLifecycle } from './archive-lifecycle.mjs'
+import { approvalOccurrence, readSessions, waitForSessionEvents } from './session-log.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -79,29 +79,6 @@ function runDsh(args) {
 function readJsonl(path) {
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
-}
-
-function readFrames(file) {
-  try {
-    return zstdDecompressSync(readFileSync(file)).toString('utf8')
-  } catch {
-    return ''
-  }
-}
-
-function readSessions(home) {
-  const root = join(home, 'sessions')
-  if (!existsSync(root)) return []
-  const sessions = []
-  for (const bucket of readdirSync(root)) {
-    for (const entry of readdirSync(join(root, bucket))) {
-      const file = join(root, bucket, entry, 'session.v4.jsonl.zstd')
-      if (!existsSync(file)) continue
-      const events = readFrames(file).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
-      sessions.push({ id: entry, events })
-    }
-  }
-  return sessions
 }
 
 /** One durable read-only view of the Fusion database. */
@@ -168,24 +145,12 @@ function childrenOf(pid) {
   }
 }
 
-/**
- * Kill the test browser launched for one phase.
- *
- * `drive-m6` ends its restart phase through `process.exit`, so its `finally`
- * never runs and Chrome would outlive the driver. That is test infrastructure,
- * not plugin behavior; the lifecycle evidence reaps its own browser explicitly
- * so the remaining process check is about the Host and the plugin only.
- * @param directory - the Chrome user-data directory of this phase.
- */
-async function reapChrome(directory) {
-  const pids = processesMatching(directory)
-    .map((line) => Number(line.split(' ')[0]))
-    .filter((pid) => Number.isInteger(pid) && pid > 0)
-  for (const pid of pids) {
-    try { process.kill(pid, 'SIGKILL') } catch {}
-  }
-  const deadline = Date.now() + 5000
-  while (Date.now() < deadline && processesMatching(directory).length > 0) await sleep(250)
+/** Dispose one parent-owned browser and record a cleanup failure as a check. */
+async function disposeOwnedBrowser(browser, label) {
+  const report = await browser.dispose()
+  const failure = describeCleanupFailure(report, label)
+  if (failure !== null) check(false, failure)
+  return report
 }
 
 async function startHost(overlayPath, label) {
@@ -198,6 +163,7 @@ async function startHost(overlayPath, label) {
   let log = ''
   child.stdout.on('data', (chunk) => { log += String(chunk) })
   child.stderr.on('data', (chunk) => { log += String(chunk) })
+  browsers.trackChild(child, 'web-host')
   const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
     const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(log)
@@ -226,12 +192,9 @@ async function stopHost(host) {
 
 /** Open the real client once and read the live DOM without typing anything. */
 async function probePage(url, outDir, label) {
-  const port = await freePort()
-  const chromeDir = join(HOME, 'chrome-' + label)
-  const { child, endpoint } = launchChrome({ port, userDataDir: chromeDir })
+  const browser = await browsers.launchBrowser('probe-' + label, { profileDir: join(HOME, 'chrome-' + label) })
   try {
-    const page = await waitForTarget(endpoint)
-    const session = await CdpSession.connect(page)
+    const session = await browser.connectPage()
     await session.send('Page.enable')
     await session.send('Runtime.enable')
     await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
@@ -251,8 +214,7 @@ async function probePage(url, outDir, label) {
     session.close()
     return observation
   } finally {
-    child.kill('SIGKILL')
-    await reapChrome(chromeDir)
+    await disposeOwnedBrowser(browser, 'probe-' + label)
   }
 }
 
@@ -264,6 +226,8 @@ mkdirSync(EVIDENCE, { recursive: true })
 for (const phase of ['phase-a-pending', 'phase-b-removed', 'phase-c-without-plugin', 'phase-d-reinstalled']) {
   mkdirSync(join(EVIDENCE, phase), { recursive: true })
 }
+const browsers = createRunContext({ label: 'm7-uninstall', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
 const marker = prepareWorkspace(HOME, WORKSPACE)
 const scriptPath = join(HOME, 'script.json')
 const capturePath = join(HOME, 'capture.jsonl')
@@ -357,22 +321,23 @@ try {
   for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
     check(!hostA.log().includes(warning), 'the installed host composition activates without "' + warning + '"', '')
   }
-  const cdpA = await freePort()
-  const driveA = await new Promise((resolveDrive, rejectDrive) => {
-    const child = spawn(process.execPath, [driverPath, hostA.url, join(EVIDENCE, 'phase-a-pending'), scenarioPath], {
+  const phaseABrowser = await browsers.launchBrowser('drive-a', { profileDir: join(HOME, 'chrome-a') })
+  let driveA = false
+  try {
+    const drive = await runChildProcess(browsers, {
+      label: 'browser-drive-a',
+      command: process.execPath,
+      args: [driverPath, hostA.url, join(EVIDENCE, 'phase-a-pending'), scenarioPath],
       cwd: REPO,
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        FUSION_CAPTURE_PATH: capturePath,
-        FUSION_SCRIPT_PATH: scriptPath,
-        FUSION_CHROME_DIR: join(HOME, 'chrome-a'),
-        FUSION_CDP_PORT: String(cdpA),
-      },
+      env: { FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, ...browsers.envForBrowser(phaseABrowser) },
+      timeoutMs: 30 * 60 * 1000,
     })
-    child.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the phase-A browser drive exited ' + String(code)))))
-  }).then(() => true, (error) => { console.log(String(error)); return false })
-  await reapChrome(join(HOME, 'chrome-a'))
+    driveA = drive.code === 0
+  } catch (error) {
+    console.log(String(error))
+  } finally {
+    await disposeOwnedBrowser(phaseABrowser, 'drive-a')
+  }
   check(driveA, 'the real browser user reached the pending Sidekick approval', '')
   const phaseACommandLog = JSON.parse(readFileSync(join(EVIDENCE, 'phase-a-pending', 'command-log.json'), 'utf8'))
   const domainA = readDomain(databasePath)
@@ -410,6 +375,38 @@ try {
   const domainB = readDomain(databasePath)
   const snapshotB = snapshot(domainB)
   check(JSON.stringify(snapshotB?.approvals) === JSON.stringify(snapshotA.approvals), 'removal does not silently rewrite the durable approval', JSON.stringify(snapshotB?.approvals))
+  const approvalB = domainB?.approvals.find((row) => String(row.approval_id) === phaseACommandLog.approvalId)
+  check(approvalB !== undefined && String(approvalB.state) === 'pending', 'the durable approval stays pending while the plugin is unloaded (unknown preserved)', String(approvalB?.state))
+  check(snapshotB !== null && snapshotB.collaboration.every((row) => String(row.convergence) !== 'settled'), 'the live unload never declares the collaboration settled', JSON.stringify(snapshotB?.collaboration))
+
+  // The plugin fiber unload must settle the held native callback and end the
+  // asking turn while the Host is still alive: this is the fact the old
+  // "remove, then restart" evidence could not observe.
+  const sidekickSessionId = approvalA === undefined ? '' : String(approvalA.source_session_id)
+  const nativeRequestId = approvalA === undefined ? '' : String(approvalA.native_request_id)
+  const sidekickEvents = nativeRequestId === '' || sidekickSessionId === ''
+    ? []
+    : await waitForSessionEvents(HOME, sidekickSessionId, (events) => events.some((event) => event.type === 'approval/decided'
+      && event.data !== undefined && event.data !== null && event.data.id === nativeRequestId), 20_000)
+  const occurrence = approvalOccurrence(sidekickEvents, nativeRequestId)
+  check(nativeRequestId.length > 0, 'the held approval exposes its native occurrence identity', nativeRequestId)
+  check(occurrence.asked.length === 1, 'the Sidekick Session log records exactly one approval/asked for the held occurrence', JSON.stringify(occurrence.asked))
+  check(occurrence.decided.length === 1 && String(occurrence.decided[0]?.outcome) === 'cancelled', 'the old approval callback settled as cancelled and never fell back to the native answerer', JSON.stringify(occurrence.decided))
+  check(occurrence.enclosingTurnStart !== null && occurrence.turnEndAfter !== null, 'the Sidekick turn that asked the approval ended', JSON.stringify({ start: occurrence.enclosingTurnStart, end: occurrence.turnEndAfter }))
+  check(occurrence.turnStartsAfterEnd.length === 0, 'the Sidekick Session started no turn after the withdrawn one', JSON.stringify(occurrence.turnStartsAfterEnd))
+  const sessionsAfterRemoval = readSessions(HOME)
+  check(sessionsAfterRemoval.length === sessionsA.length, 'removal creates no new Session', String(sessionsA.length) + ' -> ' + String(sessionsAfterRemoval.length))
+  const captureBeforeLiveProbe = readJsonl(capturePath).length
+  const pageBLive = await probePage(hostA.url, join(EVIDENCE, 'phase-b-removed'), 'phase-b-live')
+  const captureAfterLiveProbe = readJsonl(capturePath).length
+  check(pageBLive.fusionPanels === 0 && pageBLive.fusionApprovals === 0 && pageBLive.fusionActions === 0 && pageBLive.fusionWorkbench === 0, 'a fresh page on the live Host mounts no Fusion surface', JSON.stringify(pageBLive))
+  check(captureAfterLiveProbe === captureBeforeLiveProbe, 'opening the plugin-free live client issues no model request', String(captureBeforeLiveProbe) + ' -> ' + String(captureAfterLiveProbe))
+  writeFileSync(join(EVIDENCE, 'phase-b-removed', 'session-approval.json'), JSON.stringify({
+    sidekickSessionId,
+    nativeRequestId,
+    occurrence,
+    events: sidekickEvents.map((event) => ({ type: event.type, seq: event.seq, data: event.data })),
+  }, null, 2) + '\n')
   const stopA = await stopHost(hostA)
   hostA = null
   check(stopA.exited, 'the installed Host exits cleanly after SIGTERM', String(stopA.code))
@@ -421,6 +418,12 @@ try {
     captureBeforeRemoval,
     captureAfterRemoval,
     snapshot: snapshotB,
+    approvalState: String(approvalB?.state ?? ''),
+    session: { sidekickSessionId, nativeRequestId, occurrence },
+    sessionsAfterRemoval: sessionsAfterRemoval.length,
+    pageLive: pageBLive,
+    captureBeforeLiveProbe,
+    captureAfterLiveProbe,
     stop: stopA,
     leftovers: leftoversB,
   }
@@ -479,22 +482,23 @@ try {
   check(readJsonl(capturePath).length === captureBeforeRecovery, 'startup recovery issues no model request', String(captureBeforeRecovery) + ' -> ' + String(readJsonl(capturePath).length))
   // The real user returns to the interrupted Session and attempts the old decision.
   cpSync(join(EVIDENCE, 'phase-a-pending', 'restart-phase1.json'), join(EVIDENCE, 'phase-d-reinstalled', 'restart-phase1.json'))
-  const cdpD = await freePort()
-  const driveD = await new Promise((resolveDrive, rejectDrive) => {
-    const child = spawn(process.execPath, [driverPath, hostC.url, join(EVIDENCE, 'phase-d-reinstalled'), scenarioPath, '2'], {
+  const phaseDBrowser = await browsers.launchBrowser('drive-d', { profileDir: join(HOME, 'chrome-d') })
+  let driveD = false
+  try {
+    const drive = await runChildProcess(browsers, {
+      label: 'browser-drive-d',
+      command: process.execPath,
+      args: [driverPath, hostC.url, join(EVIDENCE, 'phase-d-reinstalled'), scenarioPath, '2'],
       cwd: REPO,
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        FUSION_CAPTURE_PATH: capturePath,
-        FUSION_SCRIPT_PATH: scriptPath,
-        FUSION_CHROME_DIR: join(HOME, 'chrome-d'),
-        FUSION_CDP_PORT: String(cdpD),
-      },
+      env: { FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, ...browsers.envForBrowser(phaseDBrowser) },
+      timeoutMs: 30 * 60 * 1000,
     })
-    child.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the phase-D browser drive exited ' + String(code)))))
-  }).then(() => true, (error) => { console.log(String(error)); return false })
-  await reapChrome(join(HOME, 'chrome-d'))
+    driveD = drive.code === 0
+  } catch (error) {
+    console.log(String(error))
+  } finally {
+    await disposeOwnedBrowser(phaseDBrowser, 'drive-d')
+  }
   check(driveD, 'the real browser user reopens the interrupted Session after reinstall', '')
   const phase2 = existsSync(join(EVIDENCE, 'phase-d-reinstalled', 'restart-phase2.json'))
     ? JSON.parse(readFileSync(join(EVIDENCE, 'phase-d-reinstalled', 'restart-phase2.json'), 'utf8'))
@@ -528,9 +532,8 @@ try {
   if (hostA !== null) await stopHost(hostA)
   if (hostB !== null) await stopHost(hostB)
   if (hostC !== null) await stopHost(hostC)
-  await reapChrome(join(HOME, 'chrome-a'))
-  await reapChrome(join(HOME, 'chrome-phase-c'))
-  await reapChrome(join(HOME, 'chrome-d'))
+  const browserRun = await browsers.shutdown()
+  if (!browserRun.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: browserRun.reports.map(report => report.summary), reaped: browserRun.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   writeFileSync(join(EVIDENCE, 'summary.json'), JSON.stringify({
     passed: failures.length === 0,
     checks: checksRun,

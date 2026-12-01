@@ -35,7 +35,7 @@ import { zstdDecompressSync } from 'node:zlib'
 import { DatabaseSync } from 'node:sqlite'
 import { TASK_TEXT, buildStopScript, prepareWorkspace } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
-import { CdpSession, launchChrome, waitForTarget } from './cdp.mjs'
+import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 
 const sleep = (ms) => new Promise(resolveSleep => setTimeout(resolveSleep, ms))
 const PROFILE = 'fusion-m7-archive'
@@ -150,14 +150,12 @@ function childrenOf(pid) {
   }
 }
 
-/** Kill the browser launched for one phase once the driver has exited. */
-async function reapChrome(directory) {
-  const pids = processesMatching(directory).map(line => Number(line.split(' ')[0])).filter(pid => Number.isInteger(pid) && pid > 0)
-  for (const pid of pids) {
-    try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
-  }
-  const deadline = Date.now() + 5000
-  while (Date.now() < deadline && processesMatching(directory).length > 0) await sleep(250)
+/** Dispose one parent-owned browser and record a cleanup failure as a check. */
+async function disposeOwnedBrowser(check, browser, label) {
+  const report = await browser.dispose()
+  const failure = describeCleanupFailure(report, label)
+  if (failure !== null) check(false, failure)
+  return report
 }
 
 /** Reserve one free loopback port. */
@@ -198,6 +196,7 @@ async function startHost(context, overlayPath, label) {
   let log = ''
   child.stdout.on('data', chunk => { log += String(chunk) })
   child.stderr.on('data', chunk => { log += String(chunk) })
+  context.browsers.trackChild(child, 'web-host')
   const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
     const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(log)
@@ -225,40 +224,39 @@ async function stopHost(host) {
   return { exited: !alive, code, descendantsBefore }
 }
 
-/** Run one browser driver as a child of this process. */
+/** Run one browser driver on a parent-owned browser; a failed drive is a check, not a crash. */
 async function runDriver(context, driver, host, outDir, scenarioPath, phase) {
   const args = [join(context.repo, 'scripts', 'e2e', driver), host.url, outDir, scenarioPath]
   if (phase !== undefined) args.push(String(phase))
-  context.record.commands.push({ at: new Date().toISOString(), command: 'node scripts/e2e/' + driver + ' <host-url> ' + outDir + ' ' + scenarioPath + (phase === undefined ? '' : ' ' + phase) })
-  const cdpPort = await freePort()
+  context.record.commands.push({ at: new Date().toISOString(), command: 'node scripts/e2e/' + driver + ' <host-url> ' + outDir + ' ' + scenarioPath + (phase === undefined ? '' : ' ' + String(phase)) })
   const chromeDir = join(context.home, 'chrome-' + driver.replace('.mjs', '') + '-' + String(context.record.commands.length))
-  return await new Promise(resolveDrive => {
-    const child = spawn(process.execPath, args, {
+  const browser = await context.browsers.launchBrowser('drive-' + String(context.record.commands.length), { profileDir: chromeDir })
+  let driveResult = null
+  try {
+    const drive = await runChildProcess(context.browsers, {
+      label: 'browser-drive-' + String(context.record.commands.length),
+      command: process.execPath,
+      args,
       cwd: context.repo,
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        FUSION_CAPTURE_PATH: context.capturePath,
-        FUSION_SCRIPT_PATH: context.scriptPath,
-        FUSION_CHROME_DIR: chromeDir,
-        FUSION_CDP_PORT: String(cdpPort),
-      },
+      env: { FUSION_CAPTURE_PATH: context.capturePath, FUSION_SCRIPT_PATH: context.scriptPath, ...context.browsers.envForBrowser(browser) },
+      timeoutMs: 30 * 60 * 1000,
     })
-    child.on('exit', async exitCode => {
-      await reapChrome(chromeDir)
-      resolveDrive({ code: exitCode, ok: exitCode === 0, chromeDir })
-    })
-  })
+    driveResult = { code: drive.code, ok: drive.code === 0, chromeDir }
+  } catch (error) {
+    context.check(false, 'the browser drive completed without a timeout', String(error && error.message ? error.message : error).slice(0, 400))
+    driveResult = { code: null, ok: false, chromeDir }
+  } finally {
+    await disposeOwnedBrowser(context.check, browser, 'browser-drive')
+  }
+  return driveResult
 }
 
-/** Open the real client once and read the live DOM without typing anything. */
+/** Open the real client once on a parent-owned browser and read the live DOM. */
 async function probePage(context, url, outDir, label) {
-  const port = await freePort()
   const chromeDir = join(context.home, 'chrome-probe-' + label)
-  const { child, endpoint } = launchChrome({ port, userDataDir: chromeDir })
+  const browser = await context.browsers.launchBrowser('probe-' + label, { profileDir: chromeDir })
   try {
-    const page = await waitForTarget(endpoint)
-    const session = await CdpSession.connect(page)
+    const session = await browser.connectPage()
     await session.send('Page.enable')
     await session.send('Runtime.enable')
     await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
@@ -281,8 +279,7 @@ async function probePage(context, url, outDir, label) {
     session.close()
     return observation
   } finally {
-    child.kill('SIGKILL')
-    await reapChrome(chromeDir)
+    await disposeOwnedBrowser(context.check, browser, 'probe-' + label)
   }
 }
 
@@ -361,6 +358,12 @@ export async function runArchiveLifecycle(options) {
   for (const phase of ['phase-a-pending', 'phase-b-archive', 'phase-c-removed', 'phase-d-without-plugin', 'phase-e-reinstalled']) {
     mkdirSync(join(evidence, phase), { recursive: true })
   }
+  // The archive pass owns its own browser run: every driver phase and DOM probe
+  // gets a managed Chrome whose cleanup this context verifies.
+  const browsers = createRunContext({ label: 'archive-lifecycle', summaryPath: join(evidence, 'browser-run.json') })
+  browsers.installSignalHandlers()
+  context.browsers = browsers
+  context.check = check
   rmSync(home, { recursive: true, force: true })
   mkdirSync(home, { recursive: true })
   const marker = prepareWorkspace(home, workspace)
@@ -757,6 +760,8 @@ export async function runArchiveLifecycle(options) {
     if (hostA !== null) await stopHost(hostA)
     if (hostB !== null) await stopHost(hostB)
     if (hostC !== null) await stopHost(hostC)
+    const browserRun = await browsers.shutdown()
+    if (!browserRun.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: browserRun.reports.map(report => report.summary), reaped: browserRun.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
     record.finishedAt = new Date().toISOString()
     record.artifact = record.artifact ?? (packed === null ? null : tarballSummary(packed))
     record.checkCount = checksRun

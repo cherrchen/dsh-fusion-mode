@@ -21,7 +21,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CdpSession, launchChrome, waitForTarget } from './cdp.mjs'
+import { withManagedBrowser } from './browser.mjs'
 
 const url = process.argv[2]
 const outDir = process.argv[3]
@@ -359,12 +359,11 @@ async function reopenAfterRestore(session) {
   return { ...opened, panel }
 }
 
-const { child, endpoint } = launchChrome({ port: Number(process.env.FUSION_CDP_PORT ?? '9347'), userDataDir: process.env.FUSION_CHROME_DIR ?? ('/tmp/fusion-m7-archive-chrome-' + String(process.pid)) })
 const capturePath = process.env.FUSION_CAPTURE_PATH
 const observation = { title, steps: [], error: undefined }
+await withManagedBrowser({ label: 'drive-m7-archive' }, async (browser) => {
 try {
-  const page = await waitForTarget(endpoint)
-  const session = await CdpSession.connect(page)
+  const session = await browser.connectPage()
   await session.send('Page.enable')
   await session.send('Runtime.enable')
   const consoleLines = []
@@ -534,6 +533,5 @@ try {
   try { writeFileSync(join(outDir, 'archive-driver.json'), JSON.stringify(observation, null, 2) + '\n') } catch {}
   console.log('[drive-m7-archive] FAILED: ' + String(error && error.message ? error.message : error))
   process.exitCode = 1
-} finally {
-  child.kill('SIGKILL')
 }
+})
