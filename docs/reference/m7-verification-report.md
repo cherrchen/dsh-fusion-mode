@@ -807,7 +807,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 
 | 核查项 | 结果 |
 | :--- | :--- |
-| 1. FC-01～07 代码/测试/文档齐全 | PASS：产品代码（Host/Contracts/Client）、E1/E2 测试、E2E 驱动、验证报告/证据索引/E2E 资源管理文档/归档计划全部在工作树；按依赖拆为 4 个功能提交 + 1 个提交前核查补充提交 |
+| 1. FC-01～07 代码/测试/文档齐全 | PASS：产品代码（Host/Contracts/Client）、E1/E2 测试、E2E 驱动、验证报告/证据索引/E2E 资源管理文档/归档计划全部在工作树；按依赖组织为原子提交（产品修复、共享 E2E Browser 生命周期、活动态热卸载证据驱动、M7 文档同步、提交前核查与计数修正） |
 | 2. Chrome 回收覆盖完整受控进程组 | PASS：cleanup 只对本次 Run 的进程组发信号（`process.kill(-pgid)`），主进程存活时先收编组内 helper；主进程退出后若组内出现未证明成员则拒绝组信号、仅清理已知 pid；退出验证以 `pgrep -g <pgid>` 为空为准，Profile 字符串只用于归属证明而非清理依据 |
 | 3. Lease Reaper 进程身份验证 | PASS：`proveLeaseOwnership` 校验 lease schema/pid/port/临时根/owner marker Run ID/主进程命令行/进程组领导/DevToolsActivePort 端口一致性；owner 存活或过新 Lease 跳过；不可证明的 Lease 只报告不终止；仅当主进程已退、组为空且 Profile 已消失时做 metadata-only 清理；T08/T12 覆盖未授权监听与不可证明进程的不误杀 |
 | 4. 活动态热卸载顺序 | PASS：`fusion-mode.held-approvals` effect 在构造函数最后注册，Cordis 逆向 dispose ⇒ 先于 `fusion-mode.database`（`handles.clear()` + SQLite close）；E2 detached-signal 反向对照与 E3（`approval/decided=cancelled`、turn 结束、无新请求/Session）共同证明审批撤销、Agent 取消、Guard 释放与关库顺序安全 |
@@ -819,4 +819,4 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 
 **受影响门禁复跑（提交前）**：`pnpm lint` 0 warnings / 0 errors（225 文件）；`vitest run` **64 files / 453 passed / 1 skipped**（连续 2 次）；浏览器生命周期测试混合批次连续 5 次通过；真实 `M7_SCENARIO=simple` E3 **23/23**；`CI=true pnpm verify:all` **exit 0**（lint、typecheck、build、test、smoke:compose 32/32、pack:check、types:packed 34 peers、smoke:packed）；`pnpm docs:check` 0 errors / 0 warnings；`git diff --check` 干净。
 
-**提交与推送**：Base `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa` → `main` 增量提交 5 个（FC-01～05 产品修复、共享 E2E Browser 生命周期、活动态热卸载证据驱动、M7 文档同步、本核查补充）；pre-commit（暂存文件 oxlint + whitespace）与 pre-push（compat contract + docs check）钩子通过；推送 `origin/main`（非 force、未重写历史）。最终 HEAD、Compare URL、GitHub Actions 结果与远端一致性见交付报告。
+**提交与推送**：Base `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa` → `main` 按依赖组织为原子提交（FC-01～05 产品修复、共享 E2E Browser 生命周期、活动态热卸载证据驱动、M7 文档同步、提交前核查与计数修正）；pre-commit（暂存文件 oxlint + whitespace）与 pre-push（compat contract + docs check）钩子通过；推送 `origin/main`（非 force、未重写历史）。最终 HEAD、Compare URL、GitHub Actions 结果与远端一致性见交付报告。
