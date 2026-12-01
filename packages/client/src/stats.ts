@@ -29,7 +29,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { FusionProjectionView, FusionStatsAggregate, FusionStatsTotals } from '@dsh-fusion-mode/contracts'
+import { normalizeTokenUsage, type FusionProjectionView, type FusionStatsAggregate, type FusionStatsTotals, type NormalizedTokenTotals } from '@dsh-fusion-mode/contracts'
 import { isPlainRecord } from './guards.ts'
 
 /** One role's raw counters, each undefined when the native data is missing. */
@@ -132,13 +132,6 @@ function readCount(record: Record<string, unknown> | null, key: string): number 
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
-/** Read one nested counter record. */
-function nested(record: Record<string, unknown> | null, key: string): Record<string, unknown> | null {
-  if (record === null) return null
-  const value = record[key]
-  return isPlainRecord(value) ? value : null
-}
-
 /** Render one recorded model selection as `provider/model`, or null without a model id. */
 function selectionLabelOf(value: unknown): string | null {
   if (!isPlainRecord(value)) return null
@@ -156,13 +149,17 @@ function selectionLabelOf(value: unknown): string | null {
  * the Session-summary fallback and direct projections.
  */
 function modelOf(value: unknown): string | null {
+  // A bare selection is an already-resolved model identity from a summary
+  // fallback; it names the used model directly.
   const direct = selectionLabelOf(value)
   if (direct !== null) return direct
   if (!isPlainRecord(value)) return null
   // A projection face holds the STATE ({ lastUsed, pending }); a Session-list
-  // summary holds the WIRE view ({ lastUsed, next }). lastUsed is the model a
-  // request really used in both, and a pending-only selection has none.
-  return selectionLabelOf(value.lastUsed) ?? selectionLabelOf(value.next) ?? selectionLabelOf(value.pending)
+  // summary holds the WIRE view ({ lastUsed, next }). Only `lastUsed` names a
+  // model a request really used. A pending/next selection is configuration for
+  // the next request, never execution, so it must not appear in the actual-use
+  // statistics before that request happens.
+  return selectionLabelOf(value.lastUsed)
 }
 
 /**
@@ -173,13 +170,10 @@ function modelOf(value: unknown): string | null {
  * @param value - native tokenUsage value from a face or a summary.
  * @returns the totals record, or null when the value carries none.
  */
-function usageTotalsOf(value: unknown): Record<string, unknown> | null {
-  if (!isPlainRecord(value)) return null
-  const nestedTotals = nested(value, 'totals')
-  if (nestedTotals !== null) return nestedTotals
-  // The wire view keeps the native counter names.
-  return Object.keys(value).some(key => key === 'uncachedInputTokens' || key === 'outputTokens'
-    || key === 'cacheReadTokens' || key === 'cacheWriteTokens') ? value : null
+function usageTotalsOf(value: unknown): NormalizedTokenTotals | null {
+  // One normalization shared with the Host: the live face holds the projection
+  // state and the wire/summary view holds the flat totals.
+  return normalizeTokenUsage(value)
 }
 
 /**
@@ -195,10 +189,10 @@ export function figuresOf(sessionStats: unknown, tokenUsage: unknown, modelSelec
   const figures: FusionRoleFigures = {
     turns: readCount(stats, 'turns'),
     steps: readCount(stats, 'steps'),
-    inputTokens: readCount(totals, 'uncachedInputTokens'),
-    outputTokens: readCount(totals, 'outputTokens'),
-    cacheReadTokens: readCount(totals, 'cacheReadTokens'),
-    cacheWriteTokens: readCount(totals, 'cacheWriteTokens'),
+    inputTokens: totals === null ? undefined : totals.uncachedInputTokens,
+    outputTokens: totals === null ? undefined : totals.outputTokens,
+    cacheReadTokens: totals === null ? undefined : totals.cacheReadTokens,
+    cacheWriteTokens: totals === null ? undefined : totals.cacheWriteTokens,
     decodeTokens: readCount(stats, 'decodeTokens'),
     decodeMs: readCount(stats, 'decodeMs'),
     model: modelOf(modelSelection),
@@ -459,14 +453,20 @@ export class FusionStatsStore {
     const identities = new Set<string>()
     const states = new Map<string, string>()
     if (view.present) {
-      if (view.sidekickSessionId !== null) {
-        identities.add(view.sidekickSessionId)
-        states.set(view.sidekickSessionId, 'live')
-      }
+      if (view.sidekickSessionId !== null) identities.add(view.sidekickSessionId)
+      // The Host's durable binding lifecycle is the counting authority. A
+      // *displayed* Sidekick can be retained or ended: assuming the current
+      // navigation identity is live made the client read it locally while the
+      // Host aggregate already contained it, so the Session was counted twice
+      // and its counters doubled.
       for (const entry of view.sidekickHistory) {
         identities.add(entry.sessionId)
-        // The current identity may also appear in the bounded history list.
-        if (!states.has(entry.sessionId)) states.set(entry.sessionId, entry.state)
+        states.set(entry.sessionId, entry.state)
+      }
+      // A displayed identity the bounded history does not describe is the live
+      // current Sidekick, unless the Host already reports its activity as ended.
+      if (view.sidekickSessionId !== null && !states.has(view.sidekickSessionId)) {
+        states.set(view.sidekickSessionId, view.sidekickActivity === 'ended' ? 'ended' : 'live')
       }
     }
     this.states = states
@@ -582,7 +582,12 @@ export class FusionStatsStore {
     // from its face. The Host publishes no aggregate while its fold does not
     // describe the current scope, so a null value here means "unknown, not
     // zero" and the snapshot stays partial.
-    const durableHistory = this.history.filter(sessionId => this.states.get(sessionId) !== 'live')
+    // Exactly one counting owner per Native Session: a live/created identity is
+    // read by the client, every retained or ended one by the Host aggregate.
+    const durableHistory = this.history.filter(sessionId => {
+      const state = this.states.get(sessionId)
+      return state !== 'live' && state !== 'created'
+    })
     // The aggregate is only usable when it really covers the durable identities
     // the client can see. A smaller declared scope means the Host value and the
     // visible identities disagree: nothing may be skipped locally, or a Session

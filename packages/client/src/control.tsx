@@ -228,7 +228,12 @@ export function FusionStatusView({ sessionId, view, injected, t, offline, readin
           <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('approvalQueue')}</span>
           {view.approvals.map(approval => {
             const token = approval.observationToken
-            const decidable = canDecide && approval.decidable && token !== null
+            // A request whose real operation target could not be established is
+            // never actionable: an approval that cannot show what it authorizes
+            // is not informed consent.
+            const operationLines = approval.operationSummary.split('\n').map(line => line.trim()).filter(line => line !== '')
+            const operationKnown = operationLines.length > 0
+            const decidable = canDecide && approval.decidable && token !== null && operationKnown
             const decide = (action: 'approve' | 'deny'): void => {
               if (token === null) return
               submit('/fusion ' + action + ' ' + approval.approvalId + ' ' + token)
@@ -240,9 +245,15 @@ export function FusionStatusView({ sessionId, view, injected, t, offline, readin
                   border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 10,
                 }}>
                 <span style={{ color: 'var(--dsw-alias-text-primary)', fontWeight: 600 }}>{t('approvalTitle')} · {approval.title}</span>
-                <span data-fusion-approval-operation="" style={{ color: 'var(--dsw-alias-text-primary)' }}>
-                  {t('operationLabel')}: {approval.operationSummary === '' ? t('operationUnavailable') : approval.operationSummary}
-                </span>
+                <div data-fusion-approval-operation="" style={{ display: 'grid', gap: 2 }}>
+                  <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('operationLabel')}</span>
+                  {operationKnown
+                    ? operationLines.map((line, index) => (
+                      <code key={approval.approvalId + ':' + String(index)} data-fusion-approval-fact={String(index)}
+                        style={{ color: 'var(--dsw-alias-text-primary)', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{line}</code>
+                    ))
+                    : <span data-fusion-approval-fact-missing="" style={{ color: 'var(--dsw-alias-text-warning, var(--dsw-alias-text-secondary))' }}>{t('operationUnavailable')}</span>}
+                </div>
                 {approval.summary === '' ? null : (
                   <span data-fusion-approval-reason="" style={{ color: 'var(--dsw-alias-text-secondary)' }}>
                     {t('reasonLabel')}: {approval.summary}
