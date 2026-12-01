@@ -12,15 +12,18 @@
  * @module @dsh-fusion-mode/client/control
  */
 
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import { Button, Menu, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, StateDot, Tag, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FusionProjectionView, FusionPlanSummary } from '@dsh-fusion-mode/contracts'
 import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
-import { connectionAllowsDecisions, useConnectionState, useFusionLiveness, type FusionConnectionSource, type FusionLiveness } from './connection.ts'
+import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { historySelectionOf, returnToCurrentSidekick, setSidekickVisible, subscribeHistorySelection, historySelectionVersion } from './controller.ts'
 import { useFusionLead } from './projection.ts'
+import { catalogModelOf, type FusionModelCatalogLike } from './catalog.ts'
+import { effortMenuItemId, modelMenuCommandOf, modelMenuItemId } from './menu.ts'
+import { nextRecoveryObservation, recoveryDecisionOf, type FusionRecoveryObservation } from './recovery.ts'
 import { useFusionStats, type FusionRoleFigures, type FusionStatsSnapshot } from './stats.ts'
 import { activityLabelOf, dotStateOf, statusTextOf } from './view.ts'
 import { readPreferences, writePreferences } from './controller.ts'
@@ -39,10 +42,8 @@ export interface FusionStatusInjected {
   readonly sessions: ISessions
   /** Execute one trusted `/fusion` line in the Lead Session. */
   readonly execute: (line: string) => Promise<CommandFeedback>
-  /** Native connection source. */
-  readonly connection: FusionConnectionSource | undefined
-  /** Read-only liveness witness for stale-state gating. */
-  readonly liveness: FusionLiveness | undefined
+  /** Plugin-level readiness: transport, generation and authoritative projection sync. */
+  readonly readiness: FusionReadiness | undefined
   /** Show or hide the Sidekick pane. */
   readonly setSidekickVisible: (sidekickSessionId: string, visible: boolean) => boolean
   /** Return from a historical Sidekick to the current one. */
@@ -112,6 +113,7 @@ export function StatsBlock({ stats, t }: { readonly stats: FusionStatsSnapshot |
   const rate = stats.generationRate === null ? null : stats.generationRate.toFixed(0)
   return (
     <details data-fusion-stats="" data-fusion-stats-cache={cache ?? ''} data-fusion-stats-rate={rate ?? ''}
+      data-fusion-stats-coverage={stats.coverage}
       data-fusion-stats-sidekick-sessions={String(stats.sidekickSessions)}
       data-fusion-stats-turns={stats.overall.turns === undefined ? '' : String(stats.overall.turns)}
       data-fusion-stats-tokens={stats.overall.inputTokens === undefined && stats.overall.outputTokens === undefined
@@ -120,6 +122,8 @@ export function StatsBlock({ stats, t }: { readonly stats: FusionStatsSnapshot |
       style={{ color: 'var(--dsw-alias-text-secondary)' }}>
       <summary style={{ cursor: 'pointer' }}>
         {t('stats')}: {stats.overall.hasData ? t('statsOverall') : t('unavailable')}
+        {' · ' + String(stats.sidekickSessions) + ' ' + t('statsSessions')}
+        {stats.coverage === 'partial' ? ' · ' + t('statsPartial') : ''}
         {cache === null ? '' : ' · ' + t('cacheHit') + ' ' + cache}
         {rate === null ? '' : ' · ' + rate + ' ' + t('rate')}
       </summary>
@@ -140,6 +144,8 @@ export interface FusionStatusViewProps {
   readonly injected: FusionStatusInjected
   readonly t: PropsLocale<'fusion'>['t']
   readonly offline: boolean
+  /** Readiness phase, for the honest connection notice. */
+  readonly readinessPhase: string
 }
 
 /**
@@ -147,12 +153,21 @@ export interface FusionStatusViewProps {
  * @param props - validated view, injected clients and localized copy.
  * @returns the strip.
  */
-export function FusionStatusView({ sessionId, view, injected, t, offline }: FusionStatusViewProps): ReactNode {
+export function FusionStatusView({ sessionId, view, injected, t, offline, readinessPhase }: FusionStatusViewProps): ReactNode {
   const stats = useFusionStats(injected.sessions, view)
   const [feedback, setFeedback] = useState<string | null>(null)
-  const [recoveryVersion, setRecoveryVersion] = useState('')
+  // The version the user actually observed with this case. It is frozen when the
+  // case first appears; a later state change makes it stale instead of silently
+  // rebinding it, so a decision always targets what the user saw.
+  const [observedRecovery, setObservedRecovery] = useState<FusionRecoveryObservation | null>(null)
   const tabs = useSyncExternalStore(injected.openTabs.subscribe, injected.openTabs.getSnapshot, injected.openTabs.getSnapshot)
-  const canDecide = !offline
+  const canDecide = !offline && !view.sessionArchived
+  const recovery = view.recovery
+  useEffect(() => {
+    setObservedRecovery(current => nextRecoveryObservation(recovery?.caseId ?? null, view.stateVersion, current))
+  }, [recovery?.caseId, view.stateVersion])
+  const recoveryDecision = recoveryDecisionOf(recovery?.caseId ?? null, view.stateVersion, observedRecovery, canDecide)
+  const recoveryStale = recoveryDecision.stale
   const submit = (line: string): void => {
     void injected.execute(line).then((result) => {
       setFeedback((result.ok ? '' : t('commandFailed') + ': ') + result.text)
@@ -187,7 +202,16 @@ export function FusionStatusView({ sessionId, view, injected, t, offline }: Fusi
         {current === null ? null : <Tag tone="quiet">{t('sidekickLabel')}: {activityLabelOf(view.sidekickActivity, t)}</Tag>}
         {view.stopRequested ? <Tag tone="danger">{t('statusStopped')}</Tag> : null}
         {view.pauseRequested ? <Tag tone="warning">{t('statusPaused')}</Tag> : null}
-        {offline ? <Tag tone="warning" data-fusion-offline-notice="">{t('offlineNotice')}</Tag> : null}
+        {view.sessionArchived
+          ? <span data-fusion-archived-notice=""><Tag tone="warning">{t('archivedNotice')}</Tag></span>
+          : null}
+        {offline
+          ? (
+            <span data-fusion-offline-notice="" data-fusion-readiness={readinessPhase}>
+              <Tag tone="warning">{readinessPhase === 'synchronizing' ? t('syncingNotice') : t('offlineNotice')}</Tag>
+            </span>
+          )
+          : null}
         {viewingHistory ? (
           <Button size="sm" variant="ghost" data-fusion-action="return-current"
             onClick={() => { injected.returnToCurrent(current) }}>{t('returnToCurrent')}</Button>
@@ -236,26 +260,35 @@ export function FusionStatusView({ sessionId, view, injected, t, offline }: Fusi
           })}
         </div>
       )}
-      {view.recovery === null ? null : (
-        <div data-fusion-recovery={view.recovery.caseId} style={{
-          display: 'grid', gap: 4, padding: 8,
-          border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 10,
-        }}>
+      {recovery === null ? null : (
+        <div data-fusion-recovery={recovery.caseId} data-fusion-recovery-stale={String(recoveryStale)}
+          data-fusion-recovery-observed={String(observedRecovery?.stateVersion ?? '')} style={{
+            display: 'grid', gap: 4, padding: 8,
+            border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 10,
+          }}>
           <span style={{ color: 'var(--dsw-alias-text-primary)', fontWeight: 600 }}>{t('recoveryTitle')}</span>
-          <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{view.recovery.summary}</span>
+          <span data-fusion-recovery-summary="" style={{ color: 'var(--dsw-alias-text-secondary)' }}>{recovery.summary}</span>
+          <span data-fusion-recovery-observed-label="" style={{ color: 'var(--dsw-alias-text-secondary)' }}>
+            {t('recoveryObserved')} {observedRecovery === null ? t('unknown') : observedRecovery.stateVersion}
+          </span>
+          {recoveryStale ? (
+            <span role="status" data-fusion-recovery-stale-notice="" style={{ color: 'var(--dsw-alias-text-warning, var(--dsw-alias-text-secondary))' }}>
+              {t('recoveryStale')}
+            </span>
+          ) : null}
           <div style={row}>
-            <label style={row}>
-              <span>{t('recoveryVersionLabel')}</span>
-              <input data-fusion-recovery-version="" type="number" min={1} value={recoveryVersion}
-                onChange={(event) => { setRecoveryVersion(event.currentTarget.value) }}
-                style={{
-                  width: 96, padding: '2px 6px', background: 'transparent', color: 'inherit',
-                  border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 6,
-                }} />
-            </label>
             <Button size="sm" variant="primary" data-fusion-action="recover"
-              disabled={!canDecide || recoveryVersion.trim() === ''}
-              onClick={() => { submit('/fusion recover ' + view.recovery!.caseId + ' ' + recoveryVersion.trim()) }}>{t('confirmRecovery')}</Button>
+              disabled={!recoveryDecision.canConfirm}
+              onClick={() => {
+                if (observedRecovery === null) return
+                submit('/fusion recover ' + observedRecovery.caseId + ' ' + observedRecovery.stateVersion)
+              }}>{t('confirmRecovery')}</Button>
+            {recoveryStale ? (
+              <Button size="sm" variant="outline" data-fusion-action="recover-refresh" disabled={!canDecide}
+                onClick={() => { setObservedRecovery({ caseId: recovery.caseId, stateVersion: view.stateVersion }) }}>
+                {t('recoveryRefresh')}
+              </Button>
+            ) : null}
           </div>
           <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('recoveryHint')}</span>
         </div>
@@ -288,15 +321,13 @@ export function FusionStatusStrip(props: FusionStatusProps): ReactNode {
  * @returns the strip.
  */
 function FusionStatusConnected(props: FusionStatusProps & { readonly view: FusionProjectionView }): ReactNode {
-  const state = useConnectionState(props.connection)
-  const alive = useFusionLiveness(props.liveness)
-  // Without a connection service the build predates the wire root; keep the
-  // historical behavior instead of bricking every decision. With a service, only
-  // an established generation counts as live, and a failed read proves the Host
-  // is unreachable even when the socket still looks open.
-  const offline = alive === false || (props.connection !== undefined && !connectionAllowsDecisions(state))
+  const readiness = useFusionReadiness(props.readiness, String(props.sessionId))
+  // A decision is offered only when the transport has a current generation AND
+  // this Session's projection was authoritatively re-synchronized in it. A
+  // missing wire service fails closed instead of pretending to be connected.
+  const offline = !readiness.canWrite
   return <FusionStatusView sessionId={String(props.sessionId)} view={props.view} t={props.t}
-    offline={offline} injected={props} />
+    offline={offline} readinessPhase={readiness.phase} injected={props} />
 }
 
 /** Re-export the history selection helpers the pane header and menu use. */
@@ -309,117 +340,99 @@ export interface FusionModelMenuProps {
   readonly view: FusionProjectionView
   /** Load the native model catalog. */
   readonly catalog: () => Promise<FusionModelCatalogLike>
-  /** Submit one trusted command line. */
-  readonly submit: (line: string) => void
+  /** Submit one trusted command line and report its outcome. */
+  readonly submit: (line: string) => Promise<CommandFeedback>
   /** Localized copy. */
   readonly t: PropsLocale<'fusion'>['t']
+  /** Whether the connection gate refuses writes right now. */
+  readonly disabled?: boolean
 }
 
-/** Catalog value the menu renders. */
-export interface FusionModelCatalogLike {
-  readonly groups: readonly {
-    readonly id: string
-    readonly name: string
-    readonly models: readonly {
-      readonly id: string
-      readonly name: string
-      readonly reasoning?: { readonly efforts: readonly { readonly id: string; readonly name: string }[]; readonly defaultEffort?: string }
-    }[]
-  }[]
+/** Render one role's configured route as a menu label. */
+function routeLabelOf(view: FusionProjectionView, role: 'lead' | 'sidekick', t: PropsLocale<'fusion'>['t']): string {
+  const route = view.routing[role]
+  if (route === null) return t('unavailable')
+  const label = (route.provider === undefined ? '' : route.provider + '/') + route.model
+  return route.reasoningEffort === undefined ? label : label + ' · ' + route.reasoningEffort
+}
+
+/** Render one role's configured effort as a menu label. */
+function effortLabelOf(view: FusionProjectionView, role: 'lead' | 'sidekick', t: PropsLocale<'fusion'>['t']): string {
+  return view.routing[role]?.reasoningEffort ?? t('defaultEffort')
 }
 
 /**
- * Build the two-layer Lead/Sidekick model menu.
+ * Build the frozen two-layer model menu: this Session's configuration only.
  *
- * The first layer selects the role, the second the provider model, the third the
- * reasoning effort the model really advertises. Deployment defaults use the same
- * shape, so a user can make the same choice for new Sessions.
+ * Layer one lists the two roles and what THIS Session is configured with plus
+ * the reset action; layer two lists the real provider models of the chosen role,
+ * and the real efforts of its currently configured model. Model and effort are
+ * separate entries, so either can change without re-picking the other.
+ * Deployment defaults live on the native plugin settings page, never here.
  * @param catalog - native model catalog.
- * @param view - current projection (labels the configured routes).
+ * @param view - current validated projection.
  * @param t - localized copy.
  * @returns menu entries.
  */
-export function modelMenuItems(catalog: FusionModelCatalogLike, view: FusionProjectionView, t: PropsLocale<'fusion'>['t']): readonly import('@deepseek-ai/dsh-client-ui-primitives').MenuEntry[] {
-  const routeLabel = (role: 'lead' | 'sidekick'): string => {
-    const route = view.routing[role]
-    return route === null || route.model === undefined ? t('unavailable') : (route.provider === undefined ? '' : route.provider + '/') + route.model
+export function modelMenuItems(catalog: FusionModelCatalogLike, view: FusionProjectionView, t: PropsLocale<'fusion'>['t']): readonly MenuEntry[] {
+  const modelEntries = (role: 'lead' | 'sidekick'): MenuEntry[] => {
+    if (catalog.groups.length === 0) return [{ id: 'model|' + role + '|none', label: t('unavailable'), disabled: true }]
+    return catalog.groups.flatMap(group => group.models.map(model => ({
+      id: modelMenuItemId(role, group.id, model.id),
+      label: group.name + ' · ' + model.name,
+    })))
   }
-  const modelsOf = (prefix: string, roleLabel: string): import('@deepseek-ai/dsh-client-ui-primitives').MenuItem => ({
-    id: prefix + ':role',
-    label: roleLabel + ' · ' + routeLabel(prefix === 'pick' ? 'lead' : 'sidekick'),
-    submenu: catalog.groups.flatMap(group => group.models.map(model => ({
-      id: 'model:' + prefix + ':' + group.id + ':' + model.id,
-      label: group.name + ' · ' + model.name,
-      submenu: [
-        {
-          id: prefix + '|' + group.id + '|' + model.id + '|',
-          label: t('defaultEffort'),
-        },
-        ...(model.reasoning?.efforts ?? []).map(effort => ({
-          id: prefix + '|' + group.id + '|' + model.id + '|' + effort.id,
-          label: effort.name,
-        })),
-      ],
-    }))),
-  })
-  const reset: import('@deepseek-ai/dsh-client-ui-primitives').MenuEntry[] = [
-    { type: 'separator', id: 'sep-reset' },
-    { id: 'reset|both', label: t('resetSessionRouting') },
-  ]
-  const defaults: import('@deepseek-ai/dsh-client-ui-primitives').MenuItem = {
-    id: 'defaults',
-    label: t('deploymentDefaults'),
-    submenu: catalog.groups.flatMap(group => group.models.map(model => ({
-      id: 'default-model:' + group.id + ':' + model.id,
-      label: group.name + ' · ' + model.name,
-      submenu: [{
-        id: 'default-lead|' + group.id + '|' + model.id + '|',
-        label: t('leadLabel'),
-      }, {
-        id: 'default-sidekick|' + group.id + '|' + model.id + '|',
-        label: t('sidekickLabel'),
-      }],
-    }))),
+  const effortEntries = (role: 'lead' | 'sidekick'): MenuEntry[] => {
+    const configured = view.routing[role]
+    const model = catalogModelOf(catalog, configured?.provider, configured?.model)
+    const efforts = model?.reasoning?.efforts ?? []
+    return [
+      { id: effortMenuItemId(role, ''), label: t('defaultEffort') },
+      ...efforts.map(effort => ({
+        id: effortMenuItemId(role, effort.id),
+        label: effort.name,
+      })),
+    ]
   }
   return [
     { type: 'label', id: 'label-session', text: t('panelTitle') },
-    modelsOf('pick-lead', t('leadModel')),
-    modelsOf('pick-sidekick', t('sidekickModel')),
-    ...reset,
-    { type: 'separator', id: 'sep-defaults' },
-    defaults,
+    { id: 'lead-model', label: t('leadModel') + ' · ' + routeLabelOf(view, 'lead', t), submenu: modelEntries('lead') },
+    { id: 'lead-effort', label: t('leadEffort') + ' · ' + effortLabelOf(view, 'lead', t), submenu: effortEntries('lead') },
+    { id: 'sidekick-model', label: t('sidekickModel') + ' · ' + routeLabelOf(view, 'sidekick', t), submenu: modelEntries('sidekick') },
+    { id: 'sidekick-effort', label: t('sidekickEffort') + ' · ' + effortLabelOf(view, 'sidekick', t), submenu: effortEntries('sidekick') },
+    { type: 'separator', id: 'sep-reset' },
+    { id: 'reset', label: t('resetSessionRouting') },
   ]
 }
 
 /** Render the model menu trigger and its two-layer menu. */
-export function FusionModelMenu({ view, catalog, submit, t }: FusionModelMenuProps): ReactNode {
+export function FusionModelMenu({ view, catalog, submit, t, disabled = false }: FusionModelMenuProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [catalogValue, setCatalogValue] = useState<FusionModelCatalogLike | null>(null)
   const [error, setError] = useState<string | null>(null)
   const openMenu = (): void => {
+    if (disabled) return
     setOpen(value => !value)
     if (catalogValue === null) {
       void catalog().then(setCatalogValue).catch(() => { setError(t('commandFailed')) })
     }
   }
   const select = (id: string): void => {
-    const [kind, provider, model, effort] = id.split('|')
-    if (provider === undefined || model === undefined) return
-    const p = decodeURIComponent(provider)
-    const m = decodeURIComponent(model)
-    const e = effort === undefined || effort === '' ? '' : ' ' + decodeURIComponent(effort)
-    if (kind === 'pick-lead') submit('/fusion route lead ' + p + ' ' + m + e)
-    else if (kind === 'pick-sidekick') submit('/fusion route sidekick ' + p + ' ' + m + e)
-    else if (kind === 'default-lead') submit('/fusion default-route lead ' + p + ' ' + m + e)
-    else if (kind === 'default-sidekick') submit('/fusion default-route sidekick ' + p + ' ' + m + e)
-    else if (kind === 'reset') submit('/fusion route-reset')
-    else return
+    const command = modelMenuCommandOf(id, view.routing)
+    if (command.kind === 'ignore') return
+    if (command.kind === 'refused') {
+      setError(t('noSidekick'))
+      return
+    }
     setOpen(false)
     setError(null)
+    void submit(command.line).then((feedback) => {
+      if (!feedback.ok) setError(feedback.text === '' ? t('commandFailed') : feedback.text)
+    })
   }
   return (
     <>
-      <Button size="sm" variant="ghost" data-fusion-action="model" onClick={openMenu}>{t('model')}</Button>
+      <Button size="sm" variant="ghost" data-fusion-action="model" disabled={disabled} onClick={openMenu}>{t('model')}</Button>
       <Menu
         open={open && catalogValue !== null}
         onClose={() => { setOpen(false) }}
@@ -429,7 +442,7 @@ export function FusionModelMenu({ view, catalog, submit, t }: FusionModelMenuPro
         align="start"
         portal
       />
-      {error === null ? null : <span style={{ fontSize: 11, color: 'var(--dsw-alias-text-secondary)' }}>{error}</span>}
+      {error === null ? null : <span data-fusion-model-error="" style={{ fontSize: 11, color: 'var(--dsw-alias-text-secondary)' }}>{error}</span>}
     </>
   )
 }

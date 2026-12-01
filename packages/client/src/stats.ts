@@ -1,21 +1,32 @@
 /**
  * Lead-scoped run statistics of one Fusion collaboration domain.
  *
- * The numbers come from the native Session projections: `sessionStats` for
- * turns/steps/decode timing, `tokenUsage` for token and cache counters. The
- * store folds the Lead Session together with every Sidekick identity the domain
- * really created — including historical ones — counts each Native Session once,
- * and never turns a missing value into zero. Cache hit ratio is recomputed from
- * the raw read/uncached counters and a generation rate is a weighted total
- * (tokens over milliseconds), never the sum of per-role rates.
+ * Native Session projections are the only counter source: `sessionStats` for
+ * turns, steps and decode timing, `tokenUsage` for the token and cache
+ * counters, and `modelSelection` for the model a request actually used. The
+ * store subscribes to the Lead Session unconditionally, to the current Sidekick
+ * and to the live Sidekick identity, and completes the scope the client cannot
+ * read itself with the Host-folded `statsAggregate` of every Sidekick no live
+ * Agent owns. Ended identities are never added again, so a reload keeps the
+ * totals instead of losing them and nothing is counted twice.
+ *
+ * Any native face change or Session-list change schedules one microtask-batched
+ * recompute; a snapshot is published only when its content really changed, so
+ * `getSnapshot()` keeps a stable reference between changes and React never
+ * observes a snapshot that lags the native data. A counter the native data does
+ * not expose stays undefined instead of becoming zero, and `coverage` reports
+ * how much of the Lead's whole Sidekick history the totals really cover: a
+ * partial sum is never presented as a complete total. Cache hit ratio and
+ * generation rate are recomputed from raw counters, never summed from per-role
+ * rates, and only under matching coverage.
  *
  * @module @dsh-fusion-mode/client/stats
  */
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView, FusionStatsAggregate, FusionStatsTotals } from '@dsh-fusion-mode/contracts'
 import { isPlainRecord } from './guards.ts'
 
 /** One role's raw counters, each undefined when the native data is missing. */
@@ -42,25 +53,48 @@ export interface FusionRoleFigures {
   readonly hasData: boolean
 }
 
+/** How much of the Lead's whole Sidekick history a snapshot covers. */
+export type FusionStatsCoverage = 'complete' | 'partial' | 'unavailable'
+
+/** Detail of an incomplete statistics aggregation. */
+export interface FusionStatsMissing {
+  /** Sessions in the aggregation scope whose counters are not fully known. */
+  readonly sessions: number
+  /** Counter names whose totals are partial rather than complete. */
+  readonly metrics: readonly string[]
+}
+
 /** One frozen statistics snapshot. */
 export interface FusionStatsSnapshot {
   /** Lead Session identity this snapshot belongs to. */
   readonly leadSessionId: string
   /** Lead figures. */
   readonly lead: FusionRoleFigures
-  /** Sidekick figures folded over every Sidekick identity. */
+  /** Sidekick figures folded over every Sidekick identity and the historical aggregate. */
   readonly sidekick: FusionRoleFigures
   /** Overall figures folded over the Lead and every Sidekick. */
   readonly overall: FusionRoleFigures
-  /** Number of Native Sessions folded into the sidekick figures. */
+  /** Number of Sidekick Native Sessions the fold covers. */
   readonly sidekickSessions: number
   /** Unique model ids observed in the folded requests. */
   readonly models: readonly string[]
-  /** Cache hit ratio over raw counters, or null when no denominator exists. */
+  /** Cache hit ratio over raw counters, or null when the covered scope mismatches. */
   readonly cacheHitRatio: number | null
-  /** Weighted generation rate in tokens per second, or null without timing data. */
+  /** Weighted generation rate in tokens per second, or null without complete timing data. */
   readonly generationRate: number | null
+  /** Coverage of the whole Sidekick history this snapshot claims. */
+  readonly coverage: FusionStatsCoverage
+  /** True exactly when `coverage` is `partial`; convenient for a UI marker. */
+  readonly partial: boolean
+  /** What the snapshot cannot present as a complete total. */
+  readonly missing: FusionStatsMissing
 }
+
+/** Counter names of the `sessionStats` projection family. */
+const SESSION_STATS_METRICS = ['turns', 'steps', 'decodeTokens', 'decodeMs'] as const
+
+/** Counter names of the `tokenUsage` projection family. */
+const TOKEN_METRICS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const
 
 /** The empty counter set of one role. */
 function emptyFigures(): FusionRoleFigures {
@@ -92,13 +126,47 @@ function nested(record: Record<string, unknown> | null, key: string): Record<str
   return isPlainRecord(value) ? value : null
 }
 
-/** Extract a model label from a native model-selection shaped value. */
-function modelOf(value: unknown): string | null {
+/** Render one recorded model selection as `provider/model`, or null without a model id. */
+function selectionLabelOf(value: unknown): string | null {
   if (!isPlainRecord(value)) return null
   const provider = typeof value.provider === 'string' ? value.provider : null
   const model = typeof value.model === 'string' ? value.model : null
   if (model === null) return null
   return provider === null ? model : provider + '/' + model
+}
+
+/**
+ * Extract the model a Session actually used from its native selection value.
+ *
+ * The native `modelSelection` projection is `{ lastUsed, next }`; a bare
+ * `{ provider, model }` selection is accepted too so the same helper serves
+ * the Session-summary fallback and direct projections.
+ */
+function modelOf(value: unknown): string | null {
+  const direct = selectionLabelOf(value)
+  if (direct !== null) return direct
+  if (!isPlainRecord(value)) return null
+  // A projection face holds the STATE ({ lastUsed, pending }); a Session-list
+  // summary holds the WIRE view ({ lastUsed, next }). lastUsed is the model a
+  // request really used in both, and a pending-only selection has none.
+  return selectionLabelOf(value.lastUsed) ?? selectionLabelOf(value.next) ?? selectionLabelOf(value.pending)
+}
+
+/**
+ * Read the token totals of one native tokenUsage value.
+ *
+ * A projection face holds the state (the totals inside a totals member); a
+ * Session-summary block holds the wire view, which is the flat totals object.
+ * @param value - native tokenUsage value from a face or a summary.
+ * @returns the totals record, or null when the value carries none.
+ */
+function usageTotalsOf(value: unknown): Record<string, unknown> | null {
+  if (!isPlainRecord(value)) return null
+  const nestedTotals = nested(value, 'totals')
+  if (nestedTotals !== null) return nestedTotals
+  // The wire view keeps the native counter names.
+  return Object.keys(value).some(key => key === 'uncachedInputTokens' || key === 'outputTokens'
+    || key === 'cacheReadTokens' || key === 'cacheWriteTokens') ? value : null
 }
 
 /**
@@ -110,8 +178,7 @@ function modelOf(value: unknown): string | null {
  */
 export function figuresOf(sessionStats: unknown, tokenUsage: unknown, modelSelection: unknown): FusionRoleFigures {
   const stats = isPlainRecord(sessionStats) ? sessionStats : null
-  const usage = isPlainRecord(tokenUsage) ? tokenUsage : null
-  const totals = nested(usage, 'totals')
+  const totals = usageTotalsOf(tokenUsage)
   const figures: FusionRoleFigures = {
     turns: readCount(stats, 'turns'),
     steps: readCount(stats, 'steps'),
@@ -138,13 +205,66 @@ function hasAnyData(figures: FusionRoleFigures): boolean {
     || figures.decodeTokens !== undefined
 }
 
+/** Whether every `sessionStats` counter was exposed for one Session. */
+function statsCompleteOf(figures: FusionRoleFigures): boolean {
+  return figures.turns !== undefined
+    && figures.steps !== undefined
+    && figures.decodeTokens !== undefined
+    && figures.decodeMs !== undefined
+}
+
+/** Whether every `tokenUsage` counter was exposed for one Session. */
+function tokensCompleteOf(figures: FusionRoleFigures): boolean {
+  return figures.inputTokens !== undefined
+    && figures.outputTokens !== undefined
+    && figures.cacheReadTokens !== undefined
+    && figures.cacheWriteTokens !== undefined
+}
+
+/** Whether one Session's decode pair is either fully present or fully absent. */
+function decodePairCompleteOf(figures: FusionRoleFigures): boolean {
+  return (figures.decodeTokens === undefined) === (figures.decodeMs === undefined)
+}
+
 /** Sum two optional counters; both undefined stays undefined. */
 function addOptional(left: number | undefined, right: number | undefined): number | undefined {
   if (left === undefined && right === undefined) return undefined
   return (left ?? 0) + (right ?? 0)
 }
 
-/** Fold two figure sets, keeping missing values missing instead of zero. */
+/** Read one Host-folded nullable total as an optional counter. */
+function optionalCount(value: number | null): number | undefined {
+  return value === null ? undefined : value
+}
+
+/**
+ * Convert the Host-folded nullable totals into role figures.
+ * @param aggregate - Host-folded aggregate of the historical Sidekick scope.
+ * @returns the folded figures; a null total stays undefined.
+ */
+function aggregateFiguresOf(aggregate: FusionStatsAggregate): FusionRoleFigures {
+  const totals: FusionStatsTotals = aggregate.totals
+  const figures: FusionRoleFigures = {
+    turns: optionalCount(totals.turns),
+    steps: optionalCount(totals.steps),
+    inputTokens: optionalCount(totals.inputTokens),
+    outputTokens: optionalCount(totals.outputTokens),
+    cacheReadTokens: optionalCount(totals.cacheReadTokens),
+    cacheWriteTokens: optionalCount(totals.cacheWriteTokens),
+    decodeTokens: optionalCount(totals.decodeTokens),
+    decodeMs: optionalCount(totals.decodeMs),
+    model: null,
+    hasData: false,
+  }
+  return { ...figures, hasData: hasAnyData(figures) }
+}
+
+/**
+ * Fold two figure sets, keeping missing values missing instead of zero.
+ * @param left - accumulated figures.
+ * @param right - figures to add.
+ * @returns the summed figures; a counter both sides lack stays undefined.
+ */
 export function foldFigures(left: FusionRoleFigures, right: FusionRoleFigures): FusionRoleFigures {
   const folded: FusionRoleFigures = {
     turns: addOptional(left.turns, right.turns),
@@ -184,25 +304,116 @@ export function generationRateOf(decodeTokens: number | undefined, decodeMs: num
   return (decodeTokens / decodeMs) * 1000
 }
 
-/** One projection face reader attached to a Native Session. */
+/** One observable projection value face (the native client store contract). */
+interface ProjectionFace {
+  getSnapshot(): unknown
+  subscribe(listener: () => void): () => void
+}
+
+/** Projection faces of one bound Native Session together with their release handle. */
 interface SessionFaces {
-  readonly stats: { getSnapshot(): unknown } | undefined
-  readonly usage: { getSnapshot(): unknown } | undefined
-  readonly model: { getSnapshot(): unknown } | undefined
-  /** Release every subscription this face set holds. */
-  readonly release: () => void
+  readonly binding: SessionBinding
+  readonly stats: ProjectionFace
+  readonly usage: ProjectionFace
+  readonly model: ProjectionFace
+  /** Detach every face subscription exactly once. */
+  release(): void
+}
+
+/**
+ * Subscribe to the three native statistics faces of one Session binding.
+ * @param binding - live Session binding that owns the faces.
+ * @param onChange - callback fired by any face change while the set is live.
+ * @returns the face set; its release detaches every subscription.
+ */
+function facesOf(binding: SessionBinding, onChange: () => void): SessionFaces {
+  const projections = binding.session.projections
+  const stats = projections.faceOf('sessionStats')
+  const usage = projections.faceOf('tokenUsage')
+  const model = projections.faceOf('modelSelection')
+  let active = true
+  // A released face set never reaches the store, even if a stale face still
+  // delivers a callback after its subscription was removed.
+  const listener = (): void => {
+    if (active) onChange()
+  }
+  const releases = [stats.subscribe(listener), usage.subscribe(listener), model.subscribe(listener)]
+  return {
+    binding,
+    stats,
+    usage,
+    model,
+    release: (): void => {
+      if (!active) return
+      active = false
+      for (const release of releases.splice(0)) release()
+    },
+  }
+}
+
+/** One Session's figures and what the native data exposed for it. */
+interface SessionRead {
+  readonly figures: FusionRoleFigures
+  readonly statsComplete: boolean
+  readonly tokensComplete: boolean
+}
+
+/** Whether two optional counters are equal. */
+function sameOptional(left: number | undefined, right: number | undefined): boolean {
+  return left === right
+}
+
+/** Whether two figure sets carry exactly the same content. */
+function sameFigures(left: FusionRoleFigures, right: FusionRoleFigures): boolean {
+  return sameOptional(left.turns, right.turns)
+    && sameOptional(left.steps, right.steps)
+    && sameOptional(left.inputTokens, right.inputTokens)
+    && sameOptional(left.outputTokens, right.outputTokens)
+    && sameOptional(left.cacheReadTokens, right.cacheReadTokens)
+    && sameOptional(left.cacheWriteTokens, right.cacheWriteTokens)
+    && sameOptional(left.decodeTokens, right.decodeTokens)
+    && sameOptional(left.decodeMs, right.decodeMs)
+    && left.model === right.model
+    && left.hasData === right.hasData
+}
+
+/** Whether two string lists carry exactly the same entries in the same order. */
+function sameStrings(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+/** Whether two snapshots carry exactly the same content. */
+function sameSnapshot(left: FusionStatsSnapshot, right: FusionStatsSnapshot): boolean {
+  return left.leadSessionId === right.leadSessionId
+    && sameFigures(left.lead, right.lead)
+    && sameFigures(left.sidekick, right.sidekick)
+    && sameFigures(left.overall, right.overall)
+    && left.sidekickSessions === right.sidekickSessions
+    && sameStrings(left.models, right.models)
+    && left.cacheHitRatio === right.cacheHitRatio
+    && left.generationRate === right.generationRate
+    && left.coverage === right.coverage
+    && left.partial === right.partial
+    && left.missing.sessions === right.missing.sessions
+    && sameStrings(left.missing.metrics, right.missing.metrics)
 }
 
 /**
  * Fold the statistics of one Lead Session and every Sidekick it created.
  *
- * The store is read-only: it subscribes to native projection faces and the
- * Session list summary, and recomputes on change. A history identity the client
- * has not opened contributes its token counters from the list summary; its turn
- * counters are reported as unavailable rather than invented.
+ * The store is read-only: it subscribes to the native projection faces of the
+ * Lead, the current Sidekick and the bounded history identities, and recomputes
+ * one immutable snapshot on a microtask after any change. It never opens a
+ * Session, resumes an Agent or issues a model request. A history identity the
+ * client has not opened contributes its token counters from the Session-list
+ * summary and stays marked as partial coverage rather than reported as zero.
  */
 export class FusionStatsStore {
   private history: readonly string[] = []
+
+  private aggregate: FusionStatsAggregate | null = null
+  /** Lifecycle state the projection last reported for each history identity. */
+  private states = new Map<string, string>()
 
   private readonly faces = new Map<string, SessionFaces>()
 
@@ -212,6 +423,8 @@ export class FusionStatsStore {
 
   private disposed = false
 
+  private scheduled = false
+
   private readonly unsubscribers: (() => void)[] = []
 
   /**
@@ -219,24 +432,44 @@ export class FusionStatsStore {
    * @param leadSessionId - Fusion Lead this store is scoped to.
    */
   constructor(private readonly sessions: ISessions, readonly leadSessionId: string) {
+    // The Lead Session is subscribed unconditionally: it is not part of the
+    // Sidekick history the projection carries.
+    this.reconcile()
     this.snapshot = this.compute()
-    this.unsubscribers.push(sessions.list.subscribe(() => { this.reconcile(); this.emit() }))
+    this.unsubscribers.push(sessions.list.subscribe(() => { this.schedule() }))
   }
 
-  /** Replace the Sidekick identity set from the validated projection. */
+  /**
+   * Replace the Sidekick identity set and the Host-folded durable aggregate.
+   *
+   * A view for another Lead is ignored and keeps the current data.
+   * @param view - current validated projection, or null before one exists.
+   */
   setView(view: FusionProjectionView | null): void {
-    const next: string[] = []
-    if (view !== null && view.present) {
-      if (view.sidekickSessionId !== null) next.push(view.sidekickSessionId)
-      for (const entry of view.sidekickHistory ?? []) {
-        if (!next.includes(entry.sessionId)) next.push(entry.sessionId)
+    if (this.disposed || view === null) return
+    if (view.leadSessionId !== this.leadSessionId) return
+    const identities = new Set<string>()
+    const states = new Map<string, string>()
+    if (view.present) {
+      if (view.sidekickSessionId !== null) {
+        identities.add(view.sidekickSessionId)
+        states.set(view.sidekickSessionId, 'live')
+      }
+      for (const entry of view.sidekickHistory) {
+        identities.add(entry.sessionId)
+        // The current identity may also appear in the bounded history list.
+        if (!states.has(entry.sessionId)) states.set(entry.sessionId, entry.state)
       }
     }
-    const solved = [...next].sort()
-    if (solved.length === this.history.length && solved.every((id, index) => id === this.history[index])) return
-    this.history = solved
+    this.states = states
+    // A Sidekick identity is never the Lead's own Session; counting it once
+    // also keeps a current Sidekick repeated in the history from double counting.
+    identities.delete(this.leadSessionId)
+    const history = [...identities].sort()
+    this.history = history
+    this.aggregate = view.present ? view.statsAggregate : null
     this.reconcile()
-    this.emit()
+    this.publish()
   }
 
   /** Read the current frozen snapshot. */
@@ -249,7 +482,7 @@ export class FusionStatsStore {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** Release every subscription. */
+  /** Release every face and listener; no notification follows. */
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
@@ -259,47 +492,51 @@ export class FusionStatsStore {
     this.listeners.clear()
   }
 
-  /** Attach or detach projection faces for the current history set. */
+  /** Schedule one microtask-batched recompute and notification. */
+  private schedule(): void {
+    if (this.disposed || this.scheduled) return
+    this.scheduled = true
+    queueMicrotask(() => {
+      this.scheduled = false
+      if (this.disposed) return
+      this.reconcile()
+      this.publish()
+    })
+  }
+
+  /**
+   * Attach or detach projection faces for the current scope.
+   *
+   * The binding is re-resolved on every pass: a replaced Session binding (a new
+   * object for the same Session identity) rebuilds that Session's faces, and a
+   * history identity that left the projection has its faces released.
+   */
   private reconcile(): void {
-    const wanted = new Set(this.history)
+    if (this.disposed) return
+    const wanted = new Map<string, SessionBinding | undefined>()
+    wanted.set(this.leadSessionId, this.sessions.binding(this.leadSessionId as SessionId))
+    for (const sessionId of this.history) {
+      if (!wanted.has(sessionId)) wanted.set(sessionId, this.sessions.binding(sessionId as SessionId))
+    }
     for (const [sessionId, faces] of [...this.faces.entries()]) {
-      if (wanted.has(sessionId)) continue
+      const binding = wanted.get(sessionId)
+      if (binding === faces.binding) continue
       faces.release()
       this.faces.delete(sessionId)
     }
-    for (const sessionId of wanted) {
-      if (this.faces.has(sessionId)) continue
-      const binding = this.sessions.binding(sessionId as SessionId)
-      if (binding === undefined) continue
-      const projections = binding.session.projections
-      const statsFace = projections.faceOf('sessionStats')
-      const usageFace = projections.faceOf('tokenUsage')
-      const modelFace = projections.faceOf('modelSelection')
-      const releases: (() => void)[] = []
-      const onChange = (): void => { this.emit() }
-      if (statsFace !== undefined) releases.push(statsFace.subscribe(onChange))
-      if (usageFace !== undefined) releases.push(usageFace.subscribe(onChange))
-      if (modelFace !== undefined) releases.push(modelFace.subscribe(onChange))
-      this.faces.set(sessionId, {
-        stats: statsFace,
-        usage: usageFace,
-        model: modelFace,
-        release: () => { for (const release of releases.splice(0)) release() },
-      })
+    for (const [sessionId, binding] of wanted) {
+      if (binding === undefined || this.faces.has(sessionId)) continue
+      this.faces.set(sessionId, facesOf(binding, () => { this.schedule() }))
     }
-    this.recompute()
   }
 
-  /** Recompute and publish one snapshot after a change. */
-  private recompute(): void {
-    this.snapshot = this.compute()
-    this.emit()
-  }
-
-  /** Notify every React subscriber. */
-  private emit(): void {
+  /** Compute and publish one snapshot when its content changed. */
+  private publish(): void {
     if (this.disposed) return
-    for (const listener of this.listeners) listener()
+    const next = this.compute()
+    if (sameSnapshot(this.snapshot, next)) return
+    this.snapshot = next
+    for (const listener of [...this.listeners]) listener()
   }
 
   /** Build one snapshot from the current native data. */
@@ -310,34 +547,103 @@ export class FusionStatsStore {
       if (summary === undefined || summary.projectionValues === undefined) return null
       return summary.projectionValues as Record<string, unknown>
     }
-    const figuresOfSession = (sessionId: string): FusionRoleFigures => {
+    const readOf = (sessionId: string): SessionRead => {
       const faces = this.faces.get(sessionId)
       const summary = summaryOf(sessionId)
-      return figuresOf(
-        faces?.stats?.getSnapshot() ?? null,
-        faces?.usage?.getSnapshot() ?? summary?.tokenUsage,
-        faces?.model?.getSnapshot() ?? summary?.modelSelection,
+      const figures = figuresOf(
+        faces?.stats.getSnapshot() ?? summary?.sessionStats ?? null,
+        faces?.usage.getSnapshot() ?? summary?.tokenUsage ?? null,
+        faces?.model.getSnapshot() ?? summary?.modelSelection ?? null,
       )
+      return {
+        figures,
+        statsComplete: statsCompleteOf(figures),
+        tokensComplete: tokensCompleteOf(figures),
+      }
     }
-    const lead = figuresOfSession(this.leadSessionId)
+    const models: string[] = []
+    const addModel = (model: string | null): void => {
+      if (model !== null && !models.includes(model)) models.push(model)
+    }
+    const lead = readOf(this.leadSessionId)
+    addModel(lead.figures.model)
+    const aggregate = this.aggregate
+    // The Host folds every Sidekick that no live Agent owns. Adding such a
+    // Session locally too would double count, and also recompute the very
+    // counters that are missing after a reload; only a live Sidekick is read
+    // from its face. Without an aggregate (old record, services absent) the
+    // readable history is all the client has.
+    const foldedByAggregate = aggregate === null
+      ? new Set<string>()
+      : new Set(this.history.filter(sessionId => this.states.get(sessionId) !== 'live'))
+    const historyReads: SessionRead[] = []
     let sidekick = emptyFigures()
-    const models = new Set<string>()
-    if (lead.model !== null) models.add(lead.model)
     for (const sessionId of this.history) {
-      const figures = figuresOfSession(sessionId)
-      if (figures.model !== null) models.add(figures.model)
-      sidekick = foldFigures(sidekick, figures)
+      if (foldedByAggregate.has(sessionId)) continue
+      const read = readOf(sessionId)
+      historyReads.push(read)
+      addModel(read.figures.model)
+      sidekick = foldFigures(sidekick, read.figures)
     }
-    const overall = foldFigures(lead, sidekick)
+    let aggregateFigures: FusionRoleFigures | null = null
+    if (aggregate !== null) {
+      aggregateFigures = aggregateFiguresOf(aggregate)
+      for (const model of aggregate.models) addModel(model)
+      sidekick = foldFigures(sidekick, aggregateFigures)
+    }
+    const overall = foldFigures(lead.figures, sidekick)
+    const aggregateComplete = aggregate !== null
+      && aggregate.tokensComplete
+      && aggregate.sessionStats
+      && aggregate.counted === aggregate.sessions
+    const historyComplete = historyReads.every(read => read.figures.hasData && read.statsComplete && read.tokensComplete)
+    const coverage: FusionStatsCoverage = !overall.hasData
+      ? 'unavailable'
+      : aggregateComplete && historyComplete ? 'complete' : 'partial'
+    const statsComplete = lead.statsComplete
+      && historyReads.every(read => read.statsComplete)
+      && aggregate !== null
+      && aggregate.sessionStats
+      && aggregate.counted === aggregate.sessions
+    const tokensComplete = lead.tokensComplete
+      && historyReads.every(read => read.tokensComplete)
+      && aggregate !== null
+      && aggregate.tokensComplete
+    const missingMetrics: string[] = []
+    if (!statsComplete) missingMetrics.push(...SESSION_STATS_METRICS)
+    if (!tokensComplete) missingMetrics.push(...TOKEN_METRICS)
+    let missingSessions = 0
+    for (const read of historyReads) {
+      if (!read.figures.hasData || !read.statsComplete || !read.tokensComplete) missingSessions += 1
+    }
+    if (aggregate !== null && !aggregateComplete) missingSessions += aggregate.sessions
+    // The cache ratio needs one numerator and one denominator over the same
+    // sessions; a scope where some Session lacks either counter stays null.
+    const cacheScopeComplete = aggregate !== null
+      && aggregate.tokensComplete
+      && aggregate.totals.inputTokens !== null
+      && aggregate.totals.cacheReadTokens !== null
+      && lead.tokensComplete
+      && historyReads.every(read => read.tokensComplete)
+    // The generation rate is a weighted tokens-over-time total, so every
+    // contributing Session must expose both halves of its decode pair.
+    const generationScopeComplete = aggregate !== null
+      && decodePairCompleteOf(lead.figures)
+      && historyReads.every(read => decodePairCompleteOf(read.figures))
+      && decodePairCompleteOf(aggregateFigures ?? emptyFigures())
     return {
       leadSessionId: this.leadSessionId,
-      lead,
+      lead: lead.figures,
       sidekick,
       overall,
-      sidekickSessions: this.history.length,
-      models: [...models],
-      cacheHitRatio: cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens),
-      generationRate: generationRateOf(overall.decodeTokens, overall.decodeMs),
+      // Live Sidekicks are read locally, durable ones come from the aggregate.
+      sidekickSessions: historyReads.length + (aggregate?.sessions ?? 0),
+      models,
+      cacheHitRatio: cacheScopeComplete ? cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens) : null,
+      generationRate: generationScopeComplete ? generationRateOf(overall.decodeTokens, overall.decodeMs) : null,
+      coverage,
+      partial: coverage === 'partial',
+      missing: { sessions: missingSessions, metrics: missingMetrics },
     }
   }
 }
@@ -346,6 +652,10 @@ const stores = new WeakMap<object, FusionStatsStore>()
 
 /**
  * Resolve the statistics store of one Lead, creating it on first use.
+ *
+ * The WeakMap key is the live Session binding object: a replaced binding (a new
+ * generation of the same Session identity) gets its own store, and the old
+ * binding's disposal scope releases the old store with its faces.
  * @param sessions - client Session controller.
  * @param leadSessionId - Fusion Lead identity.
  * @returns the store, or undefined while the Session has no binding.

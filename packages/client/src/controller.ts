@@ -9,16 +9,22 @@
  *   native component can settle it, and the durable Host transaction remains
  *   the only settlement path.
  * - Sidekick workspace navigation opens the read-only pane only while its Lead
- *   is on screen, honours a per-Lead visibility preference, follows a new
- *   Sidekick only when the user is not reading history, and records a user close
- *   as "keep it closed" instead of treating the layout as control state.
+ *   is on screen, follows the newest current Sidekick while the user is not
+ *   reading history, and cleans the pane up when the Sidekick it showed
+ *   disappears. The automatic first open is the native plugin setting passed in
+ *   by the bundle composition; closing the pane by hand records a per-Lead
+ *   visibility preference instead of treating the layout as control state.
  * - The Sidekick history selection is a transient navigation fact: it never
  *   activates a Session, never creates a model request and never changes which
  *   Agent owns the collaboration domain.
  *
- * Both preferences live in browser storage keyed by the Lead Session; the Host
- * is never asked to persist layout. A missing storage API keeps the in-memory
- * preference only.
+ * The only persisted layout preference is the per-Lead pane visibility keyed by
+ * the Lead Session; the Host is never asked to persist layout. A missing storage
+ * API keeps the in-memory preference only.
+ *
+ * Per-Lead workspace state follows the native Session binding object, never the
+ * Session id alone: a replaced binding is a different native generation whose
+ * projection face the old store can never drive.
  *
  * @module @dsh-fusion-mode/client/controller
  */
@@ -26,7 +32,9 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SessionPendingInteractionBase } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
-import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SidebarRightOpenTab } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FUSION_TAB_KIND, fusionSidekickAddress, parseFusionSidekickAddress } from './address.ts'
 import { leadStoreOf, parseFusionView, type FusionLeadStore } from './projection.ts'
 
@@ -42,46 +50,66 @@ export interface FusionPendingDisplay extends SessionPendingInteractionBase {
   readonly stateVersion: number
 }
 
-/** Durable display preferences of the Fusion client. */
+/** Persisted layout preferences of the Fusion client. */
 export interface FusionPreferences {
-  /** Auto-open the Sidekick pane the first time a real Sidekick is created. */
-  readonly autoOpenSidekick: boolean
+  /** Per-Lead pane visibility, keyed by the Lead Session id. */
+  readonly visibility: Readonly<Record<string, boolean>>
 }
 
-/** Browser storage key of the display preferences. */
+/** Browser storage key of the persisted layout preferences. */
 const PREFERENCES_KEY = 'dsh-fusion-mode.preferences.v1'
 
 /** Browser storage key of the legacy per-Lead visibility map (read for migration). */
 const LEGACY_VISIBILITY_KEY = 'dsh-fusion-mode.sidekick-visible.v1'
 
-/** Default preferences: the frozen product design opens the first Sidekick. */
-const DEFAULT_PREFERENCES: FusionPreferences = { autoOpenSidekick: true }
-
-/** Read the display preferences, tolerating a browser without storage. */
+/**
+ * Read the persisted layout preferences.
+ *
+ * The legacy per-Lead visibility map migrates on read. The retired global
+ * auto-open value is not part of this object: automatic opening belongs to the
+ * native plugin setting, and a stale browser value must not contradict it.
+ * @returns the per-Lead pane visibility preference.
+ */
 export function readPreferences(): FusionPreferences {
-  try {
-    const raw = globalThis.localStorage?.getItem(PREFERENCES_KEY)
-    if (raw === null || raw === undefined) return { ...DEFAULT_PREFERENCES }
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { ...DEFAULT_PREFERENCES }
-    const record = parsed as Record<string, unknown>
-    return { autoOpenSidekick: record.autoOpenSidekick !== false }
-  } catch {
-    return { ...DEFAULT_PREFERENCES }
-  }
+  return { visibility: readVisibilityMap() }
 }
 
-/** Persist one display preference and re-open the workspace controller. */
+/**
+ * Persist the per-Lead pane visibility map.
+ * @param preferences - layout preferences to persist.
+ */
 export function writePreferences(preferences: FusionPreferences): void {
   try {
-    globalThis.localStorage?.setItem(PREFERENCES_KEY, JSON.stringify({ autoOpenSidekick: preferences.autoOpenSidekick }))
+    globalThis.localStorage?.setItem(PREFERENCES_KEY, JSON.stringify({ visibility: { ...preferences.visibility } }))
   } catch {
     // A browser that forbids storage keeps the in-memory preference only.
   }
 }
 
-/** Read the per-Lead pane visibility map. */
-function readVisibility(): Record<string, boolean> {
+/**
+ * Read the retired global auto-open preference of the previous client build.
+ *
+ * Automatic first opening is owned by the native plugin setting
+ * `ui.autoOpenSidekick`. This value is read only so a native settings migration
+ * can adopt a user's old choice once; it is never a fallback, because a stale
+ * value would contradict the setting the settings page shows.
+ * @returns the legacy value, or undefined when the old build never stored one.
+ */
+export function readLegacyAutoOpenSidekick(): boolean | undefined {
+  try {
+    const raw = globalThis.localStorage?.getItem(PREFERENCES_KEY)
+    if (raw === null || raw === undefined) return undefined
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+    const value = (parsed as Record<string, unknown>).autoOpenSidekick
+    return typeof value === 'boolean' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Read the per-Lead pane visibility map, including the legacy map on first read. */
+function readVisibilityMap(): Record<string, boolean> {
   try {
     const raw = globalThis.localStorage?.getItem(PREFERENCES_KEY)
     if (raw !== null && raw !== undefined) {
@@ -111,17 +139,28 @@ function readVisibility(): Record<string, boolean> {
   }
 }
 
-/** Persist the per-Lead pane visibility map. */
-function writeVisibility(visibility: Record<string, boolean>): void {
-  try {
-    const preferences = readPreferences()
-    globalThis.localStorage?.setItem(PREFERENCES_KEY, JSON.stringify({
-      autoOpenSidekick: preferences.autoOpenSidekick,
-      visibility,
-    }))
-  } catch {
-    // A browser that forbids storage keeps the in-memory preference only.
-  }
+/** Sources of the per-Lead automatic first-open decision. */
+export interface AutoOpenSources {
+  /** Native plugin setting `ui.autoOpenSidekick`, the global authority. */
+  readonly nativeAutoOpen: boolean
+  /** Explicit per-Lead visibility preference, undefined when the user never chose. */
+  readonly leadPreference: boolean | undefined
+  /** Retired localStorage global, reported only so a settings migration can adopt it once. */
+  readonly legacyAutoOpen: boolean | undefined
+}
+
+/**
+ * Resolve whether a Lead without an open pane may open its current Sidekick.
+ *
+ * A per-Lead preference wins because an explicit user action wrote it for that
+ * Lead; otherwise the native plugin setting decides. The retired localStorage
+ * global is never consulted: the native setting wins even when the two disagree.
+ * @param sources - native setting, per-Lead preference and retired global.
+ * @returns whether automatic opening is allowed.
+ */
+export function resolveAutoOpenPreference(sources: AutoOpenSources): boolean {
+  if (sources.leadPreference !== undefined) return sources.leadPreference
+  return sources.nativeAutoOpen
 }
 
 /** Transient "the user is reading this historical Sidekick" selections. */
@@ -163,46 +202,59 @@ export function historySelectionVersion(): number {
  * Open one historical Sidekick read-only.
  *
  * This is navigation only: it opens the resource for the persisted Session and
- * records the user's selection. It never resumes, activates or interrupts
- * anything, and it never changes which Agent owns the domain.
+ * records the user's selection while the owning Lead is on screen. It never
+ * resumes, activates or interrupts anything, and it never changes which Agent
+ * owns the domain.
  * @param ctx - client root context.
  * @param leadSessionId - owning Lead.
  * @param sidekickSessionId - historical Sidekick identity.
  * @returns whether the pane open was issued while the Lead is on screen.
  */
 export function selectSidekickHistory(ctx: ClientContext, leadSessionId: string, sidekickSessionId: string): boolean {
-  historySelections.set(leadSessionId, sidekickSessionId)
-  notifyHistory()
   if (ctx.sidebarRight.mounted.getSnapshot() !== leadSessionId) return false
+  // Record the selection before the open: the open commits a new tab and its
+  // notification must already see a consistent "user is reading history" state.
+  historySelections.set(leadSessionId, sidekickSessionId)
   try {
     ctx.sidebarRight.openResource(fusionSidekickAddress(leadSessionId, sidekickSessionId), { kind: FUSION_TAB_KIND, preferNewPane: false })
-    return true
   } catch {
+    // The resource claim was refused; no pane shows the selection, so drop it.
+    historySelections.delete(leadSessionId)
+    notifyHistory()
     return false
   }
+  notifyHistory()
+  return true
 }
 
 /**
  * Return from history to the current Sidekick.
+ *
+ * The selection is transient and is dropped first; the current pane is then
+ * opened and the per-Lead preference records that the user asked for it. When no
+ * current Sidekick exists there is nothing to open, and only the selection is
+ * cleared.
  * @param ctx - client root context.
  * @param leadSessionId - owning Lead.
  * @param currentSidekickSessionId - current Sidekick, when one exists.
  * @returns whether the current pane is now open.
  */
 export function returnToCurrentSidekick(ctx: ClientContext, leadSessionId: string, currentSidekickSessionId: string | null): boolean {
-  historySelections.delete(leadSessionId)
-  notifyHistory()
-  const visibility = readVisibility()
-  visibility[leadSessionId] = true
-  writeVisibility(visibility)
-  if (currentSidekickSessionId === null) return false
-  if (ctx.sidebarRight.mounted.getSnapshot() !== leadSessionId) return false
-  try {
-    ctx.sidebarRight.openResource(fusionSidekickAddress(leadSessionId, currentSidekickSessionId), { kind: FUSION_TAB_KIND, preferNewPane: false })
-    return true
-  } catch {
-    return false
+  const selectionRemoved = historySelections.delete(leadSessionId)
+  const preferences = readPreferences()
+  writePreferences({ visibility: { ...preferences.visibility, [leadSessionId]: true } })
+  let opened = false
+  if (currentSidekickSessionId !== null && ctx.sidebarRight.mounted.getSnapshot() === leadSessionId) {
+    try {
+      ctx.sidebarRight.openResource(fusionSidekickAddress(leadSessionId, currentSidekickSessionId), { kind: FUSION_TAB_KIND, preferNewPane: false })
+      opened = true
+    } catch {
+      // The navigation controller refused the open; the cleared selection and the
+      // explicit visibility preference are still the user's request.
+    }
   }
+  if (selectionRemoved) notifyHistory()
+  return opened
 }
 
 /**
@@ -319,62 +371,235 @@ export function installPendingInteractions(ctx: ClientContext): () => void {
   }
 }
 
-/** One open right-column tab of the Fusion pane. */
-interface FusionTab {
-  readonly sessionId: string
-  readonly tabId: string
-  readonly kind: string
-  readonly contentId: string
+/** What one reconciliation pass observed about a Lead's Fusion tab. */
+export interface SidekickWorkspaceState {
+  /** Whether the Lead owns the Session on screen. */
+  readonly mounted: boolean
+  /** Current Sidekick Session, or null while the batch has none. */
+  readonly currentSidekickId: string | null
+  /** Bounded historical Sidekick identities from the projection. */
+  readonly history: readonly string[]
+  /** Sidekick identities of this Lead's open Fusion tabs, in column order. */
+  readonly openSidekickIds: readonly string[]
+  /** Whether a Fusion tab of this Lead was open on the previous observation. */
+  readonly wasOpen: boolean
+  /** Identity selected through the history selector, or null. */
+  readonly selectedHistoryId: string | null
+  /** Identities this controller opened as the current view. */
+  readonly openedAsCurrent: readonly string[]
+  /** Explicit per-Lead visibility preference; undefined when the user never chose. */
+  readonly preference: boolean | undefined
+  /** Native plugin setting for the automatic first open. */
+  readonly autoOpen: boolean
+  /** Retired localStorage global, carried so the merge can prove the native setting wins. */
+  readonly legacyAutoOpen: boolean | undefined
+  /** This controller issued a tab close that the next observation has not yet reflected. */
+  readonly closedByController: boolean
+}
+
+/** One navigation action for a Lead's Fusion tab. */
+export type SidekickWorkspaceAction =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'open-current'; readonly sidekickId: string }
+  | { readonly kind: 'follow'; readonly sidekickId: string; readonly retireSidekickId: string }
+  | { readonly kind: 'close-tab'; readonly sidekickId: string }
+  | { readonly kind: 'drop-history' }
+  | { readonly kind: 'record-user-close' }
+
+/**
+ * Decide the next Fusion tab action from one observation of a Lead workspace.
+ *
+ * Pure and browser-free so the navigation table can be tested directly. The
+ * rules:
+ *
+ * - a history selection is transient navigation; it is dropped once its identity
+ *   is not a bounded historical Sidekick or no open tab shows it, and while it is
+ *   legitimate it is never stolen by a newer current Sidekick;
+ * - a new current Sidekick replaces a stale current view only when the Lead is on
+ *   screen, while a tab that still shows the current Sidekick is left untouched
+ *   (the same-batch resume and the Lead-acceptance wait keep their pane);
+ * - a vanished pane is the user's "keep it closed" choice only when a current
+ *   Sidekick still exists and this controller did not close the pane itself;
+ * - automatic first opening follows the native setting (or the explicit per-Lead
+ *   preference) and never re-opens an identity this controller already opened.
+ * @param state - one pass's observed workspace state.
+ * @returns the action the imperative shell should apply.
+ */
+export function nextWorkspaceAction(state: SidekickWorkspaceState): SidekickWorkspaceAction {
+  const shown = state.openSidekickIds.at(-1) ?? null
+  const selectionIsHistorical = state.selectedHistoryId !== null
+    && state.selectedHistoryId !== state.currentSidekickId
+    && state.history.includes(state.selectedHistoryId)
+  const selectionShown = state.selectedHistoryId !== null
+    && state.openSidekickIds.includes(state.selectedHistoryId)
+  // A selection whose identity left the bounded history or whose pane is gone is
+  // dead transient state; drop it before deciding any navigation.
+  if (state.selectedHistoryId !== null && (!selectionIsHistorical || !selectionShown)) {
+    return { kind: 'drop-history' }
+  }
+  if (shown !== null) {
+    // The pane already shows the current Sidekick: a same-batch resume, a Lead
+    // acceptance wait and a fresh open all settle here untouched.
+    if (shown === state.currentSidekickId) return { kind: 'idle' }
+    // A history tab the user is reading is never replaced.
+    if (selectionShown) return { kind: 'idle' }
+    if (!state.mounted) return { kind: 'idle' }
+    if (state.currentSidekickId !== null) {
+      return { kind: 'follow', sidekickId: state.currentSidekickId, retireSidekickId: shown }
+    }
+    // The current Sidekick disappeared and the pane still shows its stale view:
+    // close it programmatically, without touching the explicit visibility preference.
+    return { kind: 'close-tab', sidekickId: shown }
+  }
+  // No Fusion tab is open. A native close acts on the on-screen Session, so only
+  // a Lead that was on screen can have experienced a user close.
+  if (state.mounted && state.wasOpen && !state.closedByController && state.currentSidekickId !== null) {
+    return { kind: 'record-user-close' }
+  }
+  if (state.currentSidekickId === null) return { kind: 'idle' }
+  if (!state.mounted) return { kind: 'idle' }
+  if (state.openedAsCurrent.includes(state.currentSidekickId)) return { kind: 'idle' }
+  const openAllowed = resolveAutoOpenPreference({
+    nativeAutoOpen: state.autoOpen,
+    leadPreference: state.preference,
+    legacyAutoOpen: state.legacyAutoOpen,
+  })
+  return openAllowed
+    ? { kind: 'open-current', sidekickId: state.currentSidekickId }
+    : { kind: 'idle' }
+}
+
+/** One tracked Fusion Lead: the native binding, its projection store and the store subscription. */
+interface TrackedLead {
+  readonly binding: SessionBinding
+  readonly store: FusionLeadStore
+  readonly unsubscribe: () => void
+}
+
+/** Reconcile debounce of a refused pane open: a UI mount race, not a business wait. */
+const RETRY_DELAY_MS = 400
+
+/** Bound on the retries of one refused pane open. */
+const MAX_OPEN_RETRIES = 20
+
+/**
+ * Exhaustiveness check for the closed workspace action union.
+ * @param action - the unhandled action.
+ * @returns never; the action union is closed.
+ */
+function assertNeverAction(action: never): never {
+  throw new Error('dsh-fusion-mode: unhandled workspace action: ' + JSON.stringify(action))
 }
 
 /**
  * Install the Sidekick workspace navigation controller.
  *
- * The pane opens only for the Lead that is on screen, so the native right
- * column always acts on the Session that owns it. A new Sidekick never steals
- * the view while the user is reading history, and closing the pane changes no
- * execution state.
+ * The pane opens only for the Lead that is on screen, so the native right column
+ * always acts on the Session that owns it. A new Sidekick never steals the view
+ * while the user is reading history, a Sidekick that disappeared closes its pane
+ * without recording a user preference, and closing the pane by hand records
+ * "keep it closed". Disposal releases every subscription, the retry timer and the
+ * transient history selection; no reconcile runs afterwards.
  * @param ctx - client root context with the right-Sidebar services.
+ * @param autoOpen - current value of the native plugin setting `ui.autoOpenSidekick`.
  * @returns a disposer.
  */
-export function installSidekickWorkspace(ctx: ClientContext): () => void {
-  const visibility = readVisibility()
+export function installSidekickWorkspace(ctx: ClientContext, autoOpen: () => boolean): () => void {
   // Sidekick identities this controller opened as the current view. An identity
   // in this set is a stale *current* view, not a user history choice, so a new
   // batch may follow it; an identity outside it was opened through the history
   // selector and must never be stolen.
   const openedAsCurrent = new Map<string, Set<string>>()
-  const rememberCurrent = (lead: string, sidekick: string): void => {
-    const existing = openedAsCurrent.get(lead) ?? new Set<string>()
-    existing.add(sidekick)
-    openedAsCurrent.set(lead, existing)
-  }
-  const wasOpen = new Set<string>()
-  const subscriptions = new Map<string, () => void>()
+  const tracked = new Map<string, TrackedLead>()
   const retries = new Map<string, number>()
   const warned = new Set<string>()
+  const wasOpen = new Set<string>()
+  const closing = new Set<string>()
+  // A migration may adopt the retired global, but it never overrides the native
+  // setting; reading it once keeps the merge input explicit.
+  const legacyAutoOpen = readLegacyAutoOpenSidekick()
   let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let disposed = false
+  let reconciling = false
+  let pending = false
 
-  const tabs = (): readonly FusionTab[] =>
-    ctx.sidebarRight.openTabs.getSnapshot() as readonly FusionTab[]
-
-  const fusionTabOf = (lead: string): FusionTab | undefined => {
-    const candidates = tabs().filter(tab => tab.sessionId === lead && tab.kind === FUSION_TAB_KIND)
-    return candidates.at(-1)
+  /** Sidekick identities of one Lead's open Fusion tabs, in column order. */
+  function openSidekickIdsOf(lead: string): string[] {
+    const ids: string[] = []
+    for (const tab of ctx.sidebarRight.openTabs.getSnapshot()) {
+      if (String(tab.sessionId) !== lead || tab.kind !== FUSION_TAB_KIND) continue
+      const address = parseFusionSidekickAddress(tab.contentId)
+      if (address !== undefined) ids.push(address.sidekickSessionId)
+    }
+    return ids
   }
 
-  const scheduleRetry = (lead: string): void => {
+  /** The open Fusion tab showing one Sidekick identity. */
+  function tabShowing(lead: string, sidekick: string): SidebarRightOpenTab | undefined {
+    for (const tab of ctx.sidebarRight.openTabs.getSnapshot()) {
+      if (String(tab.sessionId) !== lead || tab.kind !== FUSION_TAB_KIND) continue
+      if (parseFusionSidekickAddress(tab.contentId)?.sidekickSessionId === sidekick) return tab
+    }
+    return undefined
+  }
+
+  /** All open Fusion tabs of one Lead. */
+  function fusionTabsOf(lead: string): SidebarRightOpenTab[] {
+    return ctx.sidebarRight.openTabs.getSnapshot()
+      .filter(tab => String(tab.sessionId) === lead && tab.kind === FUSION_TAB_KIND)
+  }
+
+  /** Remember that this controller opened one identity as the current view. */
+  function rememberCurrent(lead: string, sidekick: string): void {
+    const existing = openedAsCurrent.get(lead)
+    if (existing === undefined) openedAsCurrent.set(lead, new Set([sidekick]))
+    else existing.add(sidekick)
+  }
+
+  /** Drop the transient state of one Lead that a binding replacement invalidated. */
+  function forgetTransient(lead: string): void {
+    openedAsCurrent.delete(lead)
+    wasOpen.delete(lead)
+    closing.delete(lead)
+    retries.delete(lead)
+  }
+
+  /** Drop one Lead's history selection and notify subscribers once. */
+  function dropSelection(lead: string): void {
+    if (historySelections.delete(lead)) notifyHistory()
+  }
+
+  /** Close one Fusion tab programmatically; the preference stays untouched. */
+  function closeTab(lead: string, tab: SidebarRightOpenTab): void {
+    closing.add(lead)
+    try {
+      ctx.sidebarRight.close(tab.tabId)
+    } catch {
+      // Closing is navigation cleanup; a refused close stays visible and a later
+      // pass retries it.
+    }
+  }
+
+  /** Close every Fusion tab of one Lead, only while that Lead is on screen. */
+  function closeFusionTabs(lead: string): void {
+    if (ctx.sidebarRight.mounted.getSnapshot() !== lead) return
+    for (const tab of fusionTabsOf(lead)) closeTab(lead, tab)
+  }
+
+  /** Arm the bounded retry of a refused pane open. */
+  function scheduleRetry(lead: string): void {
     const count = retries.get(lead) ?? 0
-    if (count >= 20) return
+    if (count >= MAX_OPEN_RETRIES) return
     retries.set(lead, count + 1)
     if (retryTimer !== null) return
     retryTimer = setTimeout(() => {
       retryTimer = null
       reconcile()
-    }, 400)
+    }, RETRY_DELAY_MS)
   }
 
-  const openCurrent = (lead: string, sidekick: string): void => {
+  /** Open (or reveal) the current Sidekick pane of one Lead. */
+  function openCurrent(lead: string, sidekick: string): void {
     try {
       ctx.sidebarRight.openResource(fusionSidekickAddress(lead, sidekick), { kind: FUSION_TAB_KIND, preferNewPane: true })
       rememberCurrent(lead, sidekick)
@@ -392,87 +617,154 @@ export function installSidekickWorkspace(ctx: ClientContext): () => void {
     }
   }
 
-  const reconcile = (): void => {
+  /** Record the user's explicit "keep the pane closed" choice for one Lead. */
+  function recordUserClosed(lead: string): void {
+    const preferences = readPreferences()
+    writePreferences({ visibility: { ...preferences.visibility, [lead]: false } })
+    dropSelection(lead)
+  }
+
+  /** Apply one decided action to the native right column. */
+  function applyAction(lead: string, action: SidekickWorkspaceAction): void {
+    switch (action.kind) {
+      case 'idle':
+        return
+      case 'open-current':
+        openCurrent(lead, action.sidekickId)
+        return
+      case 'follow': {
+        // Open the newest current view first so the native column can split it
+        // beside the Files pane, then retire the stale current tab. Closing first
+        // could reuse the only pane and hide Files behind a tab.
+        openCurrent(lead, action.sidekickId)
+        const stale = tabShowing(lead, action.retireSidekickId)
+        if (stale !== undefined) closeTab(lead, stale)
+        return
+      }
+      case 'close-tab': {
+        const tab = tabShowing(lead, action.sidekickId)
+        if (tab !== undefined) closeTab(lead, tab)
+        dropSelection(lead)
+        return
+      }
+      case 'drop-history':
+        dropSelection(lead)
+        return
+      case 'record-user-close':
+        recordUserClosed(lead)
+        return
+      default:
+        assertNeverAction(action)
+    }
+  }
+
+  /** Reconcile one bound Lead from its latest projection. */
+  function reconcileLead(lead: string, store: FusionLeadStore, mounted: SessionId | undefined, preferences: Record<string, boolean>): void {
+    const view = store.getSnapshot()
+    if (view === null) return
+    if (!view.present) {
+      // The Lead left the Fusion domain: its Fusion-owned pane and transient
+      // navigation have nothing left to render.
+      forgetTransient(lead)
+      dropSelection(lead)
+      closeFusionTabs(lead)
+      return
+    }
+    const openTabIds = openSidekickIdsOf(lead)
+    const state: SidekickWorkspaceState = {
+      mounted: mounted === lead,
+      currentSidekickId: view.sidekickSessionId,
+      history: view.sidekickHistory.map(entry => entry.sessionId),
+      openSidekickIds: openTabIds,
+      wasOpen: wasOpen.has(lead),
+      selectedHistoryId: historySelectionOf(lead),
+      openedAsCurrent: [...(openedAsCurrent.get(lead) ?? [])],
+      preference: preferences[lead],
+      autoOpen: autoOpen(),
+      legacyAutoOpen,
+      closedByController: closing.has(lead),
+    }
+    // Track the pane transition before acting: a vanished pane only counts as the
+    // user's close when no close of this controller explains it.
+    if (openTabIds.length > 0) {
+      wasOpen.add(lead)
+      closing.delete(lead)
+      retries.delete(lead)
+    } else {
+      wasOpen.delete(lead)
+      closing.delete(lead)
+    }
+    applyAction(lead, nextWorkspaceAction(state))
+  }
+
+  /** One reconcile pass over the Session list and every bound Fusion Lead. */
+  function reconcileOnce(): void {
     const sessions = clientSessions(ctx)
     const mounted = ctx.sidebarRight.mounted.getSnapshot()
     const list = sessions.list.getSnapshot()
-    const live = new Map<string, FusionLeadStore>()
+    const listed = new Set(list.ids.map(id => String(id)))
+    const live = new Map<string, TrackedLead>()
     for (const id of list.ids) {
-      const store = leadStoreOf(sessions, String(id))
+      const lead = String(id)
+      const binding = sessions.binding(id)
+      if (binding === undefined) {
+        // No live native generation: keep the tracked entry so a replacement is
+        // still detected when the Session is retained again, but a history
+        // selection has no projection left to validate against.
+        dropSelection(lead)
+        continue
+      }
+      const existing = tracked.get(lead)
+      if (existing !== undefined && existing.binding === binding) {
+        live.set(lead, existing)
+        continue
+      }
+      if (existing !== undefined) {
+        // The native Session binding was replaced. The old store can only drive a
+        // detached projection face, so detach it and retire the Fusion pane it
+        // left on screen before following the replacement.
+        existing.unsubscribe()
+        tracked.delete(lead)
+        forgetTransient(lead)
+        dropSelection(lead)
+        closeFusionTabs(lead)
+      }
+      const store = leadStoreOf(sessions, lead)
       if (store === undefined) continue
-      live.set(String(id), store)
-      if (!subscriptions.has(String(id))) subscriptions.set(String(id), store.subscribe(reconcile))
+      const entry: TrackedLead = { binding, store, unsubscribe: store.subscribe(reconcile) }
+      tracked.set(lead, entry)
+      live.set(lead, entry)
     }
-    for (const [id, unsubscribe] of [...subscriptions.entries()]) {
-      if (live.has(id)) continue
-      unsubscribe()
-      subscriptions.delete(id)
+    // A Lead that left the catalog can no longer own a workspace.
+    for (const [lead, entry] of [...tracked.entries()]) {
+      if (listed.has(lead)) continue
+      entry.unsubscribe()
+      tracked.delete(lead)
+      forgetTransient(lead)
+      dropSelection(lead)
     }
-    // Drop history selections whose Lead no longer has an open pane.
-    for (const lead of [...historySelections.keys()]) {
-      if (fusionTabOf(lead) === undefined && !live.has(lead)) historySelections.delete(lead)
+    const preferences = readPreferences().visibility
+    for (const [lead, entry] of live.entries()) reconcileLead(lead, entry.store, mounted, preferences)
+  }
+
+  /** Run the reconcile passes; a change observed while acting schedules one more pass. */
+  function reconcile(): void {
+    if (disposed) return
+    if (reconciling) {
+      pending = true
+      return
     }
-    for (const [lead, store] of live.entries()) {
-      const view = store.getSnapshot()
-      if (view === null || !view.present) continue
-      const current = view.sidekickSessionId
-      const tab = fusionTabOf(lead)
-      const shown = tab === undefined ? null : parseFusionSidekickAddress(tab.contentId)?.sidekickSessionId ?? null
-      if (shown !== null) {
-        wasOpen.add(lead)
-        retries.delete(lead)
-        if (current === null || shown === current) continue
-        if (historySelectionOf(lead) !== null) continue
-        const opened = openedAsCurrent.get(lead) ?? new Set<string>()
-        if (opened.has(shown) && !opened.has(current)) {
-          // The shown Sidekick is a stale current view: a new batch started and
-          // the default behavior is to follow the newest active Sidekick. The
-          // previous identity stays reachable through the history selector.
-          // Open the newest current view first so the native column can split it
-          // beside the Files pane, then retire the stale current tab. Closing
-          // first could reuse the only pane and hide Files behind a tab.
-          openCurrent(lead, current)
-          const stale = tabs().find(entry => entry.sessionId === lead && entry.kind === FUSION_TAB_KIND
-            && parseFusionSidekickAddress(entry.contentId)?.sidekickSessionId === shown)
-          if (stale !== undefined && mounted === lead) {
-            try {
-              ctx.sidebarRight.close(stale.tabId as never)
-            } catch {
-              // Closing is best effort; the tab stays as navigation if refused.
-            }
-          }
-          continue
-        }
-        // A Sidekick the user selected through the history selector stays put.
-        historySelections.set(lead, shown)
-        notifyHistory()
-        continue
-      }
-      if (wasOpen.has(lead)) {
-        // The user closed the tab through the native column. Layout is not
-        // business state: only the display preference changes, and a closed
-        // history view stops being "selected".
-        wasOpen.delete(lead)
-        historySelections.delete(lead)
-        notifyHistory()
-        if (visibility[lead] !== false) {
-          visibility[lead] = false
-          writeVisibility(visibility)
-        }
-      }
-      if (current === null) continue
-      if (mounted !== lead) continue
-      if (historySelectionOf(lead) !== null) continue
-      if (visibility[lead] === false) continue
-      const opened = openedAsCurrent.get(lead) ?? new Set<string>()
-      if (!readPreferences().autoOpenSidekick && !opened.has(current)) {
-        // The user turned the automatic first open off; an explicit show still works.
-        continue
-      }
-      if (opened.has(current)) continue
-      openCurrent(lead, current)
+    reconciling = true
+    try {
+      do {
+        pending = false
+        reconcileOnce()
+      } while (pending && !disposed)
+    } finally {
+      reconciling = false
     }
   }
+
   const unsubscribers = [
     clientSessions(ctx).list.subscribe(reconcile),
     ctx.sidebarRight.mounted.subscribe(reconcile),
@@ -481,10 +773,25 @@ export function installSidekickWorkspace(ctx: ClientContext): () => void {
   ]
   reconcile()
   return () => {
+    if (disposed) return
+    disposed = true
+    pending = false
     for (const unsubscribe of unsubscribers) unsubscribe()
-    for (const unsubscribe of subscriptions.values()) unsubscribe()
-    subscriptions.clear()
-    if (retryTimer !== null) clearTimeout(retryTimer)
+    for (const entry of tracked.values()) entry.unsubscribe()
+    tracked.clear()
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+    openedAsCurrent.clear()
+    retries.clear()
+    warned.clear()
+    wasOpen.clear()
+    closing.clear()
+    // A selection is transient navigation state; it must not outlive the
+    // controller that can interpret it.
+    historySelections.clear()
+    notifyHistory()
   }
 }
 
@@ -498,19 +805,25 @@ export function installSidekickWorkspace(ctx: ClientContext): () => void {
  */
 export function setSidekickVisible(ctx: ClientContext, leadSessionId: string, sidekickSessionId: string, visible: boolean): boolean {
   const address = fusionSidekickAddress(leadSessionId, sidekickSessionId)
-  const visibility = readVisibility()
-  visibility[leadSessionId] = visible
-  writeVisibility(visibility)
-  const tabs = ctx.sidebarRight.openTabs.getSnapshot() as readonly FusionTab[]
+  const preferences = readPreferences()
+  writePreferences({ visibility: { ...preferences.visibility, [leadSessionId]: visible } })
+  const tabs = ctx.sidebarRight.openTabs.getSnapshot()
+  const mounted = ctx.sidebarRight.mounted.getSnapshot() === leadSessionId
   if (!visible) {
-    historySelections.delete(leadSessionId)
-    notifyHistory()
-    const tab = tabs.find(entry => entry.sessionId === leadSessionId && entry.kind === FUSION_TAB_KIND
+    const selectionRemoved = historySelections.delete(leadSessionId)
+    const tab = tabs.find(entry => String(entry.sessionId) === leadSessionId && entry.kind === FUSION_TAB_KIND
       && parseFusionSidekickAddress(entry.contentId)?.sidekickSessionId === sidekickSessionId)
-    if (tab !== undefined && ctx.sidebarRight.mounted.getSnapshot() === leadSessionId) ctx.sidebarRight.close(tab.tabId as never)
+    if (tab !== undefined && mounted) {
+      try {
+        ctx.sidebarRight.close(tab.tabId)
+      } catch {
+        // Closing is navigation cleanup; the remembered preference still applies.
+      }
+    }
+    if (selectionRemoved) notifyHistory()
     return false
   }
-  if (ctx.sidebarRight.mounted.getSnapshot() !== leadSessionId) return false
+  if (!mounted) return false
   try {
     ctx.sidebarRight.openResource(address, { kind: FUSION_TAB_KIND, preferNewPane: true })
     return true
@@ -520,7 +833,7 @@ export function setSidekickVisible(ctx: ClientContext, leadSessionId: string, si
 }
 
 /**
- * Read the display preferences with React freshness.
+ * Read the persisted layout preferences with React freshness.
  * @returns the current preferences.
  */
 export function currentPreferences(): FusionPreferences {

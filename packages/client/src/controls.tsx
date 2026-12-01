@@ -15,9 +15,10 @@ import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
-import { connectionAllowsDecisions, useConnectionState, useFusionLiveness, type FusionConnectionSource, type FusionLiveness } from './connection.ts'
+import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { useFusionLead } from './projection.ts'
-import { FusionModelMenu, type CommandFeedback, type FusionModelCatalogLike } from './control.tsx'
+import type { FusionModelCatalogLike } from './catalog.ts'
+import { FusionModelMenu, type CommandFeedback } from './control.tsx'
 
 /** Business face of the compact run controls. */
 export interface FusionControlsInjected {
@@ -25,10 +26,8 @@ export interface FusionControlsInjected {
   readonly sessions: ISessions
   /** Execute one trusted `/fusion` line in the Lead Session. */
   readonly execute: (line: string) => Promise<CommandFeedback>
-  /** Native connection source. */
-  readonly connection: FusionConnectionSource | undefined
-  /** Read-only liveness witness for stale-state gating. */
-  readonly liveness: FusionLiveness | undefined
+  /** Plugin-level readiness: transport, generation and authoritative projection sync. */
+  readonly readiness: FusionReadiness | undefined
   /** Load the native model catalog. */
   readonly catalog: () => Promise<FusionModelCatalogLike>
 }
@@ -56,11 +55,11 @@ export function FusionControls(props: FusionControlsProps): ReactNode {
  * @returns the controls.
  */
 function FusionControlsView(props: FusionControlsProps & { readonly view: FusionProjectionView }): ReactNode {
-  const state = useConnectionState(props.connection)
-  const alive = useFusionLiveness(props.liveness)
-  const online = alive !== false && (props.connection === undefined || connectionAllowsDecisions(state))
+  const readiness = useFusionReadiness(props.readiness, String(props.sessionId))
+  // Only a current generation with an authoritative projection sync may write.
+  const online = readiness.canWrite && !props.view.sessionArchived
   const can = (action: string): boolean => online && (props.view.legalActions as readonly string[]).includes(action)
-  const submit = (line: string): void => { void props.execute(line) }
+  const submit = (line: string): Promise<CommandFeedback> => props.execute(line)
   const status = props.view.stopRequested
     ? props.t('statusStopped')
     : props.view.pauseRequested ? props.t('statusPaused') : props.t('statusIdle')
@@ -87,7 +86,7 @@ function FusionControlsView(props: FusionControlsProps & { readonly view: Fusion
         </Tooltip>
       ) : null}
       <FusionModelMenu view={props.view} catalog={props.catalog}
-        submit={(line) => { submit(line) }} t={props.t} />
+        submit={submit} t={props.t} disabled={!online} />
     </div>
   )
 }

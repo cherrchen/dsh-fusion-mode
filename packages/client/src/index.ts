@@ -31,6 +31,9 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+// Type-only: the native configuration-form service the settings page and the
+// auto-open preference read.
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-session-projection/types'
@@ -40,17 +43,41 @@ import {
   FusionSidekickTab, HeroPreset, ReadOnlyComposer, SidekickConversation,
   fusionChatResourceProvider, selectFusionSidekickComposer,
 } from './components.tsx'
-import type { FusionModelCatalogLike } from './control.tsx'
+import type { FusionModelCatalogLike } from './catalog.ts'
 import { FusionStatusStrip } from './control.tsx'
 import { FusionControls } from './controls.tsx'
 import {
   clientSessions, installPendingInteractions, installSidekickWorkspace, returnToCurrentSidekick,
   selectSidekickHistory, setSidekickVisible,
 } from './controller.ts'
-import { FusionLiveness, type FusionConnectionSource } from './connection.ts'
+import { FusionReadiness, type ConnectionLike } from './connection.ts'
 import { installFusionHandoffs } from './handoffs.tsx'
+import { registerFusionSettings } from './settings.tsx'
 import { en, FUSION_NS, zh } from './locales.ts'
 import { workbenchFace } from './workbench.tsx'
+import { FUSION_SERVICE_ENTRY_ID } from '@dsh-fusion-mode/contracts'
+
+/**
+ * Read the native first-Sidekick auto-open preference.
+ *
+ * The plugin's native settings document is the only authority. A deployment that
+ * does not serve it falls back to the frozen product default (open once); the
+ * retired browser-local value is never consulted, so a stale local preference
+ * cannot override what the user saved in the native settings.
+ * @param ctx - browser client context.
+ * @returns whether the workspace opens itself for a newly created Sidekick.
+ */
+function autoOpenSidekickPreference(ctx: ClientContext): boolean {
+  const forms = ctx.get('configForms')
+  if (forms === undefined) return true
+  try {
+    const snapshot = forms.get<{ ui?: { autoOpenSidekick?: unknown } }>(FUSION_SERVICE_ENTRY_ID).getSnapshot()
+    if (snapshot.status !== 'ready' || snapshot.value === undefined) return true
+    return snapshot.value.ui?.autoOpenSidekick !== false
+  } catch {
+    return true
+  }
+}
 
 export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
 export { en, zh, type FusionStrings } from './locales.ts'
@@ -90,15 +117,7 @@ export const inject = [
   'sidebarRight',
 ]
 
-/**
- * Read the native browser connection source, when the wire service is mounted.
- * @param ctx - browser client context.
- * @returns the connection source, or undefined before the wire root exists.
- */
-function connectionSourceOf(ctx: ClientContext): FusionConnectionSource | undefined {
-  const service = ctx.get('connection') as unknown as FusionConnectionSource | undefined
-  return service !== undefined && typeof service.getSnapshot === 'function' ? service : undefined
-}
+
 
 /**
  * Register this plugin's client-side contributions.
@@ -112,19 +131,29 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(FUSION_NS, { en, zh }), 'dsh-fusion-mode:locale')
   const t = ctx.locale.bind(FUSION_NS)
   const sessions = clientSessions(ctx)
-  const connection = connectionSourceOf(ctx)
-  // A cheap, model-free read is the second liveness witness: the native wire
-  // state alone can look connected across a blocked TCP path.
-  const liveness = new FusionLiveness(async () => {
-    try {
-      const result = await ctx.remote.agentPresets.list()
-      return result.ok
-    } catch {
-      return false
-    }
+  // A cheap, model-free read is the second readiness witness: the native wire
+  // state alone can look connected across a blocked TCP path, and it never
+  // proves the Session projection is authoritative for the current generation.
+  const readiness = new FusionReadiness({
+    connection: ctx.get('connection') as ConnectionLike | undefined,
+    sessions,
+    probe: async () => {
+      try {
+        const result = await ctx.remote.agentPresets.list()
+        return result.ok
+      } catch {
+        return false
+      }
+    },
   })
+  ctx.effect(() => () => { readiness.dispose() }, 'dsh-fusion-mode:readiness')
   /** Execute one trusted command in the current Slot Session. */
   const executor = (sessionId: string) => async (line: string) => {
+    // A command is never queued, replayed or retried: without a confirmed
+    // current-generation projection the client refuses and says why.
+    if (!readiness.snapshotFor(sessionId).canWrite) {
+      return { ok: false, text: t('offlineNotice') }
+    }
     const result = await ctx.remote.commands.execute(sessionId as SessionId, line, [])
     if (!result.ok) return { ok: false, text: result.error.message }
     const execution = result.value
@@ -132,6 +161,10 @@ export function apply(ctx: ClientContext): void {
     return { ok: execution.result.kind === 'success', text: execution.result.text ?? '' }
   }
 
+  // The native plugin settings page (deployment defaults, UI preference, About)
+  // registers only when the settings domain is composed; every other surface
+  // keeps working without it.
+  registerFusionSettings(ctx)
   ctx.effect(() => installPendingInteractions(ctx), 'dsh-fusion-mode:pending-displays')
   ctx.effect(() => installFusionHandoffs(ctx), 'dsh-fusion-mode:handoff-cards')
   ctx.inject(['sidebarRight', 'sidebarRightTabs', 'resources'], (scope) => {
@@ -163,7 +196,7 @@ export function apply(ctx: ClientContext): void {
         name: 'fusion.sidekick.conversation',
         locale: FUSION_NS,
       }, SidekickConversation))
-      scope.effect(() => installSidekickWorkspace(scope), 'dsh-fusion-mode:sidekick-workspace')
+      scope.effect(() => installSidekickWorkspace(scope, () => autoOpenSidekickPreference(ctx)), 'dsh-fusion-mode:sidekick-workspace')
     } catch (error) {
       console.error('[dsh-fusion-mode] workspace installation failed: ' + String(error))
     }
@@ -185,8 +218,7 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId: SessionId) => ({
       sessions,
       execute: executor(String(sessionId)),
-      connection,
-      liveness,
+      readiness,
       setSidekickVisible: (sidekickSessionId: string, visible: boolean) => setSidekickVisible(ctx, String(sessionId), sidekickSessionId, visible),
       returnToCurrent: (currentSidekickSessionId: string | null) => returnToCurrentSidekick(ctx, String(sessionId), currentSidekickSessionId),
       openTabs: ctx.sidebarRight.openTabs,
@@ -201,8 +233,7 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId: SessionId) => ({
       sessions,
       execute: executor(String(sessionId)),
-      connection,
-      liveness,
+      readiness,
       catalog: async (): Promise<FusionModelCatalogLike> => {
         const result = await ctx.remote.session.modelCatalog()
         if (!result.ok) throw new Error(result.error.code + ': ' + result.error.message)

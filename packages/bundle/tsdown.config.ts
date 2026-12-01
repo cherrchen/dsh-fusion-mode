@@ -28,6 +28,24 @@ interface Manifest {
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as Manifest
 const PACKAGE_NAME = manifest.name
 
+/**
+ * Build facts the browser bundle's About section reports.
+ *
+ * They come from the published manifest, so the version and the supported DSH
+ * release can never drift from what the package actually declares.
+ */
+function buildInfoOf(source: Manifest): { pluginVersion: string; dshSupport: string } {
+  const ranges = [...new Set(Object.entries(source.peerDependencies ?? {})
+    .filter(([name]) => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'))
+    .map(([, range]) => range))]
+  return {
+    pluginVersion: String((source as { version?: string }).version ?? '0.0.0'),
+    dshSupport: ranges.length === 0 ? 'unknown' : ranges.join(', '),
+  }
+}
+
+const BUILD_INFO = buildInfoOf(manifest)
+
 // Production packages stay external: the host provides exactly one instance of
 // each service-definition package and of Cordis, so bundling our own copy would
 // fork the Service identity.
@@ -103,6 +121,7 @@ const clientConfig: UserConfig = {
   // variables; the substitutions keep the closure factory from throwing on a
   // bare `process` or `import.meta` reference.
   define: {
+    __DSH_FUSION_BUILD__: JSON.stringify(BUILD_INFO),
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     'import.meta.env.MODE': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     'import.meta.env': JSON.stringify({ MODE: process.env.NODE_ENV ?? 'production' }),

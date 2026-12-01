@@ -54,8 +54,12 @@ export interface FusionStrings {
   statusEnded: string
   /** Role activity: unknown. */
   statusUnknown: string
+  /** The native workspace holds this Session in its archive set. */
+  archivedNotice: string
   /** Connection is not live; the view is a snapshot. */
   offlineNotice: string
+  /** The transport reconnected and the Session projection is being confirmed. */
+  syncingNotice: string
 
   /** Sidekick pane title. */
   sidekickPaneTitle: string
@@ -101,8 +105,6 @@ export interface FusionStrings {
 
   /** Recovery heading. */
   recoveryTitle: string
-  /** Recovery version input label. */
-  recoveryVersionLabel: string
   /** Recovery confirm action. */
   confirmRecovery: string
   /** Explains that the user must submit the version they observed. */
@@ -177,6 +179,39 @@ export interface FusionStrings {
   /** Model an actual request used. */
   modelInUse: string
 
+  /** Model menu role headings and effort labels. */
+  leadEffort: string
+  sidekickEffort: string
+  /** Settings page copy. */
+  settingsUnavailable: string
+  settingsReadOnly: string
+  settingsSave: string
+  settingsSaving: string
+  settingsSaveFailed: string
+  settingsResetField: string
+  settingsDefaultsTitle: string
+  settingsDefaultsHint: string
+  settingsLoading: string
+  settingsCatalogFailed: string
+  settingsInvalid: string
+  settingsProvider: string
+  settingsModel: string
+  settingsEffort: string
+  settingsUnavailableModel: string
+  settingsUnset: string
+  settingsInterfaceTitle: string
+  settingsAutoOpen: string
+  settingsAutoOpenHint: string
+  settingsAboutTitle: string
+  settingsVersion: string
+  settingsDshSupport: string
+  /** Statistics coverage notice. */
+  statsPartial: string
+  statsSessions: string
+  /** Recovery observation copy. */
+  recoveryObserved: string
+  recoveryStale: string
+  recoveryRefresh: string
   /** Handoff card headings per kind. */
   handoffDelegate: string
   handoffEscalate: string
@@ -219,7 +254,10 @@ export const en: FusionStrings = {
   statusRunning: 'running',
   statusEnded: 'ended',
   statusUnknown: 'unknown',
+  archivedNotice: 'This conversation is archived — restore it, then resume the collaboration to continue.',
   offlineNotice: 'Disconnected — showing the last known state; decisions are disabled until the connection returns.',
+  syncingNotice: 'Reconnected — confirming the authoritative state before any decision is offered.',
+
   sidekickPaneTitle: 'Fusion Sidekick',
   readOnlyNotice: 'Fusion Sidekick — read-only',
   readOnlyHint: 'Direct prompts are refused. Use the Lead to correct or continue the work.',
@@ -241,9 +279,8 @@ export const en: FusionStrings = {
   deny: 'Deny',
   approvalQueue: 'Pending approvals',
   recoveryTitle: 'Recovery review',
-  recoveryVersionLabel: 'Observed state version',
   confirmRecovery: 'Confirm',
-  recoveryHint: 'Enter the state version shown with this case when you observed it. A stale version is refused.',
+  recoveryHint: 'This confirms the case exactly as you observed it. If the collaboration state changes first, the confirmation is refused and you must review the refreshed state.',
   stop: 'Stop',
   pause: 'Pause',
   resume: 'Resume',
@@ -280,6 +317,35 @@ export const en: FusionStrings = {
   rate: 'tok/s',
   unavailable: 'unavailable',
   modelInUse: 'model',
+  leadEffort: 'Lead effort',
+  sidekickEffort: 'Sidekick effort',
+  settingsUnavailable: 'The Fusion settings are not served by this deployment.',
+  settingsReadOnly: 'This deployment stores settings read-only.',
+  settingsSave: 'Save',
+  settingsSaving: 'Saving…',
+  settingsSaveFailed: 'The host did not accept the change. Your edits are kept.',
+  settingsResetField: 'Reset',
+  settingsDefaultsTitle: 'Default model configuration',
+  settingsDefaultsHint: 'These defaults apply only to Fusion sessions created after you save. An existing session keeps its own configuration; use Reset in its model menu to copy the current defaults.',
+  settingsLoading: 'Loading the native model catalog…',
+  settingsCatalogFailed: 'The native model catalog is unavailable, so the defaults cannot be edited right now.',
+  settingsInvalid: 'One of the selected values is not offered by the native model catalog.',
+  settingsProvider: 'Provider',
+  settingsModel: 'Model',
+  settingsEffort: 'Reasoning effort',
+  settingsUnavailableModel: 'No longer offered by this deployment',
+  settingsUnset: 'Not configured',
+  settingsInterfaceTitle: 'Interface preferences',
+  settingsAutoOpen: 'Open the Sidekick workbench automatically',
+  settingsAutoOpenHint: 'Applies the first time a Sidekick is created. A session you closed yourself stays closed.',
+  settingsAboutTitle: 'About',
+  settingsVersion: 'Plugin version',
+  settingsDshSupport: 'Supported DSH release',
+  statsPartial: 'partial coverage',
+  statsSessions: 'sessions',
+  recoveryObserved: 'You observed this case at state version',
+  recoveryStale: 'The collaboration state changed after you observed this case. Review the refreshed state and confirm again.',
+  recoveryRefresh: 'Review refreshed state',
   handoffDelegate: 'Delegated to the Sidekick',
   handoffEscalate: 'Sidekick asked the Lead to decide',
   handoffReturn: 'Sidekick continues the batch',
@@ -318,7 +384,10 @@ export const zh: FusionStrings = {
   statusRunning: '执行中',
   statusEnded: '已结束',
   statusUnknown: '未知',
+  archivedNotice: '该会话已归档 — 请先恢复会话，再恢复协作以继续。',
   offlineNotice: '连接已断开 — 当前显示上次已知状态；连接恢复前不提供决议操作。',
+  syncingNotice: '已重新连接 — 正在确认权威状态，确认前不提供决议操作。',
+
   sidekickPaneTitle: '融合协作智能体',
   readOnlyNotice: '融合协作智能体 — 只读',
   readOnlyHint: '不接受直接输入。请通过主导智能体纠正或继续工作。',
@@ -340,9 +409,8 @@ export const zh: FusionStrings = {
   deny: '拒绝',
   approvalQueue: '待处理审批',
   recoveryTitle: '恢复确认',
-  recoveryVersionLabel: '你观察到的状态版本',
   confirmRecovery: '确认',
-  recoveryHint: '请填写你看到该恢复项时的状态版本；陈旧版本会被拒绝。',
+  recoveryHint: '该确认只作用于你观察到的这个恢复项。若状态先发生变化，确认会被拒绝，需要查看刷新后的状态再确认。',
   stop: '停止',
   pause: '暂停',
   resume: '恢复',
@@ -379,6 +447,35 @@ export const zh: FusionStrings = {
   rate: 'tok/s',
   unavailable: '不可用',
   modelInUse: '模型',
+  leadEffort: '主导推理强度',
+  sidekickEffort: '协作推理强度',
+  settingsUnavailable: '当前部署没有提供融合设置。',
+  settingsReadOnly: '当前部署以只读方式保存设置。',
+  settingsSave: '保存',
+  settingsSaving: '正在保存…',
+  settingsSaveFailed: '宿主未接受该修改，你的编辑已保留。',
+  settingsResetField: '恢复',
+  settingsDefaultsTitle: '默认模型配置',
+  settingsDefaultsHint: '这些默认值只作用于保存之后新建的融合会话。已有会话保持自己的配置；可在其模型菜单中用“恢复默认”复制当前默认值。',
+  settingsLoading: '正在读取原生模型目录…',
+  settingsCatalogFailed: '原生模型目录不可用，暂时无法编辑默认值。',
+  settingsInvalid: '所选值不在原生模型目录中。',
+  settingsProvider: '提供方',
+  settingsModel: '模型',
+  settingsEffort: '推理强度',
+  settingsUnavailableModel: '当前部署已不再提供',
+  settingsUnset: '未配置',
+  settingsInterfaceTitle: '界面偏好',
+  settingsAutoOpen: '自动打开协作工作台',
+  settingsAutoOpenHint: '仅在首次创建协作智能体时生效；你手动关闭过的会话保持关闭。',
+  settingsAboutTitle: '关于',
+  settingsVersion: '插件版本',
+  settingsDshSupport: '支持的 DSH 版本',
+  statsPartial: '部分覆盖',
+  statsSessions: '会话',
+  recoveryObserved: '你观察到的状态版本为',
+  recoveryStale: '该恢复项在你观察后状态已变化。请查看刷新后的状态并重新确认。',
+  recoveryRefresh: '查看刷新后的状态',
   handoffDelegate: '已委派给协作智能体',
   handoffEscalate: '协作智能体请求主导决策',
   handoffReturn: '协作智能体继续执行',
