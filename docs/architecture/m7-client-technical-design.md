@@ -225,3 +225,51 @@ M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视
 - 正式装配仍是唯一发布包 `dsh-fusion-mode`；E3 使用正式 `pnpm pack` Tarball 与生产默认 `approvalBridge: hold`。
 
 证据与逐项 G7 判定见 [M7 验证报告](../reference/m7-verification-report.md)。
+
+## 11. M7-IRF（2026-12-01）审查修复补充
+
+维护者对实际远端源码的增量审查确认了产品缺陷与 UI-26 偏离。本轮不改变第 2～10 节的数据通道、信任模型与安全合同；变化集中在配置权威、Recovery 交互、统计覆盖、连接围栏、工作台生命周期与原生生命周期证据。
+
+### 11.1 配置三层与权威
+
+| 层 | 内容 | 权威/存储 | 生效边界 |
+| :--- | :--- | :--- | :--- |
+| Deployment Defaults | Lead/Sidekick 的 Model + Effort、首次自动展开偏好 | 插件原生配置：loader 行 `dsh-fusion-mode-service` 的 `Config`（volatile 字段），由原生 settings 文档持久化；`plugins.bundle.config` 页面编辑 | 只影响之后新建的 Fusion Lead Session |
+| Session Configuration | 每个 Lead Session 的两角色配置 | v8 `route_overrides` 双角色行；创建时冻结，`/fusion route` 修改，`/fusion route-reset` 覆盖 | Lead 下一次合法请求 / Sidekick 下一合法批次；同 Batch Resume 用同一快照 |
+| Activation Route | 在途执行代际的路由 | v3 Activation 路由快照 | 在途请求不受后续配置修改影响；只作执行与审计事实 |
+
+`fusion_settings`（v10）不再是部署默认权威；Migration 与表保持不变但不再读写。`/fusion default-route` 已移除：全局默认只有一个写路径（原生设置），模型菜单只承载 Session 配置。
+
+### 11.2 模型菜单
+
+第一层：Lead Model、Lead Effort、Sidekick Model、Sidekick Effort、恢复默认；第二层：对应角色的真实 provider/model，以及当前模型真实提供的 Effort。选择 Model 时 Host 保留旧 Effort（新模型仍支持时）或采用模型默认；选择 Effort 通过 `-` 明确表达恢复模型默认。失败经命令结果返回原生风格反馈，客户端不乐观更新。
+
+### 11.3 Recovery 观察绑定
+
+面板不再接受手工 StateVersion。`caseId + stateVersion` 在面板首次呈现时冻结（`recovery.ts` 纯函数）；后续投影 `stateVersion` 变化即判 stale，禁用确认并要求查看刷新后的状态后再次确认。Host 仍执行真实 CAS；连接未 READY 时禁用。
+
+### 11.4 统计
+
+Host 在导航历史上限之外对 Sidekick 做过界折叠：`sessionQuery.filterSessions` 取 header，live 走 `sessionProjections.snapshot`，冷 Session 走 `sessionProjectionCache.cachedSnapshot`（`sessionStats` + `tokenUsage` + `modelSelection`），结果写入 wire `statsAggregate` 并带 coverage。客户端 Store 在 face/list 变化时微任务批量重算；Lead 无条件订阅，当前/历史 Sidekick 按 binding 身份解析；缺失保持 `undefined` 并标 `partial`/`unavailable`；缓存率只在覆盖匹配时计算，速率只用完整 decodeTokens/decodeMs 加权。
+
+### 11.5 连接与同步围栏
+
+`FusionReadiness` 是插件级单实例：参考计数启停 liveness 探针（有界超时、单飞、按代际栅栏），并跟踪 `ctx.connection.generation` 与 `connection/reset`。READY = 当前代际 + 对该 Session 执行 `sessions.refreshProjections`（在原生 handleConnected 清空投影之后）+ `projectionsBySession.state==='ready'` + `sessions.binding` 存在 + 共享 validator 接受 `fusion` face。探针成功不授予 READY，失败只会降级；断线/同步中一律 `canWrite=false`，不排队、不重放、不自动换版本。`FusionLiveness` 与按组件独立 start/stop 退役。
+
+### 11.6 工作台生命周期
+
+`installSidekickWorkspace(ctx, autoOpen)`：`autoOpen` 来自原生设置（无 Controller 缓存），每 Lead 可见性仍在浏览器存储。每 Lead 状态以 `sessions.binding(lead)` 对象身份为准，binding 替换时解除旧 store 订阅、清退旧 pane、订阅新 store；程序性收尾（Sidekick 消失）关闭 pane 但不写用户可见性偏好，只有用户真实关闭当前 Sidekick 才写 `false`；历史选择在身份失效/离开历史集时清理；dispose 清 timer、订阅与选择。决策表抽成纯函数 `nextWorkspaceAction`。
+
+### 11.7 原生生命周期
+
+Host 注册 `workspace/session-activity`（报告 `fusion` 活动族，含 live/retained Sidekick 与 held approval，使 plain archive 被拒绝并列出原因）、`workspace/session-stop`（stop-and-archive 时通过既有 durable Pause 事务撤回执行代际、取消审批、阻止新执行；恢复会话后需显式 Resume）、`workspace/session-archived` / `session-unarchiving`（发布投影）。归档中的 Lead 拒绝 `/fusion` 控制；投影新增 `sessionArchived`，客户端显示归档提示并禁用写入。
+
+精确 rc.5 **没有 Session 删除操作**（`api-session-controller` 无 delete、侧栏无删除项、`api-workspace-controller.delete` 只删 workspace 注册），因此 G7-11 的删除只能以真实合同记为 NOT APPLICABLE。运行中 `dsh plugin remove` 在 web profile 上由 `dsh-hmr` 监听 profile 清单后 live recompose（非 restart-required）；headless/sdk/acp 才需要重启。插件行卸载会 dispose 插件 fiber 创建的 Sidekick Agent，因此不存在失去 UI 仍可执行的 Sidekick。
+
+### 11.8 约束保持
+
+- 无新增 Remote endpoint / forwarded event / HTTP 路由 / DOM patch / 上游修改；插件设置页只用原生 `plugins.bundle.config` 与原生 settings 写路径。
+- 精确 `0.2.2-rc.5`、Schema v10、Projection wire v2、单一发布包、`approvalBridge: hold` 生产默认均未改变。
+- 新增的唯一运行时库依赖是 `@deepseek-ai/schemastery`（与 DSH 包同版本线），用于声明插件原生配置 schema；它不改变 Host 服务身份。
+
+证据与逐项 G7 判定见 [M7 验证报告](../reference/m7-verification-report.md) 的 M7-IRF 章节。

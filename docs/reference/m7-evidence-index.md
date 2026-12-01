@@ -3,11 +3,90 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-EVIDENCE |
-| 状态 | M7 Implementation（M7-B～G）可复现命令与原始证据目录；G7 判定见 [M7 验证报告](./m7-verification-report.md) |
-| 基线 | `47c2c2d512e422a39bac6fa8749891512228e204`（`main`），本轮在同一工作树推进 |
-| 环境 | macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome；M7 Implementation 当轮为外层 DSH 文件沙箱 workspace-write；**2026-11-30 外部验证为非嵌套环境（`sandbox-exec` exit 0，见 §5）** |
+| 状态 | M7 Implementation（M7-B～G）与 M7-IRF（2026-12-01）可复现命令与原始证据目录；G7 判定见 [M7 验证报告](./m7-verification-report.md)（IRF 章节 §14） |
+| 基线 | M7-B～G：`47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF：`82e499659b069a7965796a40089ec2025564255a`（`main`）；同一工作树推进，未 reset/stash |
+| 环境 | macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome；E3 主链当轮为外层 DSH 文件沙箱 workspace-write；**2026-11-30 外部验证与 2026-12-01 最终候选补证均为非嵌套环境（`sandbox-exec` exit 0，见 §0.3/§5）** |
 
 > 运行前提：本环境 `node_modules` 的 pnpm store 元数据与当前 store 解析不一致，直接 `pnpm` 会触发交互式 purge 并失败。所有命令均以 `pnpm_config_verify_deps_before_run=false` 前缀运行（只禁用 pnpm 的运行前依赖检查，不改变任何构建/测试语义）。这是环境适配，不是仓库配置修改。
+
+
+## 0. M7-IRF（2026-12-01）审查修复证据
+
+统一环境：macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome；当前会话运行在 DSH 外层文件沙箱内（`workspace-write`），未取得非嵌套 OS Sandbox 强制的新鲜证据。所有 E3 都使用正式 `pnpm pack` Tarball 装入仓库外隔离 `DSH_HOME`，生产默认 `approvalBridge: hold` 来自安装包 `cordis.patch.yml`。
+
+### 0.1 定点证据（E1/E2，本轮新鲜）
+
+| 命令 | 覆盖 | 结果 |
+| :--- | :--- | ---: |
+| `CI=true node_modules/.bin/vitest run` | 全量 E1/E2（含 IRF 新增回归） | 60 files / 405 passed / 1 skipped |
+| `vitest run tests/unit/m7-settings.spec.ts` | 部署默认来自原生配置、Session 快照跨重启、设置 namespace 与 bundle patch 行一致 | 4 passed |
+| `vitest run tests/unit/m7-settings-catalog.spec.ts` | 未配置部署仍渲染原生模型目录；失效 provider 不造模型 | 3 passed |
+| `vitest run tests/unit/m7-model-menu.spec.ts` | 两层菜单 id → 可信命令（Effort 独立、默认 Effort、Reset、拒绝/忽略） | 6 passed |
+| `vitest run tests/unit/m7-recovery.spec.ts` | 观察值冻结、陈旧/离线拒绝确认、旧 Case 不绑定新 Case | 3 passed |
+| `vitest run tests/unit/m7-stats.spec.ts` | 响应式重算、Lead 订阅、聚合+历史合并、coverage、缓存率加权、dispose | 18 passed |
+| `vitest run tests/unit/m7-connection.spec.ts` | 首次未知/代际/同步围栏/探针超时/旧结果丢弃/引用计数/dispose | 19 passed |
+| `vitest run tests/unit/m7-workbench.spec.ts` | Binding 替换、程序性收尾 vs 用户关闭、历史选择、偏好合并、dispose | 31 passed |
+| `vitest run tests/native/m7-model-defaults.spec.ts` | 创建时冻结部署默认、Session 覆盖、Reset 复制默认、Sidekick 继承 | 3 passed |
+| `vitest run tests/native/m7-archive.spec.ts` | 空闲域不报活动、归档后拒绝控制、stop-and-archive 走 Pause、unarchive 后投影清除 | 3 passed |
+| `pnpm typecheck` / `oxlint` / `docs:check` / `compat:check` | 工程静态门禁 | 全部 exit 0（0 warning） |
+| `CI=true pnpm verify:all` | 最终工作树全量门禁（lint、typecheck、build、test、smoke:compose 32/32、pack:check、types:packed 34 peers、smoke:packed）；提交前 2026-12-01 复跑 | **exit 0** |
+
+### 0.2 正式 Packed E3（真实 Web Host + Chromium + 生产 Tarball）
+
+| 场景 | 命令（统一前缀 `CI=true`） | 检查数 | 证据目录 |
+| :--- | :--- | ---: | :--- |
+| allow（含真实 TCP transport 中断/恢复、操作事实、黄点、独立 Stop、Plan、统计、模型菜单、Handoff、设置页入口） | `node scripts/e2e/m7-web.mjs` | **71/71** | `evidence/m7/e2e-web/` |
+| simple（无 Sidekick、无额外请求） | `M7_SCENARIO=simple node scripts/e2e/m7-web.mjs` | **23/23** | `evidence/m7/e2e-web-simple/` |
+| deny（拒绝无副作用） | `M7_SCENARIO=deny node scripts/e2e/m7-web.mjs` | **52/52** | `evidence/m7/e2e-web-deny/` |
+| stop（永久 Stop、无替代 Sidekick、无 marker） | `M7_SCENARIO=stop node scripts/e2e/m7-web.mjs` | **53/53** | `evidence/m7/e2e-web-stop/` |
+| dual（双 Lead 隔离 + 真实重连） | `M7_SCENARIO=dual node scripts/e2e/m7-web.mjs` | **57/57** | `evidence/m7/e2e-web-dual/` |
+| lifecycle（双 Batch：历史 Sidekick + 当前审批；历史选择器/返回当前/零请求） | `M7_SCENARIO=lifecycle node scripts/e2e/m7-web.mjs` | **57/57** | `evidence/m7/e2e-web-lifecycle/` |
+| lead-approval（Lead 原生审批保持） | `M7_SCENARIO=lead-approval node scripts/e2e/m7-web.mjs` | **25/25** | `evidence/m7/e2e-web-lead-approval/` |
+| nonfusion-approval（非 Fusion 原生审批保持） | `M7_SCENARIO=nonfusion-approval node scripts/e2e/m7-web.mjs` | **28/28** | `evidence/m7/e2e-web-nonfusion-approval/` |
+| settings（E3-RF-02：原生插件设置页保存/刷新/Host 重启/新旧 Session 隔离/自动展开） | `M7_SCENARIO=settings node scripts/e2e/m7-web.mjs` | **52/52** | `evidence/m7/e2e-web-settings/` |
+| menu（E3-RF-01：两层模型菜单、Role 分离、Model/Effort 独立生效、Reset、无全局项） | `M7_SCENARIO=menu node scripts/e2e/m7-web.mjs` | **45/45** | `evidence/m7/e2e-web-menu/` |
+| stats（E3-RF-04：整体/分角色、历史合并、刷新前后一致、coverage） | `M7_SCENARIO=stats node scripts/e2e/m7-web.mjs` | **37/37** | `evidence/m7/e2e-web-stats/` |
+| connection（E3-RF-05：真实断线/恢复、READY 门禁、不排队、计数不变） | `M7_SCENARIO=connection node scripts/e2e/m7-web.mjs` | **71/71** | `evidence/m7/e2e-web-connection/` |
+| recovery（E3-RF-03：真实 Host 重启 + 持久 Case + 观察版本确认 + 二次重启保持） | `node scripts/e2e/m7-recovery.mjs` | **36/36** | `evidence/m7/recovery-web/` |
+
+合计 **571/571**（12 个浏览器场景）＋ recovery 36/36 = **607/607**。所有场景的 `checks.json` 记录 packed Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 bytes，111 members）、隔离 `DSH_HOME`、Host PID 与逐项断言；`ui.json`/截图保留驱动观测。
+
+### 0.3 M6 控制回归（本轮在最终候选上重跑，E3）
+
+| 场景 | 命令 | 检查数 | 证据目录 |
+| :--- | :--- | ---: | :--- |
+| allow | `CI=true node scripts/e2e/m6-web.mjs` | 38/38 | `evidence/m6/e2e-web/` |
+| deny | `M6_SCENARIO=deny` | 40/40 | `evidence/m6/e2e-web-deny/` |
+| stop | `M6_SCENARIO=stop` | 40/40 | `evidence/m6/e2e-web-stop/` |
+| pause | `M6_SCENARIO=pause` | 43/43 | `evidence/m6/e2e-web-pause/` |
+| steer | `M6_SCENARIO=steer` | 38/38 | `evidence/m6/e2e-web-steer/` |
+| stop-active | `M6_SCENARIO=stop-active` | 40/40 | `evidence/m6/e2e-web-stop-active/` |
+| restart | `M6_SCENARIO=restart` | 41/41 | `evidence/m6/e2e-web-restart/` |
+| sandbox（非嵌套 `workspace-write` + 一次 allow-once） | `M6_SCENARIO=sandbox` | 46/46 | `evidence/m6-s/sandbox-e2e/` |
+
+sandbox 行于 2026-12-01 在非嵌套环境补跑（`sandbox-exec` 预检 exit 0），使用同一最终 Tarball `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 B / 111 members）与生产默认装配：`workspace-write` / `enforcement=full`；工作区内写入恰好一次；两次未授权越界写 `denied=true` + `Operation not permitted`；allow-once 精确执行一次；审批后越界写仍拒绝；durable approval `allowed` 且单一决策命令身份；domain 未 Stop、convergence settled；刷新前后 capture 与 Session 数不变。`sandbox-driver.json` 是独立 marker oracle。
+
+### 0.4 生命周期专项（IRF-06，E3）
+
+| 命令 | 覆盖 | 结果 | 证据目录 |
+| :--- | :--- | ---: | :--- |
+| `CI=true node scripts/e2e/m7-uninstall.mjs` | 既有 pending-approval 生命周期（未改动）+ 归档生命周期（E3-RF-07） | **149/149 passed + 1 NOT APPLICABLE** | `evidence/m7/uninstall-lifecycle/`（52/52）、`evidence/m7/archive-lifecycle/`（97/97 + 1 N/A） |
+
+最终 artifact：`ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 bytes，111 members）。归档 pass 覆盖：plain archive 被 `fusion` 活动族拒绝并列出原因；stop-and-archive 使原生 archive set `false→true→false` 一次、审批 cancelled、activation uncertain、batch interrupted、域 paused、capture 3→3；运行中 `dsh plugin remove` 后同一 Host reload 无任何 Fusion DOM 且无遗留审批；无插件重启与重装重启保持 paused、不新开 Recovery case；归档中 banner 记为 N/A（rc.5 关闭归档视图），恢复后 2597 ms 内有界重发清除。
+
+### 0.5 本轮发现并修复的真实产品缺陷（浏览器 E3 暴露）
+
+| 缺陷 | 暴露场景 | 修复 | 回归 |
+| :--- | :--- | :--- | :--- |
+| 原生插件设置页模型下拉在未配置部署下为空（无法保存默认模型） | E3-RF-02 | `catalogSelectionOf` 用首个 provider 推导模型列表；显式未配置占位；选模型同时写入 provider | `tests/unit/m7-settings-catalog.spec.ts` 3 passed；E3-RF-02 复跑 52/52 |
+| 模型菜单 Effort 选择被解析为模型默认（id 段数不符） | E3-RF-01 | 新 `menu.ts` 统一定义 id 构造/解析（Effort 5 段） | `tests/unit/m7-model-menu.spec.ts` 6 passed；E3-RF-01 复跑 45/45 |
+| 离线/归档提示的 DOM hook 被原生 `Tag` 丢弃（不可观测） | E3-RF-05 | 提示改为携带 data 属性的 span 包裹 | E3-RF-05 复跑 71/71 |
+| unarchive 后客户端保留陈旧 archived 投影（提示+控制禁用直到无关发布） | E3-RF-07 | Host 在 `workspace/session-unarchiving` 后有界重发投影（25/150ms，≤5 次，随插件清理） | `tests/native/m7-archive.spec.ts` 第 3 例 |
+
+### 0.6 未执行 / 环境限制
+
+- 非嵌套 macOS `workspace-write` OS 强制：已补证。2026-12-01 在同一最终候选上执行 `sandbox-exec` 预检（exit 0）与 `pnpm e2e:m6:sandbox` 46/46，见 §0.3；不再依赖 2026-11-30 历史证据的影响分析复用。
+- G7-11 的 Session 删除：精确 rc.5 无删除操作（`api-session-controller` 无 delete、侧栏无删除项、`api-workspace-controller.delete` 只删 workspace 注册），记为 NOT APPLICABLE 并附上游依据。
 
 ## 1. Implementation Preflight（E1/E2）
 

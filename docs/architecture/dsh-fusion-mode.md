@@ -1233,3 +1233,39 @@ M4 已于 2026-11-29 完成，实际形态见 §16。
 - §6.1 的 `paused`/`interrupting` 现由 `convergence` 细分；`Stopping → Uncertain` 的具体判定以 §18.2 与 ADR-0027 为准。
 - §10.1 的 `collab_interrupt` 仍未注册：M6 的中断由可信用户控制（Steering/Stop 命令）与 Runtime Forced Handoff 承担；Lead 主动中断留待后续里程碑。
 - §12.1 的 Runtime 兜底已按本节实现（Detector/Nudge/Forced Handoff/防震荡），阈值校准仍属 M9。
+
+## 19. M7-IRF as-built：配置权威、连接围栏与生命周期（2026-12-01）
+
+维护者的增量审查判定 M7 架构可接受但实现存在产品缺陷，并明确纠正 UI-26：插件全局配置必须通过原生 `plugins.bundle.config` 接入 DSH 原生设置体系。M7-IRF 在不改变第 2～18 节数据通道与安全合同的前提下完成以下修订。
+
+### 19.1 配置权威
+
+- 部署默认（Lead/Sidekick Model + Effort、首次自动展开偏好）成为插件原生配置：loader 行 `dsh-fusion-mode-service` 声明 schemastery `Config`，只有用户可编辑字段标 `.volatile()`，由原生 settings 文档持久化并经 `plugins.bundle.config` 页面编辑；保存是 revision-fenced 原生写，不重挂插件、不中断在途协作。
+- SQLite `fusion_settings`（v10）不再是全局默认权威，且不再被读取；Schema 与迁移保持 v10。
+- 每个 Lead Session 在首次被 Host 观察时把当时合法的部署默认冻结为 `route_overrides` 双角色快照；新 Batch、同 Batch Resume/Rework 与 Lead 下一合法请求只读该快照；修改部署默认不影响任何已有 Session。Reset 是用当前默认覆盖快照，不是删除后动态跟随。
+- `/fusion default-route` 移除；Composer 模型菜单只承载当前 Session 配置（两层：角色/Effort 与真实模型），不再暴露任何全局项。
+
+### 19.2 Recovery 与统计
+
+- Recovery 面板不再要求手工 StateVersion：`caseId + stateVersion` 在首次呈现时冻结，之后状态变化判 stale 并要求刷新后重新确认；Host 的真实 CAS、无超时、occurrence identity 与未知效果不收敛保持不变。
+- 统计不再受导航历史上限截断：Host 对历史上限之外的 Sidekick 用宿主级 `sessionQuery` + `sessionProjectionCache` 做有界折叠并随投影发布 `statsAggregate`（含 coverage）；客户端 Store 在真实投影变化时批量重算，Lead 无条件订阅，缺失数据标 partial 而非零值，缓存率与生成速率只在覆盖匹配时计算。
+
+### 19.3 连接围栏与工作台
+
+- 新增插件级 `FusionReadiness`：参考计数的有界 liveness 探针 + 连接代际 + 当前 Session 的 `refreshProjections` 权威同步证明；只有 READY 才提供写入口，断线/同步中不排队、不重放、不自动换 Observation Token。
+- 工作台以 Native Session Binding 身份（而非 Session id）管理订阅，binding 替换时解绑旧 store、清退旧 pane、订阅新 store；程序性收尾不写用户可见性偏好；dispose 释放 timer、订阅与历史选择；自动展开偏好来自原生设置。
+
+### 19.4 生命周期安全
+
+- 插件注册原生归档准入：`workspace/session-activity` 报告 `fusion` 活动族（live/retained Sidekick 与 held approval），使 plain archive 被拒绝并列出原因；`workspace/session-stop` 用既有 durable Pause 事务撤回执行代际并取消审批，恢复会话后需显式 Resume；归档中的 Lead 拒绝 `/fusion` 控制，投影新增 `sessionArchived`。
+- 精确 rc.5 没有 Session 删除操作；G7-11 的归档/删除要求按真实合同分别取证：归档有真实 Host 与浏览器证据，删除记为 NOT APPLICABLE（上游依据）。运行中 `dsh plugin remove` 在 web profile 上被 HMR 监听并 live recompose，插件 fiber 卸载同时 dispose 其创建的 Sidekick Agent。
+
+### 19.5 不变式
+
+1. SQLite 仍是 Fusion 业务状态唯一权威；原生 Session Projection 仍是唯一读通道；`/fusion` 仍是唯一可信会话命令通道。
+2. 部署默认的唯一权威是原生插件配置；不存在与之竞争的第二个全局模型默认来源。
+3. Session 配置在创建时冻结；任何回落到当前全局默认的路径都不得存在。
+4. 客户端不得在未确认当前代际权威投影时提交变更，也不得排队、重放或乐观更新。
+5. 归档、卸载或禁用不得留下失去用户控制的活动 Sidekick、可决议孤儿审批或未知效果重放。
+
+实现细节见 [M7 Client 技术架构 §11](./m7-client-technical-design.md)、[能力矩阵 C-28～C-31](../reference/m7-native-client-capability-matrix.md) 与 [M7 验证报告](../reference/m7-verification-report.md)。

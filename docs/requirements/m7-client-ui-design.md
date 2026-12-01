@@ -2,7 +2,7 @@
 
 > 项目：`dsh-fusion-mode` · 文档编号：UI-DSH-FUSION-M7 · 日期：2026-11-29
 >
-> 状态：**产品设计已对齐并已进入正式实现（M7 Implementation）。** UI-01～31 为维护者已确认的设计，本轮 M7-B～F 已按本文实现正式工作台、运行控制、审批/Recovery、Handoff/Plan、模型配置/统计与生产装配；逐项实现状态与证据见 [M7 验证报告](../reference/m7-verification-report.md) 的 UI 矩阵。本文仍是唯一详细产品规范，不构成发布授权。
+> 状态：**产品设计已对齐并已进入正式实现（M7 Implementation + M7-IRF）。** UI-01～31 为维护者已确认的设计，M7-B～F 已按本文实现正式工作台、运行控制、审批/Recovery、Handoff/Plan、模型配置/统计与生产装配；M7-IRF 按维护者决策恢复了 UI-26 的原生插件设置权威并把全局默认从 Composer 模型菜单移除。逐项实现状态与证据见 [M7 验证报告](../reference/m7-verification-report.md) 的 UI 矩阵。本文仍是唯一详细产品规范；任何实现偏离都不构成对本规范的修改。
 
 | 属性 | 内容 |
 | --- | --- |
@@ -93,6 +93,8 @@ Composer 的模型选择器 ⌄
 ```
 
 复用原生下拉栏与二级菜单，选择后保存合法配置，不增加独立确认弹窗。模型、Provider、Effort 来自原生能力；不硬编码名称/档位。选择器**只展示当前设置**，不显示正在执行的旧模型或额外“等待生效”说明。实际请求模型如有真实数据，可在底部整体/分角色统计中显示，不新增常驻模型状态提示。
+>
+> **M7-IRF 澄清（不改变本设计）**：本菜单只承载**当前 Lead Session 的配置**。Deployment Defaults、UI 偏好与版本信息属于 UI-26 的原生插件设置（`plugins.bundle.config`），**不得**出现在 Composer 模型菜单或其子菜单中。M7-B～G 曾把这些全局项放进模型菜单，属未获批准的临时偏离，M7-IRF 已移除。
 
 ### 3.3 全局默认 + Lead Session 覆盖（方案 C）
 
@@ -110,7 +112,7 @@ Composer 的模型选择器 ⌄
 
 ### 3.4 插件设置范围
 
-仅提供全局默认 Lead/Sidekick 模型与 Effort、首次 Sidekick 自动展开的界面偏好、插件/支持 DSH 版本信息。默认首次展开；不暴露 Runtime 失败阈值、震荡窗口、Epoch、Journal、SQLite、续接预算、审批桥内部模式等。仍保持精确 rc.5 支持，不改变 allowlist。
+插件设置页面通过精确 rc.5 的原生 `plugins.bundle.config` 槽位（key = bundle 包名 `dsh-fusion-mode`）注册在原生 Plugins 页面的 bundle 详情中，经原生 settings 文档读写；它是部署默认与界面偏好的唯一入口。仅提供全局默认 Lead/Sidekick 模型与 Effort、首次 Sidekick 自动展开的界面偏好、插件/支持 DSH 版本信息。默认首次展开，且已有 Lead 的手动关闭不被覆盖；不暴露 Runtime 失败阈值、震荡窗口、Epoch、Journal、SQLite、续接预算、审批桥内部模式等。仍保持精确 rc.5 支持，不改变 allowlist。
 
 ## 4. 控制、审批与恢复（UI-04、05、14、19、20、24、27、28、31）
 

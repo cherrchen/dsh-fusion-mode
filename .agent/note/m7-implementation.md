@@ -11,8 +11,8 @@
 ## 1. 当前状态
 
 - M7-B～F 已交付正式产品面；Implementation Preflight PRE-01～03 以 E1/E2 关闭。
-- **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 = PASS（G7-01～12）；M7 Milestone = READY FOR FINAL MAINTAINER REVIEW；External Validation Required = NO（已完成）。** 外部验证：非嵌套 macOS `workspace-write` 46/46、deny/Stop/旧审批 40/40/41、卸载专项（`dsh plugin remove`）52/52；Tarball 重构建 SHA-256 仍为 `102ac206…`。
-- 版本 `v0.0.0`；DSH 精确 `0.2.2-rc.5`；未 commit/push/tag/Release/publish。
+- **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 = PASS（G7-01～12）；M7 Milestone = READY FOR FINAL MAINTAINER REVIEW；External Validation Required = NO（已完成）。** 以下为 M7-B～G 历史证据：非嵌套 macOS `workspace-write` 46/46、deny/Stop/旧审批 40/40/41、卸载专项（`dsh plugin remove`）52/52；Tarball SHA-256 为 `102ac206…`。M7-IRF 最终候选见下一行。
+- 版本 `v0.0.0`；DSH 精确 `0.2.2-rc.5`；M7-IRF 已完成并取得新鲜证据，最终候选已按维护者 2026-12-01 授权 commit/push；未 tag/Release/publish；**G7 Maintainer Acceptance = PENDING**。最终 Tarball SHA-256 `ddfde842…`（430,899 B / 111 members）；非嵌套 macOS `e2e:m6:sandbox` 46/46。
 
 ## 2. 必须保持的工程事实
 
@@ -21,13 +21,13 @@
 3. **Resource 归属以 Fusion 投影为唯一依据**：Lead 必须是 Fusion Lead；目标 Session 必须出现在该域 `sidekickHistory`（当前或历史）；native parent 只作一致性校验。普通 Agent Team 子会话、他人 Sidekick、伪造地址一律拒绝。历史浏览只读、不激活 Agent、不发模型请求。
 4. **工作台自动跟随的边界**：只有"当前视图由本控制器自动打开"时才跟随新 Batch 切换；用户通过历史选择器打开的身份永不被抢；"返回当前"是唯一出口。布局偏好（可见性、首次自动展开）按 Lead 存本机，不是 Host 业务状态。
 5. **连接门禁有两层**：原生 `connection.state` + Fusion 只读 liveness 探针（原生只读 RPC，失败即 stale）。断线时状态条标 stale、审批/Recovery/控制禁用、不自动重放；恢复后重新取得权威投影。探针不发模型请求。
-6. **Schema v10 只加部署默认**：`fusion_settings` 存 `routing.default.lead|sidekick`；新 Session 在 `agent/created` 应用，既有 Session 保留自身覆盖/快照。解析顺序 显式 Session 覆盖 → 部署默认 → 声明式配置；非法值按未设置处理，不静默换模型。`/fusion route-reset` 只删 Session 覆盖。
+6. **部署默认与 Session 快照（M7-IRF 后）**：部署默认只存在于原生插件配置（`dsh-fusion-mode-service` 的 volatile `defaults`/`ui`），由原生 settings 文档持久化；`fusion_settings` 不再是全局默认权威且不再被读取。Lead Session 创建时把两角色配置冻结到 v8 `route_overrides`，新 Batch、同批 Resume/Rework 与 Lead 下一合法请求只读该快照；`/fusion route-reset` 用当前部署默认覆盖快照，不删除后动态跟随；`/fusion default-route` 已移除。
 7. **Wire v2 兼容扩展**：`sidekickHistory`（≤20）、`defaultRouting`、`plan.tasks`（≤40）都是追加字段；旧记录缺失时共享 validator 归一化为空，不使整条投影失效。语义去重仍排除 `updatedAt`/revision。
 8. **统计按 Lead 折叠**：Lead + 全部历史 Sidekick；缓存率 = cacheRead/(cacheRead+uncachedInput)；速率 = ΣdecodeTokens/ΣdecodeMs（不得平均各角色速率）；缺失字段显示不可用，不造 0。
 9. **正式原型清理后不得回退**：Foundation 的 `ControlPanel` 已删除；不要再把 epoch/stateVersion/convergence 原文放回产品界面。测试用不可见 `data-fusion-*` 属性不属于用户界面。
 10. **E3 驱动契约**：`drive-m7.mjs` 依赖的关键 selector（`data-fusion-panel`、`data-fusion-action`、`data-fusion-approval*`、`data-fusion-recovery*`、`data-fusion-handoff-card`、`data-fusion-pane-*`、`data-fusion-hero-preset`、`data-fusion-readonly`）是证据接口，改动需同步驱动与检查。
 11. **真实 transport 中断**由 TCP proxy 断开已建立的连接制造（`createTcpProxy` + `FUSION_TRANSPORT_DIR` 控制文件）；不要用 `Network.emulateNetworkConditions` 冒充断线——它不会关闭已存在的 WebSocket。
-12. **正式 packed E3 是唯一 E3 对象**：`pnpm pack` Tarball → 仓库外 `DSH_HOME`，生产默认 `approvalBridge: hold`。本轮 Tarball SHA-256 `102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`（364,594 B / 104 members）。
+12. **正式 packed E3 是唯一 E3 对象**：`pnpm pack` Tarball → 仓库外 `DSH_HOME`，生产默认 `approvalBridge: hold`。M7-IRF 最终 Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 B / 111 members）；2026-12-01 提交前重建字节一致。
 
 ## 3. 快速验证
 
@@ -44,6 +44,19 @@ node scripts/e2e/m7-uninstall.mjs                                  # 卸载（pl
 
 > 本机 pnpm store 元数据不一致，必须带 `pnpm_config_verify_deps_before_run=false`；这是环境适配，不是仓库配置。
 
-## 4. 显式限制
 
-原生 Settings roster 仍列出 `fusion-sidekick`；held 审批使用 Fusion-owned 卡片；A2 为右栏 pane；布局/统计为 Fusion-owned；全局默认入口在模型菜单（未接原生设置槽位，UI-26 为已知替代方案）；卸载期间活动 Sidekick 专项已由外部验证补齐（52/52），DSH 无独立 disable 操作、Lead 归档/删除未单独验证；非嵌套 macOS OS Sandbox 强制已由外部验证补齐（46/46）；E4/M8/M9 未执行；最终 G7 判定与发布待维护者审查。
+## 5. M7-IRF（2026-12-01）审查修复事实
+
+1. **部署默认的唯一权威是原生插件配置**：`dsh-fusion-mode-service` 行声明 schemastery `Config`，只有用户可编辑字段 `.volatile()`；原生 settings 文档持久化，`plugins.bundle.config`（key = 包名 `dsh-fusion-mode`）是唯一产品入口。SQLite `fusion_settings` 不再被读取为全局默认，`/fusion default-route` 已移除，模型菜单只承载当前 Session 配置。
+2. **Session 配置在创建时冻结**：`bindAgent` 把合法部署默认写入 `route_overrides` 双角色快照；新 Batch、同 Batch Resume/Rework、Lead 下一合法请求只读快照；Reset 用当前默认覆盖快照，不是删除后动态跟随；旧 Session 只按记录的 binding/activation 证据补齐。
+3. **Recovery 不再手工输入版本**：`caseId + stateVersion` 在面板首次出现时冻结，状态变化判 stale 并要求刷新后重新确认；Host CAS、无超时、occurrence identity、未知效果不收敛不变。
+4. **统计覆盖完整协作域**：Host 用 `sessionQuery.filterSessions` + `sessionProjectionCache.cachedSnapshot` 折叠导航上限之外的 Sidekick，随投影发布 `statsAggregate` 与 coverage；客户端 store 在真实投影变化时批量重算、Lead 无条件订阅、缺失标 partial、缓存率/速率只在覆盖匹配时计算。
+5. **连接门禁是代际 + 同步证明**：`FusionReadiness` = `connection.generation` + 该 Session 的 `refreshProjections` 完成 + `state==='ready'` + live binding + 合法 fusion face；READY 之前不排队、不重放、不乐观更新。探针为插件级参考计数、单飞、有界超时。
+6. **工作台按 binding 身份而不是 Session id 管理**：binding 替换时解绑旧 store、清退旧 pane、订阅新 store；程序性收尾不写用户可见性偏好；原生设置提供首次自动展开偏好。
+7. **归档准入与运行中卸载**：Host 报告 `fusion` 活动族使 plain archive 被拒绝；stop-and-archive 走 durable Pause 撤回执行；归档中拒绝融合控制，wire 增加 `sessionArchived`。rc.5 没有 Session 删除操作（G7-11 删除项 NOT APPLICABLE 有上游依据）；web profile 的 `dsh plugin remove` 由 HMR live recompose，卸载的插件 fiber 会 dispose 它创建的 Sidekick Agent。
+8. **构建**：新增唯一运行时库依赖 `@deepseek-ai/schemastery`（与 DSH 同版本线，`~3.19.0`），用于声明插件原生配置 schema；M6-R 低内存构建、模块化 DTS、单一发布包均未改变。
+9. **原生 Sandbox 已在最终候选补证**：2026-12-01 非嵌套 macOS `sandbox-exec` 预检 exit 0，`e2e:m6:sandbox` 46/46（同一 Tarball）；workspace-write / full enforcement、工作区内写入、越界写拒绝、一次 allow-once、审批后越界仍拒绝，无旧审批/Effect 重放。
+
+## 6. 显式限制（M7-IRF 更新）
+
+原生 Settings roster 仍列出 `fusion-sidekick`；held 审批使用 Fusion-owned 卡片；A2 为右栏 pane；布局为 Fusion-owned（按 Lead 本机存储），统计为 Host 有界折叠 + 客户端合并；E4/M8/M9 未执行；最终 G7 判定与发布待维护者审查。rc.5 没有独立 disable 之外的第二套禁用机制（插件行 `disabled` override 与 bundle 选择是唯一原生路径），也没有 Session 删除；运行中卸载只对启用 HMR 的 web profile 是 live 行为，headless/sdk/acp 需要重启。

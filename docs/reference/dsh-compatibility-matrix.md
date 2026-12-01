@@ -175,3 +175,38 @@ M4 未新增 DSH peer 依赖，未修改 allowlist；`@deepseek-ai/dsh-compactio
 | 只读投影 `FusionModeView.plan`（无写入入口、刷新零副作用） | 已验证 | E3 Web 刷新前后 0 新请求 / 0 新 Session、截图与 DOM 文本 |
 
 当时版本基线为 `0.2.2-rc.1`（历史最低目标）与 `0.2.2-rc.5`（开发 Pin）；M5 未新增 DSH peer 依赖，也未修改当时 allowlist。该基线已由 ADR-0033 替代。真实 Provider（E4）仍未授权。
+
+## M7-IRF 新增的宿主接缝（同一 pin `0.2.2-rc.5`，未改变 allowlist）
+
+M7-IRF 依据维护者决策接入原生插件设置与生命周期接缝；allowlist、peer 精确版本与 dev pin 均未改变，`SUPPORTED_DSH_RELEASES` 仍是 `['0.2.2-rc.5']`。
+
+### 新增 peer（全部精确 `0.2.2-rc.5`，仅类型/宿主服务读取）
+
+| 包 | 用途 | 运行时读取方式 |
+| :--- | :--- | :--- |
+| `@deepseek-ai/dsh-client-ui-plugin-manager` | `plugins.bundle.config` 槽位与 `PluginConfigViewProps` | 仅 type-only 导入；槽位由浏览器 composition 提供 |
+| `@deepseek-ai/dsh-client-ui-settings` | `ctx.configForms` 与 `ConfigForm` | 仅 type-only 导入；服务由 web profile 提供 |
+| `@deepseek-ai/dsh-client-connection` | `ConnectionHandle`（`state`/`generation`） | 仅 type-only 导入；服务由 web profile 提供 |
+| `@deepseek-ai/dsh-session-query` | `filterSessions` 批量 header | `ctx.get('sessionQuery')`，缺失即降级 |
+| `@deepseek-ai/dsh-session-projection-cache` | `cachedSnapshot` 零 I/O 持久投影 | `ctx.get('sessionProjectionCache')`，缺失即降级 |
+| `@deepseek-ai/dsh-session-stats` | `sessionStats`（summary-excluded） | 仅 type-only；注册由 web profile 的 `session-stats` 行提供 |
+| `@deepseek-ai/dsh-token-meter` | `tokenUsage` projection | 仅 type-only；注册由 base 层提供 |
+| `@deepseek-ai/dsh-workspace` | `workspace/session-activity|stop|archived|unarchiving` 事件与 `workspaceRegistry.archivedSessionIds` | 事件监听与 `ctx.get`；未组合时监听不触发 |
+
+以上包全部进入 `HOST_SERVICE_PACKAGES`/`OPTIONAL_CORE_PACKAGES`（`packages/host/src/compat/dsh-version.ts`），`pnpm compat:check` 会核对已安装版本一致性；它们在运行时不通过插件私有副本 testify。
+
+### 新增运行时库依赖
+
+`@deepseek-ai/schemastery ~3.19.0`（与 rc.5 宿主同一版本线）作为 `dsh-fusion-mode` 的 dependency，用于在 `packages/bundle/lib/service.js` 中声明 `static Config`。它是 schema 声明库，不是 DSH 服务定义包，因此不参与 service identity 去重；已由 `pack:check` 的 external type dependency 检查覆盖。
+
+### 原生行为依据（精确 rc.5 代码位置）
+
+- `dsh-client-ui-plugin-manager/src/client/slot-contract.ts`：`plugins.bundle.config`、`plugins.item`、`plugins.row.config` 槽位与 `PluginConfigViewProps`。
+- `dsh-client-ui-settings/src/client/config-form.ts` + `dsh-settings/src/index.ts`：`ConfigForms` / `SettingsForms.describe|update|mutate` 与 revision fence。
+- `vendor/loader/src/config/entry.ts`：仅 volatile 字段变化不重挂 fiber。
+- `dsh-client-connection/src/client/index.ts`：`ConnectionHandle.state|generation`、`connection/reset` 的发布顺序。
+- `dsh-api-session-controller/src/client/sessions/manager.ts`：`handleConnected` 清空投影 store、`refreshProjections` 语义。
+- `dsh-workspace/src/index.ts`：`archiveSession` 的 activity/stop/archived 合同与 `archivedSessionIds`。
+- `dsh-hmr/src/index.ts` + `dsh-plugin-manager/src/operations.ts`：web profile 下 `dsh plugin remove` 的 live recompose 路径。
+
+证据见 [M7 验证报告](./m7-verification-report.md) 的 M7-IRF 章节与 [能力矩阵](./m7-native-client-capability-matrix.md) C-28～C-31。

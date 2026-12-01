@@ -3,15 +3,15 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-VERIFY |
-| 状态 | **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 = PASS（G7-01～12 全部取得证据）；M7 Milestone = READY FOR FINAL MAINTAINER REVIEW** |
-| 基线 | 维护者审查基线 `47c2c2d512e422a39bac6fa8749891512228e204`（`main`，工作树干净）；本轮在同一工作树推进，未 reset/stash |
-| 授权 | 维护者已授权 M7 第二轮：Implementation Preflight（PRE-01～03）+ M7-B～G |
+| 状态 | **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 Implementation Verdict = PASS（G7-01～12）；2026-12-01 维护者增量审查 = REQUEST CHANGES，M7-IRF（IRF-01～08）已修复并取得新鲜证据（§14）；G7 Maintainer Acceptance = PENDING（等待复判）** |
+| 基线 | M7-B～G 基线 `47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF 审查基线 `82e499659b069a7965796a40089ec2025564255a`（`main`）；两轮均在同一工作树推进，未 reset/stash |
+| 授权 | 维护者已授权 M7 第二轮：Implementation Preflight（PRE-01～03）+ M7-B～G；随后授权 M7-IRF 增量修复（不进入 M8/M9） |
 | 依据 | [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md)、[G7 验收细化](../requirements/dsh-fusion-mode-acceptance.md) |
 | 前置 | FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY WITH PRECONDITION |
 | 版本 / DSH | `v0.0.0`（未发版）；精确 `0.2.2-rc.5`（最低 = 开发 Pin = 实装） |
-| 本轮未执行 | commit / push / tag / Release / npm publish；M8/M9；上游修改；真实 Provider E4；跨平台 Sandbox |
+| 本轮未执行 | tag / Release / npm publish；M8/M9；上游修改；真实 Provider E4；跨平台 Sandbox。commit / push 由维护者于 2026-12-01 单独授权并执行（见 §14.7） |
 | 证据索引 | [m7-evidence-index.md](./m7-evidence-index.md) |
-| 计划 | [2026-11-30-m7-implementation.md](../plans/completed/2026-11-30-m7-implementation.md) |
+| 计划 | [2026-11-30-m7-implementation.md](../plans/completed/2026-11-30-m7-implementation.md)、[2026-12-01-m7-irf.md](../plans/completed/2026-12-01-m7-irf.md) |
 
 ## 1. 结论摘要
 
@@ -43,6 +43,23 @@ External Validation Required = NO (completed 2026-11-30)
 ```
 
 M7 Implementation 当轮的唯一阻塞是环境限制：Agent 运行在外层 DSH 文件沙箱（workspace-write）中，被测 DSH 执行 `sandbox-exec` 时返回 `sandbox_apply: Operation not permitted`（见 §7）。该阻塞已由非嵌套 macOS 15.8 arm64 外部验证环境补齐（§9）：`sandbox-exec` 预检 exit 0，`pnpm e2e:m6:sandbox` 46/46 取得真实 OS 强制与一次性授权证据，deny/Stop/旧审批副作用 oracle 分别为 40/40、40/40、41/41，卸载（`dsh plugin remove`）期间活动 Sidekick 生命周期专项 52/52（DSH 0.2.2-rc.5 的插件管理仅转发 pnpm add/remove，没有独立 disable 操作，因此禁用未作为单独路径验证）。正式 Tarball 在外部环境重新构建后与候选字节完全一致（SHA-256 `102ac206…`，364,594 B，104 members），因此当轮 380/380 的正式 packed E3 证据继续有效；外部验证未修改任何产品代码。
+
+### 1.1 M7-IRF（2026-12-01）增量审查修复
+
+维护者对实际源码的增量审查判定 M7 实现需返工（**Implementation Review = REQUEST CHANGES**），并纠正 UI-26：插件全局配置必须经由 `plugins.bundle.config` 接入原生设置体系。本轮（IRF-01～08）已完成修复并取得全量新鲜证据；逐项关闭矩阵见 §14，G7 复判见 §14.4，生命周期专项见 §14.5，限制与环境影响分析见 §14.6。
+
+```text
+M7 Design / Foundation / Implementation Architecture = ACCEPTED（维护者审查）
+M7 Implementation Review（修复前）                 = REQUEST CHANGES
+IRF-01 .. IRF-07                                   = PASS（IRF-06 删除项 NOT APPLICABLE，上游无 Session 删除）
+IRF-08                                             = PASS（受限项见 §14.6）
+M7-IRF                                             = COMPLETED
+G7 Implementation Verdict（历史判定）              = PASS（G7-01～12，2026-11-30 外部验证）
+G7 Maintainer Acceptance                           = PENDING（等待维护者对 IRF 后候选复判）
+External Validation Required                       = NO（非嵌套 OS Sandbox 已在最终候选上补跑，见 §14.3）
+Commit / push                                      = DONE（维护者 2026-12-01 授权；见 §14.7）
+tag / Release / npm publish                        = NOT DONE
+```
 
 ## 2. 基线、环境与证据等级
 
@@ -372,6 +389,109 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 | 建议提交拆分 | ① PRE-01/02/03 host 与契约修复 + E1/E2 测试；② 客户端正式工作台（B/C/D/F）与 locales/controller/stats/connection；③ M7-E Schema v10/路由命令/模型默认 + 测试；④ E3 驱动与场景扩展；⑤ 文档（报告/证据索引/状态参考/计划归档）。按依赖顺序：① → ③ → ② → ④ → ⑤；不要按里程碑机械拆分。 |
 
 
+
+## 14. M7-IRF 增量审查修复（2026-12-01）
+
+### 14.1 审查结论与本轮范围
+
+维护者对 `82e499659b069a7965796a40089ec2025564255a` 的实际源码、测试驱动、验收报告与工程合同做了增量审查，判定：M7 Design / Foundation Architecture / Implementation Architecture = ACCEPTED；PRE-01～03 = ACCEPTED WITH MINOR FOLLOW-UP；**M7 Implementation Review = REQUEST CHANGES**；G7 Implementation Verdict 为历史实施方判定，**G7 Maintainer Acceptance = NOT ACCEPTED YET**；M8 / Release Readiness = NOT READY。同时明确纠正 UI-26：插件全局配置必须通过 `plugins.bundle.config` 接入 DSH 原生插件设置体系，不得继续放在 Composer 模型菜单中。
+
+本轮授权范围是 M7 内部的最终增量修复（不新增 Milestone、不进入 M8/M9、不 commit/push/tag/Release）。工作包与关闭矩阵见 [M7-IRF 实施计划](../plans/completed/2026-12-01-m7-irf.md)；本节记录实际修复、新鲜证据与逐项判定。
+
+### 14.2 逐项修复
+
+| Work Package | 审查发现 | 实际缺陷（修复前可复现） | 修复 | 主要文件 | 回归证据 | 判定 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| IRF-01 | Finding 01/03/04 | `reset` / `both` 组合菜单项在缺少 model 时被解析器丢弃，Reset 永远不执行；Lead 标签读取 Sidekick 路由；Effort 只能与模型一起选择；部署默认在 SQLite 且被模型菜单暴露；Sidekick 路由与同批 Resume 读取最新全局默认；命令结果被丢弃 | 部署默认改为原生插件配置；Lead 创建时把两角色配置冻结进 `route_overrides`；`sidekickRouteFor`/`currentResumeRoute` 只读 Session 快照；Reset 复制当前默认；模型菜单重写为两层（角色 Model / 角色 Effort / 恢复默认），Model 与 Effort 可分别修改；命令结果经 `CommandFeedback` 展示；移除 `/fusion default-route` | `packages/host/src/{service,coordinator,route-config}.ts`、`packages/client/src/{control,controls,catalog,menu}.tsx`、`packages/contracts/src/projection.ts` | `tests/native/m7-model-defaults.spec.ts` 3、`tests/unit/m7-settings.spec.ts` 4、`tests/unit/m7-model-menu.spec.ts` 6、E3-RF-01 `menu` 45/45 | PASS |
+| IRF-07 | UI-26 | 全局默认入口位于模型菜单；rc.5 原生设置槽位未接入 | 服务行声明 schemastery `Config`（仅 `defaults`/`ui` volatile）；客户端经 `ctx.configForms` + 原生 `remote.settings.mutate` 注册 `plugins.bundle.config` 设置页（四项默认、自动展开偏好、About）；About 版本来自构建元数据；模型菜单中移除全部全局项 | `packages/host/src/{route-config,service}.ts`、`packages/client/src/{settings,build-info}.tsx`、`packages/bundle/tsdown.config.ts` | E3-RF-02 `settings` 52/52、`tests/unit/m7-settings.spec.ts` 4、`tests/unit/m7-settings-catalog.spec.ts` 3 | PASS |
+| IRF-02 | Finding 02 | Recovery 面板要求用户手工填写 StateVersion 才能确认 | 观察值 `caseId + stateVersion` 在面板首次出现时冻结；状态变化判 stale 并禁用确认、要求刷新后重新确认；连接未 READY 时禁用；Host 执行真实 CAS | `packages/client/src/{recovery.ts,control.tsx}` | E3-RF-03 `recovery` 36/36、`tests/unit/m7-recovery.spec.ts` 3、`tests/unit/m7-client-surfaces.spec.ts` | PASS |
+| IRF-03 | Finding 05 | 原生 Projection 更新只 `emit()` 不重算 Snapshot；Lead 未被订阅；历史统计受导航上限截断且刷新后丢失；缺失/部分覆盖无标记；Binding 替换后可能保留旧 Face | Store 在 face/list 变化时微任务批量重算并比较内容；Lead 无条件订阅；Host 折叠**所有无 live Agent 的 Sidekick Session**（不再只折叠导航上限之外），客户端只加当前 live Sidekick、作用域不相交；coverage/partial 如实呈现；缓存率/速率按覆盖计算 | `packages/client/src/stats.ts`、`packages/host/src/service.ts`、`packages/contracts/src/projection.ts` | `tests/unit/m7-stats.spec.ts` 18、E3-RF-04 `stats` 37/37 | PASS |
+| IRF-04 | Finding 06 | 多个组件共享一个 `FusionLiveness` 且各自 start/stop；`alive !== false` 把未知当可执行；无同步围栏；探针无超时/代际；`connection` 门禁实际失效 | 新增插件级 `FusionReadiness`：参考计数 + 有界单飞探针 + `connection.generation`/`connection/reset` + 每 Session `refreshProjections` 权威同步证明；READY 前所有写入口禁用且不排队/不重放；探针结果按代际栅栏 | `packages/client/src/connection.ts`、`index.ts`、`control.tsx`、`controls.tsx` | `tests/unit/m7-connection.spec.ts` 19、E3-RF-05 `connection` 71/71 | PASS |
+| IRF-05 | Finding 07 | 工作台按 Session ID 判定订阅、binding 替换后旧 Store 仍驱动、结束状态未收尾、偏好多来源、dispose 未完全释放 | 按 `sessions.binding(lead)` 身份跟踪；替换时解绑/清退/重订阅；程序性收尾不写用户偏好；自动展开来自原生设置；dispose 清 timer/订阅/历史选择；决策表抽为纯函数 | `packages/client/src/controller.ts` | `tests/unit/m7-workbench.spec.ts` 31、E3-RF-01/02 生命周期断言 | PASS |
+| IRF-06 | Finding 08 | 未证明运行中模块状态；未验证 Lead 归档/删除；旧审批可能失去控制入口 | 注册原生归档准入（`fusion` 活动族、stop-and-archive 走 durable Pause、归档中拒绝融合控制、投影 `sessionArchived` 与 unarchive 后有界重发）；核实 rc.5 无 Session 删除、web profile 的 `dsh plugin remove` 是 HMR live recompose 且会 dispose 插件创建的 Agent | `packages/host/src/{service,archive-admission}.ts`、`packages/contracts/src/projection.ts` | `tests/native/m7-archive.spec.ts` 3、E3-RF-07 生命周期专项（14.5） | PASS（删除项 NOT APPLICABLE，有上游依据） |
+| IRF-08 | 综合 | 无 | 定点回归 + Packed E3 + 必要 Gate + 文档复判 | 见 14.3～14.6 | 见下 | PASS / 受限项见 14.6 |
+
+### 14.3 新鲜证据（本轮实际运行）
+
+环境：macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome。E3 主链证据产出时运行在 DSH 外层文件沙箱内（`workspace-write`）；2026-12-01 提交前在非嵌套环境补跑原生 OS Sandbox 专项（`sandbox-exec` 预检 exit 0），结果如下。
+
+**非嵌套 macOS 原生 Sandbox 补证（2026-12-01，最终候选）**：`CI=true pnpm e2e:m6:sandbox` → **46/46，exit 0**，证据 `evidence/m6-s/sandbox-e2e/`。使用同一最终 Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 B / 111 members）与生产默认装配：`sandbox.mode=workspace-write`、`enforcement=full`；工作区内合法写入恰好一次（`M6S-INSIDE-WRITE`）；两次未授权工作区外写入被真实拒绝（`denied=true`、`Operation not permitted`）；一次真实 allow-once 审批精确执行一次（`M6S-APPROVED-ONCE`）；审批后的后续越界写仍被拒绝；durable approval 为 `allowed` 且只记录一个决策命令身份；domain 未被 Stop、convergence 已收敛、无旧审批或 Effect 重放；刷新前后模型请求与 Session 数均不变。
+
+**工程门禁（最终工作树）**：`CI=true pnpm verify:all` → **exit 0**（lint 0 warning、typecheck 4 包、build、test、smoke:compose 32/32、pack:check 完整、types:packed 34 peers + strict consumer、smoke:packed 通过）；`pnpm test` → **60 files / 405 passed / 1 skipped**（IRF 新增 `m7-settings-catalog`、`m7-model-menu`、`m7-recovery`、`m7-stats`、`m7-workbench`、`m7-connection`、`m7-archive`）；`compat:check`、`docs:check` 与 `git diff --check` 干净。
+
+> 说明：E3 证据产出后，为让 `pnpm lint` 覆盖 `scripts/e2e/` 的新驱动，删除了两个 E2E 脚本中未被调用的死代码（一个未使用变量、一个已被新实现替代的旧捕获函数）；未改变任何断言或运行路径，因此不重跑 E3。
+
+**正式 Packed E3（真实 Web Host + Chromium + 生产 Tarball）**：
+
+| 场景 | 命令（统一前缀 `CI=true`） | 检查数 | 证据目录 |
+| :--- | :--- | ---: | :--- |
+| allow（含真实 TCP transport 中断/恢复、操作事实、黄点、独立 Stop、Plan、统计、模型菜单、Handoff、设置页入口） | `node scripts/e2e/m7-web.mjs` | **71/71** | `evidence/m7/e2e-web/` |
+| simple（无 Sidekick、无额外请求） | `M7_SCENARIO=simple node scripts/e2e/m7-web.mjs` | **23/23** | `evidence/m7/e2e-web-simple/` |
+| deny（拒绝无副作用） | `M7_SCENARIO=deny node scripts/e2e/m7-web.mjs` | **52/52** | `evidence/m7/e2e-web-deny/` |
+| stop（永久 Stop、无替代 Sidekick、无 marker） | `M7_SCENARIO=stop node scripts/e2e/m7-web.mjs` | **53/53** | `evidence/m7/e2e-web-stop/` |
+| dual（双 Lead 隔离 + 真实重连） | `M7_SCENARIO=dual node scripts/e2e/m7-web.mjs` | **57/57** | `evidence/m7/e2e-web-dual/` |
+| lifecycle（双 Batch：历史 Sidekick + 当前审批；历史选择器/返回当前/零请求） | `M7_SCENARIO=lifecycle node scripts/e2e/m7-web.mjs` | **57/57** | `evidence/m7/e2e-web-lifecycle/` |
+| lead-approval（Lead 原生审批保持） | `M7_SCENARIO=lead-approval node scripts/e2e/m7-web.mjs` | **25/25** | `evidence/m7/e2e-web-lead-approval/` |
+| nonfusion-approval（非 Fusion 原生审批保持） | `M7_SCENARIO=nonfusion-approval node scripts/e2e/m7-web.mjs` | **28/28** | `evidence/m7/e2e-web-nonfusion-approval/` |
+| settings（E3-RF-02：原生插件设置页保存/刷新/Host 重启/新旧 Session 隔离/自动展开） | `M7_SCENARIO=settings node scripts/e2e/m7-web.mjs` | **52/52** | `evidence/m7/e2e-web-settings/` |
+| menu（E3-RF-01：两层模型菜单、Role 分离、Model/Effort 独立生效、Reset、无全局项） | `M7_SCENARIO=menu node scripts/e2e/m7-web.mjs` | **45/45** | `evidence/m7/e2e-web-menu/` |
+| stats（E3-RF-04：整体/分角色、历史合并、刷新前后一致、coverage） | `M7_SCENARIO=stats node scripts/e2e/m7-web.mjs` | **37/37** | `evidence/m7/e2e-web-stats/` |
+| connection（E3-RF-05：真实断线/恢复、READY 门禁、不排队、计数不变） | `M7_SCENARIO=connection node scripts/e2e/m7-web.mjs` | **71/71** | `evidence/m7/e2e-web-connection/` |
+| recovery（E3-RF-03：真实 Host 重启 + 持久 Case + 观察版本确认 + 二次重启保持） | `node scripts/e2e/m7-recovery.mjs` | **36/36** | `evidence/m7/recovery-web/` |
+
+合计 **571/571**（12 个浏览器场景）＋ recovery 36/36 = **607/607**。所有场景的 `checks.json` 记录 packed Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 bytes，111 members）、隔离 `DSH_HOME`、Host PID 与逐项断言；`ui.json`/截图保留驱动观测。最终工作树重新 `pnpm pack` 得到**字节一致**的同一 SHA（430,899 B），因此证据 artifact 就是提交审查的 artifact。
+
+**M6 控制回归（同一最终候选，真实 Web Host + Chromium，顺序重跑）**：allow 38/38、deny 40/40、stop 40/40、pause 43/43、steer 38/38、stop-active 40/40、restart 41/41，合计 **280/280**，全部 exit 0（证据 `evidence/m6/e2e-web*`）。
+
+### 14.4 G7 复判矩阵
+
+| G7 | 覆盖 UI / AC / S | M7-IRF 复判 | 依据（本轮新鲜证据） |
+| :--- | :--- | :--- | :--- |
+| G7-01 | 01/09～12/16/21/25 | PASS | E3 allow 71/71、simple 23/23、lifecycle 57/57（无 Sidekick 直接输入、原生内容与工作台并存） |
+| G7-02 | 02/06/22/23 | PASS | 工作台 E1 31；E3 lifecycle 57/57、settings 52/52（auto-open 关闭后新委派不自动展开）；跨 Lead 隔离与刷新恢复在 allow/dual |
+| G7-03 | 03/15/17/26/29 | PASS | E3 settings 52/52（部署默认只影响新 Session，旧 Session 保持冻结值；刷新/重启持久）、menu 45/45（两层菜单、Effort 独立生效、Reset、无全局项）、E2 model-defaults 3 |
+| G7-04 | 04/05/24/31 | PASS | M6 回归（pause 43、steer 38、stop-active 40、stop 40）；E3 allow/dual 的独立 Stop 与审计 |
+| G7-05 | 14/19/27/31 | PASS | E3 allow 71/71、deny 52/52、stop 53/53、lead-approval 25/25、nonfusion-approval 28/28（allow-once 一次、deny 无副作用、原生审批保持） |
+| G7-06 | 20/28/31 | PASS | E3 recovery 36/36（无手工版本输入、观察值冻结、确认后刷新/二次重启保持 settled、旧审批不可决）；E1 recovery 3 |
+| G7-07 | 08/18 | PASS | E3 allow/lifecycle 的七类 Handoff 卡片断言；无 plain system message 替代 |
+| G7-08 | 13/30 | PASS | E3 allow 的只读 Plan 折叠条（accepted 计数、无进度条、无编辑入口） |
+| G7-09 | 07/10/29 | PASS | E3 stats 37/37（整体/分角色、历史合并、刷新前后一致、缓存加权、缺失不造值）；E1 stats 18 |
+| G7-10 | 14/23/28/31 | PASS | E3 connection 71/71（真实 TCP 断线/恢复、READY 前禁用、无排队/重放、重连后权威版本、零新增请求）；dual 57/57 |
+| G7-11 | 01～31（生命周期） | PASS（删除项 NOT APPLICABLE） | 生命周期专项 149/149 + 1 N/A：正式 Tarball 干净 Profile、归档准入、stop-and-archive、运行中 `dsh plugin remove`、无插件重启、重装恢复；rc.5 无 Session 删除（上游依据见 14.6）；归档视图 banner 不可观测为 N/A（rc.5 关闭归档视图） |
+| G7-12 | 14/20/28/31（工程前置） | PASS | `verify:all` exit 0；`vitest` 60 files / 405 passed / 1 skipped；`compat:check`、`types:packed`（34 peers）、`smoke:packed`、`docs:check` 全绿；2026-12-01 在非嵌套环境以同一最终 Tarball 补跑 `e2e:m6:sandbox` 46/46（workspace-write / full enforcement / 一次 allow-once / 后续越界拒绝），见 14.3 |
+
+### 14.5 生命周期安全专项（IRF-06）
+
+生命周期专项由 `node scripts/e2e/m7-uninstall.mjs` 一次运行覆盖两个顺序 pass（packed Tarball、真实 Web Host + Chromium、隔离 `DSH_HOME`），**149/149 通过 + 1 NOT APPLICABLE**，最终 artifact `ddfde842…`：
+
+| Pass | 检查数 | 证据目录 |
+| :--- | ---: | :--- |
+| 既有 pending-approval 生命周期（保持未改动） | 52/52 | `evidence/m7/uninstall-lifecycle/` |
+| M7-IRF 归档生命周期（E3-RF-07） | 97/97（+1 N/A） | `evidence/m7/archive-lifecycle/` |
+
+归档 pass 的实际观测：
+
+1. **plain archive 被拒绝**：真实侧栏菜单 → 原生确认对话框，文本明确列出 `1 项其他工作（fusion）` 与 `1 个运行中的子智能体：sidekick`；行/面板/审批卡不变，无 stop toast，capture 3→3，原生 archive-set 时间线由 `false` 开始。
+2. **stop-and-archive**：原生 durable archive set 恰好 `false→true→false` 一次（运行中直接监视原生 `storages/workspace.json`）；capture 3→3（无模型请求）、marker 不存在、审批 `cancelled`、activation `uncertain`、batch `interrupted`、Sidekick binding `retained`、域 `paused`（`pause_requested=1`、`convergence=settled`）；Sidekick 原生日志有 turn start=end 与真实 `approval/asked`；Lead 日志发布 5 条 `sessionArchived=true` 投影记录后转为 `false`。
+3. **运行中 `dsh plugin remove`（Host 存活）**：CLI exit 0、插件目录移除、profile 不再列出、Host PID 仍存活、无 reload 失败诊断、capture 3→3；同一 Host 服务 reload 后 Fusion DOM 全为 0（`[data-fusion-panel]/[data-fusion-approval]/[data-fusion-controls]/[data-fusion-sidekick]`），无归档提示，已取消审批不复活。注意：默认日志级别下宿主不输出“成功热卸载”日志—已如实记录 `recordsRemoval:false`，以同进程 reload + profile + 存活 PID + 无失败诊断作为替代证据。
+4. **无插件重启 / 重装重启**：无 Fusion 表面、capture 3→3、marker 不存在；重装同 identity Tarball 后启动恢复保持 `phase=paused`/`pause_requested=1`，旧审批保持 `cancelled` 不可决，不新开 Recovery case（已收敛的 paused 域，符合归档语义），旧决议被拒绝、`pendingApprovals=none`、capture 3→3、无遗留进程。
+5. **NOT APPLICABLE 项**：归档视图内的 banner 不存在稳定窗口——rc.5 客户端关闭/拒绝打开归档 Session（`afterArchive.panelCount=0`），因此无法作为归档中的常驻视图；改以“归档中 durable `sessionArchived=true` 投影 + Host 拒绝”与“恢复后 2597 ms 内有界重发清除、`[data-fusion-controls] data-fusion-online=true`、`phase=paused`”取证；Host 侧归档拒绝由 E2 `tests/native/m7-archive.spec.ts` 覆盖。
+
+### 14.6 显式限制与环境
+
+1. **非嵌套 macOS `workspace-write` OS 强制**：已关闭。2026-12-01 在同一最终候选上执行 `sandbox-exec` 预检（exit 0）与 `pnpm e2e:m6:sandbox`（46/46）：workspace-write / full enforcement、工作区内写入成功、两次未授权越界写真实拒绝、一次 allow-once 精确执行、审批后越界写仍拒绝、无旧审批/Effect 重放（见 14.3）。此前“仅按影响分析复用 2026-11-30 证据”的限制不再适用。
+2. **Session 删除**：精确 rc.5 没有删除操作（`api-session-controller` 无 delete、侧栏无删除项、`api-workspace-controller.delete` 只删 workspace 注册），G7-11 的删除要求记为 **NOT APPLICABLE**，归档要求按真实合同取证。
+3. **归档视图内的 Fusion banner**：rc.5 归档后关闭/拒绝打开主视图，故“归档中仍显示 banner”不可能存在；`sessionArchived` 投影、Host 控制拒绝与恢复后有界清除已分别取证。
+4. **运行中卸载的宿主日志**：默认日志级别下成功热卸载没有日志行，已用同进程 reload、profile 内容、存活 PID 与无失败诊断替代，并如实记录。
+5. **真实 Provider（E4）、Windows/Linux/SSH/WSL、M8/M9**：未授权或未执行，不纳入本轮判定。
+6. **环境**：单机 macOS 15.8 arm64、Node v24.18.0、pnpm 11.25.0、DSH 精确 `0.2.2-rc.5`；Agent 会话自身运行在 DSH 外层文件沙箱内，但被测子进程可正常调用原生 `sandbox-exec`（预检 exit 0），因此 2026-12-01 的原生 Sandbox 专项为真实非嵌套证据。
+
+### 14.7 工作树与提交状态
+
+- 分支 `main`，审查基线 `82e499659b069a7965796a40089ec2025564255a`；维护者于 2026-12-01 授权最终审计、提交与推送，M7-IRF 变更已按工程依赖拆分为原子提交并推送到 `origin/main`；**未 tag / Release / npm publish**，不重写远端历史。
+- 变更范围：契约（投影字段与校验）、Host（原生配置 schema、路由冻结/Reset、统计折叠、归档准入）、Client（设置页、模型菜单、Recovery、统计、连接门禁、工作台生命周期）、构建（`__DSH_FUSION_BUILD__`、`@deepseek-ai/schemastery` 依赖与 peers）、测试（E1/E2/E3）与文档；`pnpm-lock.yaml` 因新增依赖而变化。
+- 产物：`pnpm pack` Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`，430,899 bytes，111 members；提交前在最终工作树重新构建，字节一致；`types:packed` 安装 34 个 peers 并通过 strict consumer 类型检查；`smoke:packed` 组合冒烟 32/32。
+- 提交前工作树审计：全部 tracked/untracked 变更可见；`evidence/` 由 `.gitignore` 排除，未提交原始证据、临时 Profile、Tarball 或缓存；`git diff --check` 干净；提交后工作树干净。**Commit Readiness = READY；提交与推送已完成（等待维护者最终远端源码审查）。**
 
 ## 13. External Validation Prompt（历史存档；已于 2026-11-30 执行）
 
