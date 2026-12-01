@@ -12,8 +12,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionGeneration, ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import type { FusionProjectionView } from '../../packages/contracts/src/index.ts'
+import type { FusionProjectionView, FusionRoutingView } from '../../packages/contracts/src/index.ts'
 import { FusionReadiness, connectionAllowsDecisions, type ConnectionLike, type FusionReadinessSnapshot } from '../../packages/client/src/connection.ts'
+import { effortMenuItemId, modelMenuCommandOf, modelMenuItemId } from '../../packages/client/src/menu.ts'
+import { recoveryDecisionOf } from '../../packages/client/src/recovery.ts'
 
 /** One push-based observable source with stable subscriptions. */
 interface PushSource<T> {
@@ -93,6 +95,15 @@ function view(leadSessionId: string): FusionProjectionView {
 /** Projection read lifecycle the native Session list publishes. */
 type FakeProjectionState = 'idle' | 'loading' | 'ready' | 'error'
 
+/** One live native Session binding exposed to the readiness controller. */
+interface FakeBinding {
+  readonly session: {
+    readonly projections: {
+      faceOf(key: string): PushSource<unknown>
+    }
+  }
+}
+
 /**
  * Deterministic stand-in for the client Session controller.
  *
@@ -100,6 +111,10 @@ type FakeProjectionState = 'idle' | 'loading' | 'ready' | 'error'
  * and `refreshProjections`; the class exposes exactly those three plus test
  * helpers. The real controller is injected through a cast because the full
  * `ISessions` face is far wider than this controller consumes.
+ *
+ * A binding keeps an object identity until replaced, exactly like the native
+ * controller: the same retained Session generation returns the same binding, and
+ * a re-retained generation is a new object over the same projection store.
  */
 class FakeSessions {
   /** Projection read lifecycle per Session. */
@@ -107,6 +122,9 @@ class FakeSessions {
 
   /** Validated `fusion` face per Session; absent means no live projection. */
   readonly faces = new Map<string, PushSource<unknown>>()
+
+  /** Live binding identity per Session; absent means the Session is not retained. */
+  private readonly bindings = new Map<string, FakeBinding>()
 
   /** Session ids `refreshProjections` was called for, in call order. */
   readonly syncCalls: string[] = []
@@ -133,22 +151,51 @@ class FakeSessions {
     return this as never
   }
 
+  /** Register one live binding with a valid projection face, without marking its read ready. */
+  bind(sessionId: string, value: unknown = view(sessionId)): void {
+    this.faces.set(sessionId, source(value))
+    this.bindings.set(sessionId, this.bindingOf(sessionId))
+    this.notifyList()
+  }
+
   /** Register one valid projection face and mark its read ready. */
   ready(sessionId: string, value: unknown = view(sessionId)): void {
-    this.faces.set(sessionId, source(value))
+    this.bind(sessionId, value)
     this.setState(sessionId, 'ready')
+  }
+
+  /** Replace one Session's native binding identity while its projection read stays ready. */
+  rebind(sessionId: string): void {
+    this.bindings.set(sessionId, this.bindingOf(sessionId))
+    this.notifyList()
+  }
+
+  /** Drop one Session's native binding without changing the generation. */
+  unbind(sessionId: string): void {
+    this.bindings.delete(sessionId)
+    this.notifyList()
   }
 
   /** Replace one Session's projection read lifecycle. */
   setState(sessionId: string, state: FakeProjectionState): void {
     this.states.set(sessionId, state)
-    for (const listener of [...this.listListeners]) listener()
+    this.notifyList()
   }
 
   /** Live binding of one Session, as the controller reads it. */
-  binding(sessionId: string) {
+  binding(sessionId: string): FakeBinding | undefined {
+    return this.bindings.get(sessionId)
+  }
+
+  /** Publish one Session-list update (retention, lifecycle or face change). */
+  notifyList(): void {
+    for (const listener of [...this.listListeners]) listener()
+  }
+
+  /** New binding identity over the Session's current projection face. */
+  private bindingOf(sessionId: string): FakeBinding {
     const face = this.faces.get(sessionId)
-    if (face === undefined) return undefined
+    if (face === undefined) throw new Error('fake binding requires a face')
     return { session: { projections: { faceOf: () => face } } }
   }
 
@@ -183,6 +230,19 @@ function deferredRead(): { readonly promise: Promise<void>; resolve(): void } {
 function expectNotWritable(snapshot: FusionReadinessSnapshot): void {
   expect(snapshot.canWrite).toBe(false)
   expect(snapshot.phase).not.toBe('ready')
+}
+
+/** Configured routes the model-menu command mapping consumes. */
+const ROUTING: FusionRoutingView = {
+  lead: { provider: 'mock', model: 'mock-lead', reasoningEffort: 'medium' },
+  sidekick: { provider: 'mock', model: 'mock-sidekick' },
+}
+
+/** Resolve one model-menu entry into the trusted command line it submits. */
+function commandLineOf(id: string): string {
+  const command = modelMenuCommandOf(id, ROUTING)
+  if (command.kind !== 'command') throw new Error('expected a command for ' + id)
+  return command.line
 }
 
 afterEach(() => {
@@ -592,6 +652,268 @@ describe('M7 client readiness (E1)', () => {
     expect(readiness.getSnapshot()).toMatchObject({ sessionId: 'lead-one', canWrite: false })
     // Its own earlier confirmation remains valid for the same generation.
     expect(readiness.snapshotFor('lead-two')).toMatchObject({ phase: 'ready', synchronized: true })
+    readiness.dispose()
+  })
+})
+
+/**
+ * Synchronization fencing of the decision surfaces (E1).
+ *
+ * The proof a write depends on is a revocable credential carrying the connection
+ * generation, the native Session binding identity and a per-Session epoch. DSH
+ * `0.2.2-rc.5` does not open a new connection generation for a binding
+ * replacement (bindings are local reference-counted Session instances), so every
+ * one of these invalidation paths is exercised here without a browser.
+ */
+describe('M7 client readiness fencing (E1)', () => {
+  it('withdraws the credential when the native binding is replaced in the same generation', async () => {
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-rebind')
+    fake.state.push('connected')
+    fake.generation.push(generationOf(51))
+    const readiness = new FusionReadiness({ connection: fake.connection, sessions: sessions.asSessions(), probe: async () => true })
+    readiness.watch('lead-rebind')
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', generation: 51, synchronized: true, canWrite: true })
+    const readsBefore = sessions.syncCalls.length
+    // Same connection generation and same projection read lifecycle: only the
+    // native Session binding object identity changed.
+    sessions.rebind('lead-rebind')
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'synchronizing', synchronized: false })
+    expectNotWritable(readiness.getSnapshot())
+    await flush()
+    // The replacement needs its own authoritative read before any write.
+    expect(sessions.syncCalls.length).toBe(readsBefore + 1)
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', generation: 51, synchronized: true, canWrite: true })
+    readiness.dispose()
+  })
+
+  it('withdraws the credential when the binding disappears and needs a new read after it returns', async () => {
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-unbound')
+    fake.state.push('connected')
+    fake.generation.push(generationOf(52))
+    const readiness = new FusionReadiness({ connection: fake.connection, sessions: sessions.asSessions(), probe: async () => true })
+    readiness.watch('lead-unbound')
+    await flush()
+    expect(readiness.getSnapshot().canWrite).toBe(true)
+    sessions.unbind('lead-unbound')
+    expectNotWritable(readiness.getSnapshot())
+    await flush()
+    // No live binding: a read can run but never becomes a credential.
+    expectNotWritable(readiness.getSnapshot())
+    sessions.bind('lead-unbound')
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', synchronized: true, canWrite: true })
+    readiness.dispose()
+  })
+
+  it('discards a late authoritative result from a replaced binding', async () => {
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-late')
+    const reads: ReturnType<typeof deferredRead>[] = []
+    sessions.refresh = () => {
+      const read = deferredRead()
+      reads.push(read)
+      return read.promise
+    }
+    fake.state.push('connected')
+    fake.generation.push(generationOf(53))
+    const readiness = new FusionReadiness({
+      connection: fake.connection,
+      sessions: sessions.asSessions(),
+      probe: async () => true,
+      syncTimeoutMs: 60_000,
+    })
+    readiness.watch('lead-late')
+    await flush()
+    expect(reads).toHaveLength(1)
+    // The read of the original binding is still in flight when the binding is
+    // replaced; the replacement starts its own read.
+    sessions.rebind('lead-late')
+    await flush()
+    expect(reads).toHaveLength(2)
+    const [stale, current] = reads
+    stale?.resolve()
+    await flush()
+    expectNotWritable(readiness.getSnapshot())
+    current?.resolve()
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', generation: 53, synchronized: true, canWrite: true })
+    readiness.dispose()
+  })
+
+  it('never restores write access from liveness recovery alone', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-live')
+    fake.state.push('connected')
+    fake.generation.push(generationOf(54))
+    let probeHangs = false
+    const readiness = new FusionReadiness({
+      connection: fake.connection,
+      sessions: sessions.asSessions(),
+      probe: () => probeHangs ? new Promise<boolean>(() => undefined) : Promise.resolve(true),
+      probeIntervalMs: 1000,
+      probeTimeoutMs: 300,
+    })
+    const release = readiness.acquire()
+    readiness.watch('lead-live')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', synchronized: true, canWrite: true })
+    probeHangs = true
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'unresponsive', synchronized: false, canWrite: false })
+    // The Host answers the probe again, but no fresh projection read has settled
+    // yet; recovery alone must not restore the withdrawn credential.
+    const gate = deferredRead()
+    sessions.refresh = () => gate.promise
+    probeHangs = false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'synchronizing', synchronized: false, canWrite: false })
+    gate.resolve()
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', synchronized: true, canWrite: true })
+    release()
+    readiness.dispose()
+  })
+
+  it('drops an in-flight read when liveness is lost and re-synchronizes after recovery', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-sync-loss')
+    const reads: ReturnType<typeof deferredRead>[] = []
+    sessions.refresh = () => {
+      const read = deferredRead()
+      reads.push(read)
+      return read.promise
+    }
+    fake.state.push('connected')
+    fake.generation.push(generationOf(55))
+    let probeHangs = false
+    const readiness = new FusionReadiness({
+      connection: fake.connection,
+      sessions: sessions.asSessions(),
+      probe: () => probeHangs ? new Promise<boolean>(() => undefined) : Promise.resolve(true),
+      probeIntervalMs: 1000,
+      probeTimeoutMs: 300,
+      syncTimeoutMs: 60_000,
+    })
+    const release = readiness.acquire()
+    readiness.watch('lead-sync-loss')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reads).toHaveLength(1)
+    expectNotWritable(readiness.getSnapshot())
+    probeHangs = true
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'unresponsive', canWrite: false })
+    // The result of the read started before the outage arrives late.
+    reads[0]?.resolve()
+    await flush()
+    expectNotWritable(readiness.getSnapshot())
+    probeHangs = false
+    await vi.advanceTimersByTimeAsync(1000)
+    // Recovery started a fresh authoritative read; the late one wrote nothing.
+    expect(reads).toHaveLength(2)
+    expectNotWritable(readiness.getSnapshot())
+    reads[1]?.resolve()
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', synchronized: true, canWrite: true })
+    release()
+    readiness.dispose()
+  })
+
+  it('refuses writes before the projection read is ready and revokes it when the lifecycle regresses', async () => {
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.bind('lead-gate')
+    sessions.setState('lead-gate', 'loading')
+    fake.state.push('connected')
+    fake.generation.push(generationOf(56))
+    const readiness = new FusionReadiness({ connection: fake.connection, sessions: sessions.asSessions(), probe: async () => true })
+    readiness.watch('lead-gate')
+    await flush()
+    expectNotWritable(readiness.getSnapshot())
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'synchronizing', synchronized: false })
+    sessions.setState('lead-gate', 'ready')
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', synchronized: true, canWrite: true })
+    // A projection read lifecycle regression inside one generation withdraws the
+    // credential instead of leaving the cached ready snapshot writable.
+    sessions.setState('lead-gate', 'loading')
+    expectNotWritable(readiness.getSnapshot())
+    sessions.setState('lead-gate', 'ready')
+    await flush()
+    expect(readiness.getSnapshot()).toMatchObject({ phase: 'ready', synchronized: true, canWrite: true })
+    readiness.dispose()
+  })
+
+  it('keeps Approval, Recovery, Model, Effort and Reset closed while the credential is invalid', async () => {
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-actions')
+    fake.state.push('connected')
+    fake.generation.push(generationOf(57))
+    const readiness = new FusionReadiness({ connection: fake.connection, sessions: sessions.asSessions(), probe: async () => true })
+    readiness.watch('lead-actions')
+    await flush()
+    expect(readiness.getSnapshot().canWrite).toBe(true)
+    const lines = [
+      '/fusion approve approval-1 token-1',
+      '/fusion deny approval-1 token-1',
+      '/fusion recover case-1 7',
+      commandLineOf(modelMenuItemId('lead', 'mock', 'mock-lead')),
+      commandLineOf(effortMenuItemId('lead', 'high')),
+      commandLineOf('reset'),
+    ]
+    const executed: string[] = []
+    // Mirrors the production executor: every surface (approval, recovery, model,
+    // effort, reset) submits through this gate at command time.
+    const submit = (line: string): boolean => {
+      if (!readiness.snapshotFor('lead-actions').canWrite) return false
+      executed.push(line)
+      return true
+    }
+    expect(lines.every(line => submit(line))).toBe(true)
+    expect(executed).toEqual(lines)
+    // A same-generation binding replacement invalidates the snapshot every one of
+    // those affordances reads, without any command being replayed.
+    sessions.rebind('lead-actions')
+    expect(lines.every(line => submit(line) === false)).toBe(true)
+    expect(recoveryDecisionOf('case-1', 7, { caseId: 'case-1', stateVersion: 7 }, readiness.snapshotFor('lead-actions').canWrite).canConfirm).toBe(false)
+    expect(executed).toEqual(lines)
+    await flush()
+    expect(submit('/fusion stop')).toBe(true)
+    expect(executed).toEqual([...lines, '/fusion stop'])
+    readiness.dispose()
+  })
+
+  it('keeps one Lead credential isolated from another Lead bound in the same generation', async () => {
+    const fake = fakeConnection()
+    const sessions = new FakeSessions()
+    sessions.ready('lead-first')
+    sessions.ready('lead-second')
+    fake.state.push('connected')
+    fake.generation.push(generationOf(58))
+    const readiness = new FusionReadiness({ connection: fake.connection, sessions: sessions.asSessions(), probe: async () => true })
+    readiness.watch('lead-first')
+    await flush()
+    readiness.watch('lead-second')
+    await flush()
+    expect(readiness.snapshotFor('lead-second').canWrite).toBe(true)
+    // Replacing the second Lead's binding must not revoke the first credential.
+    sessions.rebind('lead-second')
+    expect(readiness.snapshotFor('lead-second').canWrite).toBe(false)
+    expect(readiness.snapshotFor('lead-first').canWrite).toBe(true)
+    await flush()
+    expect(readiness.snapshotFor('lead-second').canWrite).toBe(true)
     readiness.dispose()
   })
 })

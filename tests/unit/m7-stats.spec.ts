@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { FusionProjectionView, FusionSidekickEntry, FusionStatsAggregate } from '../../packages/contracts/src/index.ts'
+import type { FusionProjectionView, FusionSidekickEntry, FusionStatsAggregate, FusionStatsTotals } from '../../packages/contracts/src/index.ts'
 import {
   FusionStatsStore,
   cacheHitRatioOf,
@@ -199,6 +199,7 @@ function aggregate(overrides: Partial<FusionStatsAggregate> = {}): FusionStatsAg
     sessions: 0,
     counted: 0,
     sessionStats: true,
+    statsComplete: true,
     tokensComplete: true,
     totals: emptyTotals(),
     models: [],
@@ -391,7 +392,10 @@ describe('M7 statistics store (E1)', () => {
     expect(snapshot.sidekick.inputTokens).toBe(550)
     expect(snapshot.sidekickSessions).toBe(2)
     expect(snapshot.overall.turns).toBe(9)
-    expect(snapshot.coverage).toBe('complete')
+    // The Lead itself has no readable counter in this fixture, so the overall
+    // total is not complete even though every Sidekick is covered.
+    expect(snapshot.coverage).toBe('partial')
+    expect(snapshot.missing.sessions).toBe(1)
   })
   it('marks partial coverage and never fabricates zeros for unreadable counters', async () => {
     const fixture = fakeSessions()
@@ -406,7 +410,9 @@ describe('M7 statistics store (E1)', () => {
     expect(snapshot.sidekick.inputTokens).toBe(100)
     expect(snapshot.sidekick.turns).toBeUndefined()
     expect(snapshot.overall.turns).toBeUndefined()
-    expect(snapshot.missing.sessions).toBe(1)
+    // The Lead (no statistics at all) and the partially readable Sidekick are
+    // both Sessions in scope whose counters are not fully known.
+    expect(snapshot.missing.sessions).toBe(2)
     expect(snapshot.missing.metrics).toContain('turns')
   })
 
@@ -419,7 +425,10 @@ describe('M7 statistics store (E1)', () => {
     expect(snapshot.coverage).toBe('unavailable')
     expect(snapshot.partial).toBe(false)
     expect(snapshot.overall.hasData).toBe(false)
+    // Nothing is known at all: there is no partial total to qualify, so the
+    // missing detail stays empty instead of naming every counter.
     expect(snapshot.missing.sessions).toBe(0)
+    expect(snapshot.missing.metrics).toEqual([])
   })
 
   it('keeps the cache ratio null on mismatched counter coverage', async () => {
@@ -691,5 +700,328 @@ describe('M7 statistics store (E1)', () => {
     expect(cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens)).toBeCloseTo(400 / 1400, 10)
     expect(generationRateOf(overall.decodeTokens, overall.decodeMs)).toBeCloseTo(200, 10)
     expect(overall.turns).toBe(3)
+  })
+})
+
+/** Host-folded totals with every counter known; zero is a known value. */
+function fullTotals(overrides: Partial<FusionStatsTotals> = {}): FusionStatsTotals {
+  return {
+    turns: 0,
+    steps: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    decodeTokens: 0,
+    decodeMs: 0,
+    ...overrides,
+  }
+}
+
+describe('M7 statistics scope races and coverage honesty (E1)', () => {
+  it('reads a resumed Sidekick live instead of adding it through the previous aggregate', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const sidekick = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-1', fakeBinding(sidekick))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    // While the Sidekick is retained the Host folds its durable counters.
+    store.setView(view({
+      sidekickHistory: [{ ...historyEntry('kick-1'), state: 'retained' }],
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        totals: fullTotals({ turns: 100, steps: 100, inputTokens: 1000, decodeTokens: 100, decodeMs: 1000 }),
+      }),
+    }))
+    expect(store.getSnapshot().sidekick.turns).toBe(100)
+    expect(store.getSnapshot().sidekickSessions).toBe(1)
+
+    // The Sidekick resumes: it is live, the Host refolds an empty durable scope,
+    // and the client reads the live face exactly once — never both.
+    sidekick.stats.push(sessionStats(2, 3, 20, 200))
+    sidekick.usage.push(tokenUsage(50, 4, 5, 1))
+    store.setView(view({
+      sidekickSessionId: 'kick-1',
+      sidekickHistory: [{ ...historyEntry('kick-1'), state: 'live' }],
+      statsAggregate: aggregate(),
+    }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.sidekick.turns).toBe(2)
+    expect(snapshot.sidekick.inputTokens).toBe(50)
+    expect(snapshot.sidekickSessions).toBe(1)
+    expect(snapshot.overall.turns).toBe(3)
+    expect(snapshot.coverage).toBe('complete')
+  })
+
+  it('counts a Sidekick that ends exactly once through the new aggregate', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const sidekick = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-1', fakeBinding(sidekick))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    sidekick.stats.push(sessionStats(2, 2, 20, 200))
+    sidekick.usage.push(tokenUsage(50, 4, 5, 1))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({ sidekickSessionId: 'kick-1' }))
+    expect(store.getSnapshot().sidekick.turns).toBe(2)
+    // The activation settles; the Host folds the now-historical identity.
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-1')],
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        totals: fullTotals({ turns: 2, steps: 2, inputTokens: 50, outputTokens: 4, cacheReadTokens: 5, cacheWriteTokens: 1, decodeTokens: 20, decodeMs: 200 }),
+      }),
+    }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.sidekick.turns).toBe(2)
+    expect(snapshot.sidekickSessions).toBe(1)
+    expect(snapshot.coverage).toBe('complete')
+  })
+
+  it('never uses an aggregate that declares a smaller scope than the visible durable identities', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const durable = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-old', fakeBinding(durable))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    durable.stats.push(sessionStats(3, 3, 30, 300))
+    durable.usage.push(tokenUsage(30, 3, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    // The published aggregate claims zero Sessions while the client knows one
+    // durable identity: skipping the local read would silently lose it.
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-old')],
+      statsAggregate: aggregate({ sessions: 0, counted: 0 }),
+    }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.sidekick.turns).toBe(3)
+    expect(snapshot.sidekickSessions).toBe(1)
+    expect(snapshot.coverage).toBe('partial')
+    expect(snapshot.partial).toBe(true)
+  })
+
+  it('keeps the overall total partial while the Lead statistics are missing', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-old')],
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        totals: fullTotals({ turns: 2, steps: 2, inputTokens: 20, decodeTokens: 20, decodeMs: 200 }),
+      }),
+    }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.sidekick.turns).toBe(2)
+    expect(snapshot.overall.turns).toBe(2)
+    // The Lead is part of the overall scope, so a missing Lead statistic can
+    // never be presented as a complete total.
+    expect(snapshot.coverage).toBe('partial')
+    expect(snapshot.missing.sessions).toBe(1)
+    expect(snapshot.missing.metrics.length).toBeGreaterThan(0)
+  })
+
+  it('marks the snapshot partial while a new aggregate is not ready and completes when it arrives', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const durable = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-old', fakeBinding(durable))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    durable.stats.push(sessionStats(2, 2, 20, 200))
+    durable.usage.push(tokenUsage(20, 2, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({ sidekickHistory: [historyEntry('kick-old')] }))
+    expect(store.getSnapshot().coverage).toBe('partial')
+    expect(store.getSnapshot().sidekickSessions).toBe(1)
+
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-old')],
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        statsComplete: true,
+        tokensComplete: true,
+        totals: fullTotals({ turns: 2, steps: 2, inputTokens: 20, decodeTokens: 20, decodeMs: 200 }),
+      }),
+    }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.coverage).toBe('complete')
+    expect(snapshot.sidekickSessions).toBe(1)
+  })
+
+  it('keeps a stable snapshot through repeated refreshes of the same view', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    const projection = view({
+      statsAggregate: aggregate({ sessions: 3, counted: 3, totals: fullTotals({ turns: 10, steps: 10, inputTokens: 100, decodeTokens: 100, decodeMs: 1000 }) }),
+    })
+    store.setView(projection)
+    const first = store.getSnapshot()
+    expect(first.sidekick.turns).toBe(10)
+    expect(first.sidekickSessions).toBe(3)
+    store.setView(projection)
+    store.setView(projection)
+    expect(store.getSnapshot()).toBe(first)
+  })
+
+  it('counts the whole Host scope beyond the bounded navigation history', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    // The bounded history list carries two identities; the aggregate covers
+    // twenty-five, because the Host folds every Session and the client must not
+    // treat the navigation bound as the coverage bound.
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-newer'), historyEntry('kick-older')],
+      statsAggregate: aggregate({
+        sessions: 25,
+        counted: 25,
+        totals: fullTotals({ turns: 250, steps: 250, inputTokens: 2500, decodeTokens: 2500, decodeMs: 25_000 }),
+        models: ['mock/historical-model'],
+      }),
+    }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.sidekick.turns).toBe(250)
+    expect(snapshot.sidekickSessions).toBe(25)
+    expect(snapshot.models).toContain('mock/historical-model')
+    expect(snapshot.coverage).toBe('complete')
+  })
+
+  it('keeps known zero counters while an unknown counter stays missing', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    lead.stats.push(sessionStats(0, 0, 0, 0))
+    lead.usage.push(tokenUsage(0, 0, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({ statsAggregate: aggregate() }))
+    const zeros = store.getSnapshot()
+    expect(zeros.lead.turns).toBe(0)
+    expect(zeros.lead.hasData).toBe(true)
+    expect(zeros.coverage).toBe('complete')
+    expect(zeros.missing.metrics).toEqual([])
+    expect(zeros.cacheHitRatio).toBeNull()
+    expect(zeros.generationRate).toBeNull()
+
+    // One durable identity whose counters cannot be read is genuinely unknown.
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-old')],
+      statsAggregate: aggregate({ sessions: 1, counted: 0, statsComplete: false, tokensComplete: false }),
+    }))
+    const unknown = store.getSnapshot()
+    expect(unknown.coverage).toBe('partial')
+    expect(unknown.missing.sessions).toBe(1)
+    expect(unknown.missing.metrics).toEqual(expect.arrayContaining(['turns', 'inputTokens']))
+  })
+
+  it('names only the counters a partial scope is really missing', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const sidekick = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-1', fakeBinding(sidekick))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    lead.usage.push(tokenUsage(10, 1, 0, 0))
+    // Decoded tokens without a decode duration make exactly one counter unknown.
+    sidekick.stats.push({ turns: 2, steps: 2, decodeTokens: 300 })
+    sidekick.usage.push(tokenUsage(20, 2, 0, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({ sidekickSessionId: 'kick-1', statsAggregate: aggregate() }))
+    const snapshot = store.getSnapshot()
+    expect(snapshot.coverage).toBe('partial')
+    expect(snapshot.missing.metrics).toEqual(['decodeMs'])
+    expect(snapshot.missing.sessions).toBe(1)
+  })
+
+  it('computes the cache ratio and generation rate only over matched aggregate coverage', () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const sidekick = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-1', fakeBinding(sidekick))
+    lead.stats.push(sessionStats(1, 1, 100, 1000))
+    lead.usage.push(tokenUsage(100, 10, 300, 0))
+    sidekick.stats.push(sessionStats(1, 1, 50, 500))
+    sidekick.usage.push(tokenUsage(200, 10, 100, 0))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    // The aggregate reports a total whose token counters are not complete for
+    // every folded Session: neither a ratio nor a rate may be derived from it.
+    store.setView(view({
+      sidekickSessionId: 'kick-1',
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        statsComplete: false,
+        tokensComplete: false,
+        totals: fullTotals({ turns: 3, steps: 3, inputTokens: 300, cacheReadTokens: 400, decodeTokens: 150, decodeMs: 1500 }),
+      }),
+    }))
+    expect(store.getSnapshot().cacheHitRatio).toBeNull()
+    expect(store.getSnapshot().generationRate).toBeNull()
+
+    store.setView(view({
+      sidekickSessionId: 'kick-1',
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        statsComplete: true,
+        tokensComplete: true,
+        totals: fullTotals({ turns: 3, steps: 3, inputTokens: 300, cacheReadTokens: 400, decodeTokens: 150, decodeMs: 1500 }),
+      }),
+    }))
+    const matched = store.getSnapshot()
+    // Numerator and denominator come from the same covered scope.
+    expect(matched.cacheHitRatio).toBeCloseTo((300 + 100 + 400) / (300 + 100 + 400 + 100 + 200 + 300), 10)
+    expect(matched.generationRate).toBeCloseTo(((100 + 50 + 150) / (1000 + 500 + 1500)) * 1000, 10)
+  })
+
+  it('ignores a view and late face deliveries after dispose', async () => {
+    const fixture = fakeSessions()
+    const lead = fakeSession()
+    const sidekick = fakeSession()
+    fixture.bind('lead-1', fakeBinding(lead))
+    fixture.bind('kick-1', fakeBinding(sidekick))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({ sidekickSessionId: 'kick-1' }))
+    lead.stats.push(sessionStats(1, 1, 10, 100))
+    await flush()
+    const last = store.getSnapshot()
+    let notifications = 0
+    store.subscribe(() => { notifications += 1 })
+    store.dispose()
+    store.setView(view({
+      sidekickHistory: [historyEntry('kick-1')],
+      statsAggregate: aggregate({ sessions: 1, counted: 1, totals: fullTotals({ turns: 9 }) }),
+    }))
+    lead.stats.push(sessionStats(9, 9, 90, 900))
+    sidekick.stats.push(sessionStats(9, 9, 90, 900))
+    lead.stats.deliverLate()
+    sidekick.stats.deliverLate()
+    fixture.refreshList()
+    await flush()
+    expect(store.getSnapshot()).toBe(last)
+    expect(notifications).toBe(0)
+    expect(lead.stats.listenerCount()).toBe(0)
+    expect(sidekick.stats.listenerCount()).toBe(0)
   })
 })

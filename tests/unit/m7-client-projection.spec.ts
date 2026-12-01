@@ -121,4 +121,32 @@ describe('M7 client projection store (E1)', () => {
     expect(parseFusionView({ ...view('lead-parse', 1), schemaVersion: 3 }, 'lead-parse').view).toBeNull()
     expect(parseFusionView({ ...view('lead-parse', 1), approvals: 'none' }, 'lead-parse').view).toBeNull()
   })
+
+  it('reads a legacy statistics aggregate without the completeness flag as incomplete', () => {
+    const aggregate = {
+      sessions: 1,
+      counted: 1,
+      sessionStats: true,
+      tokensComplete: true,
+      totals: {
+        turns: 1, steps: 1, inputTokens: 1, outputTokens: 1,
+        cacheReadTokens: 1, cacheWriteTokens: 1, decodeTokens: 1, decodeMs: 1,
+      },
+      models: [],
+    }
+    const legacy = parseFusionView({ ...view('lead-parse', 1), statsAggregate: aggregate } as never, 'lead-parse').view
+    expect(legacy!.statsAggregate).not.toBeNull()
+    // A record published before the flag existed cannot prove complete coverage.
+    expect(legacy!.statsAggregate!.statsComplete).toBe(false)
+    const current = parseFusionView({
+      ...view('lead-parse', 1),
+      statsAggregate: { ...aggregate, statsComplete: true },
+    } as never, 'lead-parse').view
+    expect(current!.statsAggregate!.statsComplete).toBe(true)
+    // A malformed flag refuses the whole value instead of guessing.
+    expect(parseFusionView({
+      ...view('lead-parse', 1),
+      statsAggregate: { ...aggregate, statsComplete: 'yes' },
+    } as never, 'lead-parse').view).toBeNull()
+  })
 })

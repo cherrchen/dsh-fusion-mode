@@ -85,6 +85,32 @@ describe('M7 projection fold (E1)', () => {
     expect(malformed).toBe(folded)
   })
 
+  it('reads a replayed statistics aggregate without the completeness flag as incomplete', () => {
+    const base = apply(initial('lead-fold-stats'), view('lead-fold-stats', 1))
+    const aggregate = {
+      sessions: 1,
+      counted: 1,
+      sessionStats: true,
+      tokensComplete: true,
+      totals: {
+        turns: 1, steps: 1, inputTokens: 1, outputTokens: 1,
+        cacheReadTokens: 1, cacheWriteTokens: 1, decodeTokens: 1, decodeMs: 1,
+      },
+      models: [],
+    }
+    const folded = apply(base, view('lead-fold-stats', 2, { statsAggregate: aggregate } as never))
+    expect(folded.projectionRevision).toBe(2)
+    expect(folded.statsAggregate!.statsComplete).toBe(false)
+    const complete = apply(base, view('lead-fold-stats', 3, {
+      statsAggregate: { ...aggregate, statsComplete: true },
+    } as never))
+    expect(complete.statsAggregate!.statsComplete).toBe(true)
+    // A malformed value is refused as a whole.
+    expect(apply(complete, view('lead-fold-stats', 4, {
+      statsAggregate: { ...aggregate, statsComplete: 'yes' },
+    } as never))).toBe(complete)
+  })
+
   it('rejects malformed nested approvals and recovery values', () => {
     const base = apply(initial('lead-fold-nested'), view('lead-fold-nested', 1))
     const malformedApproval = view('lead-fold-nested', 2, {

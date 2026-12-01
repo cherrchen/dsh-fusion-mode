@@ -71,6 +71,14 @@ export interface FusionHarnessOptions {
   readonly fixtureTools?: readonly ToolDefinition[]
   /** Provider route the scripted adapter registers; defaults to `mock`. */
   readonly provider?: string
+  /**
+   * Build the scripted adapter from the script and provider route.
+   *
+   * The default is a plain {@link MockAdapter}. A test that has to model a
+   * provider-side capability change (an unavailable model or a removed route)
+   * supplies a subclass with the same recording and scripting behavior.
+   */
+  readonly adapter?: (script: readonly ScriptStep[], provider: string) => MockAdapter
   /** Agent preset the Sidekick mounts; omit for the shipped preset, `null` for host composition. */
   readonly sidekickPreset?: string | null
   /** Independent model routing of the two roles. */
@@ -124,6 +132,15 @@ export interface FusionHarness {
   createOrdinary(id: string): Promise<Agent>
   /** Trigger one explicit native compaction of an idle Agent, when the backend is mounted. */
   compact(agent: Agent, signal?: AbortSignal): Promise<CompactionResult | null>
+  /**
+   * Dispose only the Fusion service plugin fiber while the Host composition
+   * (native services, Agents and the scripted provider) stays alive.
+   *
+   * This is the live-unload shape `dsh plugin remove` produces on the web
+   * profile: the plugin fiber unwinds, and the test may still observe what the
+   * native side does afterwards.
+   */
+  disposeService(): Promise<void>
   /** Durable session events observed for one Session id. */
   eventsOf(sessionId: string): readonly SessionEvent[]
   /** Dispose the context and remove the temporary workspace. */
@@ -160,7 +177,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
 
   await mountCompat(ctx)
-  await ctx.plugin(DshFusionModeService, {
+  const serviceFiber = await ctx.plugin(DshFusionModeService, {
     ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
     ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
     ...options.routing === undefined ? {} : { routing: options.routing },
@@ -170,7 +187,9 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     databasePath,
   })
 
-  const adapter = new MockAdapter(options.script, options.provider ?? 'mock')
+  const adapter = options.adapter === undefined
+    ? new MockAdapter(options.script, options.provider ?? 'mock')
+    : options.adapter(options.script, options.provider ?? 'mock')
   if (options.compaction === true) {
     await ctx.plugin(TokenMeter, {})
     await ctx.plugin(BasicCompactionEngine, {
@@ -238,6 +257,9 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     async compact(agent: Agent, signal?: AbortSignal): Promise<CompactionResult | null> {
       const controller = signal ?? new AbortController().signal
       return ctx.compaction.compactNow(agent as never, controller)
+    },
+    async disposeService(): Promise<void> {
+      await serviceFiber.dispose()
     },
     async dispose(): Promise<void> {
       await ctx.fiber.dispose()
@@ -387,14 +409,16 @@ export interface HoldingProbe {
  * Build a fixture tool that holds its turn open until the test releases it or
  * the native Agent is cancelled. This is the deterministic barrier a control
  * test needs: no sleep stands in for "the Lead is still running".
+ * @param name - tool name; a test that needs two independent barriers registers
+ *              two probes under distinct names.
  * @returns the tool and its control handles.
  */
-export function holdingProbeTool(): HoldingProbe {
+export function holdingProbeTool(name = 'fixture_hold'): HoldingProbe {
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   let aborted = false
   const tool = defineTool({
-    name: 'fixture_hold',
+    name,
     description: 'Hold the current turn open until the native cancellation or an explicit release.',
     parameters: {},
     output: {

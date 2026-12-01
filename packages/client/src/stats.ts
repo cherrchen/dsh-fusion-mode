@@ -15,10 +15,13 @@
  * `getSnapshot()` keeps a stable reference between changes and React never
  * observes a snapshot that lags the native data. A counter the native data does
  * not expose stays undefined instead of becoming zero, and `coverage` reports
- * how much of the Lead's whole Sidekick history the totals really cover: a
- * partial sum is never presented as a complete total. Cache hit ratio and
- * generation rate are recomputed from raw counters, never summed from per-role
- * rates, and only under matching coverage.
+ * how much of the whole collaboration scope the totals really cover: a partial
+ * sum is never presented as a complete total, and the Lead's own statistics
+ * missing keeps the whole snapshot partial. The Host aggregate is used only
+ * while it covers the durable identities this client can see; while a new fold
+ * is pending the value is null and the snapshot is explicitly partial. Cache
+ * hit ratio and generation rate are recomputed from raw counters over matching
+ * coverage, never summed from per-role rates.
  *
  * @module @dsh-fusion-mode/client/stats
  */
@@ -58,7 +61,14 @@ export type FusionStatsCoverage = 'complete' | 'partial' | 'unavailable'
 
 /** Detail of an incomplete statistics aggregation. */
 export interface FusionStatsMissing {
-  /** Sessions in the aggregation scope whose counters are not fully known. */
+  /**
+   * Sessions in the aggregation scope whose counters are not fully known.
+   *
+   * The scope contains the Lead Session itself, every locally read Sidekick and
+   * every Host-folded Session, so the Lead is counted here when its own
+   * statistics are missing. It is zero while the whole scope is unknown
+   * (`coverage` is `unavailable`), because no partial total exists to explain.
+   */
   readonly sessions: number
   /** Counter names whose totals are partial rather than complete. */
   readonly metrics: readonly string[]
@@ -82,7 +92,10 @@ export interface FusionStatsSnapshot {
   readonly cacheHitRatio: number | null
   /** Weighted generation rate in tokens per second, or null without complete timing data. */
   readonly generationRate: number | null
-  /** Coverage of the whole Sidekick history this snapshot claims. */
+  /**
+   * Coverage of the whole collaboration scope this snapshot claims: the Lead,
+   * the current live Sidekick and every Sidekick the Host folded.
+   */
   readonly coverage: FusionStatsCoverage
   /** True exactly when `coverage` is `partial`; convenient for a UI marker. */
   readonly partial: boolean
@@ -219,11 +232,6 @@ function tokensCompleteOf(figures: FusionRoleFigures): boolean {
     && figures.outputTokens !== undefined
     && figures.cacheReadTokens !== undefined
     && figures.cacheWriteTokens !== undefined
-}
-
-/** Whether one Session's decode pair is either fully present or fully absent. */
-function decodePairCompleteOf(figures: FusionRoleFigures): boolean {
-  return (figures.decodeTokens === undefined) === (figures.decodeMs === undefined)
 }
 
 /** Sum two optional counters; both undefined stays undefined. */
@@ -571,11 +579,16 @@ export class FusionStatsStore {
     // The Host folds every Sidekick that no live Agent owns. Adding such a
     // Session locally too would double count, and also recompute the very
     // counters that are missing after a reload; only a live Sidekick is read
-    // from its face. Without an aggregate (old record, services absent) the
-    // readable history is all the client has.
-    const foldedByAggregate = aggregate === null
-      ? new Set<string>()
-      : new Set(this.history.filter(sessionId => this.states.get(sessionId) !== 'live'))
+    // from its face. The Host publishes no aggregate while its fold does not
+    // describe the current scope, so a null value here means "unknown, not
+    // zero" and the snapshot stays partial.
+    const durableHistory = this.history.filter(sessionId => this.states.get(sessionId) !== 'live')
+    // The aggregate is only usable when it really covers the durable identities
+    // the client can see. A smaller declared scope means the Host value and the
+    // visible identities disagree: nothing may be skipped locally, or a Session
+    // would silently disappear from the totals.
+    const usableAggregate = aggregate !== null && aggregate.sessions >= durableHistory.length ? aggregate : null
+    const foldedByAggregate = usableAggregate === null ? new Set<string>() : new Set(durableHistory)
     const historyReads: SessionRead[] = []
     let sidekick = emptyFigures()
     for (const sessionId of this.history) {
@@ -585,59 +598,88 @@ export class FusionStatsStore {
       addModel(read.figures.model)
       sidekick = foldFigures(sidekick, read.figures)
     }
-    let aggregateFigures: FusionRoleFigures | null = null
-    if (aggregate !== null) {
-      aggregateFigures = aggregateFiguresOf(aggregate)
-      for (const model of aggregate.models) addModel(model)
-      sidekick = foldFigures(sidekick, aggregateFigures)
+    if (usableAggregate !== null) {
+      for (const model of usableAggregate.models) addModel(model)
+      sidekick = foldFigures(sidekick, aggregateFiguresOf(usableAggregate))
     }
     const overall = foldFigures(lead.figures, sidekick)
-    const aggregateComplete = aggregate !== null
-      && aggregate.tokensComplete
-      && aggregate.sessionStats
-      && aggregate.counted === aggregate.sessions
-    const historyComplete = historyReads.every(read => read.figures.hasData && read.statsComplete && read.tokensComplete)
+    /**
+     * Whether one counter is known for every Session the totals claim to cover:
+     * the Lead, each locally read Sidekick and every Host-folded Session.
+     */
+    const metricComplete = (
+      key: (typeof SESSION_STATS_METRICS)[number] | (typeof TOKEN_METRICS)[number],
+      family: 'stats' | 'token',
+    ): boolean => {
+      if (lead.figures[key] === undefined) return false
+      for (const read of historyReads) {
+        if (read.figures[key] === undefined) return false
+      }
+      if (usableAggregate === null) return false
+      if (usableAggregate.counted !== usableAggregate.sessions) return false
+      // An empty fold contributes no counter, so it cannot make a locally known
+      // one unknown; a non-empty fold must have contributed this family and the
+      // raw counter itself.
+      if (usableAggregate.sessions === 0) return true
+      if (family === 'stats' && !usableAggregate.statsComplete) return false
+      if (family === 'token' && !usableAggregate.tokensComplete) return false
+      return usableAggregate.totals[key] !== null
+    }
+    const statsFamilyComplete = SESSION_STATS_METRICS.every(key => metricComplete(key, 'stats'))
+    const tokenFamilyComplete = TOKEN_METRICS.every(key => metricComplete(key, 'token'))
+    // A complete total needs every counter of the Lead too: a missing Lead
+    // statistic makes the overall sum partial even when every Sidekick is known.
     const coverage: FusionStatsCoverage = !overall.hasData
       ? 'unavailable'
-      : aggregateComplete && historyComplete ? 'complete' : 'partial'
-    const statsComplete = lead.statsComplete
-      && historyReads.every(read => read.statsComplete)
-      && aggregate !== null
-      && aggregate.sessionStats
-      && aggregate.counted === aggregate.sessions
-    const tokensComplete = lead.tokensComplete
-      && historyReads.every(read => read.tokensComplete)
-      && aggregate !== null
-      && aggregate.tokensComplete
+      : statsFamilyComplete && tokenFamilyComplete ? 'complete' : 'partial'
     const missingMetrics: string[] = []
-    if (!statsComplete) missingMetrics.push(...SESSION_STATS_METRICS)
-    if (!tokensComplete) missingMetrics.push(...TOKEN_METRICS)
-    let missingSessions = 0
-    for (const read of historyReads) {
-      if (!read.figures.hasData || !read.statsComplete || !read.tokensComplete) missingSessions += 1
+    if (coverage !== 'unavailable') {
+      for (const key of SESSION_STATS_METRICS) if (!metricComplete(key, 'stats')) missingMetrics.push(key)
+      for (const key of TOKEN_METRICS) if (!metricComplete(key, 'token')) missingMetrics.push(key)
     }
-    if (aggregate !== null && !aggregateComplete) missingSessions += aggregate.sessions
+    let missingSessions = 0
+    if (coverage !== 'unavailable') {
+      if (!lead.figures.hasData || !lead.statsComplete || !lead.tokensComplete) missingSessions += 1
+      for (const read of historyReads) {
+        if (!read.figures.hasData || !read.statsComplete || !read.tokensComplete) missingSessions += 1
+      }
+      if (usableAggregate === null) {
+        if (aggregate !== null) missingSessions += aggregate.sessions
+      } else if (!usableAggregate.statsComplete
+        || !usableAggregate.tokensComplete
+        || usableAggregate.counted !== usableAggregate.sessions) {
+        missingSessions += usableAggregate.sessions
+      }
+    }
     // The cache ratio needs one numerator and one denominator over the same
     // sessions; a scope where some Session lacks either counter stays null.
-    const cacheScopeComplete = aggregate !== null
-      && aggregate.tokensComplete
-      && aggregate.totals.inputTokens !== null
-      && aggregate.totals.cacheReadTokens !== null
+    const aggregateTokenScope = usableAggregate !== null
+      && usableAggregate.counted === usableAggregate.sessions
+      && (usableAggregate.sessions === 0 || (usableAggregate.tokensComplete
+        && usableAggregate.totals.inputTokens !== null
+        && usableAggregate.totals.cacheReadTokens !== null))
+    const cacheScopeComplete = aggregateTokenScope
       && lead.tokensComplete
       && historyReads.every(read => read.tokensComplete)
     // The generation rate is a weighted tokens-over-time total, so every
     // contributing Session must expose both halves of its decode pair.
-    const generationScopeComplete = aggregate !== null
-      && decodePairCompleteOf(lead.figures)
-      && historyReads.every(read => decodePairCompleteOf(read.figures))
-      && decodePairCompleteOf(aggregateFigures ?? emptyFigures())
+    const decodePairDefined = (figures: FusionRoleFigures): boolean =>
+      figures.decodeTokens !== undefined && figures.decodeMs !== undefined
+    const aggregateDecodeScope = usableAggregate !== null
+      && usableAggregate.counted === usableAggregate.sessions
+      && (usableAggregate.sessions === 0 || (usableAggregate.statsComplete
+        && usableAggregate.totals.decodeTokens !== null
+        && usableAggregate.totals.decodeMs !== null))
+    const generationScopeComplete = aggregateDecodeScope
+      && decodePairDefined(lead.figures)
+      && historyReads.every(read => decodePairDefined(read.figures))
     return {
       leadSessionId: this.leadSessionId,
       lead: lead.figures,
       sidekick,
       overall,
       // Live Sidekicks are read locally, durable ones come from the aggregate.
-      sidekickSessions: historyReads.length + (aggregate?.sessions ?? 0),
+      sidekickSessions: historyReads.length + (usableAggregate?.sessions ?? 0),
       models,
       cacheHitRatio: cacheScopeComplete ? cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens) : null,
       generationRate: generationScopeComplete ? generationRateOf(overall.decodeTokens, overall.decodeMs) : null,

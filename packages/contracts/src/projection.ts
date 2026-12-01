@@ -119,6 +119,14 @@ export interface FusionStatsAggregate {
   readonly counted: number
   /** Whether the native per-Session statistics projection was readable. */
   readonly sessionStats: boolean
+  /**
+   * Whether every folded Session contributed its session-statistics counters.
+   *
+   * {@link sessionStats} only says that at least one Session was readable, so it
+   * cannot distinguish a complete turn/step/decode sum from a partial one.
+   * A record published before this field existed reads as incomplete.
+   */
+  readonly statsComplete: boolean
   /** Whether every folded Session contributed its token counters. */
   readonly tokensComplete: boolean
   /** Sums over the counters that were available; a missing counter stays null. */
@@ -313,6 +321,9 @@ function isStatsAggregate(value: unknown): boolean {
   if (!isRecord(value)) return false
   if (!isVersion(value.sessions) || !isVersion(value.counted)) return false
   if (typeof value.sessionStats !== 'boolean' || typeof value.tokensComplete !== 'boolean') return false
+  // Records published before the per-Session statistics completeness flag existed
+  // are still readable; they are normalized to "incomplete" below.
+  if (value.statsComplete !== undefined && typeof value.statsComplete !== 'boolean') return false
   if (!isRecord(value.totals)) return false
   for (const key of STATS_TOTAL_KEYS) {
     if (!isNullableCount(value.totals[key])) return false
@@ -420,7 +431,11 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
       tasks: ((value.plan as Record<string, unknown>).tasks ?? []) as readonly FusionPlanTaskView[],
     },
     defaultRouting: defaultRouting as unknown as FusionRoutingView,
-    statsAggregate: statsAggregate as FusionStatsAggregate | null,
+    statsAggregate: statsAggregate === null ? null : {
+      ...(statsAggregate as unknown as FusionStatsAggregate),
+      // A legacy record that predates the flag cannot prove complete coverage.
+      statsComplete: (statsAggregate as Record<string, unknown>).statsComplete === true,
+    },
     sessionArchived,
   }
 }

@@ -16,6 +16,16 @@
  * - a bounded, read-only liveness probe. A failed probe only ever removes
  *   readiness; it never grants it.
  *
+ * The synchronization proof is a revocable credential, not a one-time boolean: it
+ * carries the connection generation, the native Session binding identity and a
+ * per-Session synchronization epoch. DSH `0.2.2-rc.5` does not tie a binding
+ * replacement to a new connection generation (bindings are local reference-counted
+ * Session instances, re-created on re-retention while the manager keeps the
+ * per-Session projection store), so a replaced binding, a projection read that
+ * leaves `ready`, an unresponsive Host, a new generation or a late result from an
+ * older binding withdraws the credential; only an authoritative read in the
+ * current epoch restores it. Liveness recovery alone restores no write access.
+ *
  * A missing connection service is not permission: readiness fails closed and
  * nothing queues, retries or replays a command. The Host stays the only authority
  * for every decision; this module only decides whether the client may offer one.
@@ -66,7 +76,7 @@ export interface FusionReadinessSnapshot {
   readonly generation: number | null
   /** Session this snapshot was read for, or null before a surface watches one. */
   readonly sessionId: string | null
-  /** Whether this Session's projections were confirmed in the current generation. */
+  /** Whether this Session's projection credential is current for the generation, binding and epoch. */
   readonly synchronized: boolean
   /** Whether a decision surface may submit a command; true only in `ready`. */
   readonly canWrite: boolean
@@ -106,20 +116,41 @@ const UNKNOWN_SNAPSHOT: FusionReadinessSnapshot = Object.freeze({
   canWrite: false,
 })
 
-/** Projection synchronization confirmed for one generation of one Session. */
+/** Identity of the native Session binding a synchronization proof was read from. */
+type SessionBindingIdentity = NonNullable<ReturnType<ISessions['binding']>>
+
+/** Revocable synchronization credential of one Session binding. */
 interface SessionSyncState {
-  /** Generation the confirmation belongs to. */
+  /** Connection generation the proof belongs to. */
   readonly generation: number
-  /** Always true: an entry only exists after the acceptance rule passed. */
-  readonly synchronized: boolean
+  /** Native Session binding identity that was current when the acceptance rule passed. */
+  readonly binding: SessionBindingIdentity
+  /** Per-Session synchronization epoch the proof belongs to; an older epoch is invalid. */
+  readonly epoch: number
+}
+
+/** One settled authoritative projection read whose native list lifecycle is still catching up. */
+interface PendingConfirm {
+  /** Generation captured before the read. */
+  readonly generation: number
+  /** Synchronization epoch captured before the read. */
+  readonly epoch: number
+  /** Native Session binding identity captured before the read. */
+  readonly binding: SessionBindingIdentity
 }
 
 /** One in-flight authoritative projection read. */
 interface SyncAttempt {
   /** Generation captured before the read. */
   readonly generation: number
-  /** Synchronization epoch captured before the read; an older epoch is discarded. */
+  /** Per-Session synchronization epoch captured before the read; an older epoch is discarded. */
   readonly epoch: number
+  /**
+   * Native Session binding identity captured before the read, or undefined while
+   * the Session has no live binding yet. A late result is discarded when the
+   * current binding is a different one.
+   */
+  readonly binding: SessionBindingIdentity | undefined
 }
 
 /** Outcome of one bounded liveness probe. */
@@ -175,6 +206,12 @@ export class FusionReadiness {
 
   private readonly syncInFlight = new Map<string, SyncAttempt>()
 
+  /** Per-Session synchronization epoch; every invalidation advances it. */
+  private readonly sessionEpochs = new Map<string, number>()
+
+  /** Settled reads waiting for the native list lifecycle to publish `ready`. */
+  private readonly pendingConfirms = new Map<string, PendingConfirm>()
+
   private readonly timeouts = new Set<ReturnType<typeof setTimeout>>()
 
   private readonly snapshotCache = new Map<string, { readonly version: number; readonly snapshot: FusionReadinessSnapshot }>()
@@ -198,8 +235,6 @@ export class FusionReadiness {
   private disposed = false
 
   private version = 0
-
-  private epoch = 0
 
   private probeAttempt = 0
 
@@ -302,7 +337,13 @@ export class FusionReadiness {
       this.bump()
     }
     const generation = this.generationId()
-    if (generation !== undefined && !this.synchronizedIn(sessionId, generation)) this.scheduleSync()
+    if (generation === undefined) return
+    if (this.synchronizedIn(sessionId, generation)) return
+    // Returning to a Session whose binding was replaced while it was not watched
+    // must not follow the old credential.
+    this.invalidateSession(sessionId)
+    this.bump()
+    this.scheduleSync()
   }
 
   /** Release every subscription and timer, and discard in-flight results. */
@@ -312,9 +353,10 @@ export class FusionReadiness {
     this.references = 0
     this.stopProbing()
     this.probeAttempt += 1
-    this.epoch += 1
     this.syncInFlight.clear()
     this.syncStates.clear()
+    this.pendingConfirms.clear()
+    this.sessionEpochs.clear()
     this.activeSessionId = null
     for (const timer of this.timeouts) clearTimeout(timer)
     this.timeouts.clear()
@@ -366,10 +408,66 @@ export class FusionReadiness {
     return this.connection?.generation.getSnapshot()?.id
   }
 
-  /** Whether the acceptance rule already passed for one Session and generation. */
+  /** Per-Session synchronization epoch, advanced by every invalidation of that Session's proof. */
+  private epochOf(sessionId: string): number {
+    return this.sessionEpochs.get(sessionId) ?? 0
+  }
+
+  /**
+   * Withdraw one Session's synchronization credential and its in-flight read.
+   *
+   * The epoch advance fences late results: a read started for the previous epoch
+   * can never write a proof again, even when its facts would still validate.
+   * @param sessionId - Session whose proof to withdraw.
+   */
+  private invalidateSession(sessionId: string): void {
+    this.sessionEpochs.set(sessionId, this.epochOf(sessionId) + 1)
+    this.syncStates.delete(sessionId)
+    this.syncInFlight.delete(sessionId)
+    this.pendingConfirms.delete(sessionId)
+  }
+
+  /** Withdraw every synchronization credential; one liveness proof covers every Session. */
+  private invalidateAllSessions(): void {
+    const sessionIds = new Set<string>([
+      ...this.syncStates.keys(),
+      ...this.syncInFlight.keys(),
+      ...this.pendingConfirms.keys(),
+    ])
+    for (const sessionId of sessionIds) this.invalidateSession(sessionId)
+  }
+
+  /** Whether one read was started for the current generation, epoch and binding. */
+  private attemptMatches(
+    attempt: SyncAttempt,
+    generation: number,
+    epoch: number,
+    binding: SessionBindingIdentity | undefined,
+  ): boolean {
+    return attempt.generation === generation && attempt.epoch === epoch && attempt.binding === binding
+  }
+
+  /** Whether one settled read waited for the current generation, epoch and binding. */
+  private pendingMatches(pending: PendingConfirm, generation: number, epoch: number, binding: SessionBindingIdentity): boolean {
+    return pending.generation === generation && pending.epoch === epoch && pending.binding === binding
+  }
+
+  /**
+   * Whether a current, unrevoked synchronization credential exists for one
+   * Session and generation.
+   *
+   * The credential is revalidated against the live facts on every read, so a
+   * cached snapshot can never outlive the binding, projection lifecycle or face
+   * it was derived from.
+   * @param sessionId - Session to validate.
+   * @param generation - Connection generation the caller is deriving for.
+   * @returns true only for a credential of this generation and epoch whose binding still passes acceptance.
+   */
   private synchronizedIn(sessionId: string, generation: number): boolean {
     const state = this.syncStates.get(sessionId)
-    return state !== undefined && state.generation === generation && state.synchronized
+    if (state === undefined || state.generation !== generation || state.epoch !== this.epochOf(sessionId)) return false
+    const binding = this.acceptance(sessionId)
+    return binding !== null && binding === state.binding
   }
 
   /**
@@ -389,9 +487,10 @@ export class FusionReadiness {
       return
     }
     this.observedGeneration = generation
-    this.epoch += 1
     this.syncInFlight.clear()
     this.syncStates.clear()
+    this.pendingConfirms.clear()
+    this.sessionEpochs.clear()
     this.unresponsive = false
     this.probeFailures = 0
     this.bump()
@@ -399,29 +498,60 @@ export class FusionReadiness {
   }
 
   /**
-   * Confirm ready projections on a Session-list update.
+   * Revalidate the watched Session's credential on a Session-list update.
    *
-   * This is the completion signal of a projection read whose promise resolved
-   * before the native list snapshot published. It only accepts the same rule as
-   * the synchronization path; it never grants readiness by itself.
+   * The native list is the only publication of binding replacement and of the
+   * projection read lifecycle, so this path withdraws a credential whose facts
+   * no longer hold and finishes the confirmation of a settled read whose `ready`
+   * publication landed after its promise resolved. It never confirms a binding
+   * that no authoritative read was started for.
    */
   private onListChanged(): void {
     if (this.disposed) return
     const sessionId = this.activeSessionId
     const generation = this.generationId()
     if (sessionId === null || generation === undefined) return
-    if (this.synchronizedIn(sessionId, generation)) return
-    if (!this.confirm(sessionId)) return
-    this.syncStates.set(sessionId, { generation, synchronized: true })
+    const binding = this.acceptance(sessionId)
+    const state = this.syncStates.get(sessionId)
+    if (state !== undefined) {
+      if (binding !== null && state.generation === generation && state.binding === binding
+        && state.epoch === this.epochOf(sessionId)) return
+      this.invalidateSession(sessionId)
+      this.bump()
+      this.scheduleSync()
+      return
+    }
+    if (binding === null || this.unresponsive) return
+    const epoch = this.epochOf(sessionId)
+    const attempt = this.syncInFlight.get(sessionId)
+    const pending = this.pendingConfirms.get(sessionId)
+    // A read that started before the Session had any binding may attribute the
+    // first binding that appears; a read that captured another binding may not.
+    const readForBinding = (attempt !== undefined && attempt.generation === generation
+      && attempt.epoch === epoch && (attempt.binding === undefined || attempt.binding === binding))
+      || (pending !== undefined && this.pendingMatches(pending, generation, epoch, binding))
+    if (!readForBinding) {
+      // A live binding appeared after the last read started; read again before
+      // any write. This is bounded to the unsynchronized window.
+      this.scheduleSync()
+      return
+    }
+    this.syncInFlight.delete(sessionId)
+    this.pendingConfirms.delete(sessionId)
+    this.syncStates.set(sessionId, { generation, binding, epoch })
     this.bump()
   }
 
   /** Start the authoritative read for one Session unless the same read is in flight. */
   private startSync(sessionId: string, generation: number): void {
-    if (this.disposed) return
+    if (this.disposed || this.unresponsive) return
+    // A read may run before the Session is retained; its result only becomes a
+    // credential once a live binding exists for it.
+    const binding = this.sessions.binding(sessionId as SessionId)
+    const epoch = this.epochOf(sessionId)
     const existing = this.syncInFlight.get(sessionId)
-    if (existing !== undefined && existing.generation === generation && existing.epoch === this.epoch) return
-    const attempt: SyncAttempt = { generation, epoch: this.epoch }
+    if (existing !== undefined && this.attemptMatches(existing, generation, epoch, binding)) return
+    const attempt: SyncAttempt = { generation, epoch, binding }
     this.syncInFlight.set(sessionId, attempt)
     void this.completeSync(sessionId, attempt)
   }
@@ -458,11 +588,30 @@ export class FusionReadiness {
     } finally {
       bounded.cancel()
     }
-    if (this.syncInFlight.get(sessionId) === attempt) this.syncInFlight.delete(sessionId)
-    if (this.disposed || attempt.epoch !== this.epoch) return
-    if (this.generationId() !== attempt.generation) return
-    if (!settled || !this.confirm(sessionId)) return
-    this.syncStates.set(sessionId, { generation: attempt.generation, synchronized: true })
+    // A superseded or revoked read never writes a credential: its Session epoch
+    // advanced while the read was in flight, so its result is late.
+    if (this.syncInFlight.get(sessionId) !== attempt) return
+    this.syncInFlight.delete(sessionId)
+    if (this.disposed || !settled || this.unresponsive) return
+    if (this.generationId() !== attempt.generation || this.epochOf(sessionId) !== attempt.epoch) return
+    const current = this.sessions.binding(sessionId as SessionId)
+    if (current === undefined) return
+    if (attempt.binding !== undefined && current !== attempt.binding) {
+      // The binding was replaced before the native list publication reached us.
+      this.invalidateSession(sessionId)
+      this.bump()
+      this.scheduleSync()
+      return
+    }
+    const binding = this.acceptance(sessionId)
+    if (binding === null) {
+      // The read settled before the native list published `ready`; the list-update
+      // path finishes this same read's confirmation.
+      this.pendingConfirms.set(sessionId, { generation: attempt.generation, epoch: attempt.epoch, binding: current })
+      return
+    }
+    this.pendingConfirms.delete(sessionId)
+    this.syncStates.set(sessionId, { generation: attempt.generation, binding, epoch: attempt.epoch })
     this.bump()
   }
 
@@ -473,17 +622,18 @@ export class FusionReadiness {
    * a read completed in the current generation. The binding must still be live and
    * the `fusion` face must pass the shared wire validator; a probe result never
    * participates.
+   * @param sessionId - Session whose live facts to validate.
+   * @returns the current native binding identity when the rule holds, otherwise null.
    */
-  private confirm(sessionId: string): boolean {
-    const generation = this.generationId()
-    if (generation === undefined) return false
+  private acceptance(sessionId: string): SessionBindingIdentity | null {
+    if (this.generationId() === undefined) return null
     const projections = this.sessions.list.getSnapshot().projectionsBySession
     const record = projections[sessionId as SessionId]
-    if (record === undefined || record.state !== 'ready') return false
+    if (record === undefined || record.state !== 'ready') return null
     const binding = this.sessions.binding(sessionId as SessionId)
-    if (binding === undefined) return false
+    if (binding === undefined) return null
     const face = binding.session.projections.faceOf(FUSION_PROJECTION_KEY)
-    return parseFusionView(face.getSnapshot(), sessionId).view !== null
+    return parseFusionView(face.getSnapshot(), sessionId).view === null ? null : binding
   }
 
   /** Start the probe interval for the first acquired surface. */
@@ -509,7 +659,8 @@ export class FusionReadiness {
     const generation = this.generationId()
     if (generation !== undefined) void this.runProbe()
     const sessionId = this.activeSessionId
-    if (sessionId !== null && generation !== undefined && !this.synchronizedIn(sessionId, generation)) {
+    if (sessionId !== null && generation !== undefined && !this.unresponsive
+      && !this.synchronizedIn(sessionId, generation)) {
       this.startSync(sessionId, generation)
     }
   }
@@ -556,12 +707,16 @@ export class FusionReadiness {
       if (!this.unresponsive) return
       this.unresponsive = false
       this.bump()
+      // Recovering liveness never restores the withdrawn credential: a fresh
+      // authoritative read in the current epoch has to prove the projections again.
+      this.scheduleSync()
       return
     }
     this.probeFailures += 1
     if (outcome === 'failed' && this.probeFailures < 2) return
     if (this.unresponsive) return
     this.unresponsive = true
+    this.invalidateAllSessions()
     this.bump()
   }
 

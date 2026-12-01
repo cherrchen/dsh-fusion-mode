@@ -509,6 +509,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Domains frozen in this process because an uncertainty could not be persisted. */
   private readonly frozen = new Set<string>()
 
+  /**
+   * Domains whose archived runtime was withdrawn because the durable Pause
+   * could not be persisted. Their automatic report deliveries stay suppressed:
+   * the archive removed the user's controlling surface, so waking the Lead
+   * would hand execution back without one.
+   */
+  private readonly archiveWithdrawn = new Set<string>()
+
   /** Activation identities whose native end settles a pending control action, per domain. */
   private readonly converging = new Map<string, Set<string>>()
 
@@ -557,6 +565,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private readonly statsSignatures = new Map<string, string>()
   /** Domains whose fold is already queued in this event-loop turn. */
   private readonly statsFoldQueued = new Set<string>()
+  /** Newest fold generation per domain; an older generation never commits. */
+  private readonly statsFoldGeneration = new Map<string, number>()
+  /** Scope signature each in-flight fold is reading, per domain. */
+  private readonly statsFoldInFlight = new Map<string, { readonly generation: number; readonly signature: string }>()
+  /** Last scope signature observed by the scheduler, per domain. */
+  private readonly statsObservedSignatures = new Map<string, string>()
   /** Bounded post-unarchive republish timers of this service instance. */
   private readonly archiveRepublishTimers = new Set<ReturnType<typeof setTimeout>>()
 
@@ -583,6 +597,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // A queued publication must not append to a Session after the plugin
       // fiber is gone; the projection is read-only and can simply stop.
       this.projectionDisposed = true
+      this.statsAggregates.clear()
+      this.statsSignatures.clear()
+      this.statsFoldGeneration.clear()
+      this.statsFoldInFlight.clear()
+      this.statsObservedSignatures.clear()
     }, 'fusion-mode.projection-lifecycle')
     const config = parseConfig(rawConfig)
     this.sidekickPreset = config.sidekickPreset === undefined ? FUSION_SIDEKICK_MODE_ID : config.sidekickPreset
@@ -640,6 +659,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.recovery = recovery
     this.storage = { available: database !== null, reason: failure, path }
     this.install()
+    // Registered last so it is disposed first: a plugin fiber unload settles
+    // every held native approval callback before the database effect closes the
+    // store, and the native approval service always receives its authoritative
+    // `cancelled` audit outcome instead of relying on the native signal timing.
+    this.ctx.effect(() => () => {
+      this.disposeHeldApprovals()
+    }, 'fusion-mode.held-approvals')
   }
 
   /** The single DSH release this composition started under. */
@@ -952,11 +978,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
   stop(leadSessionId: string, reason: string, control?: ControlCommandRequest): FusionStopResult {
     const coordinator = this.coordinatorImpl
     const outcome = coordinator === null ? null : coordinator.stop(brandAs<'NativeSessionId'>(leadSessionId), reason, control)
-    for (const [approvalId, heldApproval] of this.held) {
-      if (heldApproval.record.leadSessionId !== leadSessionId) continue
-      heldApproval.abort()
-      this.held.delete(approvalId)
-    }
+    this.settleDomainApprovals(leadSessionId, 'cancelled')
     this.clearDomainNudges(leadSessionId)
     const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
     if (outcome?.persisted === true && !outcome.alreadyStopped) {
@@ -964,22 +986,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // activation end delivered synchronously by cancel() is observed.
       this.trackConvergence(coordinator, leadSessionId, outcome.liveActivations, leadAgent?.status === 'running')
     }
-    leadAgent?.cancel({ kind: 'user' })
-    for (const [sessionId, entry] of this.resumed) {
-      if (String(entry.leadSessionId) !== leadSessionId) continue
-      void this.handles.cancel(String(entry.activationId))
-      this.resumed.delete(sessionId)
-    }
-    void this.handles.abortDomain(leadSessionId, (handle) => {
-      const subagents = this.ctx.get('subagents')
-      subagents?.interrupt(sessionIdOf(handle.sessionId), { kind: 'user' })
-      this.ctx.get('agents')?.get(sessionIdOf(handle.sessionId))?.cancel({ kind: 'user' })
-    })
-    for (const [key, staged] of this.staged) {
-      if (String(staged.leadSessionId) !== leadSessionId) continue
-      this.turnLatch.add(String(staged.sourceAgent.session.id))
-      this.staged.delete(key)
-    }
+    this.withdrawDomainRuntime(leadSessionId, leadAgent)
     if (outcome?.persisted === true && !outcome.alreadyStopped) this.convergeIfIdle(leadSessionId)
     this.publishProjection(leadSessionId)
     const authority = coordinator?.authorityOf(leadSessionId) ?? null
@@ -1032,6 +1039,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (coordinator === null) return { resumed: false, replayed: false, stopped: false, reason: this.storage.reason ?? 'storage unavailable' }
     const outcome = coordinator.resume(brandAs<'NativeSessionId'>(leadSessionId), reason, control)
     if (outcome.resumed && !outcome.replayed) {
+      // An explicit trusted Resume is a new controlling surface: a domain that
+      // was conservatively withdrawn for an archive may deliver reports again.
+      this.archiveWithdrawn.delete(leadSessionId)
       this.cancelDomainNativeWork(leadSessionId)
       if (outcome.delivery !== undefined) void this.deliverResume(outcome.delivery)
     }
@@ -1138,16 +1148,31 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private onLeadArchiveStop(leadSessionId: string): void {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
+    let failure: string | null = null
     try {
       const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
       if (snapshot.collaboration === null) return
       const outcome = this.pause(leadSessionId, 'the Lead Session was archived; Fusion execution is paused until it is restored and explicitly resumed')
       if (!outcome.persisted && !outcome.alreadyPaused && !outcome.stopped) {
-        this.note('fusion mode: could not pause the collaboration of an archived Session: ' + String(outcome.failure ?? 'unknown reason'))
+        failure = outcome.failure ?? 'unknown reason'
       }
     } catch (error) {
-      this.note('fusion mode: archive stop failed: ' + String(error))
+      failure = error instanceof Error ? error.message : String(error)
     }
+    if (failure === null) return
+    // The native archive write already happened before this stop request, and
+    // rc.5 never lets a provider failure undo it. The durable Pause did not
+    // persist, so the domain must still lose every executable native path in
+    // this process. No Stop latch is written, no convergence is claimed and no
+    // durable state is rewritten: the archived Session has no controlling
+    // surface until it is restored, and startup recovery reports the real
+    // uncertainty.
+    this.archiveWithdrawn.add(leadSessionId)
+    this.note('fusion mode: could not pause the collaboration of an archived Session (' + failure + '); its execution is withdrawn without a durable pause')
+    this.settleDomainApprovals(leadSessionId, 'cancelled')
+    this.clearDomainNudges(leadSessionId)
+    this.withdrawDomainRuntime(leadSessionId, this.ctx.get('agents')?.get(sessionIdOf(leadSessionId)))
+    this.publishProjection(leadSessionId)
   }
   /**
    * Read the deployment defaults a newly created Fusion Lead Session inherits.
@@ -1253,14 +1278,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       coordinator.freezeSessionRoutes(target.leadSessionId, { [role]: resolved.selection }, 'configured')
       const applied = this.applyRouteToLiveAgent(leadSessionId, role, resolved.selection)
       this.publishProjection(leadSessionId)
-      const where = role === 'lead'
-        ? '; the Lead uses it from its next legal request'
-        : '; the current batch keeps its activation route and the next batch uses it'
       return {
         ok: true,
         text: 'Session ' + role + ' configuration saved: ' + resolved.selection.provider + '/' + resolved.selection.model
           + (resolved.selection.reasoningEffort === undefined ? '' : ' effort=' + resolved.selection.reasoningEffort)
-          + resolved.note + where + applied,
+          + resolved.note + applied,
       }
     }
     if (input.action === 'route-reset') {
@@ -1271,14 +1293,20 @@ export default class DshFusionModeService extends Service implements FusionModeR
       const resolved = await this.deploymentRoutingForSession(leadSessionId, requested)
       if ('error' in resolved) return { ok: false, text: resolved.error }
       coordinator.freezeSessionRoutes(target.leadSessionId, resolved.routes, 'reset')
+      // Reset uses the same live-Agent contract as an explicit Session route: a
+      // role whose Agent is resident observes the configuration from its next
+      // legal model request. The in-flight request, an executing tool and a held
+      // approval are never interrupted, and no activation, handoff or model
+      // request is created here.
       let applied = ''
       if (resolved.routes.lead !== undefined) applied += this.applyRouteToLiveAgent(leadSessionId, 'lead', resolved.routes.lead)
+      if (resolved.routes.sidekick !== undefined) applied += this.applyRouteToLiveAgent(leadSessionId, 'sidekick', resolved.routes.sidekick)
       this.publishProjection(leadSessionId)
       const scope = requested === undefined ? 'both roles' : requested
       return {
         ok: true,
         text: 'Session routing reset to the current deployment defaults for ' + scope
-          + '; the Lead applies it from its next legal request and the Sidekick from its next batch' + applied,
+          + '; in-flight requests, executing tools and pending approvals are not interrupted' + applied,
       }
     }
     if (input.action === 'recover') {
@@ -1456,7 +1484,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
    *
    * The durable preference is written first; this call only makes the next
    * model step of an already-live Agent observe it. An in-flight request is not
-   * touched, and the Agent keeps its Native Session identity.
+   * touched, and the Agent keeps its Native Session identity. The Sidekick
+   * target is the resident Sidekick Agent, never a historical retained Session
+   * that merely shares the role.
    * @param leadSessionId - collaboration domain.
    * @param role - role to apply.
    * @param selection - validated provider/model/effort.
@@ -1464,21 +1494,33 @@ export default class DshFusionModeService extends Service implements FusionModeR
    */
   private applyRouteToLiveAgent(leadSessionId: string, role: 'lead' | 'sidekick', selection: ModelRoute): string {
     const agents = this.ctx.get('agents')
-    if (agents === undefined) return '; the next activation will use it'
-    let sessionId: string | undefined = role === 'lead' ? leadSessionId : undefined
-    if (role === 'sidekick') {
-      const binding = this.coordinatorImpl?.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).bindings
-        .find(entry => entry.role === 'sidekick' && (entry.lifecycle === 'live' || entry.lifecycle === 'retained'))
-      sessionId = binding === undefined ? undefined : String(binding.nativeSessionId)
+    const noLiveAgent = role === 'lead'
+      ? '; the Lead uses it from its next legal model request'
+      : '; the next Sidekick activation uses it'
+    if (agents === undefined) return noLiveAgent
+    let agent: Agent | undefined
+    if (role === 'lead') {
+      agent = agents.get(sessionIdOf(leadSessionId))
+    } else {
+      const bindings = this.coordinatorImpl?.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).bindings
+        .filter(entry => entry.role === 'sidekick' && (entry.lifecycle === 'live' || entry.lifecycle === 'retained')) ?? []
+      for (const binding of bindings) {
+        const resident = agents.get(sessionIdOf(String(binding.nativeSessionId)))
+        if (resident !== undefined) {
+          agent = resident
+          break
+        }
+      }
     }
-    const agent = sessionId === undefined ? undefined : agents.get(sessionIdOf(sessionId))
-    if (agent === undefined) return '; the next activation will use it'
+    if (agent === undefined) return noLiveAgent
     agent.model.select({
       provider: selection.provider as string,
       model: selection.model as string,
       ...selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort as never },
     })
-    return '; applied to the live Agent from its next model step'
+    return role === 'lead'
+      ? '; the live Lead applies it from its next legal model request'
+      : '; the live Sidekick applies it from its next legal model request'
   }
 
   /**
@@ -1696,6 +1738,85 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Issue native cancellation for every role of one domain (resume path). */
   private cancelDomainNativeWork(leadSessionId: string): void {
     this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))?.cancel({ kind: 'user' })
+  }
+
+  /**
+   * Settle every held approval of one domain with one native outcome.
+   *
+   * The durable association is never rewritten here: the native
+   * `approval/decided` audit event stays the authority for the outcome, and a
+   * callback that already settled natively is left alone.
+   * @param leadSessionId - domain whose held approvals are settled.
+   * @param outcome - native outcome delivered to each request.
+   * @returns how many held occurrences were settled.
+   */
+  private settleDomainApprovals(leadSessionId: string, outcome: ApprovalOutcome): number {
+    let settled = 0
+    for (const [approvalId, heldApproval] of [...this.held.entries()]) {
+      if (heldApproval.record.leadSessionId !== leadSessionId) continue
+      this.held.delete(approvalId)
+      try {
+        if (heldApproval.settle(outcome)) settled += 1
+      } catch (error) {
+        this.note('fusion mode: could not settle a held approval: ' + String(error))
+      }
+    }
+    return settled
+  }
+
+  /**
+   * Settle every held approval of this process as cancelled, without a durable
+   * write or a projection publication.
+   *
+   * This is the fiber-unload path: the approval waterfall listener that owns
+   * these promises is being removed, so the native approval service must learn
+   * its authoritative outcome now instead of waiting for the native signal. The
+   * durable row stays pending — this process no longer holds the occurrence,
+   * and the next startup recovery reports it as an explicit uncertainty rather
+   * than a replayable decision.
+   */
+  private disposeHeldApprovals(): void {
+    const held = [...this.held.values()]
+    this.held.clear()
+    for (const heldApproval of held) {
+      try {
+        heldApproval.settle('cancelled')
+      } catch (error) {
+        // The native request may already have settled; the callback is gone
+        // either way and the durable row stays pending for recovery.
+        this.note('fusion mode: could not settle a held approval during plugin unload: ' + String(error))
+      }
+    }
+  }
+
+  /**
+   * Withdraw one domain's in-process execution without writing durable state.
+   *
+   * This is the native half of Stop and the conservative fallback of an archive
+   * whose durable Pause could not be persisted: activation handles are aborted,
+   * their subagents interrupted, the Lead turn cancelled, and staged handoffs
+   * and resumed handles dropped. It writes no Stop latch, marks no convergence
+   * and claims no durable effect.
+   * @param leadSessionId - collaboration domain to withdraw.
+   * @param leadAgent - resident Lead Agent of the domain, when known.
+   */
+  private withdrawDomainRuntime(leadSessionId: string, leadAgent: Agent | undefined): void {
+    leadAgent?.cancel({ kind: 'user' })
+    for (const [sessionId, entry] of this.resumed) {
+      if (String(entry.leadSessionId) !== leadSessionId) continue
+      void this.handles.cancel(String(entry.activationId))
+      this.resumed.delete(sessionId)
+    }
+    void this.handles.abortDomain(leadSessionId, (handle) => {
+      const subagents = this.ctx.get('subagents')
+      subagents?.interrupt(sessionIdOf(handle.sessionId), { kind: 'user' })
+      this.ctx.get('agents')?.get(sessionIdOf(handle.sessionId))?.cancel({ kind: 'user' })
+    })
+    for (const [key, staged] of this.staged) {
+      if (String(staged.leadSessionId) !== leadSessionId) continue
+      this.turnLatch.add(String(staged.sourceAgent.session.id))
+      this.staged.delete(key)
+    }
   }
 
   /**
@@ -2263,7 +2384,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         lead: this.projectedRoute('lead', leadSessionId, leadAgent, snapshot),
         sidekick: this.projectedRoute('sidekick', leadSessionId, undefined, snapshot, boundSidekick?.activationId ?? null),
       },
-      statsAggregate: this.statsAggregates.get(leadSessionId) ?? null,
+      statsAggregate: this.statsAggregateFor(leadSessionId, snapshot),
       // Deployment-level intent for Sessions created later, read live from the
       // native plugin configuration. It is never the Session's own menu value.
       defaultRouting: {
@@ -2335,27 +2456,79 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * Identity of one folded statistics scope.
+   *
+   * The fold is asynchronous, so the scope it reads is only a snapshot. This
+   * signature is the identity committed with the aggregate — the Session ids
+   * and binding lifecycles the value was computed from — and a fold whose
+   * signature no longer matches the current durable scope is discarded instead
+   * of publishing a total that mixes two scopes.
+   * @param scope - Sidekick bindings of the scope.
+   * @returns the scope signature.
+   */
+  private statsScopeSignature(scope: readonly { readonly nativeSessionId: NativeSessionId; readonly lifecycle: string }[]): string {
+    return scope.map(binding => String(binding.nativeSessionId) + ':' + binding.lifecycle).join('|')
+  }
+
+  /**
+   * The committed Host statistics aggregate of one domain, only while it still
+   * describes the current Sidekick scope.
+   *
+   * A scope that changed since the last committed fold leaves the value
+   * unpublished until the new fold commits: the client then reports partial
+   * coverage instead of combining a stale aggregate with new live data.
+   * @param leadSessionId - domain whose aggregate is read.
+   * @param snapshot - current durable domain snapshot.
+   * @returns the aggregate, or null while no fold for the current scope exists.
+   */
+  private statsAggregateFor(leadSessionId: string, snapshot: DomainSnapshot): FusionStatsAggregate | null {
+    const aggregate = this.statsAggregates.get(leadSessionId)
+    if (aggregate === undefined) return null
+    const signature = this.statsScopeSignature(this.durableSidekickScope(snapshot))
+    return this.statsSignatures.get(leadSessionId) === signature ? aggregate : null
+  }
+
+  /**
    * Schedule the bounded Host fold of the Sidekick scope outside the navigation
-   * list, when its identity set changed since the last fold.
+   * list, when the current scope is not covered by a committed aggregate.
    *
    * The fold is asynchronous because it reads the durable projection cache; it
    * never opens a Session, never resumes an Agent and never creates a model
-   * request. A fold that is already current is never repeated, so an ordinary
-   * turn in the current Sidekick does not churn the aggregate.
+   * request. A scope transition invalidates the committed aggregate and
+   * schedules exactly one fresh fold; a fold that is already current is never
+   * repeated, so an ordinary turn in the current Sidekick does not churn the
+   * aggregate.
    * @param leadSessionId - domain whose historical scope is folded.
    */
   private scheduleStatsFold(leadSessionId: string): void {
     const coordinator = this.coordinatorImpl
     if (coordinator === null || this.projectionDisposed) return
-    if (this.statsFoldQueued.has(leadSessionId)) return
     const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
-    const scope = this.durableSidekickScope(snapshot)
-    const signature = scope.map(binding => String(binding.nativeSessionId) + ':' + binding.lifecycle).join('|')
-    if (this.statsSignatures.get(leadSessionId) === signature) return
+    const signature = this.statsScopeSignature(this.durableSidekickScope(snapshot))
+    const scopeChanged = this.statsObservedSignatures.get(leadSessionId) !== signature
+    if (scopeChanged) {
+      this.statsObservedSignatures.set(leadSessionId, signature)
+      // A scope transition invalidates the committed aggregate even when the
+      // identity set looks the same again afterwards: a retained Session can
+      // resume and settle again between two observations, so its counters may
+      // have grown without the signature changing. The value stays unpublished
+      // (the client reports partial coverage) until the new fold commits.
+      this.statsAggregates.delete(leadSessionId)
+      this.statsSignatures.delete(leadSessionId)
+      if (this.statsFoldQueued.has(leadSessionId)) return
+    } else {
+      if (this.statsSignatures.get(leadSessionId) === signature) return
+      if (this.statsFoldQueued.has(leadSessionId)) return
+      if (this.statsFoldInFlight.get(leadSessionId)?.signature === signature) return
+    }
     this.statsFoldQueued.add(leadSessionId)
+    // A new fold supersedes every older in-flight one for this domain: an older
+    // result must never overwrite a newer scope, however late it resolves.
+    const generation = (this.statsFoldGeneration.get(leadSessionId) ?? 0) + 1
+    this.statsFoldGeneration.set(leadSessionId, generation)
     queueMicrotask(() => {
       this.statsFoldQueued.delete(leadSessionId)
-      void this.foldSidekickStats(leadSessionId, signature)
+      void this.foldSidekickStats(leadSessionId, generation)
     })
   }
 
@@ -2381,24 +2554,52 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   /**
    * Fold the durable native statistics of the historical Sidekick scope.
+   *
+   * The scope identity is captured when the fold really starts, not when it was
+   * queued, and it is verified again before the result is committed: a fold that
+   * was superseded by a newer generation, a changed scope or a disposed plugin
+   * is discarded without publishing.
    * @param leadSessionId - domain whose scope is folded.
-   * @param signature - Sidekick identity set the fold belongs to.
+   * @param generation - fold generation this invocation belongs to.
    */
-  private async foldSidekickStats(leadSessionId: string, signature: string): Promise<void> {
+  private async foldSidekickStats(leadSessionId: string, generation: number): Promise<void> {
     const coordinator = this.coordinatorImpl
-    if (coordinator === null) return
-    const scope = this.durableSidekickScope(coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId)))
+    if (coordinator === null || this.projectionDisposed) return
+    const leadId = brandAs<'LeadSessionId'>(leadSessionId)
+    const scope = this.durableSidekickScope(coordinator.snapshot(leadId))
+    const signature = this.statsScopeSignature(scope)
+    this.statsFoldInFlight.set(leadSessionId, { generation, signature })
+    const release = (): void => {
+      const inFlight = this.statsFoldInFlight.get(leadSessionId)
+      if (inFlight !== undefined && inFlight.generation === generation) this.statsFoldInFlight.delete(leadSessionId)
+    }
     let aggregate: FusionStatsAggregate
     try {
       aggregate = await this.readSidekickAggregate(scope)
     } catch (error) {
+      release()
       this.note('fusion mode: could not fold the historical Sidekick statistics: ' + String(error))
       return
     }
-    if (coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).collaboration === null) return
-    this.statsAggregates.set(leadSessionId, aggregate)
-    this.statsSignatures.set(leadSessionId, signature)
-    this.publishProjection(leadSessionId)
+    try {
+      // A disposed plugin publishes nothing, and an older fold never overwrites
+      // a newer one.
+      if (this.projectionDisposed || this.statsFoldGeneration.get(leadSessionId) !== generation) return
+      const current = coordinator.snapshot(leadId)
+      if (current.collaboration === null) return
+      if (this.statsScopeSignature(this.durableSidekickScope(current)) !== signature) {
+        // The scope changed while the aggregate was being read. The result
+        // describes a superseded scope: discard it and make sure the current
+        // scope gets a fold of its own.
+        this.scheduleStatsFold(leadSessionId)
+        return
+      }
+      this.statsAggregates.set(leadSessionId, aggregate)
+      this.statsSignatures.set(leadSessionId, signature)
+      this.publishProjection(leadSessionId)
+    } finally {
+      release()
+    }
   }
 
   /**
@@ -2415,7 +2616,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const empty = emptyStatsTotals()
     const totals = { ...empty }
     const models = new Set<string>()
-    if (scope.length === 0) return { sessions: 0, counted: 0, sessionStats: true, tokensComplete: true, totals, models: [] }
+    if (scope.length === 0) return { sessions: 0, counted: 0, sessionStats: true, statsComplete: true, tokensComplete: true, totals, models: [] }
     const query = this.ctx.get('sessionQuery')
     const registry = this.ctx.get('sessionProjections')
     const cache = this.ctx.get('sessionProjectionCache')
@@ -2423,6 +2624,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const ids = scope.map(binding => String(binding.nativeSessionId))
     let counted = 0
     let withTokens = 0
+    let withSessionStats = 0
     let sessionStatsReadable = false
     const fold = (key: keyof FusionStatsTotals, value: number | undefined): void => {
       if (value === undefined) return
@@ -2454,6 +2656,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       let contributed = false
       if (stats !== null) {
         sessionStatsReadable = true
+        withSessionStats += 1
         fold('turns', countOf(stats.turns))
         fold('steps', countOf(stats.steps))
         fold('decodeTokens', countOf(stats.decodeTokens))
@@ -2474,6 +2677,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       sessions: scope.length,
       counted,
       sessionStats: sessionStatsReadable,
+      statsComplete: withSessionStats === scope.length,
       tokensComplete: withTokens === scope.length,
       totals,
       models: [...models].slice(0, 32),
@@ -3074,10 +3278,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
    *
    * The deployment defaults are deployment-level intent; they are validated
    * through the native LLM registry before they become this Session's own
-   * configuration. An unusable Lead default keeps the native selection the user
-   * already made and is reported; an unusable Sidekick default is frozen as
-   * written, so its first delegation reports the refusal instead of silently
-   * running another model.
+   * configuration. A configured default that cannot be resolved is frozen
+   * exactly as configured — never replaced by the native selection or by another
+   * model — so its next model request reports the real failure and the user can
+   * correct it from the native settings or the Session model menu. Only a role
+   * the deployment never configured uses the legal native resolution.
    * @param agent - the freshly created Lead Agent.
    * @returns the frozen Lead and Sidekick routes plus a diagnostic note.
    */
@@ -3095,8 +3300,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
         defaults.lead.provider!, defaults.lead.model!, defaults.lead.reasoningEffort, undefined,
       )
       if ('error' in normalized) {
-        notes.push('the configured Lead default is unavailable: ' + normalized.error)
-        lead = native !== undefined && isCompleteRoute(native) ? native : defaults.lead
+        notes.push('the configured Lead default is unavailable and stays as the Session configuration; the next model request fails explicitly instead of running another model: ' + normalized.error)
+        lead = defaults.lead
       } else {
         lead = normalized.selection
       }
@@ -3361,6 +3566,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       },
       accepted: async (receipt) => {
         registered.bind(receipt.dispose ?? (async () => undefined))
+        // A newly accepted native activation is a controlled execution surface
+        // again; a conservative archive withdrawal no longer suppresses its
+        // settlement.
+        this.archiveWithdrawn.delete(String(plan.leadSessionId))
         await coordinator.activationStarted({
           leadSessionId: plan.leadSessionId,
           activationId: plan.activationId,
@@ -3478,6 +3687,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       },
       accepted: async (receipt) => {
         registered.bind(receipt.dispose ?? (async () => undefined))
+        // A newly accepted native activation is a controlled execution surface
+        // again; a conservative archive withdrawal no longer suppresses its
+        // settlement.
+        this.archiveWithdrawn.delete(String(plan.leadSessionId))
         await coordinator.activationStarted({
           leadSessionId: plan.leadSessionId,
           activationId: plan.activationId,
@@ -3513,13 +3726,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
       .filter(block => block.type === 'text')
       .map(block => (block as { readonly text: string }).text)
       .join('\n')
+    const archiveWithdrawn = this.archiveWithdrawn.has(String(binding.leadSessionId))
     try {
       const outcome = await coordinator.settleActivation({
         leadSessionId: binding.leadSessionId,
         activationId: brandAs<'ActivationId'>(activationId),
         report,
         stopReason: String(info.stopReason),
-        fallback: this.forcedFallbackFacts(binding.leadSessionId, sessionId, String(info.stopReason)),
+        // A domain whose archived runtime was withdrawn must not wake the Lead
+        // through a forced handoff: the archive removed the user's controlling
+        // surface, so the end is recorded without a native delivery.
+        ...archiveWithdrawn ? {} : { fallback: this.forcedFallbackFacts(binding.leadSessionId, sessionId, String(info.stopReason)) },
       })
       await this.handles.releaseIfCurrent(sessionId, activationId)
       this.noteActivationSettled(String(binding.leadSessionId), activationId)
@@ -3527,7 +3744,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       for (const handoff of coordinator.snapshot(binding.leadSessionId).handoffs.slice(-5)) {
         this.publishHandoff(String(binding.leadSessionId), String(handoff.handoffId))
       }
-      if (outcome.kind === 'deliver-report') await this.deliverReport(outcome.plan)
+      if (outcome.kind === 'deliver-report' && !archiveWithdrawn) await this.deliverReport(outcome.plan)
     } catch (error) {
       this.note('fusion mode: could not settle a Sidekick activation: ' + String(error))
     }
@@ -3543,12 +3760,15 @@ export default class DshFusionModeService extends Service implements FusionModeR
       await entry.handle.agent.whenIdle()
       await flushSession(this.ctx, entry.handle.agent)
       const report = this.closingText.get(sessionId) ?? ''
+      const archiveWithdrawn = this.archiveWithdrawn.has(String(entry.leadSessionId))
       const outcome = await coordinator.settleActivation({
         leadSessionId: entry.leadSessionId,
         activationId: entry.activationId,
         report,
         stopReason,
-        fallback: this.forcedFallbackFacts(entry.leadSessionId, sessionId, stopReason),
+        // Same archive-withdrawal rule as a freshly ended activation: record
+        // the end, never deliver a report into an archived Session.
+        ...archiveWithdrawn ? {} : { fallback: this.forcedFallbackFacts(entry.leadSessionId, sessionId, stopReason) },
       })
       this.resumed.delete(sessionId)
       this.closingText.delete(sessionId)
@@ -3558,7 +3778,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       for (const handoff of coordinator.snapshot(entry.leadSessionId).handoffs.slice(-5)) {
         this.publishHandoff(String(entry.leadSessionId), String(handoff.handoffId))
       }
-      if (outcome.kind === 'deliver-report') await this.deliverReport(outcome.plan)
+      if (outcome.kind === 'deliver-report' && !archiveWithdrawn) await this.deliverReport(outcome.plan)
     } catch (error) {
       this.note('fusion mode: could not settle a resumed Sidekick activation: ' + String(error))
     } finally {
@@ -3619,6 +3839,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private async deliverReport(plan: ReportDeliveryPlan): Promise<void> {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
+    if (this.archiveWithdrawn.has(String(plan.leadSessionId))) {
+      // The Session was archived while its runtime was withdrawn; waking the
+      // Lead would hand execution back without a user-visible control surface.
+      // The journaled effect stays for startup recovery.
+      this.note('fusion mode: refused to deliver a Sidekick report into an archived Session')
+      return
+    }
     if (plan.reportKind === 'escalate') this.observeHandoffCycle(String(plan.leadSessionId), 'escalate', plan.batchId === null ? null : String(plan.batchId))
     const controller = new AbortController()
     const registered = this.handles.register({
