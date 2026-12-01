@@ -34,6 +34,7 @@ import { zstdDecompressSync } from 'node:zlib'
 import { buildStopScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { CdpSession, launchChrome, waitForTarget } from './cdp.mjs'
+import { runArchiveLifecycle } from './archive-lifecycle.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -549,4 +550,15 @@ try {
 }
 
 console.log('[M7-UNINSTALL] ' + String(checksRun - failures.length) + '/' + String(checksRun) + ' checks passed; evidence in ' + EVIDENCE)
-if (failures.length > 0) process.exitCode = 1
+
+// ------------------------------------------------- IRF-06 archive lifecycle
+// The pending-approval lifecycle above is preserved unchanged. The archive
+// pass is the additional sequenced lifecycle: an active Sidekick Lead is
+// archived through the native surface, the plugin is removed from the live
+// profile, and the durable post-archive facts are checked across restarts.
+const archivePass = await runArchiveLifecycle({ repo: REPO, dsh: DSH, expectedSha256: packed.sha256 })
+const totalChecks = checksRun + archivePass.checks
+const totalFailures = failures.length + archivePass.failures.length
+const totalNotApplicable = archivePass.notApplicable ?? 0
+console.log('[M7-UNINSTALL] ' + String(totalChecks - totalFailures) + '/' + String(totalChecks) + ' checks passed, ' + String(totalNotApplicable) + ' not applicable, across the pending-approval and archive lifecycles')
+if (totalFailures > 0) process.exitCode = 1

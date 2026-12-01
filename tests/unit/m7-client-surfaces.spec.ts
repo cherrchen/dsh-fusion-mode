@@ -44,6 +44,7 @@ function view(overrides: Partial<FusionProjectionView> = {}): FusionProjectionVi
     legalActions: ['status'],
     routing: { lead: null, sidekick: null },
     defaultRouting: { lead: null, sidekick: null },
+    statsAggregate: null,
     updatedAt: '2026-11-30T00:00:00.000Z',
     ...overrides,
   }

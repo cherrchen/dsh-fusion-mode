@@ -21,6 +21,8 @@ const outDir = process.argv[3] ?? 'evidence/m7/e2e-web'
 const scenarioPath = process.argv[4]
 if (scenarioPath === undefined) throw new Error('a scenario JSON path is required')
 const scenario = JSON.parse(readFileSync(scenarioPath, 'utf8'))
+/** Driver phase: the settings scenario runs a second phase after a Host restart. */
+const drivePhase = process.env.M7_DRIVE_PHASE ?? scenario.phase ?? '1'
 mkdirSync(outDir, { recursive: true })
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -102,9 +104,13 @@ async function readPanel(session) {
       stats: stats === null ? null : {
         cache: stats.getAttribute('data-fusion-stats-cache'),
         rate: stats.getAttribute('data-fusion-stats-rate'),
+        coverage: stats.getAttribute('data-fusion-stats-coverage'),
         turns: stats.getAttribute('data-fusion-stats-turns'),
+        turnsNumber: stats.getAttribute('data-fusion-stats-turns') === '' ? null : Number(stats.getAttribute('data-fusion-stats-turns')),
         tokens: stats.getAttribute('data-fusion-stats-tokens'),
+        tokensNumber: stats.getAttribute('data-fusion-stats-tokens') === '' ? null : Number(stats.getAttribute('data-fusion-stats-tokens')),
         sidekickSessions: Number(stats.getAttribute('data-fusion-stats-sidekick-sessions')),
+        roles: [...stats.querySelectorAll('[data-fusion-stats-role]')].map(role => role.textContent),
         text: stats.innerText,
       },
       controls: controls === null ? null : {
@@ -121,6 +127,18 @@ async function readPanel(session) {
         returnButton: header.querySelector('[data-fusion-action="return-current"]') !== null,
       },
       handoffAcceptance: [...panel.ownerDocument.querySelectorAll('[data-fusion-handoff-acceptance]')].map(x => x.getAttribute('data-fusion-handoff-acceptance')),
+      offlineNotice: (() => {
+        const notice = panel.querySelector('[data-fusion-offline-notice]')
+        return notice === null ? null : { readiness: notice.getAttribute('data-fusion-readiness'), text: notice.innerText }
+      })(),
+      recoveryObserved: panel.querySelector('[data-fusion-recovery-observed]')?.getAttribute('data-fusion-recovery-observed') ?? null,
+      recoveryStale: panel.querySelector('[data-fusion-recovery-stale]')?.getAttribute('data-fusion-recovery-stale') ?? null,
+      message: panel.querySelector('[data-fusion-message]')?.innerText ?? null,
+      recover: panel.querySelector('[data-fusion-recovery]') === null ? null : {
+        confirm: button(panel, 'recover'),
+        refresh: button(panel, 'recover-refresh'),
+        manualVersionInput: panel.querySelector('[data-fusion-recovery-version]') !== null || panel.querySelectorAll('[data-fusion-recovery] input').length > 0,
+      },
       text: panel.innerText,
     }
   })()`)
@@ -148,6 +166,8 @@ async function probeConnectionGating(session) {
   const request = controlDir + '/disconnect.request'
   const killed = controlDir + '/disconnect.killed'
   const restored = controlDir + '/disconnect.restored'
+  const capturePath = process.env.FUSION_CAPTURE_PATH
+  const captureBefore = capturePath === undefined ? 0 : readLineCount(capturePath)
   writeFileSync(request, String(Date.now()))
   const waitFile = async (path, timeoutMs) => {
     const deadline = Date.now() + timeoutMs
@@ -173,7 +193,218 @@ async function probeConnectionGating(session) {
     onlinePanel = await readPanel(session)
     if (onlinePanel?.offline === false && onlinePanel?.controls?.online === true) break
   }
-  return { available: true, before, diagnostics, offlinePanel, offlineBody: offlineBody.slice(0, 1200), onlinePanel }
+  // The reconnect must re-confirm the same authoritative projection and must not
+  // queue or replay any command; only real requests/commands can change these.
+  await sleep(800)
+  const captureAfter = capturePath === undefined ? 0 : readLineCount(capturePath)
+  return {
+    available: true, before, diagnostics,
+    offlinePanel, offlineBody: offlineBody.slice(0, 1200), onlinePanel,
+    captureBefore, captureAfter,
+    stateVersionBefore: before?.stateVersion ?? null,
+    stateVersionOffline: offlinePanel?.stateVersion ?? null,
+    stateVersionOnline: onlinePanel?.stateVersion ?? null,
+  }
+}
+
+
+/** Parse the provider capture file into records. */
+function readCapture(path) {
+  try {
+    return readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
+  } catch {
+    return []
+  }
+}
+
+/** Read the menuitem rows currently rendered by the native menu. */
+async function readMenuItems(session) {
+  return await session.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(x => ({ text: x.innerText, disabled: x.disabled === true, popup: x.getAttribute('aria-haspopup') }))")
+}
+
+
+/** Re-open the model menu until one role row shows the expected configuration. */
+async function waitForMenuRole(session, labelPrefix, expected, timeoutMs = 25_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const items = await openModelMenu(session)
+    const row = items.find(item => item.text.startsWith(labelPrefix))
+    if (row !== undefined && row.text.includes(expected)) {
+      await closeMenu(session)
+      return items
+    }
+    await closeMenu(session)
+    await sleep(700)
+  }
+  throw new Error('timed out waiting for the menu row "' + labelPrefix + '" to show ' + expected)
+}
+
+/** Open the two-layer model menu and read its first layer. */
+async function openModelMenu(session) {
+  const opened = await clickAction(session, 'model')
+  if (!opened) throw new Error('the model menu trigger was not found')
+  await waitFor(session, "document.querySelectorAll('[role=menuitem]').length >= 3", 'the model menu first layer', 20_000)
+  await sleep(500)
+  return await readMenuItems(session)
+}
+
+/** Click one submenu parent and read the resulting menu rows. */
+async function openMenuSubmenu(session, labelPrefix) {
+  const opened = await clickElement(session, `[...document.querySelectorAll('[role=menuitem]')].find(x => (x.innerText || '').startsWith(${JSON.stringify(labelPrefix)}))`)
+  if (!opened) throw new Error('the submenu parent was not found: ' + labelPrefix)
+  await sleep(700)
+  return await readMenuItems(session)
+}
+
+/** Click the menuitem whose text includes (or exactly equals) the given label. */
+async function selectMenuEntry(session, label, exact = false) {
+  const predicate = exact
+    ? `(x.innerText || '').trim() === ${JSON.stringify(label)}`
+    : `(x.innerText || '').includes(${JSON.stringify(label)})`
+  const clicked = await clickElement(session, `[...document.querySelectorAll('[role=menuitem]')].find(x => ${predicate})`)
+  if (!clicked) throw new Error('the menu entry was not found: ' + label)
+  await sleep(800)
+  return clicked
+}
+
+/** Close the open native menu with Escape. */
+async function closeMenu(session) {
+  await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await sleep(400)
+}
+
+/** Open the native Plugins page from the sidebar. */
+async function openPluginsPage(session) {
+  const opened = await clickElement(session, "[...document.querySelectorAll('button[aria-label]')].find(x => /^(插件|Plugins)$/u.test(x.getAttribute('aria-label') || ''))")
+  if (!opened) throw new Error('the Plugins sidebar entry was not found')
+  await waitFor(session, "document.querySelector('[data-plugin-panel]') !== null", 'the native Plugins page', 30_000)
+}
+
+/** Open the installed Fusion bundle page and wait for its settings section. */
+async function openFusionBundlePage(session) {
+  // A restored panel can already show the bundle page.
+  if (await session.evaluate("document.querySelector('[data-plugin-detail=\"dsh-fusion-mode\"]') !== null")) {
+    await waitFor(session, "document.querySelector('[data-fusion-settings]') !== null", 'the Fusion settings section', 60_000)
+    await sleep(400)
+    return
+  }
+  await waitFor(session, "document.querySelector('[data-plugin-package=\"dsh-fusion-mode\"]') !== null", 'the Fusion bundle card', 60_000)
+  const opened = await clickElement(session, "document.querySelector('[data-plugin-package=\"dsh-fusion-mode\"] button')")
+  if (!opened) throw new Error('the Fusion bundle card did not open')
+  await waitFor(session, "document.querySelector('[data-plugin-detail=\"dsh-fusion-mode\"]') !== null", 'the Fusion bundle page', 60_000)
+  await waitFor(session, "document.querySelector('[data-fusion-settings]') !== null", 'the Fusion settings section', 60_000)
+  await sleep(800)
+}
+
+/** Read the Fusion settings page state and the native save control. */
+async function readSettings(session) {
+  return await session.evaluate(`(() => {
+    const section = document.querySelector('[data-plugin-detail="dsh-fusion-mode"] section[data-plugin-config]')
+    const settings = section?.querySelector('[data-fusion-settings]')
+    if (section === null || section === undefined || settings === null || settings === undefined) return null
+    const selects = {}
+    for (const select of section.querySelectorAll('select[data-fusion-setting]')) {
+      selects[select.getAttribute('data-fusion-setting')] = {
+        value: select.value,
+        options: [...select.options].map(option => ({ value: option.value, label: option.text })),
+      }
+    }
+    const buttons = [...section.querySelectorAll('button')].filter(button => button.type === 'button')
+    const save = buttons.at(-1) ?? null
+    return {
+      status: settings.getAttribute('data-fusion-settings-status'),
+      dirty: settings.getAttribute('data-fusion-settings-dirty'),
+      saving: settings.getAttribute('data-fusion-settings-saving'),
+      selects,
+      autoOpen: section.querySelector('[data-fusion-setting="autoOpenSidekick"]')?.getAttribute('data-fusion-setting-value') ?? null,
+      about: [...section.querySelectorAll('[data-fusion-about-version],[data-fusion-about-dsh]')].map(node => node.innerText),
+      save: save === null ? null : { text: save.innerText, disabled: save.disabled },
+      catalogFailed: /原生模型目录不可用|model catalog is unavailable/u.test(settings.innerText),
+      text: settings.innerText.slice(0, 1600),
+    }
+  })()`)
+}
+
+/** Read the settings page, tolerating a section that is still mounting. */
+async function readSettingsStable(session, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs
+  let settings = await readSettings(session)
+  while (settings === null && Date.now() < deadline) {
+    await sleep(600)
+    settings = await readSettings(session)
+  }
+  return settings
+}
+
+/** Stage one settings select through the native value setter and a change event. */
+async function setSettingSelect(session, setting, value) {
+  return await session.evaluate(`(() => {
+    const select = document.querySelector('select[data-fusion-setting="${setting}"]')
+    if (select === null) return 'no select'
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set
+    setter.call(select, ${JSON.stringify(value)})
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    return 'ok'
+  })()`)
+}
+
+/** Click the settings form's footer Save and wait for the write to settle. */
+async function clickSaveSettings(session) {
+  const clicked = await clickElement(session, "[...document.querySelectorAll('[data-plugin-detail=\"dsh-fusion-mode\"] section[data-plugin-config] button')].filter(button => button.type === 'button').at(-1)")
+  if (!clicked) throw new Error('the settings Save button was not found')
+  await waitFor(session, "(() => { const s = document.querySelector('[data-fusion-settings]'); return s !== null && s.getAttribute('data-fusion-settings-saving') === 'false' && s.getAttribute('data-fusion-settings-dirty') === 'false' })()", 'the saved settings document', 30_000)
+  await sleep(600)
+}
+
+/** Toggle the auto-open preference to the requested value and stage the change. */
+async function setAutoOpen(session, wanted) {
+  const readValue = async () => await session.evaluate("document.querySelector('[data-fusion-setting=\"autoOpenSidekick\"]')?.getAttribute('data-fusion-setting-value') ?? null")
+  const current = await readValue()
+  if (current === String(wanted)) return current
+  await session.evaluate("(() => { const s = document.querySelector('section[data-plugin-config] button[role=switch]'); if (s !== null) s.click(); return s !== null })()")
+  await sleep(500)
+  return await readValue()
+}
+
+/** Wait until the provider capture holds a conversational request with one marker. */
+async function waitForRequestText(marker, timeoutMs = 25_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const records = readCapture(process.env.FUSION_CAPTURE_PATH)
+    if (records.some(record => (record.purpose === null || record.purpose === undefined) && String(record.text ?? '').includes(marker))) return true
+    await sleep(400)
+  }
+  return false
+}
+
+/** Submit one prompt and retry the Send action when the transport dropped it. */
+async function submitPromptConfirmed(session, text) {
+  await submitPrompt(session, text)
+  if (await waitForRequestText(text, 20_000)) return
+  // The reloaded client can still be outside the write-ready window; the
+  // composer keeps the text, so a real user retry is one more Send click.
+  await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  await sleep(1000)
+  await waitForRequestText(text, 20_000)
+}
+
+/** Return from the Plugins page to one conversation through the native sidebar row. */
+async function openSessionRow(session, sessionId) {
+  await waitFor(session, "document.querySelectorAll('[data-row-key^=session]').length > 0", 'the native Session rows', 30_000)
+  const clicked = sessionId === undefined || sessionId === null
+    ? await clickElement(session, "document.querySelector('[data-row-key^=session]')")
+    : await clickElement(session, `document.querySelector('[data-row-key="session:${sessionId}"]')`)
+  await sleep(1600)
+  return clicked
+}
+
+/** Create one new Session through the native new-session control and wait for its composer. */
+async function createNewSession(session) {
+  const clicked = await clickElement(session, "[...document.querySelectorAll('button')].find(x => /新建会话|New session in/u.test(x.getAttribute('aria-label') || ''))")
+  if (!clicked) throw new Error('the new-session control was not found')
+  await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'the new-session composer', 30_000)
+  await sleep(900)
 }
 
 /**
@@ -366,16 +597,23 @@ try {
   await sleep(1200)
   await session.screenshot(`${outDir}/01-client-loaded.png`)
 
-  observations.hero = scenario.scenario === 'nonfusion-approval'
-    ? await enterPreset(session, /^standard\b|^标准/u)
-    : await enterFusion(session)
+  // Phase 2 of the settings scenario only reads the persisted settings and
+  // creates one new Session; it must not replay the phase-1 baseline task.
+  const skipBaselineTask = scenario.scenario === 'settings' && drivePhase === '2'
+  observations.hero = skipBaselineTask
+    ? { skipped: 'phase-2' }
+    : scenario.scenario === 'nonfusion-approval'
+      ? await enterPreset(session, /^standard\b|^标准/u)
+      : await enterFusion(session)
   observations.rowsAtEntry = await readRows(session)
-  observations.filesBeforeTask = await openFiles(session)
+  observations.filesBeforeTask = skipBaselineTask ? { skipped: 'phase-2' } : await openFiles(session)
   await session.screenshot(`${outDir}/02-fusion-selected.png`)
 
-  console.log('task:', scenario.taskText)
-  await submitPrompt(session, scenario.taskText)
-  await session.screenshot(`${outDir}/03-task-sent.png`)
+  if (!skipBaselineTask) {
+    console.log('task:', scenario.taskText)
+    await submitPrompt(session, scenario.taskText)
+    await session.screenshot(`${outDir}/03-task-sent.png`)
+  }
 
   if (scenario.scenario === 'nonfusion-approval') {
     // An ordinary Session must keep the shipped native approval card and must
@@ -419,11 +657,183 @@ try {
       ? null
       : readFileSync(scenario.markerPath, 'utf8').trim()
     await session.screenshot(`${outDir}/05-lead-approval-final.png`)
-  } else {
+  } else if (scenario.scenario === 'menu') {
+    // E3-RF-01: the frozen two-layer Session menu. Lead model/effort and Sidekick
+    // model/effort are independent; Reset copies the deployment defaults; no
+    // deployment-default entry exists in this menu.
+    const tasks = scenario.tasks
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the menu baseline completion', 120_000)
+    await sleep(1200)
+    observations.panel = await readPanel(session)
+    const initial = await openModelMenu(session)
+    observations.menuInitial = {
+      items: initial,
+      error: await session.evaluate("document.querySelector('[data-fusion-model-error]')?.innerText ?? null"),
+    }
+    await closeMenu(session)
+    // Layer two of both role rows comes from the native catalog.
+    await openModelMenu(session)
+    observations.menuLayerModels = await openMenuSubmenu(session, '主导 ·')
+    await closeMenu(session)
+    await openModelMenu(session)
+    observations.menuLayerEfforts = await openMenuSubmenu(session, '主导推理强度')
+    await closeMenu(session)
+
+    // A different Lead model: the next Lead request must use it.
+    await openModelMenu(session)
+    await openMenuSubmenu(session, '主导 ·')
+    await selectMenuEntry(session, tasks.modelLabel)
+    await sleep(1200)
+    observations.menuAfterModel = await waitForMenuRole(session, '主导 ·', 'mock/mock-sidekick')
+    await submitPrompt(session, tasks.secondTaskText)
+    await waitForBody(session, body => body.includes(tasks.secondFinalText), 'the second menu task completion', 120_000)
+    await sleep(1000)
+
+    // An independent Lead effort: the next Lead request must carry it.
+    await openModelMenu(session)
+    observations.menuLeadEfforts = await openMenuSubmenu(session, '主导推理强度')
+    await selectMenuEntry(session, tasks.effortLabel, true)
+    await sleep(1200)
+    observations.menuAfterEffort = await waitForMenuRole(session, '主导推理强度', 'high')
+    await submitPrompt(session, tasks.thirdTaskText)
+    await waitForBody(session, body => body.includes(tasks.thirdFinalText), 'the third menu task completion', 120_000)
+    await sleep(1000)
+
+    // Reset copies the deployment defaults into the Session configuration.
+    await openModelMenu(session)
+    await selectMenuEntry(session, tasks.resetLabel, true)
+    observations.menuAfterReset = await waitForMenuRole(session, '主导 ·', tasks.deploymentLeadModel)
+    await submitPrompt(session, tasks.fourthTaskText)
+    await waitForBody(session, body => body.includes(tasks.fourthFinalText), 'the fourth menu task completion', 120_000)
+    await sleep(1500)
+    observations.panelFinal = await readPanel(session)
+    observations.rowsFinal = await readRows(session)
+    observations.handoffCards = []
+    observations.capture = readCapture(process.env.FUSION_CAPTURE_PATH)
+    await session.screenshot(`${outDir}/06-menu-final.png`)
+  } else if (scenario.scenario === 'stats') {
+    // E3-RF-04: the folded statistics of a real Lead + two Sidekick turns.
     await waitFor(session, "document.querySelector('[data-fusion-panel]') !== null", 'the Fusion control strip', Number(process.env.M7_PANEL_TIMEOUT_MS ?? 60_000))
+    await waitFor(session, "(() => { const p = document.querySelector('[data-fusion-panel]'); return p !== null && (p.getAttribute('data-fusion-sidekick') || '') !== '' })()", 'the delegated Sidekick identity', 90_000)
+    // The early sample must already carry real counters: an empty statistics
+    // block would make the growth assertion meaningless.
+    await waitFor(session, "(() => { const s = document.querySelector('[data-fusion-stats]'); if (s === null) return false; const coverage = s.getAttribute('data-fusion-stats-coverage'); const turns = s.getAttribute('data-fusion-stats-turns') || ''; return ['complete', 'partial'].includes(String(coverage)) && turns !== '' })()", 'the early statistics counters', 90_000)
+    await sleep(1500)
+    observations.statsEarly = (await readPanel(session))?.stats
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the stats scenario completion', 240_000)
+    // Let the native projection faces settle and the Host fold publish.
+    await sleep(3000)
+    observations.panelFinal = await readPanel(session)
+    observations.statsFinal = observations.panelFinal?.stats
+    observations.rowsFinal = await readRows(session)
+    observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
+    observations.capture = readCapture(process.env.FUSION_CAPTURE_PATH)
+    await session.screenshot(`${outDir}/06-stats-final.png`)
+  } else if (scenario.scenario === 'settings') {
+    // E3-RF-02: the native plugins.bundle.config page is the only product entry
+    // that writes deployment defaults, and the preference it stores is durable.
+    const tasks = scenario.tasks
+    const phase = drivePhase
+    if (phase === '1') {
+      await waitForBody(session, body => body.includes(scenario.finalText), 'the settings baseline completion', 120_000)
+      await sleep(1200)
+      observations.panel = await readPanel(session)
+      observations.rows = await readRows(session)
+      await openPluginsPage(session)
+      await openFusionBundlePage(session)
+      observations.settings = await readSettings(session)
+      let modelOptions = observations.settings?.selects?.leadModel?.options?.map(option => option.value) ?? []
+      if (!modelOptions.includes(tasks.model)) {
+        // A form whose unconfigured provider renders no model list first needs
+        // the native provider choice; record that the model list was recovered
+        // this way instead of hiding it.
+        await setSettingSelect(session, 'leadProvider', tasks.provider)
+        await sleep(700)
+        observations.settingsAfterProviderReselect = await readSettings(session)
+        modelOptions = observations.settingsAfterProviderReselect?.selects?.leadModel?.options?.map(option => option.value) ?? []
+      }
+      if (modelOptions.includes(tasks.model)) {
+        await setSettingSelect(session, 'leadModel', tasks.model)
+        await sleep(700)
+      }
+      observations.settingsAfterModelChange = await readSettings(session)
+      observations.autoOpenStaged = await setAutoOpen(session, false)
+      observations.settingsDirty = await readSettings(session)
+      await clickSaveSettings(session)
+      observations.settingsAfterSave = await readSettings(session)
+      await session.screenshot(`${outDir}/07-settings-saved.png`)
+
+      // The saved document survives a real page reload.
+      await session.send('Page.reload', { ignoreCache: false })
+      await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+      await sleep(2500)
+      await openPluginsPage(session)
+      await openFusionBundlePage(session)
+      observations.settingsAfterReload = await readSettingsStable(session)
+
+      // A NEW Fusion Session freezes the new default for its first Lead request.
+      await openSessionRow(session, observations.panel?.lead ?? null)
+      await createNewSession(session)
+      const captureBeforeNew = readLineCount(process.env.FUSION_CAPTURE_PATH)
+      await submitPromptConfirmed(session, tasks.newTaskText)
+      await waitForBody(session, body => body.includes(tasks.newFinalText), 'the new Session completion', 120_000)
+      await sleep(1500)
+      observations.panelNew = await readPanel(session)
+      observations.captureNewSession = readCapture(process.env.FUSION_CAPTURE_PATH).slice(captureBeforeNew)
+      // The model menu is Session-only: no deployment-default entry renders here.
+      observations.menuNewSession = await openModelMenu(session)
+      await closeMenu(session)
+      await session.screenshot(`${outDir}/08-new-session.png`)
+
+      // The OLD Session keeps the configuration it froze when it was created.
+      await openSessionRow(session, observations.panel?.lead ?? null)
+      const captureBeforeOld = readLineCount(process.env.FUSION_CAPTURE_PATH)
+      await submitPromptConfirmed(session, tasks.oldTaskText)
+      await waitForBody(session, body => body.includes(tasks.oldFinalText), 'the old Session completion', 120_000)
+      await sleep(1500)
+      observations.panelOld = await readPanel(session)
+      observations.captureOldSession = readCapture(process.env.FUSION_CAPTURE_PATH).slice(captureBeforeOld)
+
+      // With the preference off, a later new Fusion Session with a delegation
+      // must not auto-open the Sidekick workbench.
+      await createNewSession(session)
+      await submitPromptConfirmed(session, tasks.autoOpenTaskText)
+      await waitFor(session, "(() => { const p = document.querySelector('[data-fusion-panel]'); return p !== null && (p.getAttribute('data-fusion-sidekick') || '') !== '' })()", 'the delegated Sidekick identity', 120_000)
+      await sleep(3500)
+      observations.autoOpen = {
+        paneCount: await session.evaluate("document.querySelectorAll('[data-fusion-sidekick-pane]').length"),
+        panel: await readPanel(session),
+      }
+      observations.panelFinal = observations.autoOpen.panel
+      observations.rowsFinal = await readRows(session)
+      observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
+      observations.capture = readCapture(process.env.FUSION_CAPTURE_PATH)
+      await session.screenshot(`${outDir}/09-auto-open-off.png`)
+    } else {
+      // Phase 2 runs after a real Host restart on the same profile.
+      await openPluginsPage(session)
+      await openFusionBundlePage(session)
+      observations.settingsAfterRestart = await readSettings(session)
+      await openSessionRow(session, null)
+      await createNewSession(session)
+      const captureBefore = readLineCount(process.env.FUSION_CAPTURE_PATH)
+      await submitPromptConfirmed(session, tasks.persistTaskText)
+      await waitForBody(session, body => body.includes(tasks.persistFinalText), 'the restarted new Session completion', 120_000)
+      await sleep(1500)
+      observations.panelPersist = await readPanel(session)
+      observations.capturePersistSession = readCapture(process.env.FUSION_CAPTURE_PATH).slice(captureBefore)
+      observations.panelFinal = observations.panelPersist
+      observations.rowsFinal = await readRows(session)
+      await session.screenshot(`${outDir}/10-after-restart.png`)
+    }
+  } else {
     observations.panelAtStart = await readPanel(session)
     await waitFor(session, "document.querySelector('[data-fusion-sidekick-pane]') !== null", 'the Sidekick pane', Number(process.env.M7_PANE_TIMEOUT_MS ?? 60_000))
-    await sleep(800)
+    // The pane mounts before its native conversation resource finishes loading;
+    // wait for the real delegated prompt and the read-only composer notice
+    // instead of a fixed sleep.
+    await waitFor(session, "(() => { const pane = document.querySelector('[data-fusion-sidekick-pane]'); return pane !== null && (pane.innerText || '').includes('Execute the delegated batch now') })()", 'the Sidekick pane conversation', Number(process.env.M7_PANE_TIMEOUT_MS ?? 60_000))
+    await waitFor(session, "document.querySelector('[data-fusion-sidekick-pane] [data-fusion-readonly]') !== null", 'the read-only composer notice', 30_000)
     observations.paneText = await session.evaluate("document.querySelector('[data-fusion-sidekick-pane]')?.innerText ?? ''")
     observations.readOnly = await session.evaluate("document.querySelector('[data-fusion-sidekick-pane] [data-fusion-readonly]')?.innerText ?? ''")
     observations.paneAddress = await session.evaluate("document.querySelector('[data-fusion-sidekick-pane]')?.getAttribute('data-fusion-pane-address') ?? null")

@@ -1,21 +1,25 @@
 /**
- * M7-E deployment model defaults (E1).
+ * M7-IRF deployment defaults and Session configuration snapshot (E1).
  *
- * Global defaults are deployment configuration: they survive a reopen, they are
- * separate from a Session's explicit override, and clearing the override never
- * deletes the default. Schema v10 adds the key/value table monotonically.
+ * Deployment defaults are the native plugin's own configuration: they are
+ * parsed from the loader config (including its live volatile references), never
+ * from a second durable copy. A Session's configuration is a per-Session
+ * durable row that survives a Host restart and is never rewritten by a later
+ * default change.
  *
  * @module tests/unit/m7-settings
  */
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { brandAs } from '../../packages/contracts/src/index.ts'
+import { deploymentDefaultsOf, autoOpenSidekickOf, readConfigValue } from '../../packages/host/src/route-config.ts'
 import { FusionDatabase } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
 import { FusionStore } from '../../packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts'
 import { FUSION_SCHEMA_VERSION } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
+import { FUSION_SERVICE_ENTRY_ID } from '../../packages/contracts/src/index.ts'
 
 const dirs: string[] = []
 const handles: FusionDatabase[] = []
@@ -43,20 +47,40 @@ afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
-describe('M7 deployment settings (E1)', () => {
-  it('persists global default routes across a reopen and keeps them separate from overrides', () => {
+describe('M7-IRF deployment defaults come from the native plugin configuration (E1)', () => {
+  it('reads complete, incomplete and volatile configured defaults', () => {
+    expect(deploymentDefaultsOf(undefined)).toEqual({})
+    expect(deploymentDefaultsOf({ lead: { provider: 'mock' } })).toEqual({})
+    expect(deploymentDefaultsOf({
+      lead: { provider: 'mock', model: 'mock-lead', reasoningEffort: 'high' },
+      sidekick: { provider: 'mock', model: 'mock-sidekick' },
+    })).toEqual({
+      lead: { provider: 'mock', model: 'mock-lead', reasoningEffort: 'high' },
+      sidekick: { provider: 'mock', model: 'mock-sidekick' },
+    })
+    // A live volatile reference reads the current committed value, which is what
+    // makes a native settings save visible without a second durable copy.
+    let current = 'mock-lead-before'
+    const live = { get: () => current }
+    const config = { lead: { provider: 'mock', model: live as never } }
+    expect(deploymentDefaultsOf(config).lead?.model).toBe('mock-lead-before')
+    current = 'mock-lead-after'
+    expect(deploymentDefaultsOf(config).lead?.model).toBe('mock-lead-after')
+    expect(readConfigValue(live as never)).toBe('mock-lead-after')
+  })
+
+  it('reads the auto-open preference with the documented default', () => {
+    expect(autoOpenSidekickOf(undefined)).toBe(true)
+    expect(autoOpenSidekickOf({ autoOpenSidekick: false })).toBe(false)
+    expect(autoOpenSidekickOf({ autoOpenSidekick: { get: () => false } as never })).toBe(false)
+  })
+
+  it('persists a Session configuration snapshot across a reopen', () => {
     const path = join(tempDir(), 'state.sqlite')
     const first = open(path)
     expect(first.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
     expect(FUSION_SCHEMA_VERSION).toBeGreaterThanOrEqual(10)
     const store = new FusionStore(first)
-    expect(store.getGlobalRoute('lead')).toBeUndefined()
-    store.setGlobalRoute('lead', { provider: 'mock', model: 'mock-lead-global', reasoningEffort: 'high' }, '2026-11-30T00:00:00.000Z')
-    store.setGlobalRoute('sidekick', { provider: 'mock', model: 'mock-sidekick-global' }, '2026-11-30T00:00:00.000Z')
-    expect(store.getGlobalRoute('lead')).toEqual({ provider: 'mock', model: 'mock-lead-global', reasoningEffort: 'high' })
-    expect(store.getGlobalRoute('sidekick')).toEqual({ provider: 'mock', model: 'mock-sidekick-global' })
-
-    // A per-Session override is a different durable record.
     const lead = brandAs<'LeadSessionId'>('lead-settings')
     store.transaction(lead, tx => {
       tx.insertCollaboration({
@@ -82,28 +106,24 @@ describe('M7 deployment settings (E1)', () => {
       })
     })
     store.transaction(lead, tx => {
-      tx.upsertRouteOverride({
-        leadSessionId: lead,
-        role: 'lead',
-        provider: 'mock',
-        model: 'mock-lead-session',
-        reasoningEffort: null,
-        updatedAt: '2026-11-30T00:00:00.000Z',
-      })
+      tx.upsertRouteOverride({ leadSessionId: lead, role: 'lead', provider: 'mock', model: 'frozen-lead', reasoningEffort: 'high', updatedAt: '2026-11-30T00:00:01.000Z' })
+      tx.upsertRouteOverride({ leadSessionId: lead, role: 'sidekick', provider: 'mock', model: 'frozen-sidekick', reasoningEffort: null, updatedAt: '2026-11-30T00:00:02.000Z' })
     })
-    expect(store.getRouteOverride(lead, 'lead')?.model).toBe('mock-lead-session')
-    handles.pop()!.close()
+    expect(store.getRouteOverride(lead, 'lead')).toMatchObject({ model: 'frozen-lead', reasoningEffort: 'high' })
+    first.close()
+    handles.pop()
 
-    // Reopen: both the default and the override survive; the schema is unchanged.
-    const second = open(path)
-    expect(second.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    const reopened = new FusionStore(second)
-    expect(reopened.getGlobalRoute('lead')).toEqual({ provider: 'mock', model: 'mock-lead-global', reasoningEffort: 'high' })
-    expect(reopened.getRouteOverride(lead, 'lead')?.model).toBe('mock-lead-session')
-    // Clearing the Session override never deletes the deployment default.
-    reopened.clearRouteOverrides(lead, 'lead')
-    expect(reopened.getRouteOverride(lead, 'lead')).toBeUndefined()
-    expect(reopened.getGlobalRoute('lead')?.model).toBe('mock-lead-global')
-    expect(reopened.getGlobalRoute('sidekick')?.model).toBe('mock-sidekick-global')
+    // A Host restart re-reads the same frozen configuration; it is not derived
+    // from the deployment defaults at read time.
+    const reopened = open(path)
+    const second = new FusionStore(reopened)
+    expect(second.getRouteOverride(lead, 'lead')).toMatchObject({ provider: 'mock', model: 'frozen-lead', reasoningEffort: 'high' })
+    expect(second.getRouteOverride(lead, 'sidekick')).toMatchObject({ model: 'frozen-sidekick', reasoningEffort: null })
+  })
+
+  it('mounts the settings namespace on the service entry the bundle patch declares', () => {
+    const patch = readFileSync(new URL('../../packages/bundle/cordis.patch.yml', import.meta.url), 'utf8')
+    expect(patch).toContain('id: ' + FUSION_SERVICE_ENTRY_ID)
+    expect(FUSION_SERVICE_ENTRY_ID).toBe('dsh-fusion-mode-service')
   })
 })

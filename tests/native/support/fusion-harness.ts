@@ -75,6 +75,13 @@ export interface FusionHarnessOptions {
   readonly sidekickPreset?: string | null
   /** Independent model routing of the two roles. */
   readonly routing?: FusionRoutingConfig
+  /** Deployment defaults the native plugin settings surface would hold. */
+  readonly defaults?: {
+    readonly lead?: { readonly provider?: string; readonly model?: string; readonly reasoningEffort?: string }
+    readonly sidekick?: { readonly provider?: string; readonly model?: string; readonly reasoningEffort?: string }
+  }
+  /** Deployment UI preferences the native plugin settings surface would hold. */
+  readonly ui?: { readonly autoOpenSidekick?: boolean }
   /** Optional answerer standing in for the composed native client answerer. */
   readonly approvalAnswerer?: (request: ApprovalRequest) => Promise<ApprovalOutcome> | ApprovalOutcome
   /** Ask the host to claim Sidekick approvals for the programmatic bridge instead. */
@@ -157,6 +164,8 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
     ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
     ...options.routing === undefined ? {} : { routing: options.routing },
+    ...options.defaults === undefined ? {} : { defaults: options.defaults },
+    ...options.ui === undefined ? {} : { ui: options.ui },
     ...options.fallback === undefined ? {} : { fallback: options.fallback },
     databasePath,
   })

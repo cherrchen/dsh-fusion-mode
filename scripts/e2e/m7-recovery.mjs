@@ -1,11 +1,14 @@
 /**
- * M7 GAP-04 Recovery Presenter E3: a real Host restart and a durable case.
+ * M7-IRF Recovery Presenter E3: a real Host restart and a durable case.
  *
  * Phase 1 leaves a real Sidekick approval pending and the Host process is
  * killed. Phase 2 is a NEW Host process on the same profile and database; the
- * real browser opens the existing Lead Session, sees the durable Recovery Case
- * in the Fusion-owned presenter, has a stale observed version refused, and
- * confirms the version it actually sees.
+ * real browser opens the existing Lead Session, reads the durable Recovery Case
+ * in the Fusion-owned presenter (which shows the state version the user
+ * observed and requires no manual input), confirms it, then reloads the page and
+ * finds the case still settled. Phase 3 is a second Host process that must
+ * observe the same durable result: no reopened case, no replayed decision and no
+ * model request.
  *
  * Evidence: `evidence/m7/recovery-web/`.
  *
@@ -69,7 +72,7 @@ function readDomain() {
       approvals: database.prepare('SELECT * FROM approvals').all(),
       activations: database.prepare('SELECT * FROM activation_intents').all(),
       recoveryCases: database.prepare('SELECT * FROM recovery_cases').all(),
-      sessions: database.prepare('SELECT * FROM sessions').all(),
+      commands: database.prepare('SELECT * FROM control_commands').all(),
     }
   } catch {
     return {
@@ -116,6 +119,10 @@ function runDriver(url, phase, scenarioPath, cdpPort, chromeDir) {
     })
     drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the recovery browser drive exited ' + String(code)))))
   })
+}
+
+function readJson(file) {
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
 }
 
 rmSync(HOME, { recursive: true, force: true })
@@ -185,16 +192,20 @@ check(installedPatch(HOME, PROFILE).includes('approvalBridge: hold'), 'the insta
 
 let first = null
 let second = null
+let third = null
 try {
   const cdp1 = await freePort()
   first = await startHost(overlayPath)
   await runDriver(first.url, '1', scenarioPath, cdp1, join(HOME, 'chrome-1')).catch((error) => {
     check(false, 'phase 1 opened the Fusion Session and exposed the pending approval', String(error && error.message).slice(0, 400))
   })
-  const phase1 = existsSync(join(EVIDENCE, 'phase1.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'phase1.json'), 'utf8')) : null
+  const phase1 = readJson(join(EVIDENCE, 'phase1.json'))
   check(phase1?.panel?.approvals === 1, 'phase 1 exposes a real pending approval before the restart', JSON.stringify(phase1?.panel))
   check(!existsSync(marker), 'the undecided governed operation wrote no marker', marker)
-  const captureAfterPhase1 = existsSync(capturePath) ? readFileSync(capturePath, 'utf8').trim().split('\n').filter(Boolean).length : 0
+  // The restarted phases open the exact Lead Session phase 1 created, by id.
+  const phaseOneLead = phase1?.panel?.lead
+  check(typeof phaseOneLead === 'string' && phaseOneLead.startsWith('session-'), 'phase 1 recorded the real Lead Session identity', String(phaseOneLead))
+  writeFileSync(scenarioPath, JSON.stringify({ taskText: TASK_TEXT, markerPath: marker, finalText: '', leadSessionId: phaseOneLead }, null, 2))
 
   first.host.kill('SIGTERM')
   await sleep(3000)
@@ -203,40 +214,72 @@ try {
   await runDriver(second.url, '2', scenarioPath, cdp2, join(HOME, 'chrome-2')).catch((error) => {
     check(false, 'phase 2 settled the durable Recovery Case through the Fusion presenter', String(error && error.message).slice(0, 400))
   })
-  const phase2 = existsSync(join(EVIDENCE, 'phase2.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'phase2.json'), 'utf8')) : null
-  check(phase2 !== null, 'phase 2 recorded the Recovery presenter observations', JSON.stringify(phase2))
-  check(typeof phase2?.before?.recovery === 'string' && phase2.before.recovery.startsWith('recovery-'), 'the durable Case appeared in the real UI', String(phase2?.before?.recovery))
-  check(phase2?.before?.versionInput === true, 'the presenter asks the user for the observed state version', String(phase2?.before?.versionInput))
-  check(phase2?.stale?.recovery === phase2?.before?.recovery, 'a stale version leaves the Case open', JSON.stringify(phase2?.stale))
-  check(phase2?.stale?.message !== null && /stale|reload/u.test(String(phase2?.stale?.message)), 'the stale version was refused with an explicit reason', String(phase2?.stale?.message).slice(0, 160))
+  const phase2 = readJson(join(EVIDENCE, 'phase2.json'))
+  const before = phase2?.before ?? null
+  check(phase2 !== null, 'phase 2 recorded the Recovery presenter observations', JSON.stringify(phase2 === null ? null : { observed: phase2.observed }))
+  check(typeof before?.recovery === 'string' && before.recovery.startsWith('recovery-'), 'the durable Case appeared in the real UI', String(before?.recovery))
+  check(before?.manualVersionInput === false && before?.recoveryInputs === 0, 'the Recovery panel has no manual state-version input', JSON.stringify({ manualVersionInput: before?.manualVersionInput, inputs: before?.recoveryInputs }))
+  check(typeof before?.recoveryObserved === 'string' && before.recoveryObserved.length > 0 && Number(before.recoveryObserved) === Number(before?.stateVersion), 'the Recovery panel shows the state version the user observed', JSON.stringify({ observed: before?.recoveryObserved, stateVersion: before?.stateVersion }))
+  check(/状态版本|state version/iu.test(String(before?.recoveryObservedLabel ?? '')) && String(before?.recoveryObservedLabel ?? '').includes(String(before?.recoveryObserved ?? '')), 'the observed version is labelled for the user', String(before?.recoveryObservedLabel ?? '').slice(0, 160))
+  check(before?.recoveryStale === 'false', 'the freshly observed Case is not stale', String(before?.recoveryStale))
+  check(before?.confirm?.disabled === false, 'the observed Case offers an enabled confirmation', JSON.stringify(before?.confirm))
+  check(before?.refresh === null, 'no refresh action is offered while the observation is current', JSON.stringify(before?.refresh))
   check(phase2?.after?.recovery === null, 'the confirmed Case leaves the presenter', String(phase2?.after?.recovery))
   check(phase2?.after?.phase === 'lead-active', 'the confirmed domain returns to a legal Lead generation', String(phase2?.after?.phase))
   check(phase2?.after?.message !== null && /recovery confirmed/u.test(String(phase2?.after?.message)), 'the user sees the confirmation result', String(phase2?.after?.message).slice(0, 200))
+  check(phase2?.afterReload?.recovery === null, 'a page refresh keeps the settled Case settled', String(phase2?.afterReload?.recovery))
+  check(phase2?.afterReload?.phase === 'lead-active', 'the reloaded projection stays at a legal Lead generation', String(phase2?.afterReload?.phase))
+  check(phase2?.capture?.beforeDecision === phase2?.capture?.afterDecision, 'the recovery decision issued no model request', String(phase2?.capture?.beforeDecision) + ' -> ' + String(phase2?.capture?.afterDecision))
+  const captureBeforeReload = phase2?.capture?.beforeReload
+  check(captureBeforeReload === phase2?.capture?.afterReload, 'the page refresh issued no model request', String(captureBeforeReload) + ' -> ' + String(phase2?.capture?.afterReload))
+
+  second.host.kill('SIGTERM')
+  await sleep(3000)
+  const cdp3 = await freePort()
+  third = await startHost(overlayPath)
+  await runDriver(third.url, '3', scenarioPath, cdp3, join(HOME, 'chrome-3')).catch((error) => {
+    check(false, 'phase 3 reopened the session after a second Host restart', String(error && error.message).slice(0, 400))
+  })
+  const phase3 = readJson(join(EVIDENCE, 'phase3.json'))
+  check(phase3 !== null && phase3.panel !== null, 'phase 3 rebuilt the Lead projection after the second restart', JSON.stringify(phase3?.panel))
+  check(phase3?.recoveryVisible === false && phase3?.panel?.recovery === null, 'the settled Case stays settled after the Host restart', JSON.stringify({ visible: phase3?.recoveryVisible, recovery: phase3?.panel?.recovery }))
+  check(phase3?.panel?.phase === 'lead-active', 'the restarted client stays at a legal Lead generation', String(phase3?.panel?.phase))
+  check((phase3?.capture ?? 0) === (phase2?.capture?.afterReload ?? -1), 'the second restart and the settled Case issued no model request', String(phase2?.capture?.afterReload) + ' -> ' + String(phase3?.capture))
 
   const domain = readDomain()
   const collaboration = domain?.collaboration?.[0]
   const recovery = domain?.recoveryCases?.[0]
   check(recovery !== undefined && String(recovery.state) === 'confirmed', 'the durable Recovery Case is confirmed', JSON.stringify(domain?.recoveryCases?.map(row => row.state)))
+  // The Host accepts only the exact aggregate version the user observed: the
+  // confirmation is one durable write from that version, so the freshly observed
+  // projection is observed + 1. A stale or fabricated version would have been
+  // refused instead.
+  check(Number(phase2?.after?.stateVersion) === Number(before?.recoveryObserved) + 1, 'the confirmation advanced exactly the observed aggregate version', JSON.stringify({ observed: before?.recoveryObserved, after: phase2?.after?.stateVersion }))
+  check(collaboration !== undefined && Number(collaboration.state_version) >= Number(before?.recoveryObserved) + 1, 'the durable aggregate advanced from the observed version', JSON.stringify({ observed: before?.recoveryObserved, durable: collaboration?.state_version }))
+  check(recovery !== undefined && recovery.confirmation_command_id !== null && recovery.confirmation_command_id !== undefined, 'the durable Case records the trusted command that confirmed it', String(recovery?.confirmation_command_id))
   check(collaboration !== undefined && String(collaboration.convergence) === 'uncertain', 'unknown native work stays honestly uncertain after the confirmation', String(collaboration?.convergence))
   check(domain?.approvals?.every(row => ['uncertain', 'cancelled'].includes(String(row.state))), 'the old approval is never replayed as decidable', JSON.stringify(domain?.approvals?.map(row => row.state)))
   check(domain?.activations?.every(row => String(row.state) === 'uncertain' || String(row.state) === 'completed'), 'no crashed activation was replayed', JSON.stringify(domain?.activations?.map(row => row.state)))
+  check(domain?.recoveryCases?.length === 1, 'no second Recovery Case was opened after the restart', JSON.stringify(domain?.recoveryCases?.map(row => row.case_id)))
+  check(domain?.commands?.length === 1 && domain.commands[0]?.kind === 'recover', 'the recovery path created exactly one control command, the real user decision', JSON.stringify(domain?.commands?.map(row => ({ kind: row.kind, state: row.state }))))
   check(!existsSync(marker), 'recovery performed no native operation', marker)
-  const captureAfterPhase2 = existsSync(capturePath) ? readFileSync(capturePath, 'utf8').trim().split('\n').filter(Boolean).length : 0
-  check(captureAfterPhase2 === captureAfterPhase1, 'the restarted client and the recovery decision issued no model request', String(captureAfterPhase1) + ' -> ' + String(captureAfterPhase2))
+
   writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({
     checks: checksRun,
     failures,
     phase1,
     phase2,
+    phase3,
     packed: tarballSummary(packed),
     installed: installed.real,
     database: findFusionDatabase(HOME, PROFILE),
-    domain: { recoveryCases: domain?.recoveryCases, approvals: domain?.approvals, activations: domain?.activations, collaboration: domain?.collaboration },
+    domain: { recoveryCases: domain?.recoveryCases, approvals: domain?.approvals, activations: domain?.activations, collaboration: domain?.collaboration, commands: domain?.commands },
   }, null, 2) + '\n')
 } finally {
-  try { writeFileSync(logPath, (first?.log() ?? '') + '\n--- restarted ---\n' + (second?.log() ?? '')) } catch { /* best effort */ }
+  try { writeFileSync(logPath, (first?.log() ?? '') + '\n--- restarted ---\n' + (second?.log() ?? '') + '\n--- restarted again ---\n' + (third?.log() ?? '')) } catch { /* best effort */ }
   first?.host.kill('SIGTERM')
   second?.host.kill('SIGTERM')
+  third?.host.kill('SIGTERM')
   await sleep(1000)
   if (existsSync(logPath)) cpSync(logPath, join(EVIDENCE, 'web.log'))
 }

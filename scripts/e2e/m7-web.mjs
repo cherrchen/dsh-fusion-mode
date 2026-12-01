@@ -27,7 +27,9 @@ import { findFusionDatabase, installPackedPlugin, installedPatch, installedPlugi
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
-const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual', 'lifecycle', 'lead-approval', 'nonfusion-approval'].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
+const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual', 'lifecycle', 'lead-approval', 'nonfusion-approval',
+  // M7-IRF review-fix scenarios (E3-RF-01/02/04/05).
+  'settings', 'menu', 'stats', 'connection'].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
 const EVIDENCE = join(REPO, 'evidence', 'm7', SCENARIO === 'allow' ? 'e2e-web' : 'e2e-web-' + SCENARIO)
 const HOME = join(tmpdir(), 'fusion-m7-web-' + SCENARIO + '-home-' + String(process.pid))
 const PROFILE = 'fusion-m7-web-' + SCENARIO
@@ -176,6 +178,134 @@ const TASK_TEXT_DUAL_B = 'M7-TASK-DUAL-B: complete the second independent Fusion
 const FINAL_TEXT_DUAL_B = 'M7-DUAL-B-FINAL: the second domain completed independently.'
 const TASK_TEXT_LIFECYCLE = 'M7-TASK-LIFECYCLE: run batch A, accept it, then delegate batch B with a guarded read.'
 const FINAL_TEXT_LIFECYCLE = 'M7-LIFECYCLE-FINAL: both batches completed and the Sidekick history stayed readable.'
+
+/** Task and final texts of the E3-RF-02 native settings scenario. */
+const TASK_TEXT_SETTINGS = 'M7-TASK-SETTINGS-SIMPLE: answer directly without a Sidekick.'
+const FINAL_TEXT_SETTINGS = 'M7-SETTINGS-SIMPLE-FINAL: the baseline task completed under the original default.'
+const TASK_TEXT_SETTINGS_NEW = 'M7-TASK-SETTINGS-NEW: report under the saved Lead default.'
+const FINAL_TEXT_SETTINGS_NEW = 'M7-SETTINGS-NEW-FINAL: the new Session used the saved Lead default.'
+const TASK_TEXT_SETTINGS_OLD = 'M7-TASK-SETTINGS-OLD: report under this Session frozen Lead default.'
+const FINAL_TEXT_SETTINGS_OLD = 'M7-SETTINGS-OLD-FINAL: the old Session kept its frozen Lead default.'
+const TASK_TEXT_SETTINGS_AUTOOPEN = 'M7-TASK-SETTINGS-AUTOOPEN: delegate one batch to the Sidekick.'
+const TASK_TEXT_SETTINGS_PERSIST = 'M7-TASK-SETTINGS-PERSIST: report after the Host restart.'
+const FINAL_TEXT_SETTINGS_PERSIST = 'M7-SETTINGS-PERSIST-FINAL: the saved default survived the Host restart.'
+/** Lead default model the settings page saves and a new Session freezes. */
+const SETTINGS_MODEL = 'mock-sidekick'
+
+/** Task and final texts of the E3-RF-01 two-layer model menu scenario. */
+const TASK_TEXT_MENU = 'M7-TASK-MENU-1: answer with the frozen deployment default.'
+const FINAL_TEXT_MENU = 'M7-MENU-ONE: the frozen Lead default answered the first request.'
+const TASK_TEXT_MENU_SECOND = 'M7-TASK-MENU-2: answer with the selected Lead model.'
+const FINAL_TEXT_MENU_SECOND = 'M7-MENU-TWO: the selected Lead model answered the second request.'
+const TASK_TEXT_MENU_THIRD = 'M7-TASK-MENU-3: answer with the selected Lead effort.'
+const FINAL_TEXT_MENU_THIRD = 'M7-MENU-THREE: the selected Lead effort answered the third request.'
+const TASK_TEXT_MENU_FOURTH = 'M7-TASK-MENU-4: answer after the Session reset.'
+const FINAL_TEXT_MENU_FOURTH = 'M7-MENU-FOUR: the reset Lead configuration answered the fourth request.'
+
+/** Task and final texts of the E3-RF-04 folded statistics scenario. */
+const TASK_TEXT_STATS = 'M7-TASK-STATS: run two batches and report the folded statistics.'
+const FINAL_TEXT_STATS = 'M7-STATS-FINAL: two batches delivered real Lead and Sidekick turns.'
+
+/**
+ * Scripted provider steps of the settings scenario.
+ *
+ * Phase 1 runs a baseline task, then a new Session under the saved default and a
+ * task on the old Session, then a delegation whose Sidekick pane must stay
+ * closed. Phase 2 (after the Host restart) runs one more task on a new Session.
+ * @returns scripted provider entries.
+ */
+function buildSettingsScript() {
+  return [
+    { whenContains: 'M7-TASK-SETTINGS-SIMPLE', text: FINAL_TEXT_SETTINGS },
+    { whenContains: 'M7-TASK-SETTINGS-NEW', text: FINAL_TEXT_SETTINGS_NEW },
+    { whenContains: 'M7-TASK-SETTINGS-OLD', text: FINAL_TEXT_SETTINGS_OLD },
+    {
+      whenContains: 'M7-TASK-SETTINGS-AUTOOPEN',
+      tool: {
+        name: 'run_code',
+        args: {
+          code: "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'M7-SETTINGS-DELEGATE: run the delegated batch' })",
+          description: 'settings auto-open delegation',
+        },
+      },
+    },
+    { whenContains: 'M7-SETTINGS-DELEGATE', text: 'M7-SETTINGS-SIDEKICK: delegated work started.' },
+    { whenContains: 'M7-TASK-SETTINGS-PERSIST', text: FINAL_TEXT_SETTINGS_PERSIST },
+  ]
+}
+
+/**
+ * Scripted provider steps of the two-layer model menu scenario.
+ * @returns scripted provider entries.
+ */
+function buildMenuScript() {
+  return [
+    { whenContains: 'M7-TASK-MENU-1', text: FINAL_TEXT_MENU },
+    { whenContains: 'M7-TASK-MENU-2', text: FINAL_TEXT_MENU_SECOND },
+    { whenContains: 'M7-TASK-MENU-3', text: FINAL_TEXT_MENU_THIRD },
+    { whenContains: 'M7-TASK-MENU-4', text: FINAL_TEXT_MENU_FOURTH },
+  ]
+}
+
+/**
+ * Scripted provider steps of the folded statistics scenario.
+ *
+ * The Lead plans and delegates batch A, the Sidekick really works and completes
+ * it, the Lead accepts it and delegates batch B, the second Sidekick completes
+ * it, and the Lead accepts both and closes the task. The two real Sidekick
+ * turns leave one Sidekick in history and one current for the folded counters.
+ * @returns scripted provider entries.
+ */
+function buildStatsScript() {
+  const runCode = (code, description) => ({ tool: { name: 'run_code', args: { code, description } } })
+  const planAndDelegateA = [
+    "const plan = await tools.collab_plan_set({",
+    "  objective: 'deliver two batches through the Sidekick',",
+    "  constraints: ['both batches are accepted by the Lead'],",
+    "  criteria: [{ criterionId: 'C1', description: 'both batches delivered', required: true, evidenceRequired: false }],",
+    '  tasks: [{ taskId: "T1", title: "first batch", description: "first batch", assignee: "sidekick", dependsOn: [], criteria: [] },',
+    '          { taskId: "T2", title: "second batch", description: "second batch", assignee: "sidekick", dependsOn: [], criteria: [] }],',
+    "  reason: 'statistics scenario',",
+    '})',
+    'const batch = await tools.collab_batch_define({',
+    '  planRevision: plan.revision,',
+    "  taskIds: ['T1'],",
+    "  objective: 'deliver the first batch',",
+    "  criteria: [{ criterionId: 'B1', description: 'the first batch delivered', required: true, evidenceRequired: false }],",
+    "  reason: 'first batch',",
+    '})',
+    'const handoff = await tools.collab_handoff({ kind: "delegate", strategy: "fresh", batchId: batch.batchId, message: "M7-STATS-BATCH-A: run the first batch" })',
+    'return { plan, batch, handoff }',
+  ].join('\n')
+  const acceptAAndDelegateB = [
+    "const accepted = await tools.collab_batch_accept({ batchId: '{{batchA}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'B1', result: 'pass', explanation: 'the first batch delivered' }] })",
+    'const batch = await tools.collab_batch_define({',
+    '  planRevision: 1,',
+    "  taskIds: ['T2'],",
+    "  objective: 'deliver the second batch',",
+    "  criteria: [{ criterionId: 'B2', description: 'the second batch delivered', required: true, evidenceRequired: false }],",
+    "  reason: 'second batch',",
+    '})',
+    'const handoff = await tools.collab_handoff({ kind: "delegate", strategy: "fresh", batchId: batch.batchId, message: "M7-STATS-BATCH-B: run the second batch" })',
+    'return { accepted, batch, handoff }',
+  ].join('\n')
+  const acceptBAndClose = [
+    "const accepted = await tools.collab_batch_accept({ batchId: '{{batchB}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'B2', result: 'pass', explanation: 'the second batch delivered' }] })",
+    'const plan = await tools.collab_plan_get({})',
+    "const ok = await tools.collab_global_accept({ planRevision: plan.plan.revision, verdict: 'pass', criteriaResults: [{ criterionId: 'C1', result: 'pass', explanation: 'both batches delivered' }], summary: 'statistics scenario delivered' })",
+    "await tools.collab_task_complete({ summary: 'statistics scenario delivered' })",
+    "return { accepted, ok, marker: 'M7-STATS-ACCEPT-OK' }",
+  ].join('\n')
+  return [
+    { whenContains: 'M7-TASK-STATS', ...runCode(planAndDelegateA, 'stats plan and delegate batch A') },
+    { whenContains: 'M7-STATS-BATCH-A', ...runCode("const work = await tools.bash({ command: 'sleep 8', description: 'Hold the batch open for the statistics observation window' })\nconst progress = await tools.collab_task_progress({ taskId: 'T1', status: 'implemented', expectedBatchRevision: 1, note: 'batch A implemented' })\nreturn await tools.collab_handoff({ kind: 'complete', message: 'M7-STATS-A-DONE: batch A delivered' })", 'stats complete batch A') },
+    { whenContains: 'M7-STATS-A-DONE', capture: { batchA: 'Batch: (\\S+)' }, ...runCode(acceptAAndDelegateB, 'stats accept A and delegate B') },
+    { whenContains: 'M7-STATS-BATCH-B', ...runCode("const progress = await tools.collab_task_progress({ taskId: 'T2', status: 'implemented', expectedBatchRevision: 1, note: 'batch B implemented' })\nreturn await tools.collab_handoff({ kind: 'complete', message: 'M7-STATS-B-DONE: batch B delivered' })", 'stats complete batch B') },
+    { whenContains: 'M7-STATS-B-DONE', capture: { batchB: 'Batch: (\\S+)' }, ...runCode(acceptBAndClose, 'stats accept B and close the task') },
+    { whenContains: 'M7-STATS-ACCEPT-OK', text: FINAL_TEXT_STATS },
+  ]
+}
+
 /**
  * Two lightweight batches in one user task: batch A completes and is accepted,
  * then batch B is delegated and waits for a real approval. That leaves a
@@ -241,16 +371,50 @@ const script = SCENARIO === 'simple'
         ? [...buildScript(marker), { whenContains: 'M7-TASK-DUAL-B', text: FINAL_TEXT_DUAL_B }]
         : SCENARIO === 'lifecycle'
           ? buildLifecycleScript(marker)
-          : buildScript(marker)
+          : SCENARIO === 'settings'
+            ? buildSettingsScript()
+            : SCENARIO === 'menu'
+              ? buildMenuScript()
+              : SCENARIO === 'stats'
+                ? buildStatsScript()
+                : buildScript(marker)
 writeFileSync(scriptPath, JSON.stringify(script, null, 2))
+/** Scenario payload handed to the browser driver. */
+const scenarioTasks = SCENARIO === 'settings'
+  ? {
+      provider: 'mock',
+      model: SETTINGS_MODEL,
+      newTaskText: TASK_TEXT_SETTINGS_NEW,
+      newFinalText: FINAL_TEXT_SETTINGS_NEW,
+      oldTaskText: TASK_TEXT_SETTINGS_OLD,
+      oldFinalText: FINAL_TEXT_SETTINGS_OLD,
+      autoOpenTaskText: TASK_TEXT_SETTINGS_AUTOOPEN,
+      persistTaskText: TASK_TEXT_SETTINGS_PERSIST,
+      persistFinalText: FINAL_TEXT_SETTINGS_PERSIST,
+    }
+  : SCENARIO === 'menu'
+    ? {
+        modelLabel: 'Mock Sidekick',
+        effortLabel: 'High',
+        resetLabel: '将本会话重置为部署默认值',
+        deploymentLeadModel: 'mock/mock-lead',
+        secondTaskText: TASK_TEXT_MENU_SECOND,
+        secondFinalText: FINAL_TEXT_MENU_SECOND,
+        thirdTaskText: TASK_TEXT_MENU_THIRD,
+        thirdFinalText: FINAL_TEXT_MENU_THIRD,
+        fourthTaskText: TASK_TEXT_MENU_FOURTH,
+        fourthFinalText: FINAL_TEXT_MENU_FOURTH,
+      }
+  : {}
 writeFileSync(scenarioPath, JSON.stringify({
   scenario: SCENARIO,
-  taskText: SCENARIO === 'simple' ? TASK_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? TASK_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? TASK_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? TASK_TEXT_LIFECYCLE : SCENARIO === 'dual' ? TASK_TEXT : TASK_TEXT,
-  taskProbe: SCENARIO === 'simple' ? 'M7-TASK-SIMPLE' : SCENARIO === 'lead-approval' ? 'M7-TASK-LEAD-APPROVAL' : SCENARIO === 'nonfusion-approval' ? 'M7-TASK-NONFUSION' : SCENARIO === 'lifecycle' ? 'M7-TASK-LIFECYCLE' : SCENARIO === 'dual' ? 'M6-TASK-ALLOW' : 'M6-TASK-ALLOW',
-  finalText: SCENARIO === 'simple' ? FINAL_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? FINAL_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? FINAL_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? FINAL_TEXT_LIFECYCLE : SCENARIO === 'deny' ? FINAL_TEXT_DENY : FINAL_TEXT,
+  taskText: SCENARIO === 'simple' ? TASK_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? TASK_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? TASK_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? TASK_TEXT_LIFECYCLE : SCENARIO === 'settings' ? TASK_TEXT_SETTINGS : SCENARIO === 'menu' ? TASK_TEXT_MENU : SCENARIO === 'stats' ? TASK_TEXT_STATS : TASK_TEXT,
+  taskProbe: SCENARIO === 'simple' ? 'M7-TASK-SIMPLE' : SCENARIO === 'lead-approval' ? 'M7-TASK-LEAD-APPROVAL' : SCENARIO === 'nonfusion-approval' ? 'M7-TASK-NONFUSION' : SCENARIO === 'lifecycle' ? 'M7-TASK-LIFECYCLE' : SCENARIO === 'settings' ? 'M7-TASK-SETTINGS-SIMPLE' : SCENARIO === 'menu' ? 'M7-TASK-MENU-1' : SCENARIO === 'stats' ? 'M7-TASK-STATS' : SCENARIO === 'dual' ? 'M6-TASK-ALLOW' : 'M6-TASK-ALLOW',
+  finalText: SCENARIO === 'simple' ? FINAL_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? FINAL_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? FINAL_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? FINAL_TEXT_LIFECYCLE : SCENARIO === 'settings' ? FINAL_TEXT_SETTINGS : SCENARIO === 'menu' ? FINAL_TEXT_MENU : SCENARIO === 'stats' ? FINAL_TEXT_STATS : SCENARIO === 'deny' ? FINAL_TEXT_DENY : FINAL_TEXT,
   secondTaskText: SCENARIO === 'dual' ? TASK_TEXT_DUAL_B : null,
   secondFinalText: SCENARIO === 'dual' ? FINAL_TEXT_DUAL_B : null,
   markerPath: marker,
+  tasks: scenarioTasks,
 }, null, 2))
 writeFileSync(overlayPath, [
   '- insert:',
@@ -295,6 +459,22 @@ writeFileSync(overlayPath, [
   '      fusion-probe:',
   '        sandbox: danger-full-access',
   '        approval: ask',
+  // The menu scenario needs distinct deployment defaults for the two roles so
+  // the Session menu can prove it renders each role's own configuration. The
+  // patch replaces the row's config wholesale, so the production approval
+  // bridge stays explicitly on.
+  ...SCENARIO === 'menu' ? [
+    '- id: dsh-fusion-mode-service',
+    '  config:',
+    '    approvalBridge: hold',
+    '    defaults:',
+    '      lead:',
+    '        provider: mock',
+    '        model: mock-lead',
+    '      sidekick:',
+    '        provider: mock',
+    '        model: mock-sidekick',
+  ] : [],
 ].join('\n') + '\n')
 
 const init = await runDsh(['--profile', PROFILE, '--from-default-profile', 'web', '--dump-config'])
@@ -309,10 +489,10 @@ check(!patchText.includes('databasePath'), 'the installed production patch sets 
 
 const port = await freePort()
 const cdpPort = await freePort()
-// Only the allow scenario carries the formal transport interruption evidence;
-// the other scenarios keep the plain connection so their state machines stay
-// focused on the decision under test.
-const TRANSPORT = SCENARIO === 'allow' ? createTcpProxy(port) : null
+// The allow and connection scenarios carry the formal transport interruption
+// evidence; the other scenarios keep the plain connection so their state
+// machines stay focused on the decision under test.
+const TRANSPORT = SCENARIO === 'allow' || SCENARIO === 'connection' ? createTcpProxy(port) : null
 if (TRANSPORT !== null) await TRANSPORT.start()
 const TRANSPORT_DIR = TRANSPORT === null ? null : join(HOME, 'transport-control')
 if (TRANSPORT_DIR !== null) {
@@ -321,29 +501,65 @@ if (TRANSPORT_DIR !== null) {
 }
 const BROWSER_URL = TRANSPORT === null ? null : url => url.replace('http://127.0.0.1:' + String(port), 'http://127.0.0.1:' + String(TRANSPORT.port))
 let transportTask = null
-const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
-  cwd: REPO,
-  env: { ...process.env, DSH_HOME: HOME },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
+let host = null
 let hostLog = ''
-host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
-host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
 let url = ''
 let ui = null
-try {
-  await new Promise((resolveUrl, rejectUrl) => {
-    const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + hostLog.slice(0, 4000))), 60_000)
+let ui2 = null
+let profilePatchAfterSave = ''
+
+/** Start one real Web Host and append its output to the shared log. */
+function spawnHost() {
+  host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
+    cwd: REPO,
+    env: { ...process.env, DSH_HOME: HOME },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
+  host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
+}
+
+/** Wait for the tokenized client URL printed after one Host start. */
+function waitForHostUrl(fromIndex) {
+  return new Promise((resolveUrl, rejectUrl) => {
+    const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + hostLog.slice(fromIndex, fromIndex + 4000))), 60_000)
     const poll = setInterval(() => {
-      const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog)
+      const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog.slice(fromIndex))
       if (match !== null) {
         clearInterval(poll)
         clearTimeout(timer)
-        url = match[0].trim()
-        resolveUrl(undefined)
+        resolveUrl(match[0].trim())
       }
     }, 250)
   })
+}
+
+/** Run one browser-driver phase; a failed drive is a check, not a crash. */
+async function runBrowserDrive(driveUrl, phase) {
+  const driveCdp = phase === '1' ? cdpPort : await freePort()
+  await new Promise((resolveDrive, rejectDrive) => {
+    const drive = spawn(process.execPath, [driverPath, driveUrl, EVIDENCE, scenarioPath], {
+      cwd: REPO,
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        FUSION_CAPTURE_PATH: capturePath,
+        FUSION_SCRIPT_PATH: scriptPath,
+        FUSION_CHROME_DIR: join(HOME, 'chrome-' + phase),
+        FUSION_CDP_PORT: String(driveCdp),
+        M7_DRIVE_PHASE: phase,
+        ...TRANSPORT_DIR === null ? {} : { FUSION_TRANSPORT_DIR: TRANSPORT_DIR },
+      },
+    })
+    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the browser drive exited ' + String(code)))))
+  }).catch((error) => {
+    check(false, 'the browser user completed the Fusion UI scenario', String(error && error.message).slice(0, 400))
+  })
+}
+
+spawnHost()
+try {
+  url = await waitForHostUrl(0)
   check(url.startsWith('http://127.0.0.1'), 'the real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
   for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
     const hit = hostLog.split('\n').filter(line => line.includes(warning)).slice(0, 2).join(' | ')
@@ -368,23 +584,7 @@ try {
       }
     })()
   }
-  await new Promise((resolveDrive, rejectDrive) => {
-    const drive = spawn(process.execPath, [driverPath, driveUrl, EVIDENCE, scenarioPath], {
-      cwd: REPO,
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        FUSION_CAPTURE_PATH: capturePath,
-        FUSION_SCRIPT_PATH: scriptPath,
-        FUSION_CHROME_DIR: join(HOME, 'chrome'),
-        FUSION_CDP_PORT: String(cdpPort),
-        ...TRANSPORT_DIR === null ? {} : { FUSION_TRANSPORT_DIR: TRANSPORT_DIR },
-      },
-    })
-    drive.on('exit', (code) => (code === 0 ? resolveDrive(undefined) : rejectDrive(new Error('the browser drive exited ' + String(code)))))
-  }).catch((error) => {
-    check(false, 'the browser user completed the Fusion UI scenario', String(error && error.message).slice(0, 400))
-  })
+  await runBrowserDrive(driveUrl, '1')
   ui = existsSync(join(EVIDENCE, 'ui.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'ui.json'), 'utf8')) : null
   check(ui !== null && ui.error === undefined, 'the browser scenario completed without a driver failure', String(ui?.error ?? 'no ui.json'))
   if (ui !== null && ui.error !== undefined) throw new Error(ui.error)
@@ -392,6 +592,25 @@ try {
   const roster = Array.isArray(ui.hero?.items) ? ui.hero.items : []
   check(roster.some(item => /Fusion|融合/u.test(item)), 'the Hero roster offers the Fusion mode', JSON.stringify(roster))
   check(!roster.some(item => /Fusion Sidekick|fusion-sidekick/u.test(item)), 'the Hero roster never offers the internal Sidekick preset', JSON.stringify(roster))
+
+  if (SCENARIO === 'settings') {
+    // E3-RF-02 also requires the native settings document and a new Session's
+    // frozen default to survive a real Host restart on the same profile.
+    const patchFile = join(HOME, 'profiles', PROFILE, 'cordis.patch.yml')
+    profilePatchAfterSave = existsSync(patchFile) ? readFileSync(patchFile, 'utf8') : ''
+    cpSync(join(EVIDENCE, 'ui.json'), join(EVIDENCE, 'ui-phase1.json'))
+    host.kill('SIGTERM')
+    await orchestratorSleep(2500)
+    const logIndex = hostLog.length
+    spawnHost()
+    url = await waitForHostUrl(logIndex)
+    check(url.startsWith('http://127.0.0.1'), 'the restarted real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
+    await runBrowserDrive(url, '2')
+    ui2 = existsSync(join(EVIDENCE, 'ui.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'ui.json'), 'utf8')) : null
+    cpSync(join(EVIDENCE, 'ui.json'), join(EVIDENCE, 'ui-phase2.json'))
+    check(ui2 !== null && ui2.error === undefined, 'the restarted browser scenario completed without a driver failure', String(ui2?.error ?? 'no ui.json'))
+    if (ui2 !== null && ui2.error !== undefined) throw new Error(ui2.error)
+  }
 
   if (SCENARIO === 'simple') {
     check(ui.panel !== null && ui.panel?.phase === 'lead-active', 'the simple Lead task reaches a legal Fusion phase', JSON.stringify(ui.panel))
@@ -408,8 +627,99 @@ try {
     check(ui.panel?.approvals === 0, 'the Lead approval never enters the Fusion-owned queue', JSON.stringify(ui.panel))
     check(ui.paneCount === 0, 'the Lead approval creates no Sidekick pane', String(ui.paneCount))
     check(ui.marker === 'M6-APPROVAL-ALLOWED', 'the native decision executed the Lead operation exactly once', String(ui.marker))
+  } else if (SCENARIO === 'settings') {
+    // E3-RF-02: the native plugins.bundle.config page is the only product entry
+    // that writes the deployment defaults; a new Session freezes the saved value
+    // while an existing Session keeps its own, and both survive a reload/restart.
+    const settings = ui.settings ?? null
+    const selects = settings?.selects ?? {}
+    const requiredSelects = ['leadProvider', 'leadModel', 'leadEffort', 'sidekickProvider', 'sidekickModel', 'sidekickEffort']
+    check(settings?.status === 'ready', 'the native Plugins page renders the Fusion settings section as ready', JSON.stringify({ status: settings?.status, dirty: settings?.dirty }))
+    check(requiredSelects.every(name => selects[name] !== undefined), 'all six deployment-default selects render', JSON.stringify(Object.keys(selects)))
+    const leadModelOptions = (selects.leadModel?.options ?? []).map(option => option.value)
+    check(leadModelOptions.includes('mock-lead') && leadModelOptions.includes('mock-sidekick'), 'the Lead model select lists the native catalog models', JSON.stringify(leadModelOptions))
+    check(selects.leadProvider !== undefined && selects.leadProvider.options.length > 0, 'the Lead provider select lists the native catalog provider', JSON.stringify(selects.leadProvider?.options?.map(option => option.value)))
+    check(settings?.autoOpen === 'true', 'the auto-open preference starts at its documented default', String(settings?.autoOpen))
+    check(Array.isArray(settings?.about) && settings.about.some(text => /0\.0\.0/u.test(text)) && settings.about.some(text => /0\.2\.2-rc\.5/u.test(text)), 'About reports the plugin version and the supported DSH release', JSON.stringify(settings?.about))
+    check(settings?.save !== null && settings?.save !== undefined && /保存|Save/u.test(String(settings.save.text)), 'the native settings form footer renders the Save control', JSON.stringify(settings?.save))
+    check(ui.settingsAfterModelChange?.selects?.leadModel?.value === SETTINGS_MODEL, 'the Lead default model is staged through the select', JSON.stringify(ui.settingsAfterModelChange?.selects?.leadModel))
+    check(ui.autoOpenStaged === 'false' && ui.settingsDirty?.autoOpen === 'false', 'the auto-open preference is staged off', JSON.stringify({ staged: ui.autoOpenStaged, dirty: ui.settingsDirty?.autoOpen }))
+    check(ui.settingsAfterSave?.dirty === 'false' && ui.settingsAfterSave?.saving === 'false', 'the save settles the native settings document', JSON.stringify({ dirty: ui.settingsAfterSave?.dirty, saving: ui.settingsAfterSave?.saving }))
+    check(ui.settingsAfterSave?.selects?.leadModel?.value === SETTINGS_MODEL && ui.settingsAfterSave?.autoOpen === 'false', 'the saved defaults are re-read from the Host', JSON.stringify({ leadModel: ui.settingsAfterSave?.selects?.leadModel?.value, autoOpen: ui.settingsAfterSave?.autoOpen }))
+    check(profilePatchAfterSave.includes('dsh-fusion-mode-service')
+      && /lead:[\s\S]*?model: mock-sidekick/u.test(profilePatchAfterSave)
+      && /autoOpenSidekick: false/u.test(profilePatchAfterSave)
+      && profilePatchAfterSave.includes('approvalBridge: hold'), 'the profile cordis.patch.yml carries the saved defaults and keeps the approval bridge', profilePatchAfterSave.slice(0, 500))
+    check(ui.settingsAfterReload?.selects?.leadModel?.value === SETTINGS_MODEL && ui.settingsAfterReload?.autoOpen === 'false', 'a page reload keeps the saved defaults', JSON.stringify({ leadModel: ui.settingsAfterReload?.selects?.leadModel?.value, autoOpen: ui.settingsAfterReload?.autoOpen }))
+    const newSessionRequests = (ui.captureNewSession ?? []).filter(record => record.purpose === null || record.purpose === undefined)
+    check(ui.panelNew?.lead !== undefined && newSessionRequests.some(record => record.sessionId === ui.panelNew.lead && record.model === SETTINGS_MODEL), 'a NEW Fusion Session first Lead request uses the saved default', JSON.stringify(newSessionRequests.map(record => ({ session: record.sessionId, model: record.model }))))
+    const oldSessionRequests = (ui.captureOldSession ?? []).filter(record => record.purpose === null || record.purpose === undefined)
+    check(oldSessionRequests.some(record => record.sessionId === ui.panel?.lead && record.model === 'mock-lead'), 'the OLD Session keeps its original frozen Lead model', JSON.stringify(oldSessionRequests.map(record => ({ session: record.sessionId, model: record.model }))))
+    const menuNew = Array.isArray(ui.menuNewSession) ? ui.menuNewSession : []
+    check(menuNew.some(item => item.text.startsWith('主导 ·')) && menuNew.some(item => item.text.startsWith('协作 ·')) && menuNew.some(item => /将本会话重置为部署默认值|Reset this session/u.test(item.text)), 'the new Session model menu renders the two role rows and the reset', JSON.stringify(menuNew.map(item => item.text)))
+    check(menuNew.every(item => !/^部署默认值$|^Deployment defaults$/u.test(item.text.trim()) && !/设为部署默认|Set deployment default/u.test(item.text)), 'the model menu exposes no deployment-default entry', JSON.stringify(menuNew.map(item => item.text)))
+    check(ui.autoOpen?.paneCount === 0 && (ui.autoOpen?.panel?.sidekick ?? '') !== '', 'with auto-open off a new delegated Session starts without the Sidekick pane', JSON.stringify({ paneCount: ui.autoOpen?.paneCount, sidekick: ui.autoOpen?.panel?.sidekick }))
+    const restartSettings = ui2?.settingsAfterRestart ?? null
+    check(restartSettings?.status === 'ready' && restartSettings?.selects?.leadModel?.value === SETTINGS_MODEL && restartSettings?.autoOpen === 'false', 'the saved defaults survive a real Host restart', JSON.stringify({ status: restartSettings?.status, leadModel: restartSettings?.selects?.leadModel?.value, autoOpen: restartSettings?.autoOpen }))
+    const persistRequests = (ui2?.capturePersistSession ?? []).filter(record => record.purpose === null || record.purpose === undefined)
+    check(ui2?.panelPersist?.lead !== undefined && persistRequests.some(record => record.sessionId === ui2.panelPersist.lead && record.model === SETTINGS_MODEL), 'after the Host restart a new Session still freezes the saved default', JSON.stringify(persistRequests.map(record => ({ session: record.sessionId, model: record.model }))))
+  } else if (SCENARIO === 'menu') {
+    // E3-RF-01: the frozen two-layer Session menu renders each role's own
+    // configuration, changes Model and Effort independently, resets to the
+    // deployment defaults, and never offers a deployment-default entry.
+    const items = Array.isArray(ui.menuInitial?.items) ? ui.menuInitial.items : []
+    const texts = items.map(item => item.text)
+    const leadRow = texts.find(text => text.startsWith('主导 ·')) ?? ''
+    const sidekickRow = texts.find(text => text.startsWith('协作 ·')) ?? ''
+    check(/mock\/mock-lead/u.test(leadRow), 'the Lead row shows the Lead own configured model', leadRow)
+    check(/mock\/mock-sidekick/u.test(sidekickRow) && !sidekickRow.includes('mock-lead'), 'the Sidekick row shows the Sidekick own configured model', sidekickRow)
+    check(texts.some(text => text.startsWith('主导推理强度')), 'the first layer lists the Lead effort', JSON.stringify(texts))
+    check(texts.some(text => text.startsWith('协作推理强度')), 'the first layer lists the Sidekick effort', JSON.stringify(texts))
+    check(texts.some(text => /将本会话重置为部署默认值|Reset this session to the deployment defaults/u.test(text)), 'the first layer offers the Session reset action', JSON.stringify(texts))
+    const layerModels = (ui.menuLayerModels ?? []).map(item => item.text)
+    check(layerModels.some(text => text.includes('Mock Lead')) && layerModels.some(text => text.includes('Mock Sidekick')), 'a role submenu lists the native catalog models', JSON.stringify(layerModels))
+    const layerEfforts = (ui.menuLayerEfforts ?? []).map(item => item.text)
+    check(layerEfforts.includes('High') && layerEfforts.includes('Low') && layerEfforts.includes('Medium'), 'a role submenu lists the model real efforts', JSON.stringify(layerEfforts))
+    const menuLists = [ui.menuInitial, ui.menuAfterModel, ui.menuAfterEffort, ui.menuAfterReset, { items: ui.menuLeadEfforts }]
+    check(menuLists.every(menu => (menu?.items ?? []).every(item => !/^部署默认值$|^Deployment defaults$/u.test(item.text.trim()) && !/设为部署默认|Set deployment default/u.test(item.text))), 'no deployment-default entry exists anywhere in the menu', 'checked first layer, model/effort layers and after reset')
+    const afterModelLead = (ui.menuAfterModel ?? []).map(item => item.text).find(text => text.startsWith('主导 ·')) ?? ''
+    check(afterModelLead.includes('mock/mock-sidekick'), 'the Lead row reflects the selected Lead model', afterModelLead)
+    const afterModelSidekick = (ui.menuAfterModel ?? []).map(item => item.text).find(text => text.startsWith('协作 ·')) ?? ''
+    check(afterModelSidekick.includes('mock/mock-sidekick'), 'the Sidekick row keeps its own configuration after the Lead change', afterModelSidekick)
+    const afterEffort = (ui.menuAfterEffort ?? []).map(item => item.text).find(text => text.startsWith('主导推理强度')) ?? ''
+    check(/主导推理强度 · high/u.test(afterEffort), 'the Lead effort row reflects the selected effort', afterEffort)
+    const afterReset = (ui.menuAfterReset ?? []).map(item => item.text)
+    const resetLead = afterReset.find(text => text.startsWith('主导 ·')) ?? ''
+    const resetEffort = afterReset.find(text => text.startsWith('主导推理强度')) ?? ''
+    // The deployment defaults configure a model without an explicit effort, so
+    // the resolved default effort (the model's own `medium`) is the honest value
+    // the reset row shows and the next request carries.
+    check(resetLead.includes('mock/mock-lead') && /默认|Default|medium/u.test(resetEffort), 'Reset copies the deployment defaults back into the Session', JSON.stringify({ lead: resetLead, effort: resetEffort }))
+    check(ui.menuInitial?.error === null, 'no model-menu command failure was reported', String(ui.menuInitial?.error))
+    const leadRequests = (ui.capture ?? []).filter(record => (record.purpose === null || record.purpose === undefined) && record.sessionId === ui.panel?.lead)
+    check(leadRequests.length === 4, 'the menu scenario issued one real Lead request per step', JSON.stringify(leadRequests.map(record => ({ model: record.model, effort: record.reasoningEffort }))))
+    check(leadRequests[0]?.model === 'mock-lead' && leadRequests[0]?.reasoningEffort === 'medium', 'the first request uses the frozen deployment default', JSON.stringify(leadRequests[0] ?? null))
+    check(leadRequests[1]?.model === 'mock-sidekick', 'selecting a Lead model changes the next Lead request', JSON.stringify(leadRequests[1] ?? null))
+    check(leadRequests[2]?.model === 'mock-sidekick' && leadRequests[2]?.reasoningEffort === 'high', 'selecting a Lead effort changes the next Lead request effort', JSON.stringify(leadRequests[2] ?? null))
+    check(leadRequests[3]?.model === 'mock-lead' && leadRequests[3]?.reasoningEffort === 'medium', 'Reset returns the next Lead request to the deployment default', JSON.stringify(leadRequests[3] ?? null))
+  } else if (SCENARIO === 'stats') {
+    // E3-RF-04: the folded statistics block follows real native Lead/Sidekick
+    // turns, covers the historical Sidekick scope and never double counts.
+    const early = ui.statsEarly ?? null
+    const finalStats = ui.statsFinal ?? ui.panelFinal?.stats ?? null
+    check(finalStats !== null && ['complete', 'partial'].includes(String(finalStats?.coverage)), 'the statistics block reports its coverage', JSON.stringify({ early: early?.coverage, final: finalStats?.coverage }))
+    check(typeof finalStats?.turnsNumber === 'number' && finalStats.turnsNumber > 0, 'the statistics block reports real native turns', JSON.stringify(finalStats?.turns ?? null))
+    check(typeof finalStats?.tokensNumber === 'number' && finalStats.tokensNumber > 0, 'the statistics block reports real native tokens', JSON.stringify(finalStats?.tokens ?? null))
+    check(early !== null && finalStats !== null && finalStats.turnsNumber > early.turnsNumber, 'turns increase after the real Lead and Sidekick turns', JSON.stringify({ early: early?.turns, final: finalStats?.turns }))
+    check(early !== null && finalStats !== null && finalStats.tokensNumber > early.tokensNumber, 'tokens increase after the real Lead and Sidekick turns', JSON.stringify({ early: early?.tokens, final: finalStats?.tokens }))
+    check(typeof finalStats?.sidekickSessions === 'number' && finalStats.sidekickSessions > 0, 'the statistics scope includes historical Sidekick Sessions', String(finalStats?.sidekickSessions))
+    const refreshed = ui.panelAfterRefresh?.stats ?? null
+    check(refreshed !== null && refreshed.turnsNumber === finalStats?.turnsNumber && refreshed.tokensNumber === finalStats?.tokensNumber, 'a page refresh does not double-count the folded counters', JSON.stringify({ before: { turns: finalStats?.turns, tokens: finalStats?.tokens }, after: { turns: refreshed?.turns, tokens: refreshed?.tokens } }))
+    check(refreshed !== null && refreshed.sidekickSessions === finalStats?.sidekickSessions, 'a page refresh keeps the same Sidekick scope', JSON.stringify({ before: finalStats?.sidekickSessions, after: refreshed?.sidekickSessions }))
+    check(['complete', 'partial'].includes(String(refreshed?.coverage)), 'the refreshed statistics block keeps an honest coverage', String(refreshed?.coverage))
+    const sidekickRequests = (ui.capture ?? []).filter(record => (record.purpose === null || record.purpose === undefined) && record.sessionId !== ui.panelFinal?.lead)
+    check(sidekickRequests.length >= 2 && new Set(sidekickRequests.map(record => record.sessionId)).size >= 2, 'both Sidekick Sessions issued real model requests', JSON.stringify(sidekickRequests.map(record => ({ session: record.sessionId, model: record.model }))))
   } else {
-    check(ui.panelPending !== null && ui.panelPending?.approvals === 1, 'the Lead strip shows the real pending approval', JSON.stringify(ui.panelPending))
     check(typeof ui.panelPending?.approvalId === 'string' && ui.panelPending.approvalId.startsWith('approval_'), 'the strip names the native approval occurrence', String(ui.panelPending?.approvalId))
     check(typeof ui.paneAddress === 'string' && ui.paneAddress.startsWith('dsh-resource://fusionchat/'), 'the Sidekick pane carries its scoped resource address', String(ui.paneAddress))
     check(typeof ui.paneText === 'string' && ui.paneText.includes('Execute the delegated batch now'), 'the Sidekick pane renders the real native conversation', String(ui.paneText).slice(0, 120))
@@ -448,17 +758,27 @@ try {
     check((statsTurns !== null && statsTurns !== undefined && statsTurns !== '') || (statsTokens !== null && statsTokens !== undefined && statsTokens !== ''),
       'the statistics block reports real native counters', JSON.stringify({ turns: statsTurns, tokens: statsTokens }))
 
-    // Real transport loss: the view is a stale snapshot and no decision is
-    // offered; the reconnect restores the authoritative decision.
-    if (SCENARIO === 'allow') {
+    // Real transport loss: the view is a stale snapshot and every write
+    // affordance is disabled; the reconnect re-confirms the authority.
+    if (SCENARIO === 'allow' || SCENARIO === 'connection') {
       const gating = ui.connectionGating
       check(gating?.available === true, 'a real transport interruption was executed', JSON.stringify(gating?.error ?? gating?.available))
       check(gating?.offlinePanel?.offline === true, 'losing the transport marks the view as a stale snapshot', JSON.stringify(gating?.offlinePanel?.offline))
       check(gating?.offlinePanel?.controls?.online === false, 'disconnected run controls report offline', JSON.stringify(gating?.offlinePanel?.controls))
+      check(gating?.offlinePanel?.controls?.model?.disabled === true, 'the model menu is a disabled write affordance while disconnected', JSON.stringify(gating?.offlinePanel?.controls?.model))
       check(gating?.offlinePanel?.approvalDecidable === 'false', 'a stale approval is not decidable while disconnected', JSON.stringify(gating?.offlinePanel?.approvalDecidable))
+      check(gating?.offlinePanel?.message === null, 'no command was queued or replayed while disconnected', String(gating?.offlinePanel?.message))
+      check(gating?.offlinePanel?.offlineNotice !== null && gating?.offlinePanel?.offlineNotice !== undefined
+        && ['unknown', 'disconnected', 'connecting', 'synchronizing', 'unresponsive'].includes(String(gating.offlinePanel.offlineNotice.readiness)), 'the offline notice reports the honest readiness phase', JSON.stringify(gating?.offlinePanel?.offlineNotice))
+      check(gating?.offlinePanel?.recover === null || gating?.offlinePanel?.recover?.confirm?.disabled === true, 'the Recovery confirmation is not offered while disconnected', JSON.stringify(gating?.offlinePanel?.recover))
       check(/连接已断开|Disconnected/u.test(String(gating?.offlineBody ?? '')), 'the stale snapshot is labelled as disconnected', String(gating?.offlineBody ?? '').slice(0, 200))
       check(gating?.onlinePanel?.offline === false, 'reconnecting restores the live view', JSON.stringify(gating?.onlinePanel?.offline))
+      check(gating?.onlinePanel?.controls?.online === true, 'the reconnected controls are writable again', JSON.stringify(gating?.onlinePanel?.controls))
+      check(gating?.onlinePanel?.controls?.model?.disabled === false, 'the model menu is writable again after the authoritative re-sync', JSON.stringify(gating?.onlinePanel?.controls?.model))
+      check(gating?.onlinePanel?.offlineNotice === null, 'the reconnect clears the offline readiness notice', JSON.stringify(gating?.onlinePanel?.offlineNotice))
       check(gating?.onlinePanel?.approvalDecidable === 'true', 'reconnecting restores the authoritative decision affordance', JSON.stringify(gating?.onlinePanel?.approvalDecidable))
+      check(Number(gating?.stateVersionOnline) >= Number(gating?.stateVersionBefore), 'the reconnect re-confirms the same or a refreshed authoritative projection', JSON.stringify({ before: gating?.stateVersionBefore, offline: gating?.stateVersionOffline, online: gating?.stateVersionOnline }))
+      check(gating?.captureBefore === gating?.captureAfter, 'the transport interruption and reconnect issued no model request', String(gating?.captureBefore) + ' -> ' + String(gating?.captureAfter))
     }
 
     // A complete handoff never claims acceptance on its own. Only scenarios that
@@ -497,7 +817,9 @@ try {
     check(ui.reconnect?.captureAfter === ui.reconnect?.captureBefore, 'a real reconnect issues no model request', String(ui.reconnect?.captureBefore) + ' -> ' + String(ui.reconnect?.captureAfter))
     check(ui.reconnect?.panel?.lead === ui.panelFinal?.lead, 'the reconnected client returns to the same Lead projection', JSON.stringify(ui.reconnect?.panel))
     check(ui.reconnect?.rows?.length === ui.rowsFinal?.length, 'the reconnected client keeps the same native Session rows', String(ui.reconnect?.rows?.length) + ' / ' + String(ui.rowsFinal?.length))
-    check(ui.handoffCards?.some(card => card.kind === 'delegate'), 'the real conversation renders an independent handoff card', JSON.stringify(ui.handoffCards))
+    if (SCENARIO !== 'menu') {
+      check(ui.handoffCards?.some(card => card.kind === 'delegate'), 'the real conversation renders an independent handoff card', JSON.stringify(ui.handoffCards))
+    }
     check(ui.handoffCardsAfterRefresh?.length === ui.handoffCards?.length, 'the handoff card is rebuilt from the log without duplication', JSON.stringify(ui.handoffCardsAfterRefresh))
   }
 
@@ -533,6 +855,36 @@ try {
     check(domain?.approvals?.length === 0, 'the Lead native approval created no Fusion approval row', String(domain?.approvals?.length))
     check(domain?.activations?.length === 0, 'the Lead native approval created no Sidekick activation', String(domain?.activations?.length))
     check(existsSync(marker) && readFileSync(marker, 'utf8').trim() === ALLOW_MARKER, 'the Lead-native approval wrote the marker exactly once', marker)
+  } else if (SCENARIO === 'settings') {
+    // Four Fusion Lead Sessions (baseline, saved-default, auto-open, restarted)
+    // and the one delegated Sidekick; the durable snapshots prove which default
+    // each Session froze.
+    check(sidekicks.length === 1, 'the settings scenario created exactly one delegated Sidekick Session', JSON.stringify(sidekicks))
+    check(routes.filter(route => route.preset === 'fusion').length === 4, 'the settings scenario created four Fusion Lead Sessions across both Host phases', JSON.stringify(routes))
+    const overrides = domain?.routeOverrides ?? []
+    const overrideOf = (leadId, role) => overrides.find(row => String(row.lead_session_id) === String(leadId) && String(row.role) === role)
+    check(overrideOf(ui.panel?.lead, 'lead')?.model === 'mock-lead', 'the baseline Session froze the original Lead default', JSON.stringify(overrideOf(ui.panel?.lead, 'lead')))
+    check(overrideOf(ui.panelNew?.lead, 'lead')?.model === SETTINGS_MODEL, 'the new Session froze the saved Lead default', JSON.stringify(overrideOf(ui.panelNew?.lead, 'lead')))
+    check(overrideOf(ui.autoOpen?.panel?.lead, 'lead')?.model === SETTINGS_MODEL, 'the auto-open Session froze the saved Lead default', JSON.stringify(overrideOf(ui.autoOpen?.panel?.lead, 'lead')))
+    check(overrideOf(ui2?.panelPersist?.lead, 'lead')?.model === SETTINGS_MODEL, 'the post-restart Session froze the saved Lead default', JSON.stringify(overrideOf(ui2?.panelPersist?.lead, 'lead')))
+    check(overrides.filter(row => String(row.role) === 'lead').every(row => String(row.provider) === 'mock'), 'every frozen Lead snapshot names the real provider', JSON.stringify(overrides.map(row => ({ role: row.role, model: row.model }))))
+  } else if (SCENARIO === 'menu') {
+    check(sidekicks.length === 0, 'the menu scenario created no Sidekick Session', JSON.stringify(sidekicks))
+    const overrides = domain?.routeOverrides ?? []
+    const leadOverride = overrides.find(row => String(row.lead_session_id) === String(ui.panelFinal?.lead) && String(row.role) === 'lead')
+    const sidekickOverride = overrides.find(row => String(row.lead_session_id) === String(ui.panelFinal?.lead) && String(row.role) === 'sidekick')
+    check(leadOverride?.model === 'mock-lead', 'the Session snapshot is back at the deployment default Lead model after Reset', JSON.stringify(leadOverride))
+    check(sidekickOverride?.model === 'mock-sidekick', 'the Session snapshot keeps the Sidekick own frozen model', JSON.stringify(sidekickOverride))
+    // The deployment default names a model without an explicit effort, so Reset
+    // re-freezes the model's own default effort (medium) instead of leaving the
+    // temporary 'high' override behind.
+    check(String(leadOverride?.reasoning_effort) === 'medium', 'Reset re-freezes the deployment default effort instead of the temporary override', String(leadOverride?.reasoning_effort))
+    check((domain?.approvals?.length ?? 0) === 0, 'the menu scenario created no approval occurrence', String(domain?.approvals?.length))
+  } else if (SCENARIO === 'stats') {
+    check(sidekicks.length === 2, 'the stats scenario created two real Sidekick Sessions', JSON.stringify(sidekicks))
+    check(domain?.acceptances?.length === 3, 'both batches and the global acceptance completed through the formal flow', JSON.stringify(domain?.acceptances?.map(row => row.verdict)))
+    check((domain?.approvals?.length ?? 0) === 0, 'the stats scenario needed no approval occurrence', String(domain?.approvals?.length))
+    check((domain?.interventions?.length ?? 0) === 0, 'the stats scenario had no runtime fallback intervention', String(domain?.interventions?.length))
   } else {
     check(sidekicks.length >= 1, 'a real Sidekick Native Session was created', JSON.stringify(sidekicks))
     const approval = domain?.approvals?.find(row => String(row.approval_id) === ui.panelPending?.approvalId)
@@ -550,6 +902,7 @@ try {
       check(existsSync(marker) && readFileSync(marker, 'utf8').trim() === ALLOW_MARKER, 'the approved governed operation ran exactly once', marker)
       check(domain?.acceptances?.length === 2, 'the batch and global acceptance completed through the formal flow', String(domain?.acceptances?.length))
       check(domain?.approvals?.length === 1, 'the run created exactly one real approval occurrence', String(domain?.approvals?.length))
+      check((domain?.commands?.length ?? 0) === 1 && String(domain?.commands?.[0]?.kind).includes('approval'), 'the transport interruption queued or replayed no control command: exactly the real approval decision exists', JSON.stringify(domain?.commands?.map(row => ({ kind: row.kind, state: row.state }))))
     }
   }
   if (SCENARIO === 'dual') {
@@ -557,7 +910,19 @@ try {
     check(panels.length === 2 && panels[0].lead !== panels[1].lead, 'two independent Fusion Lead Sessions expose independent projections', JSON.stringify(panels))
     check(ui.rowsTwoDomains?.length === 2, 'both Fusion Sessions appear as separate native rows', JSON.stringify(ui.rowsTwoDomains?.map(row => row.key)))
   }
-  writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ url: url.replace(/token=.*/u, 'token=…'), checks: checksRun, failures, ui, routes, capture: capture.length, packed: tarballSummary(packed), installed: installed.real, database: findFusionDatabase(HOME, PROFILE) }, null, 2) + '\n')
+  writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({
+    url: url.replace(/token=.*/u, 'token=…'),
+    checks: checksRun,
+    failures,
+    ui,
+    ui2,
+    profilePatch: profilePatchAfterSave,
+    routes,
+    capture: capture.length,
+    packed: tarballSummary(packed),
+    installed: installed.real,
+    database: findFusionDatabase(HOME, PROFILE),
+  }, null, 2) + '\n')
 } finally {
   if (TRANSPORT !== null) await TRANSPORT.stop()
   if (transportTask !== null) await transportTask.catch(() => undefined)

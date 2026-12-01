@@ -1,12 +1,12 @@
 /**
- * M7-E deployment model defaults and Session overrides (E2).
+ * M7-IRF Session model configuration (E2).
  *
- * The global default is a deployment setting: a newly created Fusion Session
- * inherits it, an existing Session keeps its own configuration, a Session
- * override wins over the default, and resetting the override returns the
- * Session to the current default. Sidekick activation routing follows the same
- * precedence. The assertions read the real assembled requests the native loop
- * sent to the scripted provider.
+ * The deployment defaults live in the native plugin configuration and are
+ * frozen into a Fusion Lead Session when it is created: the Lead uses them, a
+ * new Sidekick inherits the frozen Sidekick configuration, a later default
+ * change never reaches the Session, and Reset copies the current defaults into
+ * the Session's own durable configuration. The assertions read the real
+ * assembled requests the native loop sent to the scripted provider.
  *
  * @module tests/native/m7-model-defaults
  */
@@ -20,79 +20,96 @@ function runCode(code: string, id: string): ReturnType<typeof toolCallResponse> 
   return toolCallResponse(id, 'run_code', { code, description: 'model defaults fixture' })
 }
 
-describe('M7-E deployment model defaults (E2)', () => {
-  it('applies a new default only to new Sessions and honours Session overrides and reset', async () => {
+const DELEGATE = "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'do the sidekick task' })"
+
+describe('M7-IRF Session model configuration (E2)', () => {
+  it('freezes the deployment defaults when the Lead Session is created', async () => {
     const harness = await mountFusionHarness({
       script: [
-        textResponse('lead A turn one'),
-        textResponse('lead A turn two'),
-        textResponse('lead B turn one'),
-        textResponse('lead B override'),
-        textResponse('lead B after reset'),
-      ],
-      sidekickPreset: null,
-    })
-    try {
-      const leadA = await harness.createLead('lead-defaults-a')
-      ask(leadA, 'first task')
-      await until(() => harness.adapter.requests.length === 1, 'lead A first request', 30_000)
-      expect(harness.adapter.requests[0]!.model).toBe('mock-lead')
-
-      // The global default is written through the same trusted command path.
-      const setDefault = await harness.service.runControlCommand(leadA, { action: 'default-route', args: ['lead', 'mock', 'mock-lead-2'] }, 'cmd-default-lead')
-      expect(setDefault.ok).toBe(true)
-
-      // An existing Session is never rewritten by a later default change.
-      ask(leadA, 'second task')
-      await until(() => harness.adapter.requests.length === 2, 'lead A second request', 30_000)
-      expect(harness.adapter.requests[1]!.model).toBe('mock-lead')
-
-      // A Session created after the change inherits it on its first request.
-      const leadB = await harness.createLead('lead-defaults-b')
-      ask(leadB, 'new session task')
-      await until(() => harness.adapter.requests.length === 3, 'lead B first request', 30_000)
-      expect(harness.adapter.requests[2]!.model).toBe('mock-lead-2')
-
-      // A per-Session override wins over the deployment default.
-      const setOverride = await harness.service.runControlCommand(leadB, { action: 'route', args: ['lead', 'mock', 'mock-lead-3'] }, 'cmd-route-lead')
-      expect(setOverride.ok).toBe(true)
-      ask(leadB, 'override task')
-      await until(() => harness.adapter.requests.length === 4, 'lead B override request', 30_000)
-      expect(harness.adapter.requests[3]!.model).toBe('mock-lead-3')
-
-      // Reset drops the override and returns to the current deployment default.
-      const reset = await harness.service.runControlCommand(leadB, { action: 'route-reset', args: ['lead'] }, 'cmd-reset-lead')
-      expect(reset.ok).toBe(true)
-      ask(leadB, 'after reset task')
-      await until(() => harness.adapter.requests.length === 5, 'lead B reset request', 30_000)
-      expect(harness.adapter.requests[4]!.model).toBe('mock-lead-2')
-    } finally {
-      await harness.dispose()
-    }
-  })
-
-  it('applies the Sidekick deployment default to a new activation', async () => {
-    const DELEGATE = "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'do the sidekick task' })"
-    const harness = await mountFusionHarness({
-      script: [
-        textResponse('lead before delegation'),
+        textResponse('lead first'),
         runCode(DELEGATE, 'call-delegate'),
         textResponse('sidekick finished'),
         textResponse('lead finished'),
       ],
       sidekickPreset: null,
-      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick-configured' } },
+      defaults: {
+        lead: { provider: 'mock', model: 'mock-lead-default' },
+        sidekick: { provider: 'mock', model: 'mock-sidekick-default' },
+      },
     })
     try {
-      const lead = await harness.createLead('lead-defaults-sidekick')
-      ask(lead, 'prepare')
-      await until(() => harness.adapter.requests.length === 1, 'lead preparation request', 30_000)
-      const setDefault = await harness.service.runControlCommand(lead, { action: 'default-route', args: ['sidekick', 'mock', 'mock-sidekick-default'] }, 'cmd-default-sidekick')
-      expect(setDefault.ok).toBe(true)
+      const lead = await harness.createLead('lead-frozen-defaults')
+      ask(lead, 'first task')
+      await until(() => harness.adapter.requests.length === 1, 'lead first request', 30_000)
+      expect(harness.adapter.requests[0]!.model).toBe('mock-lead-default')
+
+      // A new Sidekick activation inherits the frozen Sidekick configuration of
+      // the Session, not the current deployment default read at batch time.
       ask(lead, 'delegate now')
       await until(() => harness.adapter.requests.some(request => String(request.model).startsWith('mock-sidekick')), 'sidekick request', 30_000)
       const sidekickRequest = harness.adapter.requests.find(request => String(request.model).startsWith('mock-sidekick'))!
       expect(sidekickRequest.model).toBe('mock-sidekick-default')
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  it('applies a Session route change to the next request and Reset copies the frozen default again', async () => {
+    const harness = await mountFusionHarness({
+      script: [
+        textResponse('lead one'),
+        textResponse('lead two'),
+        textResponse('lead three'),
+      ],
+      sidekickPreset: null,
+      defaults: { lead: { provider: 'mock', model: 'mock-lead-default' } },
+    })
+    try {
+      const lead = await harness.createLead('lead-session-route')
+      ask(lead, 'first')
+      await until(() => harness.adapter.requests.length === 1, 'lead first request', 30_000)
+      expect(harness.adapter.requests[0]!.model).toBe('mock-lead-default')
+
+      const changed = await harness.service.runControlCommand(lead, { action: 'route', args: ['lead', 'mock', 'mock-lead-session'] }, 'cmd-route-lead')
+      expect(changed.ok).toBe(true)
+      expect(changed.text).toContain('configuration saved')
+      ask(lead, 'second')
+      await until(() => harness.adapter.requests.length === 2, 'lead second request', 30_000)
+      expect(harness.adapter.requests[1]!.model).toBe('mock-lead-session')
+
+      // Reset is a copy of the current deployment defaults into the Session; it
+      // is not a deletion that would let the Session follow later changes.
+      const reset = await harness.service.runControlCommand(lead, { action: 'route-reset', args: ['lead'] }, 'cmd-reset-lead')
+      expect(reset.ok).toBe(true)
+      ask(lead, 'third')
+      await until(() => harness.adapter.requests.length === 3, 'lead third request', 30_000)
+      expect(harness.adapter.requests[2]!.model).toBe('mock-lead-default')
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  it('lets a Session Sidekick route win over the frozen deployment default', async () => {
+    const harness = await mountFusionHarness({
+      script: [
+        textResponse('lead prepare'),
+        runCode(DELEGATE, 'call-delegate'),
+        textResponse('sidekick finished'),
+        textResponse('lead finished'),
+      ],
+      sidekickPreset: null,
+      defaults: { sidekick: { provider: 'mock', model: 'mock-sidekick-default' } },
+    })
+    try {
+      const lead = await harness.createLead('lead-sidekick-route')
+      ask(lead, 'prepare')
+      await until(() => harness.adapter.requests.length === 1, 'lead preparation request', 30_000)
+      const changed = await harness.service.runControlCommand(lead, { action: 'route', args: ['sidekick', 'mock', 'mock-sidekick-session'] }, 'cmd-route-sidekick')
+      expect(changed.ok).toBe(true)
+      ask(lead, 'delegate now')
+      await until(() => harness.adapter.requests.some(request => String(request.model).startsWith('mock-sidekick')), 'sidekick request', 30_000)
+      const sidekickRequest = harness.adapter.requests.find(request => String(request.model).startsWith('mock-sidekick'))!
+      expect(sidekickRequest.model).toBe('mock-sidekick-session')
     } finally {
       await harness.dispose()
     }
