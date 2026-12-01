@@ -25,6 +25,7 @@
 import { randomUUID } from 'node:crypto'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
 import type { Agent, AgentHandle, SessionStartSource } from '@deepseek-ai/dsh-agent'
 import type { SessionId, TurnEndReason } from '@deepseek-ai/dsh-session'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
@@ -33,6 +34,15 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type { SubagentActivationSpec, SubagentRunEndInfo } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+// Type-only: the mounted projection, query and cache services this plugin
+// reads to fold historical Sidekick statistics without loading those Sessions.
+import type {} from '@deepseek-ai/dsh-session-query'
+import type {} from '@deepseek-ai/dsh-session-projection-cache'
+import type {} from '@deepseek-ai/dsh-session-stats'
+import type {} from '@deepseek-ai/dsh-token-meter'
+// Type-only: the native workspace archive contract and its activity families.
+import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
+import type {} from '@deepseek-ai/dsh-workspace'
 import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import {
   FUSION_MODE_ID,
@@ -42,6 +52,7 @@ import {
   FUSION_RUNTIME_NUDGE_SECTION_ORDER,
   assertRoutingConfig,
   brandAs,
+  isCompleteRoute,
   type ActivationId,
   type ApprovalDecisionInput,
   type ApprovalRequestMetadata,
@@ -75,6 +86,8 @@ import {
   type FusionModeView,
   type FusionPlanSummary,
   type FusionSidekickEntry,
+  type FusionStatsAggregate,
+  type FusionStatsTotals,
   type FusionRole,
   type FusionRoleView,
   type FusionRoutingConfig,
@@ -94,7 +107,16 @@ import {
   type ToolEvidenceSearchInput,
   type ToolEvidenceSearchOutput,
 } from '@dsh-fusion-mode/contracts'
+import { fusionArchiveActivityOf } from './archive-admission.ts'
 import { FusionCoordinator } from './coordinator.ts'
+import {
+  autoOpenSidekickOf,
+  deploymentDefaultsOf,
+  deploymentDefaultsSchema,
+  fusionUiSchema,
+  type DeploymentDefaultsConfig,
+  type FusionUiConfig,
+} from './route-config.ts'
 import type {
   ActivationStartPlan,
   ApprovalDecisionOutcome,
@@ -291,6 +313,14 @@ export interface Config {
    * belongs to M9 (OQ-025).
    */
   readonly fallback?: FallbackConfig
+  /**
+   * Deployment defaults a newly created Fusion Lead Session freezes into its own
+   * configuration. Editable through the native plugin settings surface; never
+   * applied to an existing Session.
+   */
+  readonly defaults?: DeploymentDefaultsConfig
+  /** User-visible Fusion UI preferences, editable through the native settings surface. */
+  readonly ui?: FusionUiConfig
 }
 
 /**
@@ -304,7 +334,15 @@ export function parseConfig(raw: unknown): Config {
   if (raw === undefined || raw === null) return {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-mode-service: config must be a mapping')
   const record = raw as Record<string, unknown>
-  const config: { sidekickPreset?: string | null; approvalBridge?: 'native' | 'hold'; databasePath?: string; routing?: FusionRoutingConfig; fallback?: FallbackConfig } = {}
+  const config: {
+    sidekickPreset?: string | null
+    approvalBridge?: 'native' | 'hold'
+    databasePath?: string
+    routing?: FusionRoutingConfig
+    fallback?: FallbackConfig
+    defaults?: DeploymentDefaultsConfig
+    ui?: FusionUiConfig
+  } = {}
   const preset = record.sidekickPreset
   if (preset !== undefined) {
     if (preset !== null && (typeof preset !== 'string' || preset.length === 0)) {
@@ -350,6 +388,22 @@ export function parseConfig(raw: unknown): Config {
     assertRoutingConfig(parsed)
     config.routing = parsed
   }
+  // The native settings surface owns these two blocks; the loader schema has
+  // already validated them, and their volatile leaves are read at use time.
+  const defaults = record.defaults
+  if (defaults !== undefined) {
+    if (typeof defaults !== 'object' || defaults === null || Array.isArray(defaults)) {
+      throw new TypeError('dsh-fusion-mode-service: config.defaults must be a mapping')
+    }
+    config.defaults = defaults as DeploymentDefaultsConfig
+  }
+  const ui = record.ui
+  if (ui !== undefined) {
+    if (typeof ui !== 'object' || ui === null || Array.isArray(ui)) {
+      throw new TypeError('dsh-fusion-mode-service: config.ui must be a mapping')
+    }
+    config.ui = ui as FusionUiConfig
+  }
   return config
 }
 
@@ -364,6 +418,25 @@ const SIDEKICK_HISTORY_LIMIT = 20
 /** Maximum number of plan tasks the read-only projection carries. */
 const PLAN_TASK_VIEW_LIMIT = 40
 
+/** The empty counter set of one Host statistics aggregate. */
+function emptyStatsTotals(): FusionStatsTotals {
+  return {
+    turns: null,
+    steps: null,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    decodeTokens: null,
+    decodeMs: null,
+  }
+}
+
+/** Read one finite non-negative native counter. */
+function countOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
 const START_PROMPT = 'Execute the delegated batch now. Follow the delegated objective and the role protocol; report the result through collab_handoff.'
 
 /** Base prompt a continuation-seeded first activation receives. */
@@ -375,6 +448,25 @@ const START_PROMPT_CONTINUE = 'Execute the delegated batch now. Continuation mat
  */
 export default class DshFusionModeService extends Service implements FusionModeReleaseInfo {
   static inject = ['dshFusionModeCompat']
+
+  /**
+   * Loader schema of this row.
+   *
+   * Only `defaults` and `ui` are volatile: the native Plugins page exposes
+   * exactly the volatile subtree, so the approval bridge, the database path and
+   * the test composition fields never become user-editable settings. A volatile
+   * edit commits into the running config references without remounting the
+   * service, so saving a default never interrupts an active collaboration.
+   */
+  static Config = z.object({
+    sidekickPreset: z.union([z.string(), z.const(null)]),
+    approvalBridge: z.union(['native', 'hold']),
+    databasePath: z.string(),
+    routing: z.any(),
+    fallback: z.any(),
+    defaults: deploymentDefaultsSchema,
+    ui: fusionUiSchema,
+  })
 
   /** Normalized PTC raw-tool evidence, paired per Session (derived cache). */
   readonly evidence = new PtcEvidenceIndex()
@@ -459,6 +551,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private readonly lastProjectionRevision = new Map<string, number>()
   /** Last successfully published handoff record per handoff identity. */
   private readonly publishedHandoffs = new Map<string, string>()
+  /** Host-folded statistics of the Sidekick scope outside the bounded history list. */
+  private readonly statsAggregates = new Map<string, FusionStatsAggregate>()
+  /** Signature of the Sidekick set each cached aggregate describes. */
+  private readonly statsSignatures = new Map<string, string>()
+  /** Domains whose fold is already queued in this event-loop turn. */
+  private readonly statsFoldQueued = new Set<string>()
+  /** Bounded post-unarchive republish timers of this service instance. */
+  private readonly archiveRepublishTimers = new Set<ReturnType<typeof setTimeout>>()
 
   private readonly sidekickPreset: string | null
 
@@ -466,12 +566,19 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   private readonly routing: FusionRoutingConfig
 
+  /** Deployment defaults block of this composition; volatile leaves read live. */
+  private readonly defaultsConfig: DeploymentDefaultsConfig | undefined
+
+  /** UI preference block of this composition; volatile leaves read live. */
+  private readonly uiConfig: FusionUiConfig | undefined
+
   private readonly recovery: RecoveryReport | null
 
   private readonly failures: string[] = []
 
   constructor(ctx: Context, rawConfig?: unknown) {
     super(ctx, 'dshFusionMode')
+    this.installArchiveAdmission()
     this.ctx.effect(() => () => {
       // A queued publication must not append to a Session after the plugin
       // fiber is gone; the projection is read-only and can simply stop.
@@ -481,6 +588,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.sidekickPreset = config.sidekickPreset === undefined ? FUSION_SIDEKICK_MODE_ID : config.sidekickPreset
     this.approvalBridge = config.approvalBridge ?? 'native'
     this.routing = config.routing ?? {}
+    this.defaultsConfig = config.defaults
+    this.uiConfig = config.ui
     this.fallbackConfig = config.fallback ?? DEFAULT_FALLBACK_CONFIG
     this.failureDetector = new ScopedFailureDetector(this.fallbackConfig)
     this.oscillationDetector = new HandoffOscillationDetector(this.fallbackConfig)
@@ -931,6 +1040,137 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * Register the Fusion half of the native archive contract.
+   *
+   * Archiving a Lead Session must never leave an uncontrolled Sidekick behind.
+   * The plugin reports its own active families so a plain archive is refused
+   * with a real reason, and a stop-and-archive withdraws the current execution
+   * generation through the same durable Pause transaction the user's own Pause
+   * uses. Nothing here deletes durable Fusion state: an unarchived Session is
+   * paused until the user explicitly resumes it.
+   */
+  private installArchiveAdmission(): void {
+    this.ctx.effect(() => [
+      this.ctx.on('workspace/session-activity', async (request, next) => {
+        const reported = await next()
+        const activity = this.fusionArchiveActivity(String(request.sessionId))
+        return activity === undefined ? reported : [activity, ...reported]
+      }),
+      this.ctx.on('workspace/session-stop', (request) => {
+        this.onLeadArchiveStop(String(request.sessionId))
+      }),
+      this.ctx.on('workspace/session-archived', (request) => {
+        this.publishProjection(String(request.sessionId))
+      }),
+      this.ctx.on('workspace/session-unarchiving', (request) => {
+        // The native registry dispatches this BEFORE it writes the new archive
+        // set, so one publish here still observes the old value. Republish on a
+        // short bounded schedule until the durable set no longer lists the Lead.
+        const leadSessionId = String(request.sessionId)
+        this.publishProjection(leadSessionId)
+        this.scheduleArchiveRepublish(leadSessionId, 0)
+      }),
+      () => {
+        for (const timer of this.archiveRepublishTimers) clearTimeout(timer)
+        this.archiveRepublishTimers.clear()
+      },
+    ], 'fusion-mode.archive-admission')
+  }
+
+  /**
+   * Republish a Session's projection shortly after an unarchive request.
+   *
+   * The native archive set is written after `workspace/session-unarchiving` is
+   * dispatched, so the archived flag only clears on a later publication. A short
+   * bounded retry keeps the client's archived banner and disabled controls from
+   * sticking until some unrelated publication happens.
+   * @param leadSessionId - Session whose archived flag is clearing.
+   * @param attempt - retry index; the schedule stops when the flag cleared.
+   */
+  private scheduleArchiveRepublish(leadSessionId: string, attempt: number): void {
+    if (this.projectionDisposed || attempt > 4) return
+    const timer = setTimeout(() => {
+      this.archiveRepublishTimers.delete(timer)
+      if (this.projectionDisposed) return
+      this.publishProjection(leadSessionId)
+      if (this.isLeadArchived(leadSessionId)) this.scheduleArchiveRepublish(leadSessionId, attempt + 1)
+    }, attempt === 0 ? 25 : 150)
+    this.archiveRepublishTimers.add(timer)
+  }
+
+  /**
+   * Whether the native workspace holds one Session in its archive set.
+   * @param leadSessionId - Session to inspect.
+   * @returns true when the Session is archived in this Host.
+   */
+  private isLeadArchived(leadSessionId: string): boolean {
+    const registry = this.ctx.get('workspaceRegistry')
+    if (registry === undefined) return false
+    try {
+      return registry.archivedSessionIds.some(id => String(id) === leadSessionId)
+    } catch {
+      // A workspace registry that cannot answer is not proof of archival; the
+      // native pre-step gate remains the authority on execution.
+      return false
+    }
+  }
+
+  /**
+   * Report the Fusion work that must stop before a Lead Session may be archived.
+   * @param leadSessionId - Session the native archive admission is asking about.
+   * @returns one activity family, or undefined when the domain runs nothing.
+   */
+  private fusionArchiveActivity(leadSessionId: string): SessionActivity | undefined {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return undefined
+    const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
+    if (snapshot.collaboration === null) return undefined
+    const live = snapshot.bindings
+      .filter(binding => binding.role === 'sidekick' && (binding.lifecycle === 'live' || binding.lifecycle === 'retained'))
+      .map(binding => String(binding.nativeSessionId))
+    return fusionArchiveActivityOf(live, this.pendingApprovals(leadSessionId).length)
+  }
+
+  /**
+   * Withdraw an archived Lead Session's execution without deleting its state.
+   * @param leadSessionId - Session the native archive flow is stopping.
+   */
+  private onLeadArchiveStop(leadSessionId: string): void {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    try {
+      const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
+      if (snapshot.collaboration === null) return
+      const outcome = this.pause(leadSessionId, 'the Lead Session was archived; Fusion execution is paused until it is restored and explicitly resumed')
+      if (!outcome.persisted && !outcome.alreadyPaused && !outcome.stopped) {
+        this.note('fusion mode: could not pause the collaboration of an archived Session: ' + String(outcome.failure ?? 'unknown reason'))
+      }
+    } catch (error) {
+      this.note('fusion mode: archive stop failed: ' + String(error))
+    }
+  }
+  /**
+   * Read the deployment defaults a newly created Fusion Lead Session inherits.
+   *
+   * The native plugin configuration is the single authority: the values are read
+   * from the running config references, so a save on the native Plugins page is
+   * visible immediately and never needs a second durable copy. An incomplete
+   * role has no configured default.
+   * @returns each role's configured default route, when the deployment set one.
+   */
+  deploymentDefaults(): { lead?: ModelRoute; sidekick?: ModelRoute } {
+    return deploymentDefaultsOf(this.defaultsConfig)
+  }
+
+  /**
+   * Read the first-Sidekick auto-open preference of the native settings page.
+   * @returns the configured preference; true when the deployment never set one.
+   */
+  autoOpenSidekickPreference(): boolean {
+    return autoOpenSidekickOf(this.uiConfig)
+  }
+
+  /**
    * Run one `/fusion` control action for the exact Agent that received it.
    *
    * The command path is Lead-only: the receiving Session must be the
@@ -998,90 +1238,47 @@ export default class DshFusionModeService extends Service implements FusionModeR
       if ((role !== 'lead' && role !== 'sidekick') || provider === undefined || model === undefined) {
         return { ok: false, text: 'usage: /fusion route <lead|sidekick> <provider> <model> [effort]' }
       }
-      const llm = this.ctx.get('llm')
-      if (llm === undefined) return { ok: false, text: 'the native LLM registry is unavailable' }
-      let resolved: Awaited<ReturnType<typeof llm.resolveCallConfig>>
-      try {
-        resolved = await llm.resolveCallConfig({
-          provider,
-          model,
-          ...effort === undefined ? {} : { reasoningEffort: effort as never },
-        })
-      } catch (error) {
-        return { ok: false, text: 'the model selection was refused: ' + (error instanceof Error ? error.message : String(error)) }
-      }
-      const selection = {
-        provider: resolved.provider,
-        model: resolved.model,
-        ...resolved.reasoningEffort === undefined ? {} : { reasoningEffort: String(resolved.reasoningEffort) },
-      }
-      coordinator.setRouteOverride(target.leadSessionId, role, selection)
-      const applied = this.applyRouteToLiveAgent(leadSessionId, role, selection)
+      const previous = coordinator.sessionRouteOf(target.leadSessionId, role)
+      // A lone "-" explicitly asks for the model's own default effort; omitting
+      // the effort instead keeps the Session's current one when the new model
+      // still offers it.
+      const wantsModelDefault = effort === '-'
+      const resolved = await this.resolveSessionRoute(
+        provider,
+        model,
+        wantsModelDefault ? undefined : effort,
+        wantsModelDefault ? undefined : previous,
+      )
+      if ('error' in resolved) return { ok: false, text: resolved.error }
+      coordinator.freezeSessionRoutes(target.leadSessionId, { [role]: resolved.selection }, 'configured')
+      const applied = this.applyRouteToLiveAgent(leadSessionId, role, resolved.selection)
       this.publishProjection(leadSessionId)
+      const where = role === 'lead'
+        ? '; the Lead uses it from its next legal request'
+        : '; the current batch keeps its activation route and the next batch uses it'
       return {
         ok: true,
-        text: 'route updated for ' + role + ': ' + selection.provider + '/' + selection.model
-          + (selection.reasoningEffort === undefined ? '' : ' effort=' + selection.reasoningEffort) + applied,
+        text: 'Session ' + role + ' configuration saved: ' + resolved.selection.provider + '/' + resolved.selection.model
+          + (resolved.selection.reasoningEffort === undefined ? '' : ' effort=' + resolved.selection.reasoningEffort)
+          + resolved.note + where + applied,
       }
     }
-    if (input.action === 'default-route' || input.action === 'route-reset') {
-      const llm = this.ctx.get('llm')
-      if (input.action === 'default-route') {
-        const role = input.args[0]
-        const provider = input.args[1]
-        const model = input.args[2]
-        const effort = input.args[3]
-        if ((role !== 'lead' && role !== 'sidekick') || provider === undefined || model === undefined) {
-          return { ok: false, text: 'usage: /fusion default-route <lead|sidekick> <provider> <model> [effort]' }
-        }
-        if (llm === undefined) return { ok: false, text: 'the native LLM registry is unavailable' }
-        let resolved: Awaited<ReturnType<typeof llm.resolveCallConfig>>
-        try {
-          resolved = await llm.resolveCallConfig({
-            provider,
-            model,
-            ...effort === undefined ? {} : { reasoningEffort: effort as never },
-          })
-        } catch (error) {
-          return { ok: false, text: 'the model selection was refused: ' + (error instanceof Error ? error.message : String(error)) }
-        }
-        const selection = {
-          provider: resolved.provider,
-          model: resolved.model,
-          ...resolved.reasoningEffort === undefined ? {} : { reasoningEffort: String(resolved.reasoningEffort) },
-        }
-        coordinator.setGlobalRoute(role, selection)
-        this.publishProjection(leadSessionId)
-        return {
-          ok: true,
-          text: 'deployment default for ' + role + ': ' + selection.provider + '/' + selection.model
-            + (selection.reasoningEffort === undefined ? '' : ' effort=' + selection.reasoningEffort)
-            + '; new Sessions inherit it, existing Sessions keep their own configuration',
-        }
-      }
+    if (input.action === 'route-reset') {
       const requested = input.args[0]
       if (requested !== undefined && requested !== 'lead' && requested !== 'sidekick') {
         return { ok: false, text: 'usage: /fusion route-reset [lead|sidekick]' }
       }
-      coordinator.clearRouteOverrides(target.leadSessionId, requested)
+      const resolved = await this.deploymentRoutingForSession(leadSessionId, requested)
+      if ('error' in resolved) return { ok: false, text: resolved.error }
+      coordinator.freezeSessionRoutes(target.leadSessionId, resolved.routes, 'reset')
       let applied = ''
-      if (requested !== 'sidekick') {
-        const globalLead = coordinator.globalRouteOf('lead')
-        if (globalLead !== undefined && globalLead.provider !== undefined && globalLead.model !== undefined) {
-          applied += this.applyRouteToLiveAgent(leadSessionId, 'lead', globalLead)
-        }
-      }
-      if (requested !== 'lead') {
-        const globalSidekick = coordinator.globalRouteOf('sidekick')
-        if (globalSidekick !== undefined && globalSidekick.provider !== undefined && globalSidekick.model !== undefined) {
-          applied += this.applyRouteToLiveAgent(leadSessionId, 'sidekick', globalSidekick)
-        }
-      }
+      if (resolved.routes.lead !== undefined) applied += this.applyRouteToLiveAgent(leadSessionId, 'lead', resolved.routes.lead)
       this.publishProjection(leadSessionId)
+      const scope = requested === undefined ? 'both roles' : requested
       return {
         ok: true,
-        text: 'session routing reset to the deployment defaults'
-          + (requested === undefined ? ' for both roles' : ' for ' + requested) + applied,
+        text: 'Session routing reset to the current deployment defaults for ' + scope
+          + '; the Lead applies it from its next legal request and the Sidekick from its next batch' + applied,
       }
     }
     if (input.action === 'recover') {
@@ -1127,11 +1324,130 @@ export default class DshFusionModeService extends Service implements FusionModeR
       return { error: 'collaboration control commands are only available in the user-visible Fusion Lead Session' }
     }
     if (this.coordinatorImpl === null) return { error: 'the Fusion collaboration state database is unavailable' }
+    if (this.isLeadArchived(String(agent.session.id))) {
+      return { error: 'this Fusion Session is archived; restore the conversation before using Fusion controls' }
+    }
     try {
       const actor = this.actorOf(agent, 'lead')
       return { leadSessionId: actor.leadSessionId, actor }
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /**
+   * Resolve one Session route change against the native model registry.
+   *
+   * An explicitly requested effort must be legal for the selected model. Without
+   * one, the Session's existing effort is kept when the new model still
+   * advertises it; otherwise the model's own default applies and the caller is
+   * told that the previous effort was replaced. An unusable selection is a
+   * refusal, never a silent fallback to another model.
+   * @param provider - requested provider route key.
+   * @param model - requested model id.
+   * @param effort - explicitly requested effort, when the user chose one.
+   * @param previous - the Session's current configuration of this role, when it has one.
+   * @returns the accepted selection plus a note, or a model-free refusal.
+   */
+  private async resolveSessionRoute(
+    provider: string,
+    model: string,
+    effort: string | undefined,
+    previous: ModelRoute | undefined,
+  ): Promise<{ selection: ModelRoute; note: string } | { error: string }> {
+    const llm = this.ctx.get('llm')
+    if (llm === undefined) return { error: 'the native LLM registry is unavailable' }
+    const attempts: (string | undefined)[] = []
+    if (effort !== undefined) attempts.push(effort)
+    else if (previous?.reasoningEffort !== undefined) attempts.push(previous.reasoningEffort, undefined)
+    else attempts.push(undefined)
+    let lastError: unknown
+    for (const attempt of attempts) {
+      try {
+        const resolved = await llm.resolveCallConfig({
+          provider,
+          model,
+          ...attempt === undefined ? {} : { reasoningEffort: attempt as never },
+        })
+        const selection: ModelRoute = {
+          provider: resolved.provider,
+          model: resolved.model,
+          ...resolved.reasoningEffort === undefined ? {} : { reasoningEffort: String(resolved.reasoningEffort) },
+        }
+        const replaced = effort === undefined && previous?.reasoningEffort !== undefined
+          && selection.reasoningEffort !== previous.reasoningEffort
+        return {
+          selection,
+          note: replaced
+            ? ' (the previous effort is not offered by this model, so its default applies)'
+            : '',
+        }
+      } catch (error) {
+        lastError = error
+      }
+    }
+    const detail = lastError instanceof Error ? lastError.message : String(lastError)
+    return {
+      error: effort === undefined
+        ? 'the model selection was refused: ' + detail
+        : 'the selected reasoning effort is not offered by this model: ' + detail,
+    }
+  }
+
+  /**
+   * Resolve the concrete Session configuration a reset copies from the current
+   * deployment defaults.
+   *
+   * A role the deployment never configured falls back to the documented native
+   * resolution: the Lead keeps its current live selection, and the Sidekick
+   * inherits the Lead's. The result is validated through the native registry and
+   * persisted as the Session's own concrete configuration, so a later default
+   * change cannot reach it.
+   * @param leadSessionId - Session whose routing is being reset.
+   * @param requested - role to reset, or undefined for both.
+   * @returns both resolved routes (or the requested one) or a model-free refusal.
+   */
+  private async deploymentRoutingForSession(
+    leadSessionId: string,
+    requested: 'lead' | 'sidekick' | undefined,
+  ): Promise<{ routes: { lead?: ModelRoute; sidekick?: ModelRoute } } | { error: string }> {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return { error: 'the Fusion collaboration state database is unavailable' }
+    const defaults = {
+      ...this.routing.lead === undefined ? {} : { lead: this.routing.lead },
+      ...this.routing.sidekick === undefined ? {} : { sidekick: this.routing.sidekick },
+      ...this.deploymentDefaults(),
+    }
+    const liveLead = this.liveAgentRoute(leadSessionId)
+    const leadTarget = defaults.lead ?? liveLead
+    if (leadTarget === undefined || !isCompleteRoute(leadTarget)) {
+      return { error: 'this Session has no Lead model configuration and the deployment has no Lead default; choose a Lead model first' }
+    }
+    const roles: ('lead' | 'sidekick')[] = requested === undefined ? ['lead', 'sidekick'] : [requested]
+    const routes: { lead?: ModelRoute; sidekick?: ModelRoute } = {}
+    if (roles.includes('lead')) {
+      const resolved = await this.resolveSessionRoute(leadTarget.provider!, leadTarget.model!, leadTarget.reasoningEffort, leadTarget)
+      if ('error' in resolved) return { error: 'the deployment Lead default is unavailable: ' + resolved.error }
+      routes.lead = resolved.selection
+    }
+    if (roles.includes('sidekick')) {
+      const sidekickTarget = defaults.sidekick ?? leadTarget
+      const resolved = await this.resolveSessionRoute(sidekickTarget.provider!, sidekickTarget.model!, sidekickTarget.reasoningEffort, sidekickTarget)
+      if ('error' in resolved) return { error: 'the deployment Sidekick default is unavailable: ' + resolved.error }
+      routes.sidekick = resolved.selection
+    }
+    return { routes }
+  }
+
+  /** Read one live Lead Agent's current native model selection, when it is resident. */
+  private liveAgentRoute(leadSessionId: string): ModelRoute | undefined {
+    const agent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
+    const current = agent?.model.current()
+    if (current === undefined) return undefined
+    return {
+      provider: current.provider,
+      model: current.model,
+      ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) },
     }
   }
 
@@ -1789,6 +2105,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       try {
         const view = this.buildProjection(leadSessionId)
         if (view === null) return
+        // The historical fold is independent of this publication and re-publishes
+        // once it produced a value; scheduling it here keeps every legitimate
+        // trigger (a new Sidekick, an ended binding) covered.
+        this.scheduleStatsFold(leadSessionId)
         // Semantic change suppression ignores the publication timestamp and
         // the publication revision. Two builds of the same business and
         // runtime state therefore never append a second record, no matter how
@@ -1920,6 +2240,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       convergence: control.convergence,
       stopRequested: control.stopRequested,
       pauseRequested: control.pauseRequested,
+      sessionArchived: this.isLeadArchived(leadSessionId),
       epoch: control.epoch,
       userTaskId: control.userTaskId,
       batchId: control.batchId,
@@ -1942,20 +2263,25 @@ export default class DshFusionModeService extends Service implements FusionModeR
         lead: this.projectedRoute('lead', leadSessionId, leadAgent, snapshot),
         sidekick: this.projectedRoute('sidekick', leadSessionId, undefined, snapshot, boundSidekick?.activationId ?? null),
       },
+      statsAggregate: this.statsAggregates.get(leadSessionId) ?? null,
+      // Deployment-level intent for Sessions created later, read live from the
+      // native plugin configuration. It is never the Session's own menu value.
       defaultRouting: {
-        lead: this.storedGlobalRoute('lead'),
-        sidekick: this.storedGlobalRoute('sidekick'),
+        lead: this.deploymentDefaults().lead ?? null,
+        sidekick: this.deploymentDefaults().sidekick ?? null,
       },
       updatedAt: new Date().toISOString(),
     }
   }
 
   /**
-   * Resolve the route the next legal request of one role would use.
+   * Resolve the configuration the next legal request of one role uses.
    *
-   * A live Lead reports its own recorded selection; otherwise the durable
-   * per-domain preference wins over the activation/binding snapshot. The view is
-   * presentational only — the Host still selects the route on the real Agent.
+   * The Session's frozen configuration is what the menu shows and what the next
+   * request will use — never the live in-flight request's model. A Session that
+   * predates the snapshot (or one still being materialized) falls back to the
+   * recorded native evidence: the Lead binding route for the Lead and the
+   * activation route for the Sidekick.
    * @param role - role whose next route is shown.
    * @param leadSessionId - collaboration domain.
    * @param liveAgent - live Lead Agent, when one is resident.
@@ -1964,13 +2290,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @returns a complete route, or null when none is known.
    */
   private projectedRoute(role: 'lead' | 'sidekick', leadSessionId: string, liveAgent: Agent | undefined, snapshot: DomainSnapshot, activationId?: string | null): ModelRoute | null {
-    if (role === 'lead' && liveAgent !== undefined) {
-      const current = liveAgent.model.current()
-      if (current !== undefined) return { provider: current.provider, model: current.model, ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) } }
-    }
-    const override = this.coordinatorImpl?.routeOverrideOf(brandAs<'LeadSessionId'>(leadSessionId), role)
-    if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
+    const configured = this.coordinatorImpl?.sessionRouteOf(brandAs<'LeadSessionId'>(leadSessionId), role)
+    if (configured !== undefined) return configured
     if (role === 'lead') {
+      if (liveAgent !== undefined) {
+        const current = liveAgent.model.current()
+        if (current !== undefined) return { provider: current.provider, model: current.model, ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) } }
+      }
       const binding = snapshot.bindings.find(entry => entry.role === 'lead')
       return binding === undefined || binding.route.provider === undefined || binding.route.model === undefined ? null : binding.route
     }
@@ -2009,6 +2335,152 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * Schedule the bounded Host fold of the Sidekick scope outside the navigation
+   * list, when its identity set changed since the last fold.
+   *
+   * The fold is asynchronous because it reads the durable projection cache; it
+   * never opens a Session, never resumes an Agent and never creates a model
+   * request. A fold that is already current is never repeated, so an ordinary
+   * turn in the current Sidekick does not churn the aggregate.
+   * @param leadSessionId - domain whose historical scope is folded.
+   */
+  private scheduleStatsFold(leadSessionId: string): void {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null || this.projectionDisposed) return
+    if (this.statsFoldQueued.has(leadSessionId)) return
+    const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
+    const scope = this.durableSidekickScope(snapshot)
+    const signature = scope.map(binding => String(binding.nativeSessionId) + ':' + binding.lifecycle).join('|')
+    if (this.statsSignatures.get(leadSessionId) === signature) return
+    this.statsFoldQueued.add(leadSessionId)
+    queueMicrotask(() => {
+      this.statsFoldQueued.delete(leadSessionId)
+      void this.foldSidekickStats(leadSessionId, signature)
+    })
+  }
+
+  /**
+   * Sidekick bindings the client cannot read live, oldest first.
+   *
+   * The bounded navigation list is not the coverage boundary: after a page
+   * reload the browser holds no projection face for an ended Sidekick, so its
+   * durable counters would silently disappear from the totals. Every binding
+   * that no live Agent owns is folded here instead; the client only adds the
+   * current live Sidekick itself (never both), which is what keeps a reload and
+   * a fresh page mount equal without double counting.
+   * @param snapshot - current domain snapshot.
+   * @returns retained and ended Sidekick bindings, oldest first.
+   */
+  private durableSidekickScope(snapshot: DomainSnapshot): readonly { readonly nativeSessionId: NativeSessionId; readonly lifecycle: string }[] {
+    return snapshot.bindings
+      .filter(binding => binding.role === 'sidekick')
+      .filter(binding => binding.lifecycle === 'retained' || binding.lifecycle === 'ended')
+      .slice()
+      .sort((left, right) => left.boundAt.localeCompare(right.boundAt))
+  }
+
+  /**
+   * Fold the durable native statistics of the historical Sidekick scope.
+   * @param leadSessionId - domain whose scope is folded.
+   * @param signature - Sidekick identity set the fold belongs to.
+   */
+  private async foldSidekickStats(leadSessionId: string, signature: string): Promise<void> {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null) return
+    const scope = this.durableSidekickScope(coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId)))
+    let aggregate: FusionStatsAggregate
+    try {
+      aggregate = await this.readSidekickAggregate(scope)
+    } catch (error) {
+      this.note('fusion mode: could not fold the historical Sidekick statistics: ' + String(error))
+      return
+    }
+    if (coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).collaboration === null) return
+    this.statsAggregates.set(leadSessionId, aggregate)
+    this.statsSignatures.set(leadSessionId, signature)
+    this.publishProjection(leadSessionId)
+  }
+
+  /**
+   * Read and fold the durable native counters of one historical Sidekick scope.
+   *
+   * Every Session is read through the native projection registry when it is
+   * resident, and through the durable projection cache otherwise: no Session log
+   * is paged in, no Agent is resumed and no model request exists. A Session whose
+   * counters cannot be read contributes nothing and makes the aggregate partial.
+   * @param scope - historical Sidekick bindings to fold.
+   * @returns the bounded aggregate with its real coverage.
+   */
+  private async readSidekickAggregate(scope: readonly { readonly nativeSessionId: NativeSessionId }[]): Promise<FusionStatsAggregate> {
+    const empty = emptyStatsTotals()
+    const totals = { ...empty }
+    const models = new Set<string>()
+    if (scope.length === 0) return { sessions: 0, counted: 0, sessionStats: true, tokensComplete: true, totals, models: [] }
+    const query = this.ctx.get('sessionQuery')
+    const registry = this.ctx.get('sessionProjections')
+    const cache = this.ctx.get('sessionProjectionCache')
+    const lives = this.ctx.get('sessions')
+    const ids = scope.map(binding => String(binding.nativeSessionId))
+    let counted = 0
+    let withTokens = 0
+    let sessionStatsReadable = false
+    const fold = (key: keyof FusionStatsTotals, value: number | undefined): void => {
+      if (value === undefined) return
+      totals[key] = (totals[key] ?? 0) + value
+    }
+    const records = query === undefined
+      ? []
+      : await query.filterSessions([{ kind: 'id', values: ids as never }])
+    for (const record of records) {
+      const live = lives?.get(record.header.id)
+      const read = live !== undefined && registry !== undefined
+        ? registry.snapshot(live, ['sessionStats', 'tokenUsage', 'modelSelection'])
+        : cache?.cachedSnapshot(record.header, ['sessionStats', 'tokenUsage', 'modelSelection'])
+      const values = read?.values as Record<string, unknown> | undefined
+      if (values === undefined) continue
+      const stats = isPlainRecord(values.sessionStats) ? values.sessionStats : null
+      const usage = isPlainRecord(values.tokenUsage) ? values.tokenUsage : null
+      const usageTotals = usage !== null && isPlainRecord(usage.totals) ? usage.totals : null
+      // The rc.5 modelSelection projection state is { lastUsed, pending }; the
+      // wire view carries { lastUsed, next }. Only a real selection names the
+      // model a request used, so an empty state contributes nothing.
+      const selection = isPlainRecord(values.modelSelection)
+        ? [values.modelSelection.lastUsed, values.modelSelection.next]
+          .find(candidate => isPlainRecord(candidate)) ?? null
+        : null
+      if (selection !== null && typeof selection.model === 'string') {
+        models.add((typeof selection.provider === 'string' ? selection.provider + '/' : '') + selection.model)
+      }
+      let contributed = false
+      if (stats !== null) {
+        sessionStatsReadable = true
+        fold('turns', countOf(stats.turns))
+        fold('steps', countOf(stats.steps))
+        fold('decodeTokens', countOf(stats.decodeTokens))
+        fold('decodeMs', countOf(stats.decodeMs))
+        contributed = true
+      }
+      if (usageTotals !== null) {
+        fold('inputTokens', countOf(usageTotals.uncachedInputTokens))
+        fold('outputTokens', countOf(usageTotals.outputTokens))
+        fold('cacheReadTokens', countOf(usageTotals.cacheReadTokens))
+        fold('cacheWriteTokens', countOf(usageTotals.cacheWriteTokens))
+        withTokens += 1
+        contributed = true
+      }
+      if (contributed) counted += 1
+    }
+    return {
+      sessions: scope.length,
+      counted,
+      sessionStats: sessionStatsReadable,
+      tokensComplete: withTokens === scope.length,
+      totals,
+      models: [...models].slice(0, 32),
+    }
+  }
+
+  /**
    * Count the formally accepted tasks of the active plan.
    * @param snapshot - domain snapshot.
    * @returns bounded counts, or null when no plan exists.
@@ -2033,12 +2505,6 @@ export default class DshFusionModeService extends Service implements FusionModeR
         status: task.status,
       })),
     }
-  }
-
-  /** Read the stored deployment default route of one role. */
-  private storedGlobalRoute(role: 'lead' | 'sidekick'): ModelRoute | null {
-    if (this.coordinatorImpl === null) return null
-    return this.coordinatorImpl.globalRouteOf(role) ?? null
   }
 
   /**
@@ -2560,28 +3026,27 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
     if (meta.agentPreset === FUSION_MODE_ID && meta.parentSession === undefined) {
-      // A brand-new Fusion Session inherits the deployment default that is
-      // current now. An existing domain keeps its own override or its recorded
-      // creation-time route: changing the default never rewrites it.
-      const fresh = coordinator.snapshot(brandAs<'LeadSessionId'>(sessionId)).collaboration === null
-      const globalLead = fresh && coordinator.routeOverrideOf(brandAs<'LeadSessionId'>(sessionId), 'lead') === undefined
-        ? coordinator.globalRouteOf('lead')
-        : undefined
-      let appliedRoute: ModelRoute | undefined
-      if (globalLead !== undefined && globalLead.provider !== undefined && globalLead.model !== undefined) {
-        try {
-          agent.model.select({
-            provider: globalLead.provider as never,
-            model: globalLead.model as never,
-            ...globalLead.reasoningEffort === undefined ? {} : { reasoningEffort: globalLead.reasoningEffort as never },
-          })
-          appliedRoute = globalLead
-        } catch (error) {
-          this.note('fusion mode: could not apply the deployment Lead route to a new Session: ' + String(error))
-        }
-      }
+      const leadId = brandAs<'LeadSessionId'>(sessionId)
+      const fresh = coordinator.snapshot(leadId).collaboration === null
+      // Only a brand-new Session freezes the deployment defaults. An existing
+      // Session keeps the configuration it froze when it was created, and a
+      // later default change never reaches it.
+      const frozen = fresh ? await this.freezeNewSessionRouting(agent) : undefined
+      const appliedRoute = frozen !== undefined
+        ? frozen.lead === undefined ? undefined : this.applyRouteToAgent(agent, frozen.lead)
+        : this.ensureExistingSessionRouting(coordinator, agent, leadId)
       const observation = this.leadObservation(agent, source)
       coordinator.observeLeadSession(appliedRoute === undefined ? observation : { ...observation, route: appliedRoute })
+      if (frozen !== undefined) {
+        // The Sidekick half is frozen now, so the Session never inherits a
+        // default that changes after this moment — even before its first batch.
+        const lead = appliedRoute ?? frozen.lead
+        coordinator.freezeSessionRoutes(leadId, {
+          ...lead === undefined ? {} : { lead },
+          sidekick: frozen.sidekick,
+        }, 'created')
+        if (frozen.note !== '') this.note('fusion mode: ' + frozen.note)
+      }
       this.installGuard(agent)
       this.publishProjection(sessionId)
       return
@@ -2601,6 +3066,117 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // this delegation just created; a resumed Session keeps whatever policy the
       // durable log already says, and is never rewritten.
       await this.restoreApprovalPolicy(agent, String(claim.binding.leadSessionId))
+    }
+  }
+
+  /**
+   * Resolve the two-role configuration a brand-new Fusion Lead Session freezes.
+   *
+   * The deployment defaults are deployment-level intent; they are validated
+   * through the native LLM registry before they become this Session's own
+   * configuration. An unusable Lead default keeps the native selection the user
+   * already made and is reported; an unusable Sidekick default is frozen as
+   * written, so its first delegation reports the refusal instead of silently
+   * running another model.
+   * @param agent - the freshly created Lead Agent.
+   * @returns the frozen Lead and Sidekick routes plus a diagnostic note.
+   */
+  private async freezeNewSessionRouting(agent: Agent): Promise<{ lead?: ModelRoute; sidekick: ModelRoute; note: string }> {
+    const defaults = {
+      ...this.routing.lead === undefined ? {} : { lead: this.routing.lead },
+      ...this.routing.sidekick === undefined ? {} : { sidekick: this.routing.sidekick },
+      ...this.deploymentDefaults(),
+    }
+    const native = this.routeOf(agent)
+    const notes: string[] = []
+    let lead: ModelRoute | undefined
+    if (defaults.lead !== undefined) {
+      const normalized = await this.resolveSessionRoute(
+        defaults.lead.provider!, defaults.lead.model!, defaults.lead.reasoningEffort, undefined,
+      )
+      if ('error' in normalized) {
+        notes.push('the configured Lead default is unavailable: ' + normalized.error)
+        lead = native !== undefined && isCompleteRoute(native) ? native : defaults.lead
+      } else {
+        lead = normalized.selection
+      }
+    } else if (native !== undefined && isCompleteRoute(native)) {
+      lead = native
+    }
+    let sidekick: ModelRoute | undefined
+    if (defaults.sidekick !== undefined) {
+      const normalized = await this.resolveSessionRoute(
+        defaults.sidekick.provider!, defaults.sidekick.model!, defaults.sidekick.reasoningEffort, undefined,
+      )
+      if ('error' in normalized) {
+        notes.push('the configured Sidekick default is unavailable: ' + normalized.error)
+        sidekick = defaults.sidekick
+      } else {
+        sidekick = normalized.selection
+      }
+    }
+    // Omitted Sidekick configuration inherits the Lead configuration, which is
+    // the documented inheritance contract for a deployment that sets only one.
+    const inherited = sidekick ?? lead
+    if (inherited === undefined) {
+      throw new Error('a Fusion Session cannot start without a Lead model selection')
+    }
+    return { ...lead === undefined ? {} : { lead }, sidekick: inherited, note: notes.join('; ') }
+  }
+
+  /**
+   * Materialize the configuration snapshot of a Session created before this
+   * contract existed, using only recorded native evidence.
+   *
+   * The Lead's recorded binding route and the latest activation route are facts
+   * the Session really produced; the current deployment default is never used to
+   * reconstruct history. A Session that never delegated inherits its Lead route
+   * through the documented inheritance contract.
+   * @param coordinator - durable coordinator.
+   * @param agent - the live Lead Agent.
+   * @param leadId - the collaboration domain.
+   * @returns the Lead route now in force, when one is known.
+   */
+  private ensureExistingSessionRouting(coordinator: FusionCoordinator, agent: Agent, leadId: LeadSessionId): ModelRoute | undefined {
+    const recorded = coordinator.snapshot(leadId)
+    const binding = recorded.bindings.find(entry => entry.role === 'lead')
+    const native = this.routeOf(agent)
+    const leadEvidence = coordinator.sessionRouteOf(leadId, 'lead')
+      ?? (binding !== undefined && isCompleteRoute(binding.route) ? binding.route : undefined)
+      ?? (native !== undefined && isCompleteRoute(native) ? native : undefined)
+    const latestActivation = [...recorded.activations]
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      .reverse()
+      .find(activation => isCompleteRoute(activation.route))
+    const sidekickEvidence = coordinator.sessionRouteOf(leadId, 'sidekick')
+      ?? (latestActivation === undefined ? undefined : latestActivation.route)
+      ?? leadEvidence
+    const routes: { lead?: ModelRoute; sidekick?: ModelRoute } = {}
+    if (coordinator.sessionRouteOf(leadId, 'lead') === undefined && leadEvidence !== undefined) routes.lead = leadEvidence
+    if (coordinator.sessionRouteOf(leadId, 'sidekick') === undefined && sidekickEvidence !== undefined) routes.sidekick = sidekickEvidence
+    if (routes.lead !== undefined || routes.sidekick !== undefined) coordinator.freezeSessionRoutes(leadId, routes, 'materialized')
+    return leadEvidence === undefined ? undefined : this.applyRouteToAgent(agent, leadEvidence)
+  }
+
+  /**
+   * Select one route on a live Agent, keeping the next model step as the
+   * boundary: an in-flight request is never touched.
+   * @param agent - Agent to configure.
+   * @param route - validated provider/model selection.
+   * @returns the route when the native selection accepted it.
+   */
+  private applyRouteToAgent(agent: Agent, route: ModelRoute): ModelRoute | undefined {
+    if (route.provider === undefined || route.model === undefined) return undefined
+    try {
+      agent.model.select({
+        provider: route.provider as never,
+        model: route.model as never,
+        ...route.reasoningEffort === undefined ? {} : { reasoningEffort: route.reasoningEffort as never },
+      })
+      return route
+    } catch (error) {
+      this.note('fusion mode: could not apply the Session model configuration: ' + String(error))
+      return undefined
     }
   }
 

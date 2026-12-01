@@ -41,6 +41,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0",
     "@dsh-fusion-mode/contracts": "workspace:*",
     "zod": "4.6.6"
   },
@@ -52,5 +53,12 @@
     "@deepseek-ai/dsh-session-projection": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-session-projection-cache": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-query": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-stats": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-token-meter": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.5"
   }
 }

@@ -81,6 +81,7 @@ export function emptyProjection(header: SessionHeader): FusionProjectionView {
     convergence: 'idle',
     stopRequested: false,
     pauseRequested: false,
+    sessionArchived: false,
     epoch: 0,
     userTaskId: null,
     batchId: null,
@@ -96,6 +97,7 @@ export function emptyProjection(header: SessionHeader): FusionProjectionView {
     legalActions: [],
     routing: { lead: null, sidekick: null },
     defaultRouting: { lead: null, sidekick: null },
+    statsAggregate: null,
     updatedAt: new Date(0).toISOString(),
   }
 }

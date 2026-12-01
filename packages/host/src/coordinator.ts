@@ -23,7 +23,6 @@ import {
   brandAs,
   deriveReportText,
   isCompleteRoute,
-  mergeRoutes,
   routeLabel,
   resolveSearchLimit,
   utf8ByteLength,
@@ -911,24 +910,62 @@ export class FusionCoordinator {
    * @throws {FusionModeError} when no complete route can be resolved.
    */
   sidekickRouteFor(leadSessionId: LeadSessionId): ModelRoute {
-    const override = this.store.getRouteOverride(leadSessionId, 'sidekick')
-    if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
-    // A new Session inherits the deployment default that was current when it was
-    // created; the durable per-Session override above always wins over it.
-    const global = this.store.getGlobalRoute('sidekick')
-    if (global !== undefined && global.provider !== undefined && global.model !== undefined) return global
-    const leadBinding = this.store.findRoleBindingBySession(brandAs<'NativeSessionId'>(String(leadSessionId)))
-    const base = leadBinding !== undefined && isCompleteRoute(leadBinding.route)
-      ? leadBinding.route
-      : this.routing.lead ?? {}
-    const merged = mergeRoutes(base, this.routing.sidekick ?? {})
-    if (!isCompleteRoute(merged)) {
-      throw new FusionModeError(
-        'INVALID_ARGUMENT',
-        'no complete Sidekick model route is configured; set routing.sidekick.provider/model or give the Lead a native model selection',
-      )
+    // The Session's own frozen configuration is the only authority. A deployment
+    // default never reaches a Session that already exists, and a Session without
+    // a snapshot must be reconfigured explicitly rather than inherit a default
+    // that changed after it was created.
+    const configured = this.sessionRouteOf(leadSessionId, 'sidekick')
+    if (configured !== undefined) return configured
+    throw new FusionModeError(
+      'INVALID_ARGUMENT',
+      'this Fusion Session has no Sidekick model configuration; choose a Sidekick model in the model menu or reset the Session routing',
+    )
+  }
+
+  /**
+   * Read the frozen configuration of one role of a Session.
+   * @param leadSessionId - domain key.
+   * @param role - configured role.
+   * @returns the complete configured route, or undefined while the Session has none.
+   */
+  sessionRouteOf(leadSessionId: LeadSessionId, role: 'lead' | 'sidekick'): ModelRoute | undefined {
+    const override = this.store.getRouteOverride(leadSessionId, role)
+    if (override === undefined) return undefined
+    return {
+      provider: override.provider,
+      model: override.model,
+      ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort },
     }
-    return merged
+  }
+
+  /**
+   * Freeze one Session's two-role configuration snapshot.
+   *
+   * The snapshot is written once when the Lead Session is created and replaced
+   * only by an explicit Session reset. It is a per-Session preference row, not a
+   * deployment default: changing the deployment defaults never rewrites it.
+   * @param leadSessionId - domain key.
+   * @param routes - complete route per role to freeze.
+   * @param reason - audit reason: creation, reset, or materialized legacy snapshot.
+   */
+  freezeSessionRoutes(leadSessionId: LeadSessionId, routes: { readonly lead?: ModelRoute; readonly sidekick?: ModelRoute }, reason: 'created' | 'reset' | 'materialized' | 'configured'): void {
+    const stamp = this.nowIso()
+    this.store.transaction(leadSessionId, tx => {
+      for (const role of ['lead', 'sidekick'] as const) {
+        const route = routes[role]
+        if (route === undefined || route.provider === undefined || route.model === undefined) continue
+        tx.upsertRouteOverride({
+          leadSessionId,
+          role,
+          provider: route.provider,
+          model: route.model,
+          reasoningEffort: route.reasoningEffort ?? null,
+          updatedAt: stamp,
+        })
+        this.appendAudit(tx, 'route.session-configured', null, null, { role, route: routeLabel(route), reason })
+      }
+    })
+    this.refresh(leadSessionId)
   }
 
   // ---------------------------------------------------------- internals
@@ -3758,13 +3795,11 @@ export class FusionCoordinator {
    * @returns the complete route to select before the resumed request.
    */
   private currentResumeRoute(tx: FusionTransaction, activation: ActivationIntentRecord): ModelRoute {
-    const override = this.store.getRouteOverride(activation.leadSessionId, 'sidekick')
-    if (override !== undefined) return { provider: override.provider, model: override.model, ...override.reasoningEffort === null ? {} : { reasoningEffort: override.reasoningEffort } }
-    // A same-batch resume follows the latest legal configuration: the deployment
-    // default when the Session never chose one, never the stale activation
-    // snapshot. The snapshot stays as audit evidence only.
-    const global = this.store.getGlobalRoute('sidekick')
-    if (global !== undefined && global.provider !== undefined && global.model !== undefined) return global
+    // A same-batch resume follows the Session's own configuration snapshot. The
+    // activation snapshot stays as audit evidence only, and a deployment default
+    // changed after the Session was created never reaches it.
+    const configured = this.sessionRouteOf(activation.leadSessionId, 'sidekick')
+    if (configured !== undefined) return configured
     void tx
     return activation.route
   }
@@ -3781,48 +3816,6 @@ export class FusionCoordinator {
    * @param route - complete provider/model selection.
    * @returns the durable preference.
    */
-  /**
-   * Read the deployment default route of one role.
-   * @param role - role whose default is read.
-   * @returns the complete default route, or undefined when unset.
-   */
-  globalRouteOf(role: 'lead' | 'sidekick'): ModelRoute | undefined {
-    return this.store.getGlobalRoute(role)
-  }
-
-  /**
-   * Persist the deployment default route of one role.
-   *
-   * Only a new Session inherits it; an existing Session keeps its own override
-   * or creation-time snapshot. The caller has already validated the route
-   * through the native LLM registry.
-   * @param role - role being configured.
-   * @param route - complete provider/model selection.
-   * @returns the durable default.
-   */
-  setGlobalRoute(role: 'lead' | 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
-    const stamp = this.nowIso()
-    this.store.setGlobalRoute(role, route, stamp)
-    return {
-      leadSessionId: brandAs<'LeadSessionId'>(''),
-      role,
-      provider: route.provider,
-      model: route.model,
-      reasoningEffort: route.reasoningEffort ?? null,
-      updatedAt: stamp,
-    }
-  }
-
-  /**
-   * Reset one Session's explicit routing preferences to the current defaults.
-   * @param leadSessionId - domain key.
-   * @param role - role to reset, or undefined to reset both.
-   */
-  clearRouteOverrides(leadSessionId: LeadSessionId, role?: 'lead' | 'sidekick'): void {
-    this.store.clearRouteOverrides(leadSessionId, role)
-    this.refresh(leadSessionId)
-  }
-
   setRouteOverride(leadSessionId: LeadSessionId, role: 'lead' | 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
     const stamp = this.nowIso()
     const record: RouteOverrideRecord = {

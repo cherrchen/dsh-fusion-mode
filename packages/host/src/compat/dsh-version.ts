@@ -77,11 +77,16 @@ export const OPTIONAL_CORE_PACKAGES = [
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-commands',
   '@deepseek-ai/dsh-llm',
+  '@deepseek-ai/dsh-session-projection-cache',
+  '@deepseek-ai/dsh-session-query',
+  '@deepseek-ai/dsh-session-stats',
   '@deepseek-ai/dsh-subagent',
   '@deepseek-ai/dsh-system-prompt',
+  '@deepseek-ai/dsh-token-meter',
   '@deepseek-ai/dsh-tool-executor-ptc',
   '@deepseek-ai/dsh-user-approval',
   '@deepseek-ai/dsh-util-values',
+  '@deepseek-ai/dsh-workspace',
 ] as const
 
 /**
@@ -120,10 +125,15 @@ export const HOST_SERVICE_PACKAGES = [
   '@deepseek-ai/dsh-client-ui-sidebar',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-commands',
+  '@deepseek-ai/dsh-session-projection-cache',
+  '@deepseek-ai/dsh-session-query',
+  '@deepseek-ai/dsh-session-stats',
   '@deepseek-ai/dsh-subagent',
   '@deepseek-ai/dsh-system-prompt',
+  '@deepseek-ai/dsh-token-meter',
   '@deepseek-ai/dsh-tool-executor-ptc',
   '@deepseek-ai/dsh-util-values',
+  '@deepseek-ai/dsh-workspace',
 ] as const
 
 /** Every package the contract inspects, required first. */
