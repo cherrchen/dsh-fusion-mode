@@ -1,4 +1,4 @@
-# M7 协作状态、SQLite v10 与 Projection Wire v2 扩展
+# M7 协作状态、SQLite v11 与 Projection Wire v2 扩展
 
 | 属性 | 内容 |
 | :--- | :--- |
@@ -10,9 +10,14 @@
 
 本文只记录 M7 新增/扩展的持久化与 wire 字段，不重写 v1～v9 历史。v1～v9 的迁移语义见各里程碑 schema 文档与 [Foundation 验证报告 §12](./m7-foundation-verification-report.md)。
 
-## 1. SQLite Schema v10
+## 1. SQLite Schema v11
 
-`FUSION_SCHEMA_VERSION = 10`。v10 是单调追加迁移，不修改 v1～v9 已提交表结构：
+`FUSION_SCHEMA_VERSION = 11`。CMRR（2026-12-01）的 v11 是在 v10 之上的单调追加迁移，只新增
+一列：`task_progress.task_revision INTEGER`（可空）。它记录一次 progress 操作自己产生的任务
+内容版本，使旧操作的幂等重放能返回**原始**结果而不是读取当前任务头。历史行为 NULL，表示其原始
+结果无法证明；重放这类行时保守回落到当前头，绝不臆造版本。除该列外，v1～v10 已提交表结构不变。
+
+v10 是单调追加迁移，不修改 v1～v9 已提交表结构：
 
 ```sql
 CREATE TABLE IF NOT EXISTS fusion_settings (
@@ -85,3 +90,59 @@ Wire 主版本保持 `schemaVersion = 2`。新增字段是向后兼容的追加�
 - **`route_overrides`（FC-01/02）**：`/fusion route-reset` 与 `/fusion route <role>` 使用同一 live-Agent 生效合同——Lead 与当前驻留 Sidekick 都应用到各自下一次合法模型请求，不中断在途请求/工具/审批，不新建 Activation/Handoff/请求；Sidekick 目标取真正驻留的 Agent。用户明确配置但不可用的 Lead 默认不再被替换为原生模型，配置原样冻结，请求在 provider I/O 之前显式失败，纠正后同一 Session 继续执行。快照仍是创建时冻结、Reset 复制当前部署默认。
 - **`statsAggregate`（FC-03）**：Host 折叠以折叠开始时的 durable scope signature（每个绑定 `nativeSessionId + lifecycle`）为身份并在提交前复核，配合 fold generation 与 in-flight 围栏；作用域迁移立即让已提交 Aggregate 失效（发布 `statsAggregate: null`），旧折叠、迟到与 dispose 后结果被丢弃。`statsComplete` 是 wire v2 的向后兼容覆盖标记（旧记录归一化为 `false`），表示每个被折叠 Session 都贡献了 `sessionStats` 计数；Client 逐指标、逐 Session 计算真实覆盖，Lead 统计缺失时整体不 `complete`，Cache Ratio/Decode Rate 只在覆盖匹配时计算。**`statsComplete` 不属于 SQLite**，没有迁移。
 - **审批与归档（FC-05）**：归档 stop 在 durable Pause 未持久化时执行运行时保守撤回（取消 Lead/Activation/Subagent、settle held approvals、清理 staged/nudge、抑制该域自动 fallback report），不写永久 Stop latch、不写 durable pause、不伪造 settled；插件 fiber unload 时 `held-approvals` effect 把全部 held approvals settle 为 `cancelled`，durable `approvals.state` 保持 `pending` 且不发布投影。两者都不改 `approvals`/`collaborations` 表结构，未知状态仍由下次启动 recovery 处理。
+
+## 6. CMRR（2026-12-01）数据合同补充
+
+本轮把 Schema 从 v10 提升到 **v11**（新增 `task_progress.task_revision`），Projection wire
+仍为 **v2**（无新字段）。
+
+### 6.1 v11 迁移
+
+| 项 | 内容 |
+|---|---|
+| 迁移 | `applyV11`：`ALTER TABLE task_progress ADD COLUMN task_revision INTEGER;` |
+| 保留历史 | 只加列，不重写任何既有行；历史行该列保持 NULL |
+| 确定性 | 新写入行总是记录该次 transition 产生的 `nextRevision`（即使状态未变化也记录当前 revision） |
+| 回滚 | 与其他迁移相同：单事务内执行，失败 ROLLBACK；更旧构建以 `FusionSchemaTooNewError` 拒绝 |
+| 未知版本 | 不重置、不重建数据库；版本高于本构建时拒绝打开 |
+
+### 6.2 原生效果状态扩展
+
+`EffectState` 增加 `acknowledged`（无表结构变化，状态列本就是 TEXT）：
+
+| 状态 | 含义 |
+|---|---|
+| `intended` | 已写意图、尚未发送 |
+| `sent` | 已发送、尚无回执 |
+| `confirmed` | 已确认的原生结果 |
+| `failed` | 可证明未发送/已失败 |
+| `uncertain` | 回执丢失，客观结果未知且**尚未**被用户确认 |
+| `acknowledged` | 同一客观未知事实，但用户已通过 Recovery Case 确认了该**决策** |
+
+`acknowledged` 不是 `confirmed`：它只表示决策已解决。启动恢复只把 `uncertain` 视为未决事实；
+`acknowledged` 不会在第二次重启时重新冻结域或重复创建 Case，也不会永久禁止后续合法
+Pause/Resume 周期。`resumeTx` 仍防御性拒绝仍存在 `sent`/`uncertain` Effect 的域。
+
+### 6.3 验收类型扩展
+
+`AcceptanceRecord.kind` 增加 `task`：Lead 在同一个 Global Acceptance 事务中对自己实施的
+plan task 做结构化验收。`acceptances` 表结构不变；任务验收行 `batchId = null`、
+`planRevision` = 被判定的 plan 版本、`revision` = 同一版本，幂等键为
+`<原生 operationKey>#task#<taskId>`。`kind='task'` 不参与 batch/global 的 criterion 复验边界
+计算，因此不会污染既有复验语义。
+
+### 6.4 证据与归属
+
+- 结果事件身份 = `(native_session_id, native_call_id, result_event_seq)`；配对前先查该三元组是否
+  已结算，重放结果直接丢弃。
+- 结果只与 `call_event_seq <= result_event_seq` 的 pending occurrence 配对。
+- 无法配对的结果保留为独立证据行，`origin_known = 0` 且 task/batch/activation 全空；不再用结果
+  到达时的当前 binding 归属。
+- 不新增索引或约束：既有 `tool_evidence_occurrence_unique` 已覆盖查询路径。
+
+### 6.5 Projection wire v2
+
+`ApprovalView.operationSummary` 的**语义**扩展为按原生工具语义产生的多行事实
+（`label: value`，bash 含真实 workdir、`run_code` 含 program 与 sandbox scope）；字段名、
+类型与向后兼容规则不变。旧记录仍是单行字符串，客户端按行渲染即可。历史 Token 折叠改读真实
+扁平 wire 由共享 `normalizeTokenUsage` 完成，属于读取规范化，不改变 wire。
