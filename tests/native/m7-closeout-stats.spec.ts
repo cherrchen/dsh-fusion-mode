@@ -83,13 +83,15 @@ function installFakeDurableScope(harness: FusionHarness): FakeDurableScope {
 function readableValues(model: string, turns: number): Record<string, unknown> {
   return {
     sessionStats: { turns, steps: turns, decodeTokens: turns * 10, decodeMs: turns * 100 },
+    // The real rc.5 durable projection wire is the flattened totals object
+    // (`wire: state => state.totals`), not the nested projection state. A fixture
+    // with the nested wrapper made the fold look correct while the shipped wire
+    // was unreadable.
     tokenUsage: {
-      totals: {
-        uncachedInputTokens: turns * 5,
-        outputTokens: turns,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-      },
+      uncachedInputTokens: turns * 5,
+      outputTokens: turns,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
     },
     modelSelection: { lastUsed: { provider: 'mock', model }, next: null },
   }

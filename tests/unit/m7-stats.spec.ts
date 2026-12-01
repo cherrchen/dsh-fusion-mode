@@ -672,7 +672,11 @@ describe('M7 statistics store (E1)', () => {
     })
     // A bare selection value is still accepted (Session-summary fallback shape).
     expect(figuresOf(null, null, { provider: 'mock', model: 'flat' }).model).toBe('mock/flat')
-    expect(figuresOf(null, null, { lastUsed: null, next: { provider: 'mock', model: 'next' } }).model).toBe('mock/next')
+    // CMRR UI-DEF-04: `next`/`pending` is the configuration of the *next* legal
+    // request, never the model a request used. Presenting it as actual use made
+    // a Session look like it had already run a model it never ran.
+    expect(figuresOf(null, null, { lastUsed: null, next: { provider: 'mock', model: 'next' } }).model).toBeNull()
+    expect(figuresOf(null, null, { lastUsed: null, pending: { provider: 'mock', model: 'pending' } }).model).toBeNull()
 
     const partial = figuresOf({ turns: 2 }, null, null)
     const folded = foldFigures(figures, partial)

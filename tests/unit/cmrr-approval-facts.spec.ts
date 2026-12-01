@@ -1,0 +1,142 @@
+/**
+ * CMRR APR-01 informed-approval operation facts (E1).
+ *
+ * The approval surface must let the user verify the real target of the native
+ * operation. Two identical command strings executed in two different working
+ * directories are two different authorizations, and a PTC program escalation
+ * authorizes a program the card has to show. These tests drive the same resolver
+ * the Host uses before it holds a native approval callback.
+ *
+ * @module tests/unit/cmrr-approval-facts
+ */
+
+import { describe, expect, it } from 'vitest'
+import { resolveOperationFacts, type OperationEventView } from '../../packages/host/src/service.ts'
+
+/** One committed event of a fake Session. */
+function event(seq: number, type: string, data: unknown): OperationEventView {
+  return { seq, type, data }
+}
+
+/** Build the minimal turn with one bash call and its ask. */
+function bashTurn(options: {
+  readonly command: unknown
+  readonly workdir?: unknown
+  readonly cwdChange?: string
+  readonly callId?: string
+}): { readonly events: OperationEventView[]; readonly ask: { callId: string; seq: number; nativeTurn: string | null } } {
+  const events: OperationEventView[] = [event(1, 'turn/start', {})]
+  let seq = 2
+  if (options.cwdChange !== undefined) {
+    events.push(event(seq, 'working-directory/change', { cwd: options.cwdChange }))
+    seq += 1
+  }
+  const callId = options.callId ?? 'call-bash'
+  const args: Record<string, unknown> = { command: options.command }
+  if (options.workdir !== undefined) args.workdir = options.workdir
+  events.push(event(seq, 'tool/call', { name: 'bash', callId, arguments: JSON.stringify(args) }))
+  seq += 1
+  const ask = { callId, seq, nativeTurn: '1' }
+  events.push(event(seq, 'approval/asked', {}))
+  return { events, ask }
+}
+
+/** The rendered facts of one resolution, by label. */
+function factMap(summary: string): Map<string, string> {
+  return new Map(summary.split('\n').map(line => {
+    const index = line.indexOf(': ')
+    return index === -1 ? [line, ''] : [line.slice(0, index), line.slice(index + 2)]
+  }))
+}
+
+describe('CMRR APR-01 — the approval card shows the real operation target (E1)', () => {
+  it('distinguishes the same command in two different working directories', () => {
+    const first = bashTurn({ command: 'touch marker.txt' })
+    const second = bashTurn({ command: 'touch marker.txt' })
+    const a = resolveOperationFacts(first.events, first.ask, 'bash', '/tmp/workspace-a')
+    const b = resolveOperationFacts(second.events, second.ask, 'bash', '/tmp/workspace-b')
+    expect(a).not.toBeNull()
+    expect(b).not.toBeNull()
+    expect(factMap(a!.summary).get('Command')).toBe('touch marker.txt')
+    expect(factMap(a!.summary).get('Workdir')).toBe('/tmp/workspace-a')
+    expect(factMap(b!.summary).get('Workdir')).toBe('/tmp/workspace-b')
+    // The user-visible facts differ even though the command text is identical.
+    expect(a!.summary).not.toBe(b!.summary)
+  })
+
+  it('resolves a relative workdir against the effective directory, not the header', () => {
+    const turn = bashTurn({ command: 'touch marker.txt', workdir: 'sub/dir', cwdChange: '/tmp/effective' })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
+    expect(facts).not.toBeNull()
+    expect(factMap(facts!.summary).get('Workdir')).toBe('/tmp/effective/sub/dir')
+  })
+
+  it('honours an absolute workdir unchanged', () => {
+    const turn = bashTurn({ command: 'touch marker.txt', workdir: '/var/tmp/absolute' })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
+    expect(factMap(facts!.summary).get('Workdir')).toBe('/var/tmp/absolute')
+  })
+
+  it('fails closed when the session directory is unknown and the workdir is relative', () => {
+    const turn = bashTurn({ command: 'touch marker.txt', workdir: 'relative/only' })
+    expect(resolveOperationFacts(turn.events, turn.ask, 'bash', undefined)).toBeNull()
+  })
+
+  it('fails closed when bash carries no command', () => {
+    const turn = bashTurn({ command: '' })
+    expect(resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/workspace-a')).toBeNull()
+  })
+
+  it('shows the PTC program and its sandbox scope, never the model justification', () => {
+    const code = 'const x = await tools.bash({ command: "rm -rf build" })\nreturn x'
+    const callId = 'call-program'
+    const events: OperationEventView[] = [
+      event(1, 'turn/start', {}),
+      event(2, 'tool/call', {
+        name: 'run_code',
+        callId,
+        arguments: JSON.stringify({
+          code,
+          description: 'clean the build directory',
+          sandbox_permissions: 'danger-full-access',
+          justification: 'MODEL-JUSTIFICATION-MARKER',
+        }),
+      }),
+      event(3, 'approval/asked', {}),
+    ]
+    const facts = resolveOperationFacts(events, { callId, seq: 3, nativeTurn: '1' }, 'run_code', '/tmp/workspace-a')
+    expect(facts).not.toBeNull()
+    const map = factMap(facts!.summary)
+    // Newlines stay inside their own fact instead of splitting it.
+    expect(map.get('Program')).toBe(code.replaceAll('\n', '\\n'))
+    expect(map.get('Sandbox scope')).toMatch(/danger-full-access/)
+    expect(map.get('Program label')).toBe('clean the build directory')
+    // The model's own justification is not an operation fact.
+    expect(facts!.summary).not.toContain('MODEL-JUSTIFICATION-MARKER')
+  })
+
+  it('bounds an over-long command while keeping both ends verifiable', () => {
+    const head = 'HEAD-MARKER-' + 'a'.repeat(2000)
+    const tail = 'b'.repeat(2000) + '-TAIL-MARKER'
+    const turn = bashTurn({ command: head + tail })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/workspace-a')
+    expect(facts).not.toBeNull()
+    const command = factMap(facts!.summary).get('Command')!
+    expect(command.length).toBeLessThanOrEqual(700)
+    expect(command).toContain('HEAD-MARKER-')
+    expect(command).toContain('-TAIL-MARKER')
+  })
+
+  it('keeps the model reason out of the operation facts for a generic tool', () => {
+    const callId = 'call-generic'
+    const events: OperationEventView[] = [
+      event(1, 'turn/start', {}),
+      event(2, 'tool/call', { name: 'fixture_escalation_probe', callId, arguments: JSON.stringify({ justification: 'MODEL-REASON' }) }),
+      event(3, 'approval/asked', {}),
+    ]
+    const facts = resolveOperationFacts(events, { callId, seq: 3, nativeTurn: '1' }, 'fixture_escalation_probe', '/tmp/workspace-a')
+    expect(facts).not.toBeNull()
+    expect(facts!.summary).not.toContain('MODEL-REASON')
+    expect(factMap(facts!.summary).get('Tool')).toBe('fixture_escalation_probe')
+  })
+})

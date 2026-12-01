@@ -102,6 +102,17 @@ export class MockAdapter extends LlmAdapter {
     for (const chunk of chunks) yield chunk
   }
 
+  /**
+   * Append one scripted step to the remaining script.
+   *
+   * A test that injects a state change between turns needs to decide the next
+   * response after it already observed the first one.
+   * @param step - scripted response or request-dependent producer.
+   */
+  append(step: ScriptStep): void {
+    this.script.push(step)
+  }
+
   /** The provider route the adapter registers. */
   get providerName(): string {
     return this.provider

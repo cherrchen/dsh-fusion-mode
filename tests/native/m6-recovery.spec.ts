@@ -86,7 +86,10 @@ describe('M6-E conservative recovery (E2)', () => {
       expect(after.recoveryCases).toHaveLength(0)
       expect(after.collaboration?.phase).toBe('lead-active')
       expect(after.effects.every(effect => effect.state !== 'intended')).toBe(true)
-      expect(after.effects.filter(effect => effect.effectType === 'start-activation').every(effect => effect.state === 'uncertain')).toBe(true)
+      // The confirmation resolves the *decision*, never the native fact: the
+      // unknown effect is acknowledged, and no path may rewrite it as confirmed.
+      expect(after.effects.filter(effect => effect.effectType === 'start-activation').every(effect => effect.state === 'uncertain' || effect.state === 'acknowledged')).toBe(true)
+      expect(after.effects.some(effect => effect.state === 'confirmed')).toBe(false)
       // No effect was replayed and no request was made.
       expect(second.adapter.requests).toHaveLength(0)
     } finally {

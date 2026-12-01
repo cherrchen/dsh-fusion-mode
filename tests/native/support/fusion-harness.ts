@@ -128,6 +128,11 @@ export interface FusionHarness {
   createLeadHandle(id: string): Promise<AgentHandle>
   /** Create an internal Sidekick-preset Agent that has no durable activation binding. */
   createSidekickImpostor(id: string): Promise<Agent>
+  /**
+   * Create an Agent carrying the Fusion preset with a parent Session, which the
+   * delegation path never claims: a Fusion role without a durable identity.
+   */
+  createFusionChild(id: string, parentSessionId: string): Promise<Agent>
   /** Create one ordinary (non-Fusion) Agent that must stay unaffected. */
   createOrdinary(id: string): Promise<Agent>
   /** Trigger one explicit native compaction of an idle Agent, when the backend is mounted. */
@@ -240,6 +245,14 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
         sessionId: id as SessionId,
         meta: { cwd: workspaceRoot, agentPreset: FUSION_SIDEKICK_MODE_ID },
         agentOptions: { provider: adapter.providerName, model: 'mock-sidekick' },
+      })
+      return handle.agent
+    },
+    async createFusionChild(id: string, parentSessionId: string): Promise<Agent> {
+      const handle = await ctx.agents.create({
+        sessionId: id as SessionId,
+        meta: { cwd: workspaceRoot, agentPreset: FUSION_MODE_ID, parentSession: parentSessionId as SessionId },
+        agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
       })
       return handle.agent
     },
