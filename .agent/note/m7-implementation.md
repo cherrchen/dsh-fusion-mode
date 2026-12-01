@@ -12,7 +12,7 @@
 
 - M7-B～F 已交付正式产品面；Implementation Preflight PRE-01～03 以 E1/E2 关闭。
 - **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 = PASS（G7-01～12）；M7 Milestone = READY FOR FINAL MAINTAINER REVIEW；External Validation Required = NO（已完成）。** 以下为 M7-B～G 历史证据：非嵌套 macOS `workspace-write` 46/46、deny/Stop/旧审批 40/40/41、卸载专项（`dsh plugin remove`）52/52；Tarball SHA-256 为 `102ac206…`。M7-IRF 最终候选见下一行。
-- 版本 `v0.0.0`；DSH 精确 `0.2.2-rc.5`；M7-IRF 已完成并取得新鲜证据，最终候选已按维护者 2026-12-01 授权 commit/push；未 tag/Release/publish；**G7 Maintainer Acceptance = PENDING**。最终 Tarball SHA-256 `ddfde842…`（430,899 B / 111 members）；非嵌套 macOS `e2e:m6:sandbox` 46/46。
+- 版本 `v0.0.0`；DSH 精确 `0.2.2-rc.5`；M7-IRF 已完成并取得新鲜证据，最终候选已按维护者 2026-12-01 授权 commit/push；未 tag/Release/publish；**G7 Maintainer Acceptance = PENDING**。最终 Tarball SHA-256 `46291253…`（430,898 B / 111 members）；非嵌套 macOS `e2e:m6:sandbox` 46/46。
 
 ## 2. 必须保持的工程事实
 
@@ -27,7 +27,7 @@
 9. **正式原型清理后不得回退**：Foundation 的 `ControlPanel` 已删除；不要再把 epoch/stateVersion/convergence 原文放回产品界面。测试用不可见 `data-fusion-*` 属性不属于用户界面。
 10. **E3 驱动契约**：`drive-m7.mjs` 依赖的关键 selector（`data-fusion-panel`、`data-fusion-action`、`data-fusion-approval*`、`data-fusion-recovery*`、`data-fusion-handoff-card`、`data-fusion-pane-*`、`data-fusion-hero-preset`、`data-fusion-readonly`）是证据接口，改动需同步驱动与检查。
 11. **真实 transport 中断**由 TCP proxy 断开已建立的连接制造（`createTcpProxy` + `FUSION_TRANSPORT_DIR` 控制文件）；不要用 `Network.emulateNetworkConditions` 冒充断线——它不会关闭已存在的 WebSocket。
-12. **正式 packed E3 是唯一 E3 对象**：`pnpm pack` Tarball → 仓库外 `DSH_HOME`，生产默认 `approvalBridge: hold`。M7-IRF 最终 Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 B / 111 members）；2026-12-01 提交前重建字节一致。
+12. **正式 packed E3 是唯一 E3 对象**：`pnpm pack` Tarball → 仓库外 `DSH_HOME`，生产默认 `approvalBridge: hold`。M7-IRF 最终 Tarball SHA-256 `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 B / 111 members）；提交后在 HEAD 重建并以该 artifact 重跑全部 E3/生命周期/控制/Sandbox 证据。
 
 ## 3. 快速验证
 

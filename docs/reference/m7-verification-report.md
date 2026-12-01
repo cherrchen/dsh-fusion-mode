@@ -415,7 +415,7 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 环境：macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome。E3 主链证据产出时运行在 DSH 外层文件沙箱内（`workspace-write`）；2026-12-01 提交前在非嵌套环境补跑原生 OS Sandbox 专项（`sandbox-exec` 预检 exit 0），结果如下。
 
-**非嵌套 macOS 原生 Sandbox 补证（2026-12-01，最终候选）**：`CI=true pnpm e2e:m6:sandbox` → **46/46，exit 0**，证据 `evidence/m6-s/sandbox-e2e/`。使用同一最终 Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 B / 111 members）与生产默认装配：`sandbox.mode=workspace-write`、`enforcement=full`；工作区内合法写入恰好一次（`M6S-INSIDE-WRITE`）；两次未授权工作区外写入被真实拒绝（`denied=true`、`Operation not permitted`）；一次真实 allow-once 审批精确执行一次（`M6S-APPROVED-ONCE`）；审批后的后续越界写仍被拒绝；durable approval 为 `allowed` 且只记录一个决策命令身份；domain 未被 Stop、convergence 已收敛、无旧审批或 Effect 重放；刷新前后模型请求与 Session 数均不变。
+**非嵌套 macOS 原生 Sandbox 补证（2026-12-01，最终候选）**：`CI=true pnpm e2e:m6:sandbox` → **46/46，exit 0**，证据 `evidence/m6-s/sandbox-e2e/`。使用同一最终 Tarball SHA-256 `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 B / 111 members）与生产默认装配：`sandbox.mode=workspace-write`、`enforcement=full`；工作区内合法写入恰好一次（`M6S-INSIDE-WRITE`）；两次未授权工作区外写入被真实拒绝（`denied=true`、`Operation not permitted`）；一次真实 allow-once 审批精确执行一次（`M6S-APPROVED-ONCE`）；审批后的后续越界写仍被拒绝；durable approval 为 `allowed` 且只记录一个决策命令身份；domain 未被 Stop、convergence 已收敛、无旧审批或 Effect 重放；刷新前后模型请求与 Session 数均不变。
 
 **工程门禁（最终工作树）**：`CI=true pnpm verify:all` → **exit 0**（lint 0 warning、typecheck 4 包、build、test、smoke:compose 32/32、pack:check 完整、types:packed 34 peers + strict consumer、smoke:packed 通过）；`pnpm test` → **60 files / 405 passed / 1 skipped**（IRF 新增 `m7-settings-catalog`、`m7-model-menu`、`m7-recovery`、`m7-stats`、`m7-workbench`、`m7-connection`、`m7-archive`）；`compat:check`、`docs:check` 与 `git diff --check` 干净。
 
@@ -439,7 +439,9 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 | connection（E3-RF-05：真实断线/恢复、READY 门禁、不排队、计数不变） | `M7_SCENARIO=connection node scripts/e2e/m7-web.mjs` | **71/71** | `evidence/m7/e2e-web-connection/` |
 | recovery（E3-RF-03：真实 Host 重启 + 持久 Case + 观察版本确认 + 二次重启保持） | `node scripts/e2e/m7-recovery.mjs` | **36/36** | `evidence/m7/recovery-web/` |
 
-合计 **571/571**（12 个浏览器场景）＋ recovery 36/36 = **607/607**。所有场景的 `checks.json` 记录 packed Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 bytes，111 members）、隔离 `DSH_HOME`、Host PID 与逐项断言；`ui.json`/截图保留驱动观测。最终工作树重新 `pnpm pack` 得到**字节一致**的同一 SHA（430,899 B），因此证据 artifact 就是提交审查的 artifact。
+合计 **571/571**（12 个浏览器场景）＋ recovery 36/36 = **607/607**。所有场景的 `checks.json` 记录 packed Tarball SHA-256 `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 bytes，111 members）、隔离 `DSH_HOME`、Host PID 与逐项断言；`ui.json`/截图保留驱动观测。最终工作树重新 `pnpm pack` 得到**字节一致**的同一 SHA（430,898 B），因此证据 artifact 就是提交审查的 artifact。
+
+> 提交后说明：为通过仓库 whitespace hook，删除了 `packages/client/src/catalog.ts` 末尾的一个空行（无语义变化），但客户端构建产物因此少 1 byte。为保证“提交树 = 证据 artifact”，在提交后的 HEAD 上重新构建并对最终 Tarball **重新执行了全部证据**：Packed E3 **607/607**、生命周期 **149/149 + 1 NOT APPLICABLE**、M6 控制回归 **280/280**、非嵌套 macOS Sandbox **46/46**，全部通过；最终 artifact 为 `46291253…`（430,898 B / 111 members）。
 
 **M6 控制回归（同一最终候选，真实 Web Host + Chromium，顺序重跑）**：allow 38/38、deny 40/40、stop 40/40、pause 43/43、steer 38/38、stop-active 40/40、restart 41/41，合计 **280/280**，全部 exit 0（证据 `evidence/m6/e2e-web*`）。
 
@@ -462,7 +464,7 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 ### 14.5 生命周期安全专项（IRF-06）
 
-生命周期专项由 `node scripts/e2e/m7-uninstall.mjs` 一次运行覆盖两个顺序 pass（packed Tarball、真实 Web Host + Chromium、隔离 `DSH_HOME`），**149/149 通过 + 1 NOT APPLICABLE**，最终 artifact `ddfde842…`：
+生命周期专项由 `node scripts/e2e/m7-uninstall.mjs` 一次运行覆盖两个顺序 pass（packed Tarball、真实 Web Host + Chromium、隔离 `DSH_HOME`），**149/149 通过 + 1 NOT APPLICABLE**，最终 artifact `46291253…`：
 
 | Pass | 检查数 | 证据目录 |
 | :--- | ---: | :--- |
@@ -490,8 +492,8 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 - 分支 `main`，审查基线 `82e499659b069a7965796a40089ec2025564255a`；维护者于 2026-12-01 授权最终审计、提交与推送，M7-IRF 变更已按工程依赖拆分为原子提交并推送到 `origin/main`；**未 tag / Release / npm publish**，不重写远端历史。
 - 变更范围：契约（投影字段与校验）、Host（原生配置 schema、路由冻结/Reset、统计折叠、归档准入）、Client（设置页、模型菜单、Recovery、统计、连接门禁、工作台生命周期）、构建（`__DSH_FUSION_BUILD__`、`@deepseek-ai/schemastery` 依赖与 peers）、测试（E1/E2/E3）与文档；`pnpm-lock.yaml` 因新增依赖而变化。
-- 产物：`pnpm pack` Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`，430,899 bytes，111 members；提交前在最终工作树重新构建，字节一致；`types:packed` 安装 34 个 peers 并通过 strict consumer 类型检查；`smoke:packed` 组合冒烟 32/32。
-- 提交前工作树审计：全部 tracked/untracked 变更可见；`evidence/` 由 `.gitignore` 排除，未提交原始证据、临时 Profile、Tarball 或缓存；`git diff --check` 干净；提交后工作树干净。**Commit Readiness = READY；提交与推送已完成（等待维护者最终远端源码审查）。**
+- 产物：`pnpm pack` Tarball SHA-256 `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`，430,898 bytes，111 members；提交后在 HEAD 重新构建得到该 SHA，并以其重跑全部证据；`types:packed` 安装 34 个 peers 并通过 strict consumer 类型检查；`smoke:packed` 组合冒烟 32/32。
+- 提交前工作树审计：全部 tracked/untracked 变更可见；`evidence/` 由 `.gitignore` 排除，未提交原始证据、临时 Profile、Tarball 或缓存；`git diff --check` 干净。提交后因 whitespace hook 删除了一个无语义的文件末尾空行，构建产物逐字节变化，因此在提交后的 HEAD 上重新构建并重跑全部 E3、生命周期、M6 控制与 Sandbox 证据（全部通过）。提交后工作树干净。**Commit Readiness = READY；提交与推送已完成（等待维护者最终远端源码审查）。**
 
 ## 13. External Validation Prompt（历史存档；已于 2026-11-30 执行）
 

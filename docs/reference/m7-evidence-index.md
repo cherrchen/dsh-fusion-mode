@@ -49,7 +49,9 @@
 | connection（E3-RF-05：真实断线/恢复、READY 门禁、不排队、计数不变） | `M7_SCENARIO=connection node scripts/e2e/m7-web.mjs` | **71/71** | `evidence/m7/e2e-web-connection/` |
 | recovery（E3-RF-03：真实 Host 重启 + 持久 Case + 观察版本确认 + 二次重启保持） | `node scripts/e2e/m7-recovery.mjs` | **36/36** | `evidence/m7/recovery-web/` |
 
-合计 **571/571**（12 个浏览器场景）＋ recovery 36/36 = **607/607**。所有场景的 `checks.json` 记录 packed Tarball SHA-256 `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 bytes，111 members）、隔离 `DSH_HOME`、Host PID 与逐项断言；`ui.json`/截图保留驱动观测。
+合计 **571/571**（12 个浏览器场景）＋ recovery 36/36 = **607/607**。所有场景的 `checks.json` 记录 packed Tarball SHA-256 `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 bytes，111 members）、隔离 `DSH_HOME`、Host PID 与逐项断言；`ui.json`/截图保留驱动观测。
+
+> 提交后为保证“提交树 = 证据 artifact”，在 HEAD 上重新构建并重跑了全部 E3、生命周期、M6 控制与 Sandbox 证据（whitespace hook 删除的一个文件末尾空行使构建产物少 1 byte；无语义变化）；以下所有数字均为该最终 artifact 上的新鲜结果。
 
 ### 0.3 M6 控制回归（本轮在最终候选上重跑，E3）
 
@@ -64,7 +66,7 @@
 | restart | `M6_SCENARIO=restart` | 41/41 | `evidence/m6/e2e-web-restart/` |
 | sandbox（非嵌套 `workspace-write` + 一次 allow-once） | `M6_SCENARIO=sandbox` | 46/46 | `evidence/m6-s/sandbox-e2e/` |
 
-sandbox 行于 2026-12-01 在非嵌套环境补跑（`sandbox-exec` 预检 exit 0），使用同一最终 Tarball `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 B / 111 members）与生产默认装配：`workspace-write` / `enforcement=full`；工作区内写入恰好一次；两次未授权越界写 `denied=true` + `Operation not permitted`；allow-once 精确执行一次；审批后越界写仍拒绝；durable approval `allowed` 且单一决策命令身份；domain 未 Stop、convergence settled；刷新前后 capture 与 Session 数不变。`sandbox-driver.json` 是独立 marker oracle。
+sandbox 行于 2026-12-01 在非嵌套环境补跑（`sandbox-exec` 预检 exit 0），并已随全部证据在提交后的最终 artifact 上重跑；使用 Tarball `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 B / 111 members）与生产默认装配：`workspace-write` / `enforcement=full`；工作区内写入恰好一次；两次未授权越界写 `denied=true` + `Operation not permitted`；allow-once 精确执行一次；审批后越界写仍拒绝；durable approval `allowed` 且单一决策命令身份；domain 未 Stop、convergence settled；刷新前后 capture 与 Session 数不变。`sandbox-driver.json` 是独立 marker oracle。
 
 ### 0.4 生命周期专项（IRF-06，E3）
 
@@ -72,7 +74,7 @@ sandbox 行于 2026-12-01 在非嵌套环境补跑（`sandbox-exec` 预检 exit 
 | :--- | :--- | ---: | :--- |
 | `CI=true node scripts/e2e/m7-uninstall.mjs` | 既有 pending-approval 生命周期（未改动）+ 归档生命周期（E3-RF-07） | **149/149 passed + 1 NOT APPLICABLE** | `evidence/m7/uninstall-lifecycle/`（52/52）、`evidence/m7/archive-lifecycle/`（97/97 + 1 N/A） |
 
-最终 artifact：`ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c`（430,899 bytes，111 members）。归档 pass 覆盖：plain archive 被 `fusion` 活动族拒绝并列出原因；stop-and-archive 使原生 archive set `false→true→false` 一次、审批 cancelled、activation uncertain、batch interrupted、域 paused、capture 3→3；运行中 `dsh plugin remove` 后同一 Host reload 无任何 Fusion DOM 且无遗留审批；无插件重启与重装重启保持 paused、不新开 Recovery case；归档中 banner 记为 N/A（rc.5 关闭归档视图），恢复后 2597 ms 内有界重发清除。
+最终 artifact：`46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 bytes，111 members）。归档 pass 覆盖：plain archive 被 `fusion` 活动族拒绝并列出原因；stop-and-archive 使原生 archive set `false→true→false` 一次、审批 cancelled、activation uncertain、batch interrupted、域 paused、capture 3→3；运行中 `dsh plugin remove` 后同一 Host reload 无任何 Fusion DOM 且无遗留审批；无插件重启与重装重启保持 paused、不新开 Recovery case；归档中 banner 记为 N/A（rc.5 关闭归档视图），恢复后 2597 ms 内有界重发清除。
 
 ### 0.5 本轮发现并修复的真实产品缺陷（浏览器 E3 暴露）
 

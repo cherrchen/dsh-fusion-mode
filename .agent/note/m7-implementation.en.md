@@ -12,7 +12,7 @@
 
 - M7-B–F delivered the formal product surfaces; Implementation Preflight PRE-01–03 closed with E1/E2 evidence.
 - **M7 Implementation = COMPLETED; M7-G = COMPLETED (external validation, 2026-11-30); G7 = PASS (G7-01–12); M7 Milestone = READY FOR FINAL MAINTAINER REVIEW; External Validation Required = NO (completed).** The following is the historical M7-B–G evidence: non-nested macOS `workspace-write` 46/46, deny/Stop/stale approval 40/40/41, uninstall lifecycle (`dsh plugin remove`) 52/52; tarball SHA-256 `102ac206…`. The M7-IRF final candidate is on the next line.
-- Version `v0.0.0`; DSH exact `0.2.2-rc.5`; M7-IRF is complete with fresh evidence, and the final candidate was committed and pushed under the maintainer's 2026-12-01 authorization; no tag/release/publish; **G7 maintainer acceptance = PENDING**. Final tarball SHA-256 `ddfde842…` (430,899 B / 111 members); non-nested macOS `e2e:m6:sandbox` 46/46.
+- Version `v0.0.0`; DSH exact `0.2.2-rc.5`; M7-IRF is complete with fresh evidence, and the final candidate was committed and pushed under the maintainer's 2026-12-01 authorization; no tag/release/publish; **G7 maintainer acceptance = PENDING**. Final tarball SHA-256 `46291253…` (430,898 B / 111 members); non-nested macOS `e2e:m6:sandbox` 46/46.
 
 ## 2. Engineering facts that must hold
 
@@ -27,7 +27,7 @@
 9. **Do not restore the Foundation prototype.** The `ControlPanel` is deleted; epoch/stateVersion/convergence raw text must not return to product copy. Invisible `data-fusion-*` attributes are evidence hooks, not UI.
 10. **E3 driver contract.** `drive-m7.mjs` depends on the `data-fusion-panel`, `data-fusion-action`, `data-fusion-approval*`, `data-fusion-recovery*`, `data-fusion-handoff-card`, `data-fusion-pane-*`, `data-fusion-hero-preset`, and `data-fusion-readonly` selectors; change the driver and checks together.
 11. **A real transport interruption is produced by a TCP proxy that closes established connections** (`createTcpProxy` plus the `FUSION_TRANSPORT_DIR` control files). Do not use `Network.emulateNetworkConditions` as a disconnect substitute: it leaves an established WebSocket open.
-12. **Formal packed E3 is the only E3 object.** `pnpm pack` tarball into an isolated `DSH_HOME` outside the repository, with the production `approvalBridge: hold`. The M7-IRF final tarball SHA-256 is `ddfde842667b643ee3f56acc87d381f85b6a290384afe89e0eb006bc48509b3c` (430,899 B / 111 members); a pre-commit rebuild on 2026-12-01 was byte-identical.
+12. **Formal packed E3 is the only E3 object.** `pnpm pack` tarball into an isolated `DSH_HOME` outside the repository, with the production `approvalBridge: hold`. The M7-IRF final tarball SHA-256 is `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c` (430,898 B / 111 members); it was rebuilt on the committed HEAD and the full E3/lifecycle/control/sandbox evidence was re-run against it.
 
 ## 3. Quick verification
 
