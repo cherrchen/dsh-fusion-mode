@@ -11,7 +11,7 @@
 
 | DSH 版本 | 角色 | 实际验证 | 结果 | 证据范围与限制 |
 | :--- | :--- | :--- | :--- | :--- |
-| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；M6-Final 重新执行完整工程门禁（37 测试文件、252 passed/1 skipped、compose 32/32、pack/types/packed smoke 通过），并保留 M1～M6/M6-R/M6-S 的分层证据；历史 lint / 四包 typecheck / build / M4 单元与真实 SQLite 套件（数量以 [M4 证据索引](./m4-evidence-index.md) 的 m4-unit 行为准）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19）/ M4 通信池、证据索引、续接与双角色 Compaction 见下节与 [M4 证据索引](./m4-evidence-index.md) |
+| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；M6-Final 重新执行完整工程门禁（37 测试文件、252 passed/1 skipped、compose 32/32、pack/types/packed smoke 通过），并保留 M1～M6/M6-R/M6-S 的分层证据；历史 lint / 四包 typecheck / build / M4 单元与真实 SQLite 套件（数量以 [M4 证据索引](./m4-evidence-index.md) 的 m4-unit 行为准）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19）/ M4 通信池、证据索引、续接与双角色 Compaction 见下节与 [M4 证据索引](./m4-evidence-index.md)；M7 Final Closeout（2026-12-01）复核 Connection/Binding 生命周期、archive stop 与 plugin unload 的原生合同（见下文“M7 Final Closeout 原生合同复核”） |
 | `0.2.2-rc.1` | 已退出正式支持的历史最低目标 | 在独立的 DSH `0.2.2-rc.1` 环境中执行完整 `pnpm verify:all`，并对打包产物执行 `smoke:packed` | **RETIRED（2026-11-29，ADR-0033）**：历史 M1～M5 曾 PASS；但 rc.1 正式开发车道受根 `devDependencies` 中未在 rc.1 发布的 `@deepseek-ai/dsh-error` 阻塞，且未完成 M1～M6 完整运行时与安全矩阵，维护者据此将其退出正式支持 | lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项；真实 Web 与原生 Agent 行为仍未验证；M2～M4 完整行为矩阵未在 rc.1 重跑 |
 | 其他未列入 allowlist 的版本 | 未验证 | 运行时门禁判定为 `unsupported` | **拒绝启动** | 精确 allowlist，不做范围推断 |
 | `0.2.2-rc.4` 及更早 | 不支持 | 门禁拒绝 | **拒绝启动** | 低于当前最低支持版本 |
@@ -210,3 +210,16 @@ M7-IRF 依据维护者决策接入原生插件设置与生命周期接缝；allo
 - `dsh-hmr/src/index.ts` + `dsh-plugin-manager/src/operations.ts`：web profile 下 `dsh plugin remove` 的 live recompose 路径。
 
 证据见 [M7 验证报告](./m7-verification-report.md) 的 M7-IRF 章节与 [能力矩阵](./m7-native-client-capability-matrix.md) C-28～C-31。
+
+## M7 Final Closeout 原生合同复核（2026-12-01，同一 pin `0.2.2-rc.5`，未改变 allowlist）
+
+M7 Final Closeout 只复核既有接缝在精确 `0.2.2-rc.5` 上的合同边界：未新增 peer、未改变 allowlist、未新增运行时库依赖，`SUPPORTED_DSH_RELEASES` 仍是 `['0.2.2-rc.5']`。
+
+| 原生合同 | 精确 rc.5 事实 | 对 Fusion 的影响 | 证据 |
+| :--- | :--- | :--- | :--- |
+| Connection / Binding / Projection 生命周期独立 | `ConnectionGeneration.id` 只随物理传输的建立/丢失推进；`SessionBinding` 是客户端本地引用计数对象，重新 retain 会得到新的 Session / SessionBinding 对象而 generation 不变；per-Session projection store 归 SessionManager 所有，跨 binding 存活，只有新 generation（`handleConnected()`）或 Session 被移除才清空。 | 同步凭证必须绑定 generation + binding 对象身份 + per-Session synchronization epoch，不能仅凭 generation。 | `evidence/fc04/report.md`（E1 27 项：19 既有 + 8 新增） |
+| Workspace archive stop 不回滚 | `ArchiveSessionOptions.stopActivity`：归档记录先写入，随后并行分发 `workspace/session-stop`；不等待 running work 收敛，provider 失败只 `logger.warn`，归档不回滚。 | durable Pause 未持久化时必须运行时可靠撤回执行，不能以 stop 失败否决归档，也不能伪造 settled。 | `evidence/fc05/report-phase-a.md`、`evidence/fc05/report-phase-b.md` |
+| Plugin unload 与 fiber dispose 顺序 | web profile 的 `dsh plugin remove` 由 `dsh-hmr` 监听 profile 清单后 live recompose；Cordis 4.1.0 的 fiber `_unload()` 按逆注册顺序执行 disposer（最后注册最先 dispose），Host 原生服务与 Agent 生命周期保持。 | held-approval 清理 effect 最后注册、最先 dispose，在数据库 effect 关闭前同步 settle 全部 held approvals。 | `evidence/fc05/report-phase-a.md` |
+| 插件卸载保留 Agent 归属 | 插件 fiber 创建的 Agent 由该 fiber 归属；fiber 卸载时 Agent 被 dispose，不存在“UI 消失但 Sidekick 仍可执行”。 | 运行中卸载不得留下失去控制入口的可执行 Sidekick；证据必须区分 live unload 与需要重启的 Profile。 | `evidence/fc05/report-phase-a.md`；[能力矩阵](./m7-native-client-capability-matrix.md) C-31 |
+
+上述源码位置与 M7-IRF 小节列出的包路径同源（`@deepseek-ai/dsh-client-connection`、`@deepseek-ai/dsh-api-session-controller`、`@deepseek-ai/dsh-workspace`、`@deepseek-ai/cordis` 与 `@deepseek-ai/dsh-hmr`）；证据目录被 `.gitignore` 忽略，提交后的逐项记录以 [M7 验证报告](./m7-verification-report.md) 的 Final Closeout 章节与 [能力矩阵](./m7-native-client-capability-matrix.md) 为准。

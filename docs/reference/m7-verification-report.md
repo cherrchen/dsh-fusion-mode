@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-VERIFY |
-| 状态 | **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 Implementation Verdict = PASS（G7-01～12）；2026-12-01 维护者增量审查 = REQUEST CHANGES，M7-IRF（IRF-01～08）已修复并取得新鲜证据（§14）；G7 Maintainer Acceptance = PENDING（等待复判）** |
+| 状态 | **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 Implementation Verdict = PASS（G7-01～12）；2026-12-01 维护者增量审查 = REQUEST CHANGES，M7-IRF（IRF-01～08）已修复并取得新鲜证据（§14）；M7 Final Closeout（FC-01～07）已完成并取得 2026-12-01 非嵌套 macOS 外部验证（§15.9）；G7 = PASS；G7 Maintainer Acceptance = PENDING FINAL REVIEW（等待维护者最终复判）** |
 | 基线 | M7-B～G 基线 `47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF 审查基线 `82e499659b069a7965796a40089ec2025564255a`（`main`）；两轮均在同一工作树推进，未 reset/stash |
 | 授权 | 维护者已授权 M7 第二轮：Implementation Preflight（PRE-01～03）+ M7-B～G；随后授权 M7-IRF 增量修复（不进入 M8/M9） |
 | 依据 | [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md)、[G7 验收细化](../requirements/dsh-fusion-mode-acceptance.md) |
@@ -581,3 +581,222 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 完成后停止。遵守 AGENTS.md；禁止 `Generated with`、`Co-Authored-By` 及未经授权的 AI 署名；不 commit/push/tag/Release/npm publish；不进入 M8/M9；等待维护者最终审查。
 ```
+
+
+## 15. M7 Final Closeout（2026-12-01）
+
+### 15.1 范围与总体判定
+
+维护者完成 M7-IRF 远端增量源码审查后判定：M7 Design / Foundation Architecture / UI-26 / M7-IRF = ACCEPTED（IRF 带有限 follow-up），G7 Maintainer Acceptance = PENDING LIMITED CLOSEOUT，M8 Readiness = READY AFTER CLOSEOUT，Release Readiness = NOT READY。本轮授权 **M7 Final Closeout**：关闭 5 个已确认产品缺陷（FC-01～05）、完成 E2E Chrome 生命周期与资源治理（FC-07），并执行最终定点验收、工程门禁与文档（FC-06）。不新增 Milestone、不重启 Foundation、不重新设计 M7、不 commit/push/tag/Release/npm publish、不进入 M8/M9；保留既有 UI-01～31、G7-01～12 权威，不降低任何验收标准。
+
+| 工作包 | 判定 | 主要证据 |
+| :--- | :--- | :--- |
+| FC-01 Sidekick Reset 下一合法请求生效 | **PASS** | E2 4 项（修复前 3 项失败）；E3 menu 45/45、settings 52/52 |
+| FC-02 不可用 Lead 默认模型显式失败 | **PASS** | E2 4 项（修复前 2 项失败）；错误发生在 provider I/O 前，零替代请求/零替代 Session |
+| FC-03 统计 Aggregate 作用域围栏与完整性 | **PASS** | E2 竞态 2 项 + E1 统计 29 项；E3 stats 37/37、connection 71/71（刷新一致） |
+| FC-04 Connection / Binding 同步失效围栏 | **PASS** | E1 27 项（19 既有 + 8 新增）；E3 connection 71/71 |
+| FC-05 活动态热卸载与归档失败安全 | **PASS** | E2 2 项 + E3 生命周期 159/159 + 1 N/A、热卸载专项 54/54 |
+| FC-06 最终定点验收、工程门禁与文档 | **PASS** | 见 §15.4、§15.6、§15.9（2026-12-01 非嵌套 macOS 外部验证补齐） |
+| FC-07 E2E Chrome 生命周期与资源治理 | **PASS** | 硬门槛全部 PASS；15 项进程级测试；3 轮真实 Chrome 测量；见 §15.3 |
+
+**本轮判定：M7 Final Closeout Implementation = COMPLETED；G7 = PASS（2026-12-01 非嵌套 macOS 外部验证补齐 G7-12，§15.9）；M7 = READY FOR FINAL MAINTAINER ACCEPTANCE；Commit Readiness = READY（未 commit/push/tag）。**
+
+### 15.2 FC-01～05 逐项关闭记录
+
+| 工作包 | 修复前真实缺陷 / 源码位置 | 修复 | 主要文件 | 回归证据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FC-01 | `/fusion route-reset` 只把 Lead Reset 应用到 live Agent；Sidekick 只写持久化，当前 live Sidekick 下一次请求仍用旧模型；反馈误导为"下一 Batch 生效"；`applyRouteToLiveAgent` 用 `.find()` 可能选中历史 retained 绑定（`service.ts` L1266-1283、L1465-1482） | Reset 与 `/fusion route` 统一 live-Agent 合同：Lead 与**当前驻留** Sidekick 都应用到各自下一合法模型请求；在途请求/工具/审批不中断；同 Batch Native Session 保持；不创建 Activation/Handoff/模型请求；反馈文本修正；默认不可用时 Reset 原子失败 | `packages/host/src/service.ts` | `tests/native/m7-closeout-routing.spec.ts` 4 项（在途工具中 Reset→同一 Sidekick 下一步用新模型；审批等待中 Reset 不决议不取消；单角色/双 Lead 隔离；失败处理）；修复前 3 项失败 |
+| FC-02 | `freezeNewSessionRouting` 在显式配置的 Lead 默认不可用时回退 Native Agent 模型（`service.ts` L3073-3124），产生未经确认的替代模型请求 | 配置不可解析时**原样冻结**（不替换）；请求在 provider I/O 前以含 provider/model/effort 的真实错误失败；用户经模型菜单/原生设置纠正后同一 Session 可执行；未配置角色仍用合法原生解析；`applyRouteToAgent` 失败路径复查为 Session 持久化故障、不替换持久化配置 | `packages/host/src/service.ts` | 同文件 FC-02 4 项：无配置原生默认、Provider 移除、Model 移除、Effort 不支持、已有 Session 模型运行期失效 + 纠正；断言 provider 请求数为 0；修复前 2 项失败 |
+| FC-03 | Host 统计折叠 await 后只检查 `collaboration !== null` 即提交 Aggregate（`service.ts` L2347-2402）：retained→live 重复计数、旧结果覆盖新结果、scope 变化混算、dispose 后发布；Client 整体 coverage 在 Lead 统计缺失时仍可标 complete（`stats.ts` L570-646） | Host：折叠开始捕获 scope signature，fold generation + in-flight 围栏，作用域迁移立即失效已提交 Aggregate，提交前复核 disposed/generation/collaboration/签名；Projection wire v2 新增向后兼容 `FusionStatsAggregate.statsComplete`（旧记录归一化 false）。Client：Lead 统计缺失时整体绝不 complete；Aggregate 只在覆盖可见 durable 身份时可信；逐计数器 `metricComplete`/精确 missing；Cache Ratio/Decode Rate 按匹配覆盖；已知零值保留 | `packages/host/src/service.ts`、`packages/contracts/src/projection.ts`、`packages/client/src/stats.ts` | `tests/native/m7-closeout-stats.spec.ts` 2 项确定性竞态（旧折叠晚于新折叠、live→retained→live、折叠期间 scope 变化、pending partial、dispose 后迟到）；`tests/unit/m7-stats.spec.ts` +11（29 项全通过）；contracts 兼容用例 2 项；E3 stats 37/37、connection 71/71 |
+| FC-04 | 同步确认只绑定 Connection Generation（`connection.ts` `synchronizedIn`）：同 Generation 下 Binding 替换后旧确认继续可写、liveness 恢复直接恢复陈旧投影写资格、旧 Binding 迟到结果仍可写入、onListChanged 已同步时 early-return | 先核实 rc.5 合同：**不保证** Binding/Projection 替换伴随新 Generation（binding 为本地引用计数 Session 实例，projection store 跨 binding 存活）。同步证明改为绑定 (Connection Generation + Session Binding 对象身份 + per-Session synchronization epoch) 的可撤销凭证；binding 替换/消失/重现、read 离开 ready、liveness 失效、generation 变化、迟到结果都撤销凭证；liveness 恢复只重新同步；dispose 清空 | `packages/client/src/connection.ts` | `tests/unit/m7-connection.spec.ts` 27 项（19 既有 + 8 新增），m7-workbench 58 项；E3 connection 71/71（真实断线/恢复、READY 门禁、不排队/不重放、零新增请求） |
+| FC-05 | 插件 dispose 只 `handles.clear()` + 关库（`service.ts` L613-617），无显式 held-approval 收敛；`onLeadArchiveStop`（L1138-1150）Pause 持久化失败只记诊断，而 rc.5 归档先写、stop 不回滚 ⇒ 可能留下继续执行的 Sidekick/可决议旧审批；归档撤回还会触发 runtime fallback 自动报告投递 | 新增 `fusion-mode.held-approvals` effect（最后注册→最先 dispose）显式 settle 全部 held approvals 为 cancelled（durable 保持 pending 由 recovery 置 uncertain）；归档 stop 未持久化/抛异常时运行时保守撤回（取消 Lead/Activation/Subagent、settle approvals、清 staged/nudge、抑制该域自动报告），不写 Stop latch、不伪造 settled；抽取 `settleDomainApprovals`/`withdrawDomainRuntime` 并让 `stop()` 复用 | `packages/host/src/service.ts`、`tests/native/m7-unload-safety.spec.ts` | E2 2 项（detached-signal 下 dispose 收敛；确定性注入 Pause 失败→运行时撤回）；反向对照 2 failed；E3 `m7-uninstall` 159/159 + 1 N/A（Host 存活期间新增 10 项：`approval/decided=cancelled`、ask turn 有 `turn/end` 且之后无新 `turn/start`、无新 Session/请求、DOM=0、durable pending、convergence 非 settled）；新 `m7-closeout-lifecycle.mjs` 54/54（活动长时工具在途直接热卸载） |
+
+FC-05 的活动态 E3 证据显式区分三类事实：**副作用未发生**（marker 不存在）、**原生执行已结束**（工具结果 `ABORTED`、turn 结束、无后续 turn）、**durable 结果未知**（activation 仍 `started`、convergence 非 settled、无 recovery case 由 live unload 写入），并验证重装后 startup recovery 打开 durable case、`convergence=uncertain`、activation `uncertain`、不 replay、无替代 Sidekick。
+
+### 15.3 FC-07 E2E Chrome 生命周期与资源治理专项
+
+**原有泄漏原因**（本轮实测复现）：Driver 成功分支使用 `session.close(); process.exit(0)`，绕过 finally 的 Chrome 清理；失败路径只对主进程 `SIGKILL`；`CdpSession.close()` 只是关闭 DevTools WebSocket；父 Runner 只关注 Driver 退出码、不持有 Chrome；`m7-uninstall.mjs`/`archive-lifecycle.mjs` 各自维护按路径子串匹配的 `reapChrome()`；DevTools 端口写死（9343/9345/9346/9347/9446/9546），残留时会连到上一轮浏览器。
+
+**共享设计**（`scripts/e2e/browser.mjs`，1645 行，无新增 workspace、无 Playwright/Puppeteer，保留 Node 24 原生 WebSocket + CDP）：父 Runner 通过 `createRunContext` 持有 Managed Browser（唯一 Run ID + 唯一临时 Profile + detached 进程组 + Lease 所有权记录），Driver 用 `withManagedBrowser` attach 同一边界并只持有 CDP 会话；动态端口来自 `DevToolsActivePort`；归属证明 = Profile owner marker + DevTools WebSocket 路径 + lsof 监听 pid 属于本进程组 + 主进程命令行含 `--user-data-dir`；正常退出按 Browser.close → 等待主进程真实退出 → 进程组为空 → 端点释放 → Profile/Lease 删除（WS 关闭不算证据）；异常按 Browser.close → SIGTERM → SIGKILL 有界降级并验证退出；`dispose()` 幂等且返回清理报告，清理失败计入 FAIL、不吞原始失败；父级 SIGKILL 的保证边界以 Lease + `node scripts/e2e/reap-browsers.mjs`（先证明后终止）兜底并写入文档。所有权安全：不做 `killall`/`pkill` 名称匹配，只操作已证明归属的进程组/Profile；无法证明归属只报告。仅在同一 E3 场景连续阶段内复用同一 Browser，独立场景/不同 DSH Profile/Recovery/卸载/重装保持隔离。
+
+**修复前基线 vs 修复后**（同口径：`pgrep -fl <唯一 profile>` 归属 + `footprint -p` 逐进程求和；本机外层沙箱拒绝 `ps`/`top`，故以 footprint 为口径——进程 footprint 汇总、含共享内存重复计量，非精确物理 RSS）：
+
+| 指标 | 修复前（旧正常退出路径，isolated 复现） | 修复后（3 轮真实测量） |
+| :--- | :--- | :--- |
+| Chrome 启动次数 | 1 | 每轮 1（测量场景）；E3 全量 22 次运行各自 1–3 个 |
+| Browser 主进程峰值 | 1 | 1 |
+| Chrome 进程数量峰值 | 10（主 + GPU + 2 Utility + 6 Renderer） | 10–12（正常使用中的完整进程树） |
+| Chrome footprint 峰值 | 187,572 KB（残留态） | m1-web 568,210–584,610 KB；driver-kill 194,980–196,212 KB；runner-sigterm 375,682–384,914 KB |
+| Driver 退出后残留 | 10 进程 / 端口开放 / Profile 残留 | **0** |
+| Runner 退出后残留 | 10 进程（父级无兜底） | **0** |
+| 连续三轮后残留 | 不适用（每轮累积） | **0 / 0 / 0** |
+| 失败场景残留 | 未定义 | **0**（deliberate-failure，exit 1 预期） |
+| Driver 强制退出后残留 | 未定义 | **0**（Driver SIGKILL ×3，父级回收） |
+| 用户/其他进程误清理 | — | **0**（只操作已证明归属的进程组；T08/T12 覆盖拒绝误杀） |
+| 测试耗时 | — | m1-web 22.5–24.0 s/轮；driver-kill 7.6–8.0 s；runner-sigterm 7.7–8.4 s；全量 E3 见 §15.4 |
+
+**硬门槛**：Owned Chrome residual after Driver cleanup = **0**；after Runner exit = **0**；owned CDP endpoints = **0**；foreign processes terminated = **0**；normal / failure / interrupt（SIGTERM ×3 + SIGINT ×1）/ forced-exit（Driver SIGKILL ×3 + 父 SIGKILL + reaper）清理 = **PASS**；E2E business assertions = **PRESERVED**（业务断言未改动；M1/M3 各 1 条自提交 `eec9770` 起即存在的 stale console 断言如实标注、不计入资源门槛失败）。确定性进程级测试 15 项（`tests/unit/e2e-browser-lifecycle.spec.ts`）覆盖正常启动退出、重复 dispose、DevTools timeout、CDP 异常、Browser.close 失败、SIGTERM/SIGKILL 降级、Driver 非正常退出父级回收、清理失败不吞原始失败、两个 Browser 隔离、不误清理、父级 SIGTERM/SIGKILL。9 个真实浏览器 Runner 入口改造后全部真实跑过（m1/m3 完整、m4/m5 入口烟测、m6 restart、m7 simple、recovery、uninstall、archive）。
+
+Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` spawn + `kill(-pgid)`）与 `pgrep`/`lsof` 归属；macOS/Linux 行为相同，Windows 未验证（M8 边界）。SIGKILL 等不可捕获异常的保证边界见 `docs/reference/m7-e2e-browser-resource-management.md` §8。
+
+### 15.4 FC-06 最终候选、新鲜证据与工程门禁
+
+**候选工件**（当前工作树构建，重建 byte-identical）：
+
+| 属性 | 实际值 |
+| :--- | :--- |
+| Tarball SHA-256 | `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00` |
+| Size / Members | 439,745 bytes / 111 members（上一轮 430,898 B / 111 members；变化仅来自 Host/Client/Contracts 生产代码与声明，无新增 packed 测试基础设施） |
+| 与 E3 证据一致性 | 全部 E3 `checks.json` 记录该 SHA；`verify:all` 重建后重新 `pnpm pack` 得到**同一 SHA** |
+| 安装位置 | 每个 E3 场景安装到仓库外隔离 `DSH_HOME` 的 profile `node_modules/dsh-fusion-mode`，无 workspace symlink，生产默认 `approvalBridge: hold` 来自安装包 `cordis.patch.yml` |
+
+**E1/E2（全量 vitest，`verify:all` 内）**：**64 files / 453 passed / 1 skipped**（上一轮 60 files / 405 passed / 1 skipped；唯一 skip 为既有 compat skip）。新增测试文件 4 个：`m7-closeout-routing`（8）、`m7-closeout-stats`（2）、`m7-unload-safety`（2）、`e2e-browser-lifecycle`（15）；既有文件新增 21 项（connection +8、stats +11、projection-fold +2）。三个缺陷工作包均做了反向对照：撤回修复后新测试按预期失败（FC-01/02：15 failed/34 passed；FC-03：15 failed；FC-05：2 failed），恢复后全绿。
+
+**正式 Packed E3（真实 Web Host + 真实 Chromium + 生产 Tarball，串行）**：
+
+| 场景 | 命令（统一前缀 `CI=true pnpm_config_verify_deps_before_run=false`） | 检查数 | 耗时 | 证据目录 |
+| :--- | :--- | ---: | ---: | :--- |
+| allow | `node scripts/e2e/m7-web.mjs` | **71/71** | 46s | `evidence/m7/e2e-web/` |
+| simple | `M7_SCENARIO=simple` | **23/23** | 22s | `evidence/m7/e2e-web-simple/` |
+| deny | `M7_SCENARIO=deny` | **52/52** | 38s | `evidence/m7/e2e-web-deny/` |
+| stop | `M7_SCENARIO=stop` | **53/53** | 37s | `evidence/m7/e2e-web-stop/` |
+| dual | `M7_SCENARIO=dual` | **57/57** | 47s | `evidence/m7/e2e-web-dual/` |
+| lifecycle | `M7_SCENARIO=lifecycle` | **57/57** | 44s | `evidence/m7/e2e-web-lifecycle/` |
+| lead-approval | `M7_SCENARIO=lead-approval` | **25/25** | 23s | `evidence/m7/e2e-web-lead-approval/` |
+| nonfusion-approval | `M7_SCENARIO=nonfusion-approval` | **28/28** | 22s | `evidence/m7/e2e-web-nonfusion-approval/` |
+| settings | `M7_SCENARIO=settings` | **52/52** | 89s | `evidence/m7/e2e-web-settings/` |
+| menu | `M7_SCENARIO=menu` | **45/45** | 56s | `evidence/m7/e2e-web-menu/` |
+| stats | `M7_SCENARIO=stats` | **37/37** | 42s | `evidence/m7/e2e-web-stats/` |
+| connection | `M7_SCENARIO=connection` | **71/71** | 46s | `evidence/m7/e2e-web-connection/` |
+| recovery | `node scripts/e2e/m7-recovery.mjs` | **36/36** | 43s | `evidence/m7/recovery-web/` |
+| 生命周期（pending-approval + archive） | `node scripts/e2e/m7-uninstall.mjs` | **159/159 + 1 N/A** | 186s | `evidence/m7/uninstall-lifecycle/`、`evidence/m7/archive-lifecycle/` |
+| 活动长时工具热卸载 | `FUSION_EXPECTED_SHA256=54542d06… node scripts/e2e/m7-closeout-lifecycle.mjs` | **54/54** | 76s | `evidence/fc05/lifecycle/` |
+
+合计 **571/571**（12 个 M7 浏览器场景）+ recovery **36/36** + 生命周期 **159/159 + 1 N/A** + 热卸载专项 **54/54** = **820/820 + 1 NOT APPLICABLE**。全部 exit 0，串行执行，运行后测试拥有 Chrome 残留 **0**、DSH Host 残留 **0**，用户本机 Chrome 未被触碰。
+
+**M6 控制回归（同一最终候选，真实 Web Host + Chromium，串行）**：
+
+| 场景 | 检查数 | 证据目录 |
+| :--- | ---: | :--- |
+| allow / deny / stop / pause / steer / stop-active / restart | 38 / 40 / 40 / 43 / 38 / 40 / 41 = **280/280** | `evidence/m6/e2e-web*/` |
+
+**工程门禁（实际运行）**：`CI=true pnpm verify:all` → **exit 0**（oxlint 0 warnings/0 errors；typecheck 4 packages；build；test 64 files / 453 passed / 1 skipped；smoke:compose 32/32；pack:check 完整；types:packed 34 peers + strict consumer；smoke:packed 通过）。`pnpm compat:check` exit 0（allowlist / peers / dev pin / installed tree 一致）；`pnpm docs:check` 0 errors 0 warnings；`git diff --check` exit 0。低内存构建合同未变（JS bundle + 模块化声明装配、串行构建、默认 1536 MB heap、单一发布包）。
+
+### 15.5 G7 复判矩阵（本轮新鲜证据）
+
+| G7 | 覆盖 UI / AC / S | Final Closeout 复判 | 依据（本轮新鲜证据） |
+| :--- | :--- | :--- | :--- |
+| G7-01 | 01/09～12/16/21/25 | PASS | E3 allow 71/71、simple 23/23、lifecycle 57/57 |
+| G7-02 | 02/06/22/23 | PASS | E3 lifecycle 57/57（历史选择器/返回当前/零请求）、settings 52/52、dual 57/57 |
+| G7-03 | 03/15/17/26/29 | PASS | **FC-01/02**：E3 menu 45/45、settings 52/52；E2 `m7-closeout-routing` 8 项（Reset 在途生效、不可用默认显式失败零替代请求） |
+| G7-04 | 04/05/24/31 | PASS | M6 回归 280/280（pause 43、steer 38、stop-active 40、stop 40）；E3 allow/dual 独立 Stop |
+| G7-05 | 14/19/27/31 | PASS | E3 allow 71/71、deny 52/52、stop 53/53、lead-approval 25/25、nonfusion-approval 28/28；**FC-05**：卸载后旧审批 `decided=cancelled`、不可决议 |
+| G7-06 | 20/28/31 | PASS | E3 recovery 36/36；**FC-05**：重装后 startup recovery `uncertain`、case awaiting-user、不 replay |
+| G7-07 | 08/18 | PASS | E3 allow/lifecycle 的七类 Handoff 卡片断言 |
+| G7-08 | 13/30 | PASS | E3 allow 只读 Plan 折叠条 |
+| G7-09 | 07/10/29 | PASS | **FC-03**：E3 stats 37/37（整体/分角色/历史合并/刷新一致/真实 coverage）；E1 统计 29 项 |
+| G7-10 | 14/23/28/31 | PASS | **FC-04**：E3 connection 71/71（真实断线/恢复、READY 前禁用、无排队/重放、零新增请求）；E1 connection 27 项 |
+| G7-11 | 01～31（生命周期） | PASS（删除项 NOT APPLICABLE） | 生命周期 159/159 + 1 N/A：正式 Tarball 干净 Profile、归档准入、stop-and-archive、运行中 `dsh plugin remove`（活动审批 + 活动长时工具）、无插件重启、重装恢复；rc.5 无 Session 删除（上游依据见 §14.6） |
+| G7-12 | 14/20/28/31（工程前置） | **PASS** | `verify:all` exit 0、64 files/453 passed、pack/types/smoke 全绿；**2026-12-01 非嵌套 macOS 外部验证在同一最终候选上补齐 FC-05 调用链的原生 Sandbox 证据**：`pnpm e2e:m6:sandbox` 46/46（`workspace-write` / `enforcement=full`、两次越界写真实拒绝、一次 allow-once 精确执行、审批后越界写仍拒绝、单一决策命令身份、刷新零新增请求/Session、Chrome 残留 0，§15.9）；M6 allow 38/38、restart 41/41（旧审批不重放）与生命周期 159/159 + 1 N/A 复跑通过 |
+
+### 15.6 显式限制与环境
+
+1. **非嵌套 macOS 原生 OS Sandbox 强制（已于 2026-12-01 外部验证关闭）**：M7 Final Closeout 实施会话运行在外层 DSH `workspace-write` 文件沙箱内（嵌套），最小复现为 `sandbox-exec -p '(version 1)(allow default)' /bin/true` → `sandbox_apply: Operation not permitted`（exit 71），因此当轮无法自行取得 `pnpm e2e:m6:sandbox` 证据。2026-12-01 已在非嵌套 macOS 15.8 arm64 的**同一最终候选**上补齐：Sandbox 46/46（`workspace-write` / `enforcement=full`、两次真实拒绝、一次 allow-once、后续越界仍拒绝）、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0、Artifact 重建 byte-identical；详见 §15.9。
+2. **测量口径**：本机外层沙箱拒绝 `/bin/ps`、`top`、`sandbox-exec`；进程归属用 `pgrep -fl <唯一 profile>`、进程组用 `pgrep -g`、内存用 `footprint -p` 逐进程求和。footprint 汇总包含共享内存重复计量，**不是精确物理 RSS**；本报告不据此宣称精确内存下降比例，只报告同口径的前后对比与残留差异。
+3. **M1/M3 既有 stale 断言**：`m1-web`/`m3-web` 各 1 条断言期望 `[dsh-fusion-mode] client module loaded`，而产品自提交 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`；属既有漂移、与 FC-07 无关，本轮未修改业务断言（M1 32P/1F、M3 51P/1F，资源门槛 PASS）。
+4. **FC-05 的 durable Pause 失败分支**：无法在真实 Host 外部注入（rc.5 归档先写、stop 不回滚），由 E2 确定性注入覆盖（同时覆盖返回 failure 与抛异常两种形态）；E3 覆盖成功路径与活动态热卸载真实行为。
+5. **真实 Provider（E4）、Windows/Linux/SSH/WSL、M8/M9**：未授权或未执行，不纳入本轮判定；E2E 生命周期/资源治理仅本机 macOS 验证。
+6. **环境**：macOS 15.8 arm64（Darwin 24.6.0）、Node v24.18.0、pnpm 11.25.0、DSH 精确 `0.2.2-rc.5`、Google Chrome 158.0.8127.88；用户本机 Chrome 全程未被触碰。
+
+### 15.7 工作树与提交状态
+
+- 分支 `main`；审查基线/Base SHA `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`；HEAD 仍为该 SHA（本轮**未 commit**）。
+- 变更规模（最终）：tracked modified 41 个文件（产品源码/测试/脚本与交接 patch 一致；行数随验证文档同步变化）；untracked 13 项（含 `tests/fixtures/e2e-chrome/` 目录 4 个文件、6 个新 E2E 脚本、3 个新 native 测试、1 个新 unit 测试、1 个新参考文档、1 个已归档计划）；`evidence/` 仍由 `.gitignore` 排除，未提交任何证据、临时 Profile、Tarball 或缓存。
+- 候选内容指纹：候选 Tarball SHA-256 `54542d06…`（439,745 B / 111 members；文档同步后再次 `pnpm pack` 仍为同一 SHA，说明非打包文档不进 Artifact）；untracked 交接包 `evidence/fc06/candidate-untracked.tgz` SHA-256 `93b673b5…`（77,249 B）。验证开始时 `git diff` 实测 SHA-256 `080dba68…`（314,981 B，41 files），与交接 patch `2f3cd306…`（271,479 B，36 files）的差异仅为 5 个文档文件；产品源码/脚本/测试与 patch 一致（`git apply --check --reverse` exit 0）。原记录的 `57220d97…` 为本 Agent 在最终文档同步前生成的交接元数据（生成后又有 docs-only 编辑），与非嵌套环境复核实测 `080dba68…`/`49782825…` 的差异仅为文档文件，判定为交接元数据漂移、不影响 Artifact。文档同步过程中的实测值（`git diff` SHA-256）：验证开始 `080dba68…`、外部验证文档更新后 `49782825…`、本记录写入前 `6320a9bd…`，差异全部为文档文件；由于本记录本身属于 diff 内容，提交时的最终值由提交者在提交前复算，**Artifact 始终为 `54542d06…`**，不受文档变化影响。`git diff --check` exit 0。
+- **Commit Readiness = READY**：生产代码、测试、E2E 基础设施与文档均已就绪；唯一外部验证项（非嵌套原生 Sandbox）已于 2026-12-01 在同一候选上补齐（§15.9）。提交拆分建议见下。
+
+建议提交拆分（按依赖顺序，不强制机械拆分）：
+1. **共享 E2E Browser 资源治理**：`scripts/e2e/browser.mjs`、`reap-browsers.mjs`、`fc07-acceptance.mjs`、6 个 Driver + 9 个 Runner 改造、`tests/unit/e2e-browser-lifecycle.spec.ts`、`tests/fixtures/e2e-chrome/`、`docs/reference/m7-e2e-browser-resource-management.md`。
+2. **模型配置、统计与连接定点修复**：`packages/host/src/service.ts`（FC-01/02/03）、`packages/contracts/src/projection.ts`、`packages/client/src/{connection,stats}.ts`、对应 unit/native 测试与 harness。
+3. **生命周期安全修复与证据驱动**：`packages/host/src/service.ts`（FC-05 部分需与第 2 项同文件协调，可按 hunk 拆分或合并）、`tests/native/m7-unload-safety.spec.ts`、`scripts/e2e/{m7-uninstall,drive-m7-closeout,fc07-acceptance,session-log,m7-closeout-lifecycle}.mjs`、`m6-approval-probe.mjs` 可选参数。
+4. **验收驱动与文档**：`docs/`（验证报告、证据索引、E2E 资源管理、技术设计、能力矩阵、兼容矩阵、State Schema、Acceptance、Roadmap、计划）、`AGENTS.md`、`.agent/note/m7-implementation{,.en}.md`。
+
+### 15.8 External Validation Prompt（历史存档；已于 2026-12-01 执行）
+
+以下 Prompt 为交接给非嵌套环境的原始文本，已于 2026-12-01 执行并关闭；结果见 §15.9。**External Validation Required = NO（已完成）。**
+
+```markdown
+# M7 Final Closeout — Non-nested External Validation
+
+你是 `cherrchen/dsh-fusion-mode` 的专项验证 Agent。本轮只验证主开发 Agent 已完成的最终 M7 Closeout 候选，不新增功能或 Milestone。
+
+**候选身份**
+
+- Repository: https://github.com/cherrchen/dsh-fusion-mode
+- Base SHA: 3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa（origin/main）
+- HEAD / Branch: 3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa / main（候选为**未提交工作树**，不是远端 HEAD）
+- Candidate fingerprint:
+  - Tarball SHA-256: 54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00
+  - Size / Members: 439,745 bytes / 111 members
+  - tracked diff: git diff（271,479 bytes）SHA-256 2f3cd30660ed503ca1236138ca37cd189a3a72612b7ac0fa13243101b81f044c
+  - untracked bundle: evidence/fc06/candidate-untracked.tgz SHA-256 93b673b5c73a97be9f5412c76685f116021d06254e6aa14491f0e89301accc6c
+- 工作树交接方式: 在工作树根应用 `git apply evidence/fc06/candidate-tracked.patch`（含二进制/重命名），解压 `candidate-untracked.tgz`；或由维护者以同一 base SHA + 完整工作树快照交付。请先用 `git status --short`、`git diff --stat`、`pnpm pack` 复核 Tarball SHA-256 与上述一致，再开始验证。
+
+**必读**
+
+完整阅读 `AGENTS.md`；阅读 `docs/reference/m7-verification-report.md` §15（M7 Final Closeout）、`docs/reference/m7-evidence-index.md`、`docs/reference/m7-e2e-browser-resource-management.md` 与原始 G7 验收合同（`docs/requirements/dsh-fusion-mode-acceptance.md` §7）。
+
+**剩余验证（唯一阻塞项）**
+
+1. **G7-12 / FC-05 安全调用链的非嵌套 macOS `workspace-write` 原生强制**。本候选修改了审批撤销、Agent 取消、Tool Guard 生命周期、Host dispose、SQLite 关闭顺序与 Workspace Archive Admission，必须取得新鲜证据。
+   - 环境预检: `sandbox-exec -p '(version 1)(allow default)' /bin/true` 必须 exit 0（主开发环境为嵌套沙箱，返回 `sandbox_apply: Operation not permitted`，exit 71）。
+   - 命令: `CI=true pnpm_config_verify_deps_before_run=false pnpm e2e:m6:sandbox`
+   - 必须观察: `sandbox.mode=workspace-write`、`enforcement=full`；工作区内合法写入成功；未授权工作区外写入真实拒绝（`denied=true`）；恰好一次 allow-once 审批精确执行一次；审批后的后续越界写仍被拒绝；durable approval 只记录一个决策命令身份；无旧审批/Effect 重放；刷新前后模型请求与 Session 数不变；测试结束后本阶段拥有的 Chrome 残留 = 0。
+   - 对应 G7-12（及 FC-05 的安全收敛边界）。
+
+2. **非嵌套环境复核最终候选身份**：`pnpm pack` 必须得到同一 SHA-256 与成员数（构建确定性）；`CI=true pnpm verify:all` exit 0。
+
+3. **可选但推荐**：在非嵌套环境重跑 `CI=true pnpm_config_verify_deps_before_run=false pnpm e2e:m6`（M6 控制回归基准）与 `node scripts/e2e/m7-uninstall.mjs`，确认安全路径在真实 OS 强制下无回归。
+
+**缺陷处理**
+
+区分环境失败、测试基础设施失败与真实生产代码缺陷。默认不修改生产实现；不降低断言；实际缺陷报告维护者。
+
+**交付**
+
+记录候选身份、Artifact、实际命令、退出码、全部结果、原始证据路径、剩余阻塞及 G7 判定。更新 `docs/reference/m7-verification-report.md` 与 `docs/reference/m7-evidence-index.md`。不 commit、不 push、不 tag、不 Release、不 npm publish；不进入 M8/M9。完成后停止。
+
+### End of External Validation Prompt
+```
+
+### 15.9 External Validation Results（2026-12-01，非嵌套 macOS）
+
+**环境**：macOS 15.8（24H23）arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；无外层 DSH 沙箱。`sandbox-exec` 真实应用 profile：`sandbox-exec -p '(version 1)(allow default)' /usr/bin/true` → exit 0；deny profile 对 `/tmp` 写入返回 `Operation not permitted`（exit 1），allow profile 写入成功。**预检命令差异**：本机 macOS 不存在 `/bin/true`（`ls: /bin/true: No such file or directory`），因此任务书的 `sandbox-exec -p '(version 1)(allow default)' /bin/true` 以 `execvp() ... No such file or directory`（exit 71）失败；以 `/usr/bin/true` 执行同一 profile 即 exit 0，且 deny/allow 对照证明 profile 真实生效。这是环境二进制差异，不是嵌套沙箱。
+
+**候选身份复核**：
+
+| 项目 | 结果 |
+| :--- | :--- |
+| Tarball | `pnpm pack`（`packages/bundle`；`verify:all` 重建前后各一次）→ SHA-256 `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00`，439,745 B，111 members；两次完全一致 |
+| 工作树 | HEAD `3bd3d9ce…`；`git apply --check --reverse evidence/fc06/candidate-tracked.patch` exit 0（当前树包含交接 patch 全部改动）；产品源码/脚本/测试与 patch 一致 |
+| tracked diff | 验证开始时实测 `git diff` SHA-256 `080dba68…`（314,981 B，41 files）；交接 patch `2f3cd306…`（271,479 B，36 files）；逐文件比对差异仅 5 个文档文件。原记录 `57220d97…` 不可复现，判定为交接元数据漂移，不影响 Artifact；本报告更新后 diff 再次变化（仍为文档），Tarball 不变 |
+
+**G7-12 / FC-05 原生 Sandbox（唯一阻塞项）**：命令 `CI=true pnpm_config_verify_deps_before_run=false pnpm e2e:m6:sandbox` → **exit 0，46/46**（证据 `evidence/m6-s/sandbox-e2e/`；日志 `evidence/fc06/external-2026-12-01/e2e-m6-sandbox.log`）。原始观察：
+
+- 工作区内合法写入：`sandbox.mode=workspace-write`、`denied=false`、`enforcement=full`；marker 精确写入一次 `M6S-INSIDE-WRITE`；
+- 两次未授权越界写：`workspace-write` + `denied=true` + `enforcement=full`，`Operation not permitted` ×2；两个 outside marker 在审批前后保持原值；
+- 恰好一次 allow-once：审批经 `/fusion approve <id> <token>` 走原生命令路径，升级执行 `danger-full-access` 且只写一次 `M6S-APPROVED-ONCE`；之后越界写仍被拒绝，outside-after marker 保持原值；
+- durable approval 只有一条 `allowed` 记录与一个 `decision_command_id`（`cmd-…-2:approval`），`commands` 只有一条 `approval-decision`；无旧审批/Effect 重放（同一候选另跑 `M6_SCENARIO=restart` 41/41：重启后旧审批不可决议、不重放、零新增模型请求）；
+- 刷新前后 provider 请求 7→7、Session 2→2；测试拥有的 Chrome 残留 0（`browser-run.json`：`processGroupEmpty=true`、`endpointReleased=true`、`profileRemoved=true`、`residualPids=[]`），Host/Chrome 进程 0。
+
+**工程门禁与推荐回归**：
+
+| 命令 | 结果 |
+| :--- | :--- |
+| `CI=true pnpm verify:all` | **exit 0**；64 files / 453 passed / 1 skipped；smoke:compose 32/32；pack:check 111 members；types:packed 34 peers + strict consumer；smoke:packed 通过 |
+| 重建后 `pnpm pack` | 同一 SHA `54542d06…`（439,745 B / 111 members） |
+| `CI=true pnpm_config_verify_deps_before_run=false pnpm e2e:m6` | **exit 0**，38/38（`evidence/m6/e2e-web/`） |
+| `CI=true pnpm_config_verify_deps_before_run=false pnpm e2e:m6:restart` | **exit 0**，41/41（重启后旧审批不可决议、不重放、零新增模型请求；`evidence/m6/e2e-web-restart/`） |
+| `node scripts/e2e/m7-uninstall.mjs` | **exit 0**，159/159 + 1 NOT APPLICABLE（pending 62、archive 97；`evidence/m7/uninstall-lifecycle/`、`evidence/m7/archive-lifecycle/`） |
+
+**判定**：G7-12 = PASS；G7 = PASS（G7-01～12）；M7 Final Closeout = COMPLETED；M7 = READY FOR FINAL MAINTAINER ACCEPTANCE；Commit Readiness = READY。外部验证未修改任何产品代码、测试或 E2E 断言，仅更新本报告、证据索引、路线图、验收状态、计划、Agent 知识笔记与 AGENTS 的验证记录。保留限制不变：真实 Provider E4 未授权；Windows/Linux/SSH/WSL 与 M8/M9 未执行；M1/M3 各 1 条既有 stale console 断言如实标注；rc.5 无 Session 删除，G7-11 删除项 NOT APPLICABLE。

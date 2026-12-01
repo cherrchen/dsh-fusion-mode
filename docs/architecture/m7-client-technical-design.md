@@ -235,7 +235,7 @@ M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视
 | 层 | 内容 | 权威/存储 | 生效边界 |
 | :--- | :--- | :--- | :--- |
 | Deployment Defaults | Lead/Sidekick 的 Model + Effort、首次自动展开偏好 | 插件原生配置：loader 行 `dsh-fusion-mode-service` 的 `Config`（volatile 字段），由原生 settings 文档持久化；`plugins.bundle.config` 页面编辑 | 只影响之后新建的 Fusion Lead Session |
-| Session Configuration | 每个 Lead Session 的两角色配置 | v8 `route_overrides` 双角色行；创建时冻结，`/fusion route` 修改，`/fusion route-reset` 覆盖 | Lead 下一次合法请求 / Sidekick 下一合法批次；同 Batch Resume 用同一快照 |
+| Session Configuration | 每个 Lead Session 的两角色配置 | v8 `route_overrides` 双角色行；创建时冻结，`/fusion route` 修改，`/fusion route-reset` 覆盖 | Lead 与当前驻留 Sidekick 各自的下一次合法模型请求；无驻留 Agent 的角色在下一次 activation；同 Batch Resume 用同一快照 |
 | Activation Route | 在途执行代际的路由 | v3 Activation 路由快照 | 在途请求不受后续配置修改影响；只作执行与审计事实 |
 
 `fusion_settings`（v10）不再是部署默认权威；Migration 与表保持不变但不再读写。`/fusion default-route` 已移除：全局默认只有一个写路径（原生设置），模型菜单只承载 Session 配置。
@@ -273,3 +273,17 @@ Host 注册 `workspace/session-activity`（报告 `fusion` 活动族，含 live/
 - 新增的唯一运行时库依赖是 `@deepseek-ai/schemastery`（与 DSH 包同版本线），用于声明插件原生配置 schema；它不改变 Host 服务身份。
 
 证据与逐项 G7 判定见 [M7 验证报告](../reference/m7-verification-report.md) 的 M7-IRF 章节。
+
+## 12. M7 Final Closeout（2026-12-01）补充
+
+M7 Final Closeout（FC-01～07）不改变第 2～11 节的数据通道、信任模型与安全合同；以下只记录本轮新增或细化的运行时合同。缺陷的逐项关闭记录、最终候选 Tarball 身份与 packed E3 证据由 [M7 验证报告](../reference/m7-verification-report.md) 汇总，本文不复述数字。
+
+连接同步是可撤销凭证，不是布尔确认：凭证绑定当前 Connection Generation、`sessions.binding(leadSessionId)` 的对象身份与该 Session 的 per-Session synchronization epoch。精确 rc.5 只保证新 Connection Generation 清空 projection store 并重读 Host，不保证 Session Binding 替换伴随新 Generation，也不保证 projection read 离开 `ready`（Binding 是客户端本地引用计数实例，per-Session projection store 跨 binding 存活），因此 Binding 替换/消失/重现、read 离开 `ready`、liveness 失效、generation 变化与迟到同步结果都会撤销凭证；liveness 恢复只触发重新同步，必须等当前 epoch 的新权威读通过验收后才恢复写资格，Approval/Recovery/Model/Effort/Reset 继续读取同一份 READY 快照。
+
+统计折叠以折叠开始时的 durable scope signature（每个绑定的 `nativeSessionId + lifecycle`）为身份，并在提交前用当前 durable scope 复核，配合 fold generation 与 in-flight 围栏：任何作用域迁移（live↔retained/ended、身份增删）都立即让已提交 Aggregate 失效（投影发布 `statsAggregate: null`），旧折叠晚到与 dispose 后迟到结果都被丢弃，同一稳定签名的重复折叠被抑制。Projection wire v2 新增向后兼容字段 `FusionStatsAggregate.statsComplete`（旧记录归一化为 `false`），表示每个被折叠 Session 都贡献了 `sessionStats` 计数；Client coverage 逐指标、逐 Session 计算真实覆盖，Lead 自身统计缺失时整体绝不 `complete`，Cache Ratio/Decode Rate 只在分子/分母覆盖匹配时计算，缺失保持 `undefined`、不伪造 0。
+
+模型配置保持三层分离（Deployment Defaults / Session Configuration / Activation Route），本轮只细化两条合同：用户明确配置但不可用的 Lead 默认不再被替换为原生模型，配置原样冻结为 Session 配置，请求在 provider I/O 之前由原生 LLM registry 以真实错误失败（零替代请求、零替代 Session），用户经原生设置或模型菜单纠正后同一 Native Session 继续执行；`/fusion route-reset` 与 `/fusion route` 使用同一 live-Agent 生效合同，Lead 与当前驻留 Sidekick 都应用到各自下一次合法模型请求，不中断在途请求/工具/审批，不新建 Activation/Handoff/请求，Sidekick 目标取真正驻留的 Agent 而不是历史 retained 身份。
+
+归档 stop 的保守撤回：rc.5 先写入归档、随后才请求各 provider 停止运行中工作，不等待收敛，provider 失败只 `warn` 且不回滚归档，因此 Fusion 不能以 stop 失败否决归档；当 durable Pause 未持久化（返回 failure 或抛异常）时，`onLeadArchiveStop` 执行运行时可靠撤回——取消 Lead 与域内 Activation/Subagent、settle 该域 held approvals、清理 staged/resumed 与 nudge，并抑制该归档域自动 fallback report 投递——不写永久 Stop latch、不写 durable pause、不伪造 settled，durable 保持原样由下次启动 recovery 处理。插件 fiber unload 时，最后注册的 `fusion-mode.held-approvals` effect（Cordis disposer 逆注册顺序，最先执行）把全部 held approvals settle 为 `cancelled`（原生 `approval/decided` 可观察），durable 行保持 `pending`、不发布投影、不重放，因此不依赖原生 signal abort 时序。
+
+E2E 浏览器资源治理只属于测试基础设施：所有真实浏览器 E2E 改由父 Runner 持有 Managed Browser、Driver 只 attach，唯一 Run ID/Profile、动态 DevTools 端口、归属证明、`Browser.close`→SIGTERM→SIGKILL 有界降级、幂等 dispose 与 Lease 定点回收都在 `scripts/e2e/`，不进入产品代码、不新增发布依赖，也不构成产品支持承诺；生命周期合同、共享 API、保证边界与测量口径见 [M7 E2E 浏览器资源管理](../reference/m7-e2e-browser-resource-management.md)。

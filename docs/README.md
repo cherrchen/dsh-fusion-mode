@@ -6,7 +6,7 @@
 
 </div>
 
-该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化与 **M1～M7** 已完成：M1～M5 分别交付原生集成、持久化、双 Agent 主链、通信/证据/续接与 Global Plan/Batch 验收；M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M7 交付正式双角色客户端，并由 2026-11-30 外部验证补齐非嵌套 `workspace-write` OS 强制与卸载专项。G6 = PASS WITH LIMITATIONS；G7 = PASS；其他平台 Sandbox 覆盖属 M8，真实模型校准属 M9。
+该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。文档基线、工程初始化与 **M1～M7** 已完成：M1～M5 分别交付原生集成、持久化、双 Agent 主链、通信/证据/续接与 Global Plan/Batch 验收；M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复、事件驱动 Runtime 兜底、低内存构建与 macOS 非嵌套 Sandbox 安全证据；M7 交付正式双角色客户端，并经 M7-IRF 增量修复与 **M7 Final Closeout（FC-01～07，2026-12-01）** 关闭剩余产品缺陷与 E2E Chrome 资源治理，形成候选 `54542d06…`（439,745 B / 111 members）。G6 = PASS WITH LIMITATIONS；G7 Implementation Verdict = PASS，G7 Maintainer Acceptance = PENDING FINAL REVIEW（非嵌套原生 Sandbox 专项已于 2026-12-01 在同一候选上关闭，46/46）；其他平台 Sandbox 覆盖属 M8，真实模型校准属 M9。
 
 ## 文档地图
 

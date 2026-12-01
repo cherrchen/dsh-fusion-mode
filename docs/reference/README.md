@@ -48,7 +48,8 @@
 - [m7-foundation-evidence-index.md](./m7-foundation-evidence-index.md) — M7 Foundation 可复现命令、逐场景检查数、门禁结果、证据目录与未执行项。
 - [m7-native-client-capability-matrix.md](./m7-native-client-capability-matrix.md) — 精确 `0.2.2-rc.5` 原生 Client 能力矩阵（公开性、复用方式、证据等级、FND-R GAP 结论）。
 - [m7-state-schema.md](./m7-state-schema.md) — M7 Implementation 的 SQLite v10（部署级模型默认）与 Projection Wire v2 最小扩展（`sidekickHistory`/`defaultRouting`/`plan.tasks`）及兼容规则。
-- [m7-verification-report.md](./m7-verification-report.md) — M7 Implementation（M7-B～G）验证报告：PRE-01～03、M7-B～F 交付、G7-01～12 矩阵、正式 packed E3（380/380）、安全影响分析、2026-11-30 外部验证（非嵌套 `workspace-write` 46/46、禁用/卸载 52/52）与显式限制。
+- [m7-e2e-browser-resource-management.md](./m7-e2e-browser-resource-management.md) — M7 E2E 浏览器资源管理（FC-07）：Chrome 所有权模型、Managed Browser 共享生命周期 API、Driver/Runner 责任、复用与隔离、清理与超时合同、测量口径、macOS/Linux 差异、SIGKILL 保证边界与遗留 Chrome 诊断。
+- [m7-verification-report.md](./m7-verification-report.md) — M7 Implementation（M7-B～G）验证报告：PRE-01～03、M7-B～F 交付、G7-01～12 矩阵、正式 packed E3（380/380）、安全影响分析、2026-11-30 外部验证（非嵌套 `workspace-write` 46/46、禁用/卸载 52/52）、M7-IRF（§14）与 M7 Final Closeout（§15：FC-01～07、候选 `54542d06…`、E3 820/820 + M6 280/280）与显式限制。
 - [m7-evidence-index.md](./m7-evidence-index.md) — M7 Implementation 可复现命令、逐场景检查数、证据目录、Tarball 身份、外部验证与未执行项。
 
 ## 推荐命名

@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-STATE-SCHEMA |
-| 状态 | M7 Implementation（M7-B～G）实现参考；M7-IRF（2026-12-01）把部署默认改为原生插件配置、把 Session 配置固定为冻结快照。M7 Foundation 的 v7～v9 与 wire v2 历史见 [Foundation 验证报告 §12](./m7-foundation-verification-report.md) |
+| 状态 | M7 Implementation（M7-B～G）实现参考；M7-IRF（2026-12-01）把部署默认改为原生插件配置、把 Session 配置固定为冻结快照；M7 Final Closeout（2026-12-01）只细化既有字段的运行时行为，Schema 仍 v10、wire 仍 v2。M7 Foundation 的 v7～v9 与 wire v2 历史见 [Foundation 验证报告 §12](./m7-foundation-verification-report.md) |
 | 适用版本 | 插件 `v0.0.0`（未发版）；DSH 精确 `0.2.2-rc.5` |
 | 依据 | [M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md) |
 | 权威 | SQLite 仍是 Fusion 业务状态唯一权威；原生 Session Projection 是唯一读通道；`/fusion` 是唯一可信会话命令通道；部署默认的唯一权威是插件原生配置（原生 settings 文档，经 `plugins.bundle.config` 编辑） |
@@ -37,8 +37,8 @@ M7-B～G 曾把部署级 Lead/Sidekick 默认路由写在 `fusion_settings` 的 
 1. **三层配置严格分离**：Deployment Defaults（未来 Session）／Session Configuration（本 Session 冻结快照）／Activation Route（在途执行代际事实）。修改任一上层都不回写下层。
 2. **创建时冻结**：新 Lead Session 被观察（`bindAgent`）时，把当时合法的 Lead/Sidekick 默认解析为具体值写入 `route_overrides`；Sidekick 默认缺失时按既有继承合同继承 Lead 快照（其次是声明式 `routing.sidekick`）。旧 Session 首次观察时以可解释的保守证据补齐：Lead 用记录的 binding route，Sidekick 用最近一次 activation route，无则继承 Lead 快照；从不读取当前部署默认来重建历史。
 3. **Session 内解析唯一**：新 Batch 的 Sidekick、Same-Batch Resume/Rework、Lead 下一合法请求都只读该 Session 快照；没有回落到全局默认的路径，缺失快照时明确报错要求重新配置。
-4. **Reset 是复制不是删除**：`/fusion route-reset` 读取当前部署默认（缺失角色按原生解析合同取当前 Lead 选择/Sidekick 继承），校验后覆盖写入该 Session 的两个角色快照；不会让 Session 回到动态跟随默认。
-5. **不可用配置不静默替换**：模型/Effort 不被原生 registry 接受时命令拒绝并给出原因；创建时不可用的 Lead 默认保留原生选择并记录诊断，不可用的 Sidekick 默认按配置冻结并在首次委派时明确失败。
+4. **Reset 是复制不是删除**：`/fusion route-reset` 读取当前部署默认（缺失角色按原生解析合同取当前 Lead 选择/Sidekick 继承），校验后覆盖写入该 Session 的两个角色快照；不会让 Session 回到动态跟随默认。Reset 与 `/fusion route <role>` 使用同一 live-Agent 生效合同：Lead 与当前驻留 Sidekick 都应用到各自下一次合法模型请求，不中断在途请求/工具/审批；无驻留 Agent 的角色在下一次 activation 生效。
+5. **不可用配置不静默替换**：模型/Effort 不被原生 registry 接受时命令拒绝并给出原因；用户明确配置但不可用的 Lead 默认原样冻结为 Session 配置，请求在 provider I/O 之前以原生错误显式失败（零替代请求、零替代 Session），经原生设置或模型菜单纠正后同一 Session 继续执行；不可用的 Sidekick 默认同样按配置冻结，并在首次委派时明确失败。
 6. **迁移失败回滚**：v10 与其他迁移一样在独立事务中执行；更旧的构建打开 v10 数据库时以 `FusionSchemaTooNewError` 拒绝写入。
 7. **历史数据兼容**：v9 数据库迁移到 v10 只新增空表；不读取、不重写任何既有行。
 
@@ -53,6 +53,7 @@ Wire 主版本保持 `schemaVersion = 2`。新增字段是向后兼容的追加�
 | `plan.tasks` | `{ taskId, title, status }[]`，最多 40 | 只读任务列表，供折叠条展开；计数仍以 `accepted`/`total` 为准 | 缺失 → `[]` |
 | `routing` | `{ lead: Route \| null, sidekick: Route \| null }` | M7-IRF 起表示该 Session 的冻结配置（下一合法请求将使用的 Model/Effort），不再是实时在途请求的模型；在途模型只在统计中展示 | — |
 | `statsAggregate` | `FusionStatsAggregate \| null` | Host 对**所有无 live Agent 的 Sidekick Session**（binding `retained`/`ended`）做的有界原生统计折叠（`sessions`/`counted`/`sessionStats`/`tokensComplete`/`totals`/`models`）。客户端只再加当前 live Sidekick；两个作用域不相交，因此刷新后总数不丢也不重复累计，缺失即 `partial`，不伪造零值 | 缺失 → `null` |
+| `statsAggregate.statsComplete` | `boolean` | 覆盖完整性标记：`true` 表示每个被折叠 Session 都贡献了 `sessionStats` 计数（`sessionStats` 本身只表示至少一个 Session 可读）；Host 作用域迁移会让 Aggregate 整体失效为 `null`。Client 以它和自身可读范围计算逐指标覆盖，Lead 统计缺失时整体不得 `complete` | 缺失 → `false`（旧记录不能证明完整覆盖）；非布尔值使 Aggregate 校验失败 |
 | `sessionArchived` | `boolean` | 原生 workspace 归档集中的状态。归档中的 Lead 不提供 Fusion 控制；恢复会话后再显式 Resume | 缺失 → `false` |
 
 不变量：
@@ -75,3 +76,12 @@ Wire 主版本保持 `schemaVersion = 2`。新增字段是向后兼容的追加�
 
 - v7（approval occurrence）、v8（`route_overrides`）、v9（`operation_summary`）表结构不变；M7-IRF 只扩展 `route_overrides` 的使用语义（创建时冻结 / Reset 覆盖），并停止把 `fusion_settings` 当全局默认权威。
 - M6/M7 Foundation/M7 Implementation 的迁移与回滚证据继续有效；M7-IRF 的新鲜证据见 [M7 验证报告](./m7-verification-report.md) 的 IRF 章节。
+- M7 Final Closeout（2026-12-01）不改变 v7～v10 任何表结构：`route_overrides`、`statsAggregate` 与审批状态的行为细化见 §5；`statsComplete` 是 Projection wire v2 的追加字段，不回写 SQLite。
+
+## 5. M7 Final Closeout（2026-12-01）行为补充
+
+本轮不新增 Schema 版本（仍 v10）、不改变 Projection wire 版本（仍 v2）、不新增 SQLite 表/列；以下只是既有字段语义的细化。
+
+- **`route_overrides`（FC-01/02）**：`/fusion route-reset` 与 `/fusion route <role>` 使用同一 live-Agent 生效合同——Lead 与当前驻留 Sidekick 都应用到各自下一次合法模型请求，不中断在途请求/工具/审批，不新建 Activation/Handoff/请求；Sidekick 目标取真正驻留的 Agent。用户明确配置但不可用的 Lead 默认不再被替换为原生模型，配置原样冻结，请求在 provider I/O 之前显式失败，纠正后同一 Session 继续执行。快照仍是创建时冻结、Reset 复制当前部署默认。
+- **`statsAggregate`（FC-03）**：Host 折叠以折叠开始时的 durable scope signature（每个绑定 `nativeSessionId + lifecycle`）为身份并在提交前复核，配合 fold generation 与 in-flight 围栏；作用域迁移立即让已提交 Aggregate 失效（发布 `statsAggregate: null`），旧折叠、迟到与 dispose 后结果被丢弃。`statsComplete` 是 wire v2 的向后兼容覆盖标记（旧记录归一化为 `false`），表示每个被折叠 Session 都贡献了 `sessionStats` 计数；Client 逐指标、逐 Session 计算真实覆盖，Lead 统计缺失时整体不 `complete`，Cache Ratio/Decode Rate 只在覆盖匹配时计算。**`statsComplete` 不属于 SQLite**，没有迁移。
+- **审批与归档（FC-05）**：归档 stop 在 durable Pause 未持久化时执行运行时保守撤回（取消 Lead/Activation/Subagent、settle held approvals、清理 staged/nudge、抑制该域自动 fallback report），不写永久 Stop latch、不写 durable pause、不伪造 settled；插件 fiber unload 时 `held-approvals` effect 把全部 held approvals settle 为 `cancelled`，durable `approvals.state` 保持 `pending` 且不发布投影。两者都不改 `approvals`/`collaborations` 表结构，未知状态仍由下次启动 recovery 处理。

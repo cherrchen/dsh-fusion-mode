@@ -3,9 +3,9 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-EVIDENCE |
-| 状态 | M7 Implementation（M7-B～G）与 M7-IRF（2026-12-01）可复现命令与原始证据目录；G7 判定见 [M7 验证报告](./m7-verification-report.md)（IRF 章节 §14） |
-| 基线 | M7-B～G：`47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF：`82e499659b069a7965796a40089ec2025564255a`（`main`）；同一工作树推进，未 reset/stash |
-| 环境 | macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome；E3 主链当轮为外层 DSH 文件沙箱 workspace-write；**2026-11-30 外部验证与 2026-12-01 最终候选补证均为非嵌套环境（`sandbox-exec` exit 0，见 §0.3/§5）** |
+| 状态 | M7 Implementation（M7-B～G）、M7-IRF（2026-12-01）与 M7 Final Closeout（FC-01～07，2026-12-01）的可复现命令与原始证据目录；G7 判定见 [M7 验证报告](./m7-verification-report.md)（§14 IRF、§15 Final Closeout） |
+| 基线 | M7-B～G：`47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF：`82e499659b069a7965796a40089ec2025564255a`；M7 Final Closeout：`3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`（`main`，未提交工作树）；同一工作树推进，未 reset/stash |
+| 环境 | macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome；M7 Final Closeout 实施轮为外层 DSH 文件沙箱 workspace-write（嵌套，`sandbox-exec` exit 71），2026-12-01 已在非嵌套 macOS 同一最终候选上完成外部验证（`sandbox-exec` 真实强制，见 §0.7）；2026-11-30 外部验证与 2026-12-01 IRF 最终候选补证为非嵌套环境（`sandbox-exec` exit 0，见 §0.3/§5） |
 
 > 运行前提：本环境 `node_modules` 的 pnpm store 元数据与当前 store 解析不一致，直接 `pnpm` 会触发交互式 purge 并失败。所有命令均以 `pnpm_config_verify_deps_before_run=false` 前缀运行（只禁用 pnpm 的运行前依赖检查，不改变任何构建/测试语义）。这是环境适配，不是仓库配置修改。
 
@@ -89,6 +89,46 @@ sandbox 行于 2026-12-01 在非嵌套环境补跑（`sandbox-exec` 预检 exit 
 
 - 非嵌套 macOS `workspace-write` OS 强制：已补证。2026-12-01 在同一最终候选上执行 `sandbox-exec` 预检（exit 0）与 `pnpm e2e:m6:sandbox` 46/46，见 §0.3；不再依赖 2026-11-30 历史证据的影响分析复用。
 - G7-11 的 Session 删除：精确 rc.5 无删除操作（`api-session-controller` 无 delete、侧栏无删除项、`api-workspace-controller.delete` 只删 workspace 注册），记为 NOT APPLICABLE 并附上游依据。
+
+
+### 0.7 M7 Final Closeout（2026-12-01，FC-01～07）
+
+统一环境：macOS 15.8 arm64（Darwin 24.6.0）、Node v24.18.0、pnpm 11.25.0、DSH 精确 `0.2.2-rc.5`、真实 headless Google Chrome 158；本会话运行在外层 DSH 文件沙箱 `workspace-write`（嵌套）中。**最终候选**：Tarball SHA-256 `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00`（439,745 bytes / 111 members），构建于当前工作树，`verify:all` 重建后 byte-identical。全部 E3 使用正式 `pnpm pack` Tarball 装入仓库外隔离 `DSH_HOME`，生产默认 `approvalBridge: hold` 来自安装包 `cordis.patch.yml`。
+
+| 命令（统一前缀 `CI=true pnpm_config_verify_deps_before_run=false`） | 覆盖 | 结果 |
+| :--- | :--- | ---: |
+| `pnpm verify:all` | lint / typecheck / build / test / smoke:compose / pack:check / types:packed（34 peers, strict）/ smoke:packed | **exit 0**；vitest **64 files / 453 passed / 1 skipped**；smoke:compose 32/32 |
+| `pnpm compat:check` | allowlist / peers / dev pin / installed tree | exit 0（一致） |
+| `pnpm docs:check` | 文档结构 | 0 errors / 0 warnings |
+| `node scripts/e2e/m7-web.mjs` 及 11 个 `M7_SCENARIO` | M7 正式 packed E3（真实 Web Host + Chromium） | **571/571**（allow 71、simple 23、deny 52、stop 53、dual 57、lifecycle 57、lead-approval 25、nonfusion-approval 28、settings 52、menu 45、stats 37、connection 71） |
+| `node scripts/e2e/m7-recovery.mjs` | 真实 Host 重启 + 持久 Recovery | **36/36** |
+| `node scripts/e2e/m7-uninstall.mjs` | pending-approval + archive 生命周期（含 FC-05 新增 10 项 Host 存活断言） | **159/159 + 1 NOT APPLICABLE**（pending 62、archive 97） |
+| `FUSION_EXPECTED_SHA256=54542d06… node scripts/e2e/m7-closeout-lifecycle.mjs` | 活动长时工具在途直接 `dsh plugin remove` + 无插件重启 + 重装恢复 | **54/54** |
+| `node scripts/e2e/m6-web.mjs` 及 6 个 `M6_SCENARIO` | M6 控制回归（真实 Web Host + Chromium） | **280/280**（allow 38、deny 40、stop 40、pause 43、steer 38、stop-active 40、restart 41） |
+| `pnpm_config_verify_deps_before_run=false node_modules/.bin/vitest run tests/unit/e2e-browser-lifecycle.spec.ts` | FC-07 进程级测试（真实 OS 进程 + 自写最小 DevTools 夹具） | **15 passed** |
+
+合计 **820/820 + 1 NOT APPLICABLE** E3 检查（571 + 36 + 159 + 54）与 M6 **280/280**，全部 exit 0、串行执行；运行后测试拥有的 Chrome 残留 0、CDP 端点 0、DSH Host 残留 0，用户本机 Chrome 未受影响。证据目录：`evidence/m7/e2e-web*/`、`evidence/m7/recovery-web/`、`evidence/m7/uninstall-lifecycle/`、`evidence/m7/archive-lifecycle/`、`evidence/fc05/lifecycle/`、`evidence/m6/e2e-web*/`、`evidence/fc06/`（E3 日志与 `e3-summary.txt`）、`evidence/fc07/`（基线、3 轮测量、所有权矩阵、进程级测试证据）。
+
+**FC-07 资源治理（E3，同口径 `pgrep -fl <唯一 profile>` + `footprint -p`）**：旧正常退出路径基线残留 10 个 Chrome 进程、footprint 187,572 KB、DevTools 端口开放、Profile 残留（`evidence/fc07/baseline/old-normal-exit-leak.json`）→ 新实现 Driver/Runner 正常、失败、中断（SIGTERM ×3 + SIGINT ×1）、强杀（Driver SIGKILL ×3 + 父 SIGKILL + reaper）清理后残留全部 **0**；3 轮代表性场景（m1-web 完整 E2E + Driver SIGKILL + Runner SIGTERM）每轮残留 0。测量口径与限制见 `docs/reference/m7-e2e-browser-resource-management.md`。
+
+**外部验证（2026-12-01，非嵌套 macOS 15.8 arm64）**：
+
+| 命令（统一前缀 `CI=true pnpm_config_verify_deps_before_run=false`） | 结果 | 证据 |
+| :--- | :--- | :--- |
+| `pnpm e2e:m6:sandbox` | **46/46，exit 0**；`workspace-write` / `enforcement=full`、两次越界写真实拒绝、一次 allow-once 精确执行、审批后越界仍拒绝、单一决策命令身份、刷新 7→7 / Session 2→2、Chrome 残留 0 | `evidence/m6-s/sandbox-e2e/` |
+| `pnpm verify:all` | exit 0；64 files / 453 passed / 1 skipped；smoke:compose 32/32；pack 111 members；types:packed / smoke:packed 通过 | `evidence/fc06/external-2026-12-01/verify-all.log` |
+| `pnpm pack`（重建前后各一次） | 同一 SHA-256 `54542d06…`（439,745 B / 111 members） | — |
+| `pnpm e2e:m6` | 38/38，exit 0 | `evidence/m6/e2e-web/` |
+| `pnpm e2e:m6:restart` | 41/41，exit 0（旧审批不可决议、不重放、零新增模型请求） | `evidence/m6/e2e-web-restart/` |
+| `node scripts/e2e/m7-uninstall.mjs` | 159/159 + 1 NOT APPLICABLE，exit 0 | `evidence/m7/uninstall-lifecycle/`、`evidence/m7/archive-lifecycle/` |
+
+环境预检：`sandbox-exec -p '(version 1)(allow default)' /usr/bin/true` exit 0；deny profile 写入 `/tmp` 返回 `Operation not permitted`，allow profile 成功。本机 macOS 无 `/bin/true`，任务书原命令以 `execvp()` 失败（exit 71），属环境二进制差异；profile 真实生效由 deny/allow 对照证明。候选身份：Tarball 两次 `pnpm pack` 一致；交接 patch 反向应用通过；`git diff` 实测 `080dba68…` 与 patch `2f3cd306…` 的差异仅为 5 个文档文件（产品源码一致）。详见验证报告 §15.9。
+
+**仍保留的限制**：
+
+- M1/M3 各 1 条自 `eec9770` 起即存在的 stale console 断言（产品现输出 `workspace services ready`），如实标注、未修改业务断言。
+- 真实 Provider（E4）、Windows/Linux/SSH/WSL、M8/M9 未授权/未执行。
+
 
 ## 1. Implementation Preflight（E1/E2）
 

@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 文档编号 | M7-FND-MATRIX |
 | 状态 | E0 静态能力矩阵 + FND-R 运行证据（精确 rc.5 实装）；M7 Foundation = **PASS WITH LIMITATIONS**；M7 Implementation（M7-B～G）已按本轮实现与证据更新；G7 判定见 [M7 验证报告](./m7-verification-report.md) |
-| 日期 | 2026-11-30 |
+| 日期 | 2026-11-30（M7-B～G）；2026-12-01（M7 Final Closeout 注记） |
 | 参考基线 | `33c0abacc82fcf8c5e000936439813e87339f45b`（M7 UI/UX 设计冻结） |
 | 产品设计 | [M7 Client UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，唯一详细产品规范） |
 | 决策 | [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0006](../decisions/ADR-0006-client-extension-surface.md)、[ADR-0033](../decisions/ADR-0033-dsh-rc5-minimum-compatibility-baseline.md) |
@@ -19,6 +19,8 @@
 > **M7 Implementation（2026-11-30）**：C-12 的布局偏好仍由 Fusion 按 Lead 持久化（本机存储），C-22 的跨会话统计仍由 Fusion 折叠；新增使用 C-02 的 `connection` 服务作为连接状态第一来源，并增加 Fusion 自有的只读 liveness 探针（仅原生只读 RPC）以在 socket 假连接时关闭决议入口。C-20 的全局默认 + Session 覆盖 + 重置落在 Schema v10 与既有 `route_overrides`；C-16 的 Handoff 卡片覆盖合同七类；C-18 的 Plan 折叠条展示只读任务列表。证据等级见 [M7 验证报告](./m7-verification-report.md)。
 >
 > **M7-IRF（2026-12-01）**：维护者审查把部署默认的唯一入口改回原生插件设置，因此新增 C-28（`plugins.bundle.config` + `ctx.configForms` + 原生 settings 文档）、C-29（`connection.generation` + `ISessions.refreshProjections` 的同步围栏）、C-30（Host 侧历史统计的 `sessionQuery` / `sessionProjectionCache` 读取）、C-31（原生 archive admission 与 web profile HMR 运行中卸载语义）四条能力；C-20 的部署默认不再由 Fusion 自建存储，模型菜单只承载当前 Session 配置；C-22 的跨导航上限统计改由 Host 有界折叠；C-27 的运行中卸载在 web profile 上由 HMR 真实发生（非 restart-required），并新增原生归档准入合同。证据见 [M7 验证报告](./m7-verification-report.md) 的 IRF 章节。
+>
+> **M7 Final Closeout（2026-12-01）**：本轮只按精确 rc.5 细化既有能力的合同边界，不新增原生能力。C-29 的同步围栏细化为可撤销凭证：`connection.generation` 只随物理传输建立/丢失推进，Session Binding 是客户端本地引用计数对象（替换会得到新 Session / 新 Binding 对象而 generation 不变），per-Session projection store 跨 binding 存活，因此凭证还必须绑定 binding 对象身份与 per-Session synchronization epoch，并在 binding 替换/消失/重现、projection read 离开 `ready`、liveness 失效、generation 变化与迟到结果时撤销。C-31 的归档合同细化：rc.5 归档先写、`workspace/session-stop` 后请求且 provider 失败不回滚（只 warn），因此 durable Pause 未持久化时必须运行时保守撤回、不伪造 settled；插件 unload 的 fiber disposer 按逆注册顺序执行，最后注册的 held-approval 收敛 effect 最先 settle 全部 held approvals。C-22/C-30 的 Host 统计折叠新增 wire 覆盖标记 `statsAggregate.statsComplete`（旧记录归一化为 incomplete），Client 逐指标/逐 Session 计算真实覆盖，Lead 统计缺失时整体不得 complete。证据见 [M7 验证报告](./m7-verification-report.md) 的 Final Closeout 章节。
 
 ## 1. 读法与证据等级
 
