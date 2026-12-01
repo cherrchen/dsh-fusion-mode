@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
 import { buildScenario, buildScript, prepareWorkspace, FINAL_TEXT } from './m5-scenario.mjs'
 import { chainChecks } from './m5-analysis.mjs'
+import { createRunContext } from './browser.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -182,58 +183,64 @@ check(init.code === 0, 'a Web profile can be initialized from the shipped templa
 const install = await runDsh(['plugin', '--profile', PROFILE, 'add', join(REPO, 'packages', 'bundle')])
 check(install.code === 0, 'the plugin installs through dsh plugin add', 'exit ' + String(install.code))
 
-const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
-  cwd: REPO,
-  env: { ...process.env, DSH_HOME: HOME },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
-let hostLog = ''
-host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
-host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
-
-const hostReady = await waitFor(() => /http:\/\/[^\s]+token=[^\s]+/u.test(hostLog), 'the real Web Host to print its URL', 60_000)
-check(hostReady, 'the real Web-profile Host boots', hostLog.includes('listening') ? '' : 'see log')
-for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
-  check(!hostLog.includes(warning), 'the host composition activates without "' + warning + '"', '')
-}
-
+let context = null
 try {
+  context = createRunContext({ label: 'm5-headless', summaryPath: join(EVIDENCE, 'browser-run.json') })
+  context.installSignalHandlers()
+  const host = await context.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
+    cwd: REPO,
+    env: { ...process.env, DSH_HOME: HOME },
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
+  })
+  const hostLog = host.log()
+  check(host.url.startsWith('http://127.0.0.1'), 'the real Web-profile Host boots', '')
+  for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
+    check(!hostLog.includes(warning), 'the host composition activates without "' + warning + '"', '')
+  }
   const driven = await waitFor(() => existsSync(resultPath), 'the M5 chain result', 300_000)
   check(driven, 'the real Host drove the two-batch chain to completion', '')
+  writeFileSync(logPath, hostLog)
+
+  // ------------------------------------------------------------------ analysis
+  const result = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, 'utf8')) : { error: 'missing chain result' }
+  const capture = readJsonl(capturePath)
+  const sessions = readSessions(HOME)
+  for (const record of chainChecks({ result, capture, databasePath: DATABASE, workspace: WORKSPACE, sessions })) {
+    check(record.passed, record.label, record.detail)
+  }
+  const gitStatus = execFileSync('git', ['-C', join(WORKSPACE, 'repo'), 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' })
+
+  // ------------------------------------------------------------------- evidence
+  const dump = await runDsh(['--patch', overlayPath, '--profile', PROFILE, '--dump-config'])
+  for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-mode-mode', 'dsh-fusion-mode-client']) {
+    check(dump.output.includes('id: ' + preset), 'the composed profile still carries ' + preset)
+  }
+  writeFileSync(join(EVIDENCE, 'chain-result.json'), JSON.stringify(result, null, 2) + '\n')
+  writeFileSync(join(EVIDENCE, 'capture.jsonl'), capture.map((record) => JSON.stringify(record)).join('\n') + (capture.length > 0 ? '\n' : ''))
+  writeFileSync(join(EVIDENCE, 'sessions.json'), JSON.stringify(sessions.map((session) => ({
+    id: session.id,
+    header: session.events.find((event) => event.type === 'session'),
+    turns: session.events.filter((event) => event.type === 'turn/start').length,
+    ptcDispatches: session.events.filter((event) => event.type === 'tool/ptc-dispatch').length,
+  })), null, 2) + '\n')
+  writeFileSync(join(EVIDENCE, 'git-status.txt'), gitStatus)
+  writeFileSync(join(EVIDENCE, 'host.log'), hostLog)
+  writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ checks: checksRun, failures, passed: failures.length === 0, finalText: FINAL_TEXT }, null, 2) + '\n')
 } finally {
-  host.kill('SIGTERM')
-  await Promise.race([
-    new Promise((resolveExit) => host.once('exit', resolveExit)),
-    new Promise((resolveExit) => setTimeout(resolveExit, 20_000)),
-  ])
+  if (context !== null) {
+    try {
+      const run = await context.shutdown()
+      if (!run.ok) check(false, 'the Host run released every owned process and profile', JSON.stringify({ terminated: run.terminated, reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
+    } catch (error) {
+      check(false, 'the Host run cleanup failed', String(error && error.message ? error.message : error))
+    }
+  }
 }
-writeFileSync(logPath, hostLog)
-
-// ------------------------------------------------------------------ analysis
-const result = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, 'utf8')) : { error: 'missing chain result' }
-const capture = readJsonl(capturePath)
-const sessions = readSessions(HOME)
-for (const record of chainChecks({ result, capture, databasePath: DATABASE, workspace: WORKSPACE, sessions })) {
-  check(record.passed, record.label, record.detail)
-}
-const gitStatus = execFileSync('git', ['-C', join(WORKSPACE, 'repo'), 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' })
-
-// ------------------------------------------------------------------- evidence
-const dump = await runDsh(['--patch', overlayPath, '--profile', PROFILE, '--dump-config'])
-for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-mode-mode', 'dsh-fusion-mode-client']) {
-  check(dump.output.includes('id: ' + preset), 'the composed profile still carries ' + preset)
-}
-writeFileSync(join(EVIDENCE, 'chain-result.json'), JSON.stringify(result, null, 2) + '\n')
-writeFileSync(join(EVIDENCE, 'capture.jsonl'), capture.map((record) => JSON.stringify(record)).join('\n') + (capture.length > 0 ? '\n' : ''))
-writeFileSync(join(EVIDENCE, 'sessions.json'), JSON.stringify(sessions.map((session) => ({
-  id: session.id,
-  header: session.events.find((event) => event.type === 'session'),
-  turns: session.events.filter((event) => event.type === 'turn/start').length,
-  ptcDispatches: session.events.filter((event) => event.type === 'tool/ptc-dispatch').length,
-})), null, 2) + '\n')
-writeFileSync(join(EVIDENCE, 'git-status.txt'), gitStatus)
-writeFileSync(join(EVIDENCE, 'host.log'), hostLog)
-writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({ checks: checksRun, failures, passed: failures.length === 0, finalText: FINAL_TEXT }, null, 2) + '\n')
 
 console.log(failures.length === 0
   ? '\n[E3-M5] ' + String(checksRun) + ' checks passed; evidence in ' + EVIDENCE

@@ -89,27 +89,26 @@ function readDomain() {
 
 async function startHost(overlayPath) {
   const port = await freePort()
-  const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
+  // The Host is owned from the moment it exists: the ChildProcess is registered
+  // before the ready wait, so a signal or a ready failure cannot leak it.
+  const managed = await browsers.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
     cwd: REPO,
     env: { ...process.env, DSH_HOME: HOME },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
   })
-  let log = ''
-  host.stdout.on('data', (chunk) => { log += String(chunk) })
-  host.stderr.on('data', (chunk) => { log += String(chunk) })
-  browsers.trackChild(host, 'web-host')
-  const url = await new Promise((resolveUrl, rejectUrl) => {
-    const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + log.slice(0, 3000))), 60_000)
-    const poll = setInterval(() => {
-      const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(log)
-      if (match !== null) {
-        clearInterval(poll)
-        clearTimeout(timer)
-        resolveUrl(match[0].trim())
-      }
-    }, 250)
-  })
-  return { host, url, log: () => log }
+  return { host: managed.child, managedHost: managed, owner: browsers, url: managed.url, log: () => managed.log() }
+}
+
+/** Stop one owned Host through the run context and confirm the port release. */
+async function stopHost(handle) {
+  if (handle === null || handle === undefined) return { exited: true, portReleased: true }
+  const report = await handle.owner.stopHost(handle.managedHost)
+  return { exited: report.processExited, portReleased: report.portReleased }
 }
 
 /** Run one recovery browser phase on a parent-owned browser. */
@@ -219,7 +218,7 @@ try {
   check(typeof phaseOneLead === 'string' && phaseOneLead.startsWith('session-'), 'phase 1 recorded the real Lead Session identity', String(phaseOneLead))
   writeFileSync(scenarioPath, JSON.stringify({ taskText: TASK_TEXT, markerPath: marker, finalText: '', leadSessionId: phaseOneLead }, null, 2))
 
-  first.host.kill('SIGTERM')
+  await stopHost(first)
   await sleep(3000)
   second = await startHost(overlayPath)
   await runDriver(second.url, '2', scenarioPath).catch((error) => {
@@ -244,7 +243,7 @@ try {
   const captureBeforeReload = phase2?.capture?.beforeReload
   check(captureBeforeReload === phase2?.capture?.afterReload, 'the page refresh issued no model request', String(captureBeforeReload) + ' -> ' + String(phase2?.capture?.afterReload))
 
-  second.host.kill('SIGTERM')
+  await stopHost(second)
   await sleep(3000)
   third = await startHost(overlayPath)
   await runDriver(third.url, '3', scenarioPath).catch((error) => {
@@ -287,10 +286,9 @@ try {
   }, null, 2) + '\n')
 } finally {
   try { writeFileSync(logPath, (first?.log() ?? '') + '\n--- restarted ---\n' + (second?.log() ?? '') + '\n--- restarted again ---\n' + (third?.log() ?? '')) } catch { /* best effort */ }
-  first?.host.kill('SIGTERM')
-  second?.host.kill('SIGTERM')
-  third?.host.kill('SIGTERM')
-  await sleep(1000)
+  await stopHost(first)
+  await stopHost(second)
+  await stopHost(third)
   const run = await browsers.shutdown()
   if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   if (existsSync(logPath)) cpSync(logPath, join(EVIDENCE, 'web.log'))

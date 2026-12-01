@@ -155,39 +155,26 @@ async function disposeOwnedBrowser(browser, label) {
 
 async function startHost(overlayPath, label) {
   const port = await freePort()
-  const child = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
+  // The Host is owned from the moment it exists: the ChildProcess is registered
+  // before the ready wait, so a signal or a ready failure cannot leak it.
+  const managed = await browsers.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
     cwd: REPO,
     env: { ...process.env, DSH_HOME: HOME },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
   })
-  let log = ''
-  child.stdout.on('data', (chunk) => { log += String(chunk) })
-  child.stderr.on('data', (chunk) => { log += String(chunk) })
-  browsers.trackChild(child, 'web-host')
-  const deadline = Date.now() + 60_000
-  while (Date.now() < deadline) {
-    const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(log)
-    if (match !== null) return { child, port, url: match[0].trim(), log: () => log, label }
-    await sleep(250)
-  }
-  throw new Error('the ' + label + ' Web Host did not print a tokenized URL:\n' + log.slice(0, 4000))
+  return { child: managed.child, port, url: managed.url, log: () => managed.log(), label, host: managed, owner: browsers }
 }
 
 async function stopHost(host) {
   if (host === null) return { exited: true, code: null, descendantsBefore: [] }
   const descendantsBefore = childrenOf(host.child.pid)
-  host.child.kill('SIGTERM')
-  const code = await Promise.race([
-    new Promise((resolveExit) => host.child.once('exit', (exitCode, signal) => resolveExit(signal ?? exitCode))),
-    sleep(20_000).then(() => 'timeout'),
-  ])
-  if (code === 'timeout') {
-    host.child.kill('SIGKILL')
-    await sleep(1000)
-  }
-  const alive = isAlive(host.child.pid)
-  if (alive) host.child.kill('SIGKILL')
-  return { exited: !alive, code, descendantsBefore }
+  const report = await host.owner.stopHost(host.host)
+  return { exited: report.processExited, code: report.exitCode === null ? report.exitSignal ?? null : report.exitCode, descendantsBefore, portReleased: report.portReleased }
 }
 
 /** Open the real client once and read the live DOM without typing anything. */

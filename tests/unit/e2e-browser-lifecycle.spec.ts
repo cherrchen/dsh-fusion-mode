@@ -25,6 +25,7 @@ import {
   assertCleanReport,
   BrowserCleanupError,
   BrowserLaunchError,
+  CleanupOutcome,
   createRunContext,
   isPidAlive,
   launchManagedBrowser,
@@ -204,6 +205,7 @@ describe('managed browser lifecycle', () => {
     expect(await session.evaluate('1 + 1')).toBe(2)
     const report = await browser.dispose()
     expect(report.ok, summarizeCleanupReport(report)).toBe(true)
+    expect(report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(report.strategy).toBe('browser-close')
     expect(report.mainExited).toBe(true)
     expect(report.processGroupEmpty).toBe(true)
@@ -245,6 +247,7 @@ describe('managed browser lifecycle', () => {
     // every path must report the exit rather than a generic launch failure.
     expect(String(failure.message)).toMatch(/Chrome exited/)
     expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
+    expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
   }, 30000)
@@ -265,6 +268,7 @@ describe('managed browser lifecycle', () => {
     expect(elapsed).toBeGreaterThanOrEqual(500)
     expect(elapsed).toBeLessThan(8000)
     expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
+    expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(failure.details.report.processGroupEmpty).toBe(true)
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
@@ -332,7 +336,14 @@ describe('managed browser lifecycle', () => {
     await session.send('Page.enable')
     const report = await browser.dispose()
     expect(report.ok).toBe(false)
+    expect(report.outcome).toBe(CleanupOutcome.RESIDUAL)
     expect(report.endpointReleased).toBe(false)
+    // The residual outcome preserves the minimal ownership proof for a later
+    // re-verified reap instead of deleting the evidence.
+    expect(report.preserved).not.toBeNull()
+    expect(existsSync(report.leasePath)).toBe(true)
+    expect(JSON.parse(readFileSync(report.leasePath, 'utf8')).state).toBe('residual')
+    expect(existsSync(profileDir)).toBe(true)
     expect(report.errors.join(' ')).toContain('cleanup verification timed out')
     expect(report.summary).toContain('endpointReleased=false')
     expect(() => assertCleanReport(report)).toThrow(BrowserCleanupError)
@@ -468,6 +479,7 @@ describe('managed browser lifecycle', () => {
     const summary = await reapStaleBrowserRuns({ registryRoot: roots.registryRoot, maxAgeMs: 0 })
     expect(summary.unverified.length).toBeGreaterThan(0)
     expect(summary.unverified[0].reason).toContain('process group leader')
+    expect(summary.unverified[0].outcome).toBe(CleanupOutcome.RESIDUAL)
     expect(isPidAlive(decoyPid)).toBe(true)
     expect(existsSync(decoyProfile)).toBe(true)
     decoy.kill('SIGKILL')
@@ -525,6 +537,7 @@ describe('managed browser lifecycle', () => {
     expect(summary.unverified).toEqual([])
     expect(summary.reaped.length).toBeGreaterThanOrEqual(1)
     expect(summary.reaped[0].status).toBe('reaped')
+    expect(summary.reaped[0].outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     await expectPidGone(readyData.pid)
     expect(existsSync(readyData.profileDir)).toBe(false)
     expect(await probeVersion(readyData.port)).toBeNull()

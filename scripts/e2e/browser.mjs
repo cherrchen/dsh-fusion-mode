@@ -1,5 +1,5 @@
 /**
- * Managed Chrome lifecycle for the real-browser E2E tiers.
+ * Managed Chrome and managed Host lifecycle for the E2E tiers.
  *
  * Every real browser this repository starts is owned by exactly one
  * ManagedBrowser: a unique Run ID, a unique temporary user-data-dir, a
@@ -15,17 +15,32 @@
  * driver only attaches. A run-scoped lease registry makes a driver that dies
  * abnormally, and even a parent killed with SIGKILL, recoverable: the next run
  * or reap-browsers.mjs proves ownership from the lease (Run ID marker,
- * --user-data-dir command line, process group, DevToolsActivePort) before it
- * signals anything, and only reports unverifiable leftovers.
+ * --user-data-dir command line, recorded process identity, process group,
+ * DevToolsActivePort) before it signals anything, and only reports
+ * unverifiable leftovers.
+ *
+ * Ownership is a process *instance*, never a numeric pid. Every process record
+ * stores the pid together with the identity the platform exposed when it was
+ * observed: the creation time from `ps -o lstart=` when available and the Run
+ * ID/profile marker that must appear in the command line. The identity is
+ * re-verified before every TERM/KILL escalation, and a record whose identity
+ * cannot be re-proven is never signalled. A record that only carries a pid (for
+ * example a historical lease written before identity snapshots existed) is
+ * treated as unproven, not as ownership.
+ *
+ * Cleanup reports an explicit outcome. Only CleanupOutcome.VERIFIED_CLEAN may
+ * delete ownership material (lease, profile directory, run directory); RESIDUAL,
+ * UNVERIFIABLE and CLEANUP_ERROR preserve the minimal ownership proof and the
+ * diagnostic so a later re-verified reap can finish the job.
  *
  * Safety: no name matching, no killall/pkill, no signalling outside the process
- * group this run created. A foreign listener or a foreign process is never
- * terminated, only reported.
+ * group this run created or a record whose instance identity was re-verified. A
+ * foreign listener or a foreign process is never terminated, only reported.
  *
  * @module scripts/e2e/browser
  */
 
-import { spawn, execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
   existsSync,
@@ -36,6 +51,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { createServer, connect as connectTcp } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { CdpSession } from './cdp.mjs'
@@ -62,6 +78,7 @@ export const OWNER_PID_ENV = 'FUSION_E2E_OWNER_PID'
 
 const OWNER_MARKER = '.fusion-e2e-owner.json'
 const LEASE_SUFFIX = '.lease.json'
+const LEASE_SCHEMA_VERSION = 2
 const DIAGNOSTIC_LIMIT = 16 * 1024
 const REGEXP_SPECIALS = '[]{}()<>*+?.^$|\\'
 
@@ -116,14 +133,547 @@ class BoundedTail {
   }
 }
 
-/** Run one command tolerantly; returns an object and never throws. */
-function execTolerant(command, args) {
+// ---------------------------------------------------------------------------
+// Cleanup outcomes
+
+/**
+ * Cleanup outcome of one owned resource release.
+ *
+ * Only `VERIFIED_CLEAN` may delete ownership material (lease, profile directory
+ * and run directory). Every other outcome preserves the minimal proof and the
+ * diagnostic so a later re-verified reap can target the remaining resources.
+ */
+export const CleanupOutcome = Object.freeze({
+  /** Every owned process instance, endpoint and temporary path was proven gone. */
+  VERIFIED_CLEAN: 'VERIFIED_CLEAN',
+  /** An owned resource provably remains: the process group, the endpoint or the profile. */
+  RESIDUAL: 'RESIDUAL',
+  /** The platform could not enumerate processes or re-prove an instance identity, so residue cannot be ruled out. */
+  UNVERIFIABLE: 'UNVERIFIABLE',
+  /** An unexpected error interrupted the cleanup itself, or a removal failed. */
+  CLEANUP_ERROR: 'CLEANUP_ERROR',
+})
+
+// ---------------------------------------------------------------------------
+// Process inspection and signalling
+
+/** One inspection command run without throwing, keeping its exit status. */
+function execProbe(command, args) {
   try {
     const output = execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-    return { ok: true, output, error: null }
+    return { ok: true, status: 0, output, error: null }
   } catch (error) {
-    return { ok: false, output: '', error }
+    return {
+      ok: false,
+      status: typeof error.status === 'number' ? error.status : null,
+      output: typeof error.stdout === 'string' ? error.stdout : '',
+      error,
+    }
   }
+}
+
+/** Parse one pid-per-line command output. */
+function parsePidLines(output) {
+  return output.trim().split('\n').filter(Boolean)
+    .map(line => Number(line.trim()))
+    .filter(pid => Number.isInteger(pid) && pid > 0)
+}
+
+/** Parse one `pid command line`-per-line command output. */
+function parseCommandLines(output) {
+  const matches = []
+  for (const line of output.trim().split('\n')) {
+    if (!line) continue
+    const space = line.indexOf(' ')
+    const pid = Number(space < 0 ? line : line.slice(0, space))
+    if (!Number.isInteger(pid) || pid <= 0) continue
+    matches.push({ pid, commandLine: space < 0 ? '' : line.slice(space + 1) })
+  }
+  return matches
+}
+
+/** Why one inspection channel is unavailable, rendered for a report. */
+function probeFailureReason(label, probe) {
+  const code = probe.error !== null && typeof probe.error.code === 'string' ? probe.error.code : null
+  if (code === 'ENOENT') return label + ' is not installed'
+  if (code === 'EACCES' || code === 'EPERM') return label + ' is not permitted in this sandbox'
+  if (probe.status !== null) return label + ' exited with status ' + String(probe.status)
+  return label + ' failed: ' + String(probe.error !== null && probe.error.message !== undefined ? probe.error.message : probe.error)
+}
+
+/**
+ * The real OS process inspector.
+ *
+ * Every observation returns the identity the platform exposes. The creation
+ * time comes from `ps -o lstart=`; the command line comes from
+ * `ps -o command=`. Both can be unavailable in a nested sandbox, in which case
+ * the record falls back to the Run ID/profile marker read through `pgrep -fl`,
+ * which is the same token the ownership model already relies on.
+ *
+ * @returns a process inspector: isAlive, readIdentity, listGroup, listMatching
+ *   and listeningPids. Every enumerating call distinguishes "unavailable" from
+ *   "genuinely empty" so a caller can never mistake one for the other.
+ */
+export function createSystemProcessInspector() {
+  return {
+    /** Whether one pid exists; EPERM still means alive. */
+    isAlive(pid) {
+      return isPidAlive(pid)
+    },
+    /**
+     * Read one process instance identity.
+     * @param pid - process id.
+     * @returns {{available: boolean, alive: boolean, startTime: string | null, commandLine: string | null, reason: string | null}}
+     *   `available:false` means the platform could not be asked at all;
+     *   `available:true, alive:false` means the process is provably gone.
+     */
+    readIdentity(pid) {
+      if (!Number.isInteger(pid) || pid <= 0) {
+        return { available: false, alive: false, startTime: null, commandLine: null, reason: 'invalid pid ' + String(pid) }
+      }
+      if (!isPidAlive(pid)) {
+        return { available: true, alive: false, startTime: null, commandLine: null, reason: null }
+      }
+      const start = execProbe('ps', ['-o', 'lstart=', '-p', String(pid)])
+      const command = execProbe('ps', ['-o', 'command=', '-p', String(pid)])
+      const reasons = []
+      if (!start.ok) reasons.push(probeFailureReason('ps creation time', start))
+      if (!command.ok) reasons.push(probeFailureReason('ps command line', command))
+      return {
+        available: true,
+        alive: true,
+        startTime: start.ok ? start.output.trim() : null,
+        commandLine: command.ok ? command.output.trim() : null,
+        reason: reasons.length === 0 ? null : reasons.join('; '),
+      }
+    },
+    /**
+     * Enumerate one process group.
+     * @param pgid - process group id.
+     * @returns {{available: boolean, pids: number[], reason: string | null}} an
+     *   unavailable enumeration is never reported as an empty group.
+     */
+    listGroup(pgid) {
+      if (!Number.isInteger(pgid) || pgid <= 0) return { available: true, pids: [], reason: null }
+      const probe = execProbe('pgrep', ['-g', String(pgid)])
+      if (probe.ok) return { available: true, pids: parsePidLines(probe.output), reason: null }
+      if (probe.status === 1) return { available: true, pids: [], reason: null }
+      return { available: false, pids: [], reason: probeFailureReason('pgrep process group enumeration', probe) }
+    },
+    /**
+     * Enumerate every process whose command line matches one literal token.
+     * @param token - the unique Run ID/profile marker.
+     * @returns {{available: boolean, matches: Array<{pid: number, commandLine: string}>, reason: string | null}}
+     */
+    listMatching(token) {
+      if (typeof token !== 'string' || token.length === 0) return { available: false, matches: [], reason: 'empty run marker' }
+      const probe = execProbe('pgrep', ['-fl', escapeForPgrep(token)])
+      if (probe.ok) return { available: true, matches: parseCommandLines(probe.output), reason: null }
+      if (probe.status === 1) return { available: true, matches: [], reason: null }
+      return { available: false, matches: [], reason: probeFailureReason('pgrep command line matching', probe) }
+    },
+    /**
+     * Enumerate the pids listening on one loopback TCP port.
+     * @param port - TCP port.
+     * @returns {{available: boolean, pids: number[], reason: string | null}}
+     */
+    listeningPids(port) {
+      const probe = execProbe('lsof', ['-nP', '-a', '-iTCP:' + String(port), '-sTCP:LISTEN', '-Fp'])
+      if (probe.ok) {
+        const pids = []
+        for (const line of probe.output.split('\n')) {
+          const match = /^p(\d+)$/u.exec(line.trim())
+          if (match !== null) pids.push(Number(match[1]))
+        }
+        return { available: true, pids, reason: null }
+      }
+      if (probe.status === 1) return { available: true, pids: [], reason: null }
+      return { available: false, pids: [], reason: probeFailureReason('lsof listener enumeration', probe) }
+    },
+  }
+}
+
+/**
+ * The real signal sink. The caller decides what to signal; this sink only sends
+ * and reports the OS result. ESRCH is success: the process is already gone.
+ *
+ * @returns a signal sink: sendPid and sendGroup.
+ */
+export function createSystemSignalSink() {
+  const send = (target, signal, negative) => {
+    try {
+      process.kill(negative ? -target : target, signal)
+      return { ok: true, code: null, message: null }
+    } catch (error) {
+      const code = typeof error.code === 'string' ? error.code : 'UNKNOWN'
+      return { ok: code === 'ESRCH', code, message: String(error.message ?? error) }
+    }
+  }
+  return {
+    /** Signal one process. */
+    sendPid(pid, signal) {
+      return send(pid, signal, false)
+    },
+    /** Signal one whole process group. */
+    sendGroup(pgid, signal) {
+      return send(pgid, signal, true)
+    },
+  }
+}
+
+/** Status strings used by the ownership verifier. */
+const VERIFIED = 'verified'
+const EXITED = 'exited'
+const UNVERIFIED = 'unverified'
+const UNVERIFIABLE = 'unverifiable'
+const UNKNOWN = 'unknown'
+
+/**
+ * Re-verifiable process instance records for one owned process group.
+ *
+ * A record is `{ pid, startTime, token, origin }`:
+ * - `origin: 'child'` is the ChildProcess this run spawned. While that handle
+ *   is unreaped the kernel cannot reuse its pid, so the handle itself proves the
+ *   instance; the observed creation time is still compared when both sides have
+ *   one.
+ * - every other record must re-prove itself through the creation time or the
+ *   unique run marker in the command line. Records loaded from a durable lease
+ *   are exactly this kind.
+ *
+ * `escalate()` re-verifies every record (and every live group member found by
+ * enumeration) immediately before signalling. It never signals a pid whose
+ * instance cannot be re-proven, never adopts an unverified group member, and
+ * never falls back to a bare numeric pid from a historical record.
+ *
+ * Residual race: the kernel can recycle a pid between the final identity read
+ * and the signal syscall. A recycled instance would have to carry the identical
+ * unique run marker or an identical one-second creation timestamp, which the
+ * OS does not guarantee impossible. That window is a few microseconds wide and
+ * is not closed by any portable Node API; it is the documented residual risk.
+ */
+export class ProcessOwnership {
+  #inspector
+  #signalSink
+  #records = new Map()
+  #pgid
+  #token
+  #label
+  #isMainChildExited
+  #mainPid = null
+
+  /**
+   * @param options - inspector, signal sink, process group id, run marker,
+   *   label, main pid and a direct-child exit probe.
+   */
+  constructor(options = {}) {
+    this.#inspector = options.inspector ?? createSystemProcessInspector()
+    this.#signalSink = options.signalSink ?? createSystemSignalSink()
+    this.#pgid = Number.isInteger(options.pgid) ? options.pgid : null
+    this.#token = typeof options.token === 'string' && options.token.length > 0 ? options.token : null
+    this.#label = options.label ?? 'processes'
+    this.#isMainChildExited = typeof options.isMainChildExited === 'function' ? options.isMainChildExited : null
+    this.#mainPid = Number.isInteger(options.mainPid) ? options.mainPid : null
+  }
+
+  /** The process inspector this tracker uses. */
+  get inspector() {
+    return this.#inspector
+  }
+
+  /** The recorded main pid, or null. */
+  get mainPid() {
+    return this.#mainPid
+  }
+
+  /** Every recorded process instance, main first. */
+  get records() {
+    return [...this.#records.values()].sort((left, right) => (left.origin === 'child' ? -1 : right.origin === 'child' ? 1 : left.pid - right.pid))
+  }
+
+  /** Adopt a durable record (a lease entry) without trusting a bare pid. */
+  adopt(record, origin = 'descendant') {
+    if (record === null || record === undefined) return null
+    const pid = record.pid
+    if (!Number.isInteger(pid) || pid <= 0) return null
+    const adopted = {
+      pid,
+      startTime: typeof record.startTime === 'string' ? record.startTime : null,
+      token: typeof record.token === 'string' && record.token.length > 0 ? record.token : this.#token,
+      origin,
+    }
+    this.#records.set(pid, adopted)
+    return adopted
+  }
+
+  /** Adopt the durable main record. */
+  adoptMain(record) {
+    const adopted = this.adopt(record, 'descendant')
+    if (adopted !== null) this.#mainPid = adopted.pid
+    return adopted
+  }
+
+  /** Observe the spawned direct child and snapshot its identity. */
+  observeChild(pid) {
+    const identity = this.#inspector.readIdentity(pid)
+    const record = {
+      pid,
+      startTime: identity.available === true && identity.alive === true ? identity.startTime : null,
+      token: this.#token,
+      origin: 'child',
+    }
+    this.#records.set(pid, record)
+    this.#mainPid = pid
+    return record
+  }
+
+  /** Snapshot the identity of one known descendant. */
+  observeDescendant(pid) {
+    const identity = this.#inspector.readIdentity(pid)
+    const record = {
+      pid,
+      startTime: identity.available === true && identity.alive === true ? identity.startTime : null,
+      token: this.#token,
+      origin: 'descendant',
+    }
+    this.#records.set(pid, record)
+    return record
+  }
+
+  /** Re-verify one recorded pid right now. */
+  verify(pid) {
+    const record = this.#records.get(pid)
+    if (record === undefined) {
+      return { status: UNKNOWN, record: null, reason: 'pid ' + String(pid) + ' has no ownership record' }
+    }
+    if (record.origin === 'child' && this.#isMainChildExited !== null && this.#isMainChildExited()) {
+      return { status: EXITED, record, reason: null }
+    }
+    const identity = this.#inspector.readIdentity(pid)
+    if (identity.available === false) {
+      return { status: UNVERIFIABLE, record, reason: identity.reason ?? 'the process could not be inspected' }
+    }
+    if (identity.alive !== true) return { status: EXITED, record, reason: null }
+    if (record.startTime !== null && identity.startTime !== null) {
+      if (record.startTime !== identity.startTime) {
+        return {
+          status: UNVERIFIED,
+          record,
+          reason: 'pid ' + String(pid) + ' now names a different process instance (creation time changed)',
+        }
+      }
+      // A one-second creation timestamp is not unique on its own; the run marker
+      // must agree too when this record carries one.
+      if (record.token === null) return { status: VERIFIED, record, reason: null }
+      const matching = this.#inspector.listMatching(record.token)
+      if (matching.available === false) {
+        return { status: UNVERIFIABLE, record, reason: matching.reason ?? 'process enumeration is unavailable' }
+      }
+      if (!matching.matches.some(match => match.pid === pid)) {
+        return {
+          status: UNVERIFIED,
+          record,
+          reason: 'pid ' + String(pid) + ' does not carry the run marker ' + record.token,
+        }
+      }
+      return { status: VERIFIED, record, reason: null }
+    }
+    // The creation time is unreadable in this environment. The direct child is
+    // proven by its live ChildProcess handle; every other record must re-prove
+    // itself through the unique run marker.
+    if (record.origin === 'child') return { status: VERIFIED, record, reason: null }
+    if (record.token === null) {
+      return { status: UNVERIFIABLE, record, reason: 'no creation time or run marker proves pid ' + String(pid) }
+    }
+    const matching = this.#inspector.listMatching(record.token)
+    if (matching.available === false) {
+      return { status: UNVERIFIABLE, record, reason: matching.reason ?? 'process enumeration is unavailable' }
+    }
+    if (matching.matches.some(match => match.pid === pid)) return { status: VERIFIED, record, reason: null }
+    return {
+      status: UNVERIFIED,
+      record,
+      reason: 'pid ' + String(pid) + ' does not carry the run marker ' + record.token,
+    }
+  }
+
+  /** Enumerate the owned process group, keeping "unavailable" distinct from empty. */
+  listGroup() {
+    if (this.#pgid === null) return { available: true, pids: [], reason: null }
+    return this.#inspector.listGroup(this.#pgid)
+  }
+
+  /** Probe one group member that has no record yet; adopt it only when proven. */
+  #probeMember(pid) {
+    const identity = this.#inspector.readIdentity(pid)
+    if (identity.available === false) {
+      return { status: UNVERIFIABLE, reason: identity.reason ?? 'the process could not be inspected' }
+    }
+    if (identity.alive !== true) return { status: EXITED, reason: null }
+    if (this.#token !== null) {
+      const matching = this.#inspector.listMatching(this.#token)
+      if (matching.available === false) {
+        return { status: UNVERIFIABLE, reason: matching.reason ?? 'process enumeration is unavailable' }
+      }
+      if (matching.matches.some(match => match.pid === pid)) {
+        this.observeDescendant(pid)
+        return { status: VERIFIED, reason: null }
+      }
+    }
+    return {
+      status: UNKNOWN,
+      reason: 'pid ' + String(pid) + ' is in the owned process group but does not prove the run marker',
+    }
+  }
+
+  /**
+   * Re-verify every recorded process and the current group, then signal the
+   * proven subset. Never signals an unverified pid or an unknown group member.
+   *
+   * @param signal - SIGTERM or SIGKILL.
+   * @returns the bounded escalation decision.
+   */
+  escalate(signal) {
+    const decision = {
+      signal,
+      mode: 'none',
+      groupSignalled: false,
+      signalledPids: [],
+      unknownPids: [],
+      unverifiedPids: [],
+      exitedPids: [],
+      enumerationAvailable: true,
+      enumerationReason: null,
+      warnings: [],
+      errors: [],
+    }
+    const group = this.listGroup()
+    decision.enumerationAvailable = group.available
+    decision.enumerationReason = group.reason ?? null
+    if (group.available === false) {
+      decision.warnings.push('[' + this.#label + '] process group ' + String(this.#pgid) + ' could not be enumerated (' + String(group.reason) + '); the remaining members cannot be proven')
+    }
+    const members = group.available ? group.pids : []
+    const states = new Map()
+    const consider = (pid) => {
+      if (states.has(pid)) return states.get(pid)
+      const result = this.#records.has(pid) ? this.verify(pid) : this.#probeMember(pid)
+      states.set(pid, result)
+      return result
+    }
+    for (const pid of members) consider(pid)
+    for (const pid of [...this.#records.keys()]) consider(pid)
+    const verifiedPids = []
+    for (const [pid, result] of states) {
+      if (result.status === VERIFIED) verifiedPids.push(pid)
+      else if (result.status === EXITED) decision.exitedPids.push(pid)
+      else if (result.status === UNKNOWN) decision.unknownPids.push(pid)
+      else {
+        decision.unverifiedPids.push(pid)
+        if (result.reason !== null) decision.warnings.push('[' + this.#label + '] refusing to signal pid ' + String(pid) + ': ' + result.reason)
+      }
+    }
+    const allMembersProven = group.available && members.length > 0 && members.every(pid => states.get(pid)?.status === VERIFIED)
+    if (allMembersProven) {
+      const result = this.#signalSink.sendGroup(this.#pgid, signal)
+      if (result.ok) {
+        decision.mode = 'process-group'
+        decision.groupSignalled = true
+        decision.signalledPids = [...members]
+      } else {
+        decision.errors.push('signal ' + signal + ' to process group ' + String(this.#pgid) + ' failed: ' + String(result.code))
+      }
+      return decision
+    }
+    const individually = group.available
+      ? verifiedPids.filter(pid => members.includes(pid) || this.#records.has(pid))
+      : verifiedPids
+    for (const pid of individually) {
+      const result = this.#signalSink.sendPid(pid, signal)
+      if (result.ok) decision.signalledPids.push(pid)
+      else decision.errors.push('signal ' + signal + ' to pid ' + String(pid) + ' failed: ' + String(result.code))
+    }
+    if (decision.signalledPids.length > 0) {
+      decision.mode = group.available && members.length > 0 ? 'known-pids-partial-group' : 'known-pids'
+    }
+    if (decision.unknownPids.length > 0) {
+      decision.warnings.push('[' + this.#label + '] process group ' + String(this.#pgid) + ' holds unowned member(s) ' + decision.unknownPids.join(',') + '; they are reported but never signalled')
+    }
+    return decision
+  }
+
+  /**
+   * Classify the current residue without signalling anything.
+   * @returns enumeration availability plus verified/unverified/exited members.
+   */
+  audit() {
+    const group = this.listGroup()
+    const audit = {
+      enumerationAvailable: group.available,
+      enumerationReason: group.reason ?? null,
+      groupPids: group.available ? group.pids : [],
+      verifiedPids: [],
+      unknownPids: [],
+      unverifiedPids: [],
+      exitedPids: [],
+      mainStatus: UNKNOWN,
+      mainAlive: false,
+    }
+    const states = new Map()
+    const consider = (pid) => {
+      if (states.has(pid)) return states.get(pid)
+      let result
+      if (this.#records.has(pid)) result = this.verify(pid)
+      else result = this.#probeMember(pid)
+      states.set(pid, result)
+      return result
+    }
+    for (const pid of audit.groupPids) consider(pid)
+    for (const pid of [...this.#records.keys()]) consider(pid)
+    for (const [pid, result] of states) {
+      if (result.status === VERIFIED) audit.verifiedPids.push(pid)
+      else if (result.status === EXITED) audit.exitedPids.push(pid)
+      else if (result.status === UNKNOWN) audit.unknownPids.push(pid)
+      else audit.unverifiedPids.push(pid)
+    }
+    if (this.#mainPid !== null) {
+      const main = states.get(this.#mainPid)
+      audit.mainStatus = main?.status ?? UNKNOWN
+      audit.mainAlive = audit.mainStatus === VERIFIED || audit.mainStatus === UNVERIFIED || audit.mainStatus === UNVERIFIABLE
+    }
+    return audit
+  }
+
+  /** Snapshot only the process instances that prove their identity right now. */
+  snapshotVerified() {
+    const group = this.listGroup()
+    if (group.available === false) return []
+    const verified = []
+    const states = new Map()
+    for (const pid of group.pids) {
+      const result = this.#records.has(pid) ? this.verify(pid) : this.#probeMember(pid)
+      states.set(pid, result)
+    }
+    for (const pid of [...this.#records.keys()]) {
+      if (!states.has(pid)) states.set(pid, this.verify(pid))
+    }
+    for (const [pid, result] of states) {
+      if (result.status === VERIFIED) verified.push(this.#records.get(pid))
+    }
+    return verified
+  }
+}
+
+/** The cleanup outcome implied by an inspection result set. */
+function outcomeForEvidence(options) {
+  if (options.unexpected === true) return CleanupOutcome.CLEANUP_ERROR
+  if (options.enumerationAvailable === false) return CleanupOutcome.UNVERIFIABLE
+  if (options.unverifiedPids.length > 0) return CleanupOutcome.UNVERIFIABLE
+  if (options.mainExited !== true) return CleanupOutcome.RESIDUAL
+  if (options.groupPids.length > 0) return CleanupOutcome.RESIDUAL
+  if (options.endpointReleased !== true) return CleanupOutcome.RESIDUAL
+  if (options.timedOut === true) return CleanupOutcome.RESIDUAL
+  if (options.removalFailed === true) return CleanupOutcome.CLEANUP_ERROR
+  return CleanupOutcome.VERIFIED_CLEAN
 }
 
 /** Escape one literal string for use inside a pgrep ERE pattern. */
@@ -147,40 +697,98 @@ export function isPidAlive(pid) {
   }
 }
 
-/** Pids of one process group. An empty array means no such group. */
+/**
+ * Enumerate one process group with an explicit availability result.
+ *
+ * @param pgid - process group id.
+ * @returns {{available: boolean, pids: number[], reason: string | null}} an
+ *   unavailable enumeration is never reported as an empty group.
+ */
+export function listProcessGroup(pgid) {
+  return createSystemProcessInspector().listGroup(pgid)
+}
+
+/**
+ * Legacy pid-only process group view.
+ *
+ * Lossy by construction: an enumeration failure and an empty group both return
+ * [] so old callers keep working. New cleanup code must use listProcessGroup()
+ * and the ProcessOwnership tracker, which distinguish the two.
+ *
+ * @param pgid - process group id.
+ * @returns the pids of the group, or [] when empty or unavailable.
+ */
 export function pidsInGroup(pgid) {
-  if (!Number.isInteger(pgid) || pgid <= 0) return []
-  const result = execTolerant('pgrep', ['-g', String(pgid)])
-  if (!result.ok) return []
-  return result.output.trim().split('\n').filter(Boolean).map(line => Number(line.trim())).filter(pid => Number.isInteger(pid) && pid > 0)
+  return listProcessGroup(pgid).pids
 }
 
-/** Every process whose command line matches the literal token, with its command line. */
+/**
+ * Legacy command-line token match.
+ *
+ * Lossy by construction: an enumeration failure and no match both return [].
+ * New code must use ProcessOwnership, which treats an unavailable enumeration
+ * as UNVERIFIABLE.
+ *
+ * @param token - literal run marker.
+ * @returns every matching pid with its command line.
+ */
 export function pidsMatchingToken(token) {
-  if (typeof token !== 'string' || token.length === 0) return []
-  const result = execTolerant('pgrep', ['-fl', escapeForPgrep(token)])
-  if (!result.ok) return []
-  const matches = []
-  for (const line of result.output.trim().split('\n')) {
-    if (!line) continue
-    const space = line.indexOf(' ')
-    const pid = Number(space < 0 ? line : line.slice(0, space))
-    if (!Number.isInteger(pid) || pid <= 0) continue
-    matches.push({ pid, commandLine: space < 0 ? '' : line.slice(space + 1) })
-  }
-  return matches
+  return createSystemProcessInspector().listMatching(token).matches
 }
 
-/** Pids listening on one loopback TCP port, as reported by lsof. */
-function listeningPids(port) {
-  const result = execTolerant('lsof', ['-nP', '-a', '-iTCP:' + String(port), '-sTCP:LISTEN', '-Fp'])
-  if (!result.ok) return { ok: false, pids: [] }
-  const pids = []
-  for (const line of result.output.split('\n')) {
-    const match = /^p(\d+)$/u.exec(line.trim())
-    if (match !== null) pids.push(Number(match[1]))
+
+/**
+ * Reserve one free loopback TCP port.
+ * @returns the port number.
+ */
+export async function freeTcpPort() {
+  return await new Promise((resolvePort, rejectPort) => {
+    const server = createServer()
+    server.once('error', rejectPort)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      const port = typeof address === 'object' && address !== null ? address.port : 0
+      server.close(() => resolvePort(port))
+    })
+  })
+}
+
+/**
+ * Whether one loopback TCP port currently accepts connections.
+ * @param port - TCP port.
+ * @param timeoutMs - bounded connect timeout.
+ * @returns true when something is listening.
+ */
+export async function isPortListening(port, timeoutMs = 300) {
+  if (!Number.isInteger(port) || port <= 0) return false
+  return await new Promise(resolveListening => {
+    let settled = false
+    const socket = connectTcp({ port, host: '127.0.0.1' })
+    const finish = (listening) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolveListening(listening)
+    }
+    socket.setTimeout(Math.max(50, timeoutMs), () => finish(true))
+    socket.once('connect', () => finish(true))
+    socket.once('error', () => finish(false))
+  })
+}
+
+/**
+ * Wait until one loopback TCP port refuses connections.
+ * @param port - TCP port.
+ * @param timeoutMs - bounded wait.
+ * @returns whether the port was released.
+ */
+export async function waitForPortReleased(port, timeoutMs = 3000) {
+  const deadline = Date.now() + Math.max(0, timeoutMs)
+  while (true) {
+    if (!await isPortListening(port, 200)) return true
+    if (Date.now() >= deadline) return false
+    await sleep(50)
   }
-  return { ok: true, pids }
 }
 
 /** Read and parse DevToolsActivePort; returns null when missing or malformed. */
@@ -317,15 +925,16 @@ export async function verifyDevToolsOwnership(options) {
   if (typeof options.port === 'number' && servedPort !== options.port) {
     return { ok: false, reason: 'the endpoint WebSocket URL does not carry the expected port ' + String(options.port), warnings, version }
   }
-  const listeners = listeningPids(options.port)
-  if (!listeners.ok) {
-    warnings.push('lsof is unavailable; endpoint ownership rests on the DevToolsActivePort token')
+  const inspector = options.processInspector ?? createSystemProcessInspector()
+  const listeners = inspector.listeningPids(options.port)
+  if (listeners.available === false) {
+    warnings.push('lsof is unavailable (' + String(listeners.reason) + '); endpoint ownership rests on the DevToolsActivePort token')
   } else if (listeners.pids.length === 0) {
     warnings.push('lsof reported no listener for the verified DevTools port (race tolerated)')
   } else {
     const expected = Array.isArray(options.expectedPids) && options.expectedPids.length > 0
       ? options.expectedPids
-      : pidsInGroup(options.expectedPgid)
+      : inspector.listGroup(options.expectedPgid).pids
     const foreign = listeners.pids.filter(pid => !expected.includes(pid))
     if (foreign.length > 0) {
       return {
@@ -337,8 +946,10 @@ export async function verifyDevToolsOwnership(options) {
     }
   }
   if (typeof options.profileDir === 'string' && options.profileDir.length > 0 && typeof options.expectedPid === 'number') {
-    const matches = pidsMatchingToken(options.profileDir).map(match => match.pid)
-    if (!matches.includes(options.expectedPid)) {
+    const matching = inspector.listMatching(options.profileDir)
+    if (matching.available === false) {
+      warnings.push('command line matching is unavailable (' + String(matching.reason) + '); the spawned pid identity rests on the launch record')
+    } else if (!matching.matches.some(match => match.pid === options.expectedPid)) {
       return {
         ok: false,
         reason: 'the spawned pid ' + String(options.expectedPid) + ' does not carry --user-data-dir=' + options.profileDir,
@@ -462,15 +1073,18 @@ export class ManagedBrowser extends BrowserEndpoint {
   #resolveExit = null
   #disposePromise = null
   #disposing = false
-  #knownPids = new Set()
+  #ownership
+  #inspector
+  #signalSink
   #report = null
   #warningsAtLaunch = []
+  #ownerStartedAt
 
   /** @param state - launch state produced by launchManagedBrowser. */
   constructor(state) {
     super(state)
     this.owned = true
-    this.leasePath = state.leasePath
+    this.leasePath = state.leasePath ?? null
     this.chromeLauncher = state.chromeLauncher
     this.cleanupTimeoutMs = state.cleanupTimeoutMs
     this.gracefulTimeoutMs = state.gracefulTimeoutMs
@@ -486,6 +1100,17 @@ export class ManagedBrowser extends BrowserEndpoint {
     this.spawned = this.pid !== undefined
     this.leaseWritten = false
     this.ownsRunDir = state.ownsRunDir === true
+    this.#ownerStartedAt = state.ownerStartedAt ?? new Date().toISOString()
+    this.#inspector = state.processInspector ?? createSystemProcessInspector()
+    this.#signalSink = state.signalSink ?? createSystemSignalSink()
+    this.#ownership = new ProcessOwnership({
+      inspector: this.#inspector,
+      signalSink: this.#signalSink,
+      pgid: this.pgid,
+      token: this.profileDir,
+      label: this.label,
+      isMainChildExited: () => this.hasExited(),
+    })
     this.#exitPromise = new Promise(resolve => { this.#resolveExit = resolve })
     const child = state.child
     child.stdout?.on('data', chunk => this.#stdout.push(chunk))
@@ -498,6 +1123,7 @@ export class ManagedBrowser extends BrowserEndpoint {
       this.#spawnError = error
       this.#resolveExit()
     })
+    if (this.pid !== undefined) this.#ownership.observeChild(this.pid)
   }
 
   /** Release the Chrome process, its process group, CDP endpoint and profile. */
@@ -508,24 +1134,22 @@ export class ManagedBrowser extends BrowserEndpoint {
   }
 
   /** Final cleanup report, or null before disposal. */
-  get report() {
-    return this.#report
-  }
+  get report() { return this.#report }
 
   /** Whether disposal has started. */
-  get disposing() {
-    return this.#disposing
-  }
+  get disposing() { return this.#disposing }
+
+  /** The process inspector this browser uses. */
+  get processInspector() { return this.#inspector }
+
+  /** Every re-verifiable process record this browser currently holds. */
+  get processRecords() { return this.#ownership.records }
 
   /** Bounded captured stdout tail. */
-  stdoutTail(limit = 2048) {
-    return this.#stdout.tail(limit)
-  }
+  stdoutTail(limit = 2048) { return this.#stdout.tail(limit) }
 
   /** Bounded captured stderr tail. */
-  stderrTail(limit = 2048) {
-    return this.#stderr.tail(limit)
-  }
+  stderrTail(limit = 2048) { return this.#stderr.tail(limit) }
 
   /** Env vars a driver child needs to attach to this browser. */
   envForChild(extra = {}) {
@@ -537,7 +1161,61 @@ export class ManagedBrowser extends BrowserEndpoint {
     }
   }
 
-  /** Begin the launch flow: create the profile, spawn Chrome, discover the port. */
+  /**
+   * The durable ownership record for the current state.
+   *
+   * A lease is the minimal proof a later reaper needs: the Run ID, the profile
+   * directory (the run marker), the recorded process instances with the identity
+   * observed when they were taken, and the process group. A bare pid is never
+   * the only ownership fact.
+   */
+  #leaseFields() {
+    const records = this.#ownership.records
+    const main = records.find(record => record.origin === 'child') ?? null
+    return {
+      schemaVersion: LEASE_SCHEMA_VERSION,
+      runId: this.runId,
+      label: this.label,
+      rootRunId: this.rootRunId,
+      rootRunDir: this.rootRunDir,
+      ownerPid: this.ownerPid,
+      ownerStartedAt: this.#ownerStartedAt,
+      pid: this.pid ?? null,
+      pgid: this.pgid ?? null,
+      port: this.port > 0 ? this.port : null,
+      endpoint: this.endpoint === '' ? null : this.endpoint,
+      profileDir: this.profileDir,
+      browserWsPath: this.browserWsPath === '' ? null : this.browserWsPath,
+      chromeCommand: this.chromeLauncher?.command ?? null,
+      mainProcess: main,
+      processes: records,
+      knownPids: records.map(record => record.pid),
+    }
+  }
+
+  /**
+   * Persist one lease state atomically.
+   *
+   * @param state - launching, spawned or ready.
+   * @param extra - additional lease fields (port, endpoint, browser path).
+   * @returns whether the lease was written.
+   * @throws when the lease cannot be written: a launch without durable
+   *   ownership is not a launch this runner can recover.
+   */
+  persistLeaseState(state, extra = {}) {
+    if (this.leasePath === null) return false
+    const record = { ...this.#leaseFields(), ...extra, state, updatedAt: new Date().toISOString() }
+    writeJsonAtomic(this.leasePath, record)
+    this.leaseWritten = true
+    return true
+  }
+
+  /** Snapshot the process instances that prove their identity right now. */
+  snapshotOwnedProcesses() {
+    return this.#ownership.snapshotVerified()
+  }
+
+  /** Begin the launch flow: record the durable intent, spawn Chrome, prove the endpoint. */
   static async launch(options = {}) {
     const label = options.label ?? 'browser'
     const runId = options.runId ?? newRunId(label)
@@ -548,6 +1226,9 @@ export class ManagedBrowser extends BrowserEndpoint {
     const cleanupTimeoutMs = options.cleanupTimeoutMs ?? 30000
     const startupTimeoutMs = options.startupTimeoutMs ?? 30000
     const profileDir = options.profileDir ?? join(options.chromeRoot ?? defaultChromeRoot(), runId)
+    const registryRoot = options.registryRoot ?? defaultRegistryRoot()
+    const processInspector = options.processInspector ?? createSystemProcessInspector()
+    const signalSink = options.signalSink ?? createSystemSignalSink()
     mkdirSync(rootRunDir, { recursive: true })
     writeJsonAtomic(join(rootRunDir, 'run.json'), {
       schemaVersion: 1,
@@ -557,7 +1238,7 @@ export class ManagedBrowser extends BrowserEndpoint {
       startedAt: new Date().toISOString(),
     })
 
-    assertProfileReusable(profileDir)
+    assertProfileReusable(profileDir, { registryRoot })
     mkdirSync(profileDir, { recursive: true })
     writeJsonAtomic(join(profileDir, OWNER_MARKER), {
       schemaVersion: 1,
@@ -566,6 +1247,36 @@ export class ManagedBrowser extends BrowserEndpoint {
       ownerPid,
       label,
       createdAt: new Date().toISOString(),
+    })
+
+    const leasePath = join(rootRunDir, sanitizeFileLabel(label) + '-' + runId + LEASE_SUFFIX)
+    const ownerStartedAt = new Date().toISOString()
+    // Durable launch intent BEFORE the spawn: a Runner SIGKILL between the spawn
+    // and the identity registration leaves this intent behind and a reaper then
+    // reports UNVERIFIABLE instead of guessing. The unrecoverable window is the
+    // syscall gap between spawn() returning in memory and the 'spawned' update
+    // below; nothing durable can name that pid during the gap.
+    writeJsonAtomic(leasePath, {
+      schemaVersion: LEASE_SCHEMA_VERSION,
+      state: 'launching',
+      runId,
+      label,
+      rootRunId,
+      rootRunDir,
+      ownerPid,
+      ownerStartedAt,
+      pid: null,
+      pgid: null,
+      port: null,
+      endpoint: null,
+      profileDir,
+      browserWsPath: null,
+      chromeCommand: chromeLauncher.command ?? null,
+      mainProcess: null,
+      processes: [],
+      knownPids: [],
+      createdAt: ownerStartedAt,
+      updatedAt: ownerStartedAt,
     })
 
     const args = [...buildChromeArgs(profileDir), ...(options.extraChromeArgs ?? [])]
@@ -577,17 +1288,20 @@ export class ManagedBrowser extends BrowserEndpoint {
         env: { ...process.env, ...(options.env ?? {}) },
       })
     } catch (error) {
-      rmSync(profileDir, { recursive: true, force: true })
+      removeLaunchMaterial(leasePath, profileDir)
+      if (options.rootRunDir === undefined) {
+        try { rmSync(rootRunDir, { recursive: true, force: true }) } catch { /* the launch error is the report */ }
+      }
       throw new BrowserLaunchError('Chrome could not be spawned: ' + String(error && error.message ? error.message : error), { cause: error, label })
     }
 
-    const leasePath = join(rootRunDir, sanitizeFileLabel(label) + '-' + runId + LEASE_SUFFIX)
     const browser = new ManagedBrowser({
       label,
       runId,
       rootRunId,
       rootRunDir,
       ownerPid,
+      ownerStartedAt,
       chromeLauncher,
       cleanupTimeoutMs,
       gracefulTimeoutMs: options.gracefulTimeoutMs ?? 5000,
@@ -602,9 +1316,14 @@ export class ManagedBrowser extends BrowserEndpoint {
       endpoint: '',
       browserWsPath: '',
       pid: child.pid,
+      processInspector,
+      signalSink,
     })
 
     try {
+      // Register the real process instance as soon as the ChildProcess exists;
+      // the intent above only names the profile, this update names the process.
+      browser.persistLeaseState('spawned')
       const discovered = await discoverDevToolsPort(browser, startupTimeoutMs)
       browser.port = discovered.port
       browser.endpoint = 'http://127.0.0.1:' + String(discovered.port)
@@ -617,13 +1336,13 @@ export class ManagedBrowser extends BrowserEndpoint {
         expectedPid: browser.pid,
         expectedPgid: browser.pgid,
         timeoutMs: Math.min(10000, Math.max(1000, startupTimeoutMs)),
+        processInspector,
       })
       if (!verification.ok) {
         // A Chrome that exits while the endpoint is being verified stops carrying
         // its command line (an unreaped zombie has none), so the ownership check
         // can only see a vanished pid. Give the exit a bounded moment to surface
-        // before classifying the failure as an ownership problem: the dominant
-        // launch diagnosis is the exit, not a foreign endpoint.
+        // before classifying the failure as an ownership problem.
         if (browser.hasExited() || await browser.waitForExit(500)) {
           const exitInfo = browser.exitInfo
           throw new BrowserLaunchError('Chrome exited before the managed endpoint could be verified (code=' + String(exitInfo?.code) + ' signal=' + String(exitInfo?.signal) + ')', { verification })
@@ -632,25 +1351,11 @@ export class ManagedBrowser extends BrowserEndpoint {
       }
       for (const warning of verification.warnings) browser.#warningsAtLaunch.push(warning)
       browser.browserInfo = verification.version
-      browser.#knownPids = new Set(pidsInGroup(browser.pgid))
-      if (browser.pid !== undefined) browser.#knownPids.add(browser.pid)
-      writeJsonAtomic(leasePath, {
-        schemaVersion: 1,
-        runId,
-        label,
-        rootRunId,
-        rootRunDir,
-        ownerPid,
-        ownerStartedAt: new Date().toISOString(),
-        pid: browser.pid,
-        pgid: browser.pgid,
+      browser.persistLeaseState('ready', {
         port: browser.port,
         endpoint: browser.endpoint,
-        profileDir,
         browserWsPath: browser.browserWsPath,
-        chromeCommand: chromeLauncher.command,
-        knownPids: [...browser.#knownPids],
-        createdAt: new Date().toISOString(),
+        processes: browser.snapshotOwnedProcesses(),
       })
       // The endpoint can disappear between the ownership verification and the
       // lease write. A launch only succeeds for a browser whose endpoint is still
@@ -664,14 +1369,19 @@ export class ManagedBrowser extends BrowserEndpoint {
       return browser
     } catch (error) {
       const report = await browser.dispose({ launchFailed: true })
+      if (report.outcome === CleanupOutcome.VERIFIED_CLEAN && browser.pid === undefined && options.rootRunDir === undefined) {
+        try { rmSync(rootRunDir, { recursive: true, force: true }) } catch { /* the launch error is the report */ }
+      }
       if (error instanceof BrowserLaunchError) {
         error.details.report = report
+        error.details.outcome = report.outcome
         error.details.diagnostics = { stdoutTail: browser.stdoutTail(), stderrTail: browser.stderrTail() }
         throw error
       }
       throw new BrowserLaunchError('the managed Chrome for ' + label + ' failed to start: ' + String(error && error.message ? error.message : error), {
         cause: error,
         report,
+        outcome: report.outcome,
         diagnostics: { stdoutTail: browser.stdoutTail(), stderrTail: browser.stderrTail() },
       })
     }
@@ -690,14 +1400,10 @@ export class ManagedBrowser extends BrowserEndpoint {
   }
 
   /** The final exit status of the main process, if known. */
-  get exitInfo() {
-    return this.#exitInfo
-  }
+  get exitInfo() { return this.#exitInfo }
 
   /** The spawn error, if the process never started. */
-  get spawnError() {
-    return this.#spawnError
-  }
+  get spawnError() { return this.#spawnError }
 
   /** Try the browser-level CDP Browser.close; returns whether the command was sent. */
   async #requestBrowserClose(timeoutMs) {
@@ -717,44 +1423,38 @@ export class ManagedBrowser extends BrowserEndpoint {
     return { sent: true, reason: null }
   }
 
-  /** Send a signal to this browser's process group. */
+  /**
+   * Re-verify the owned process instances and signal the proven subset.
+   *
+   * The ownership tracker re-reads every identity immediately before the signal;
+   * a record whose instance changed, an unknown group member or an unavailable
+   * enumeration is reported and never signalled.
+   *
+   * @returns the escalation decision.
+   */
   #signalOwnedProcesses(signal, report) {
-    if (this.pid === undefined) return
-    const mainAlive = isPidAlive(this.pid)
-    const groupPids = pidsInGroup(this.pgid)
-    if (mainAlive) {
-      for (const pid of groupPids) this.#knownPids.add(pid)
-      this.#knownPids.add(this.pid)
+    if (this.pid === undefined) {
+      return { signal, mode: 'none', groupSignalled: false, signalledPids: [], unknownPids: [], unverifiedPids: [], exitedPids: [], enumerationAvailable: true, warnings: [], errors: [] }
     }
-    if (groupPids.length === 0) {
-      for (const pid of this.#knownPids) {
-        if (!isPidAlive(pid)) continue
-        try { process.kill(pid, signal) } catch (error) { if (error.code !== 'ESRCH') report.warnings.push('signal ' + signal + ' to pid ' + String(pid) + ' failed: ' + String(error.code ?? error)) }
-      }
-      report.attempts.push({ signal, mode: 'known-pids', pids: [...this.#knownPids] })
-      return
-    }
-    const unknown = groupPids.filter(pid => !this.#knownPids.has(pid))
-    if (!mainAlive && unknown.length > 0) {
-      report.warnings.push('refusing to signal process group ' + String(this.pgid) + ': unowned member(s) ' + unknown.join(',') + ' appeared after the leader exited')
-      for (const pid of this.#knownPids) {
-        if (!isPidAlive(pid)) continue
-        try { process.kill(pid, signal) } catch (error) { if (error.code !== 'ESRCH') report.warnings.push('signal ' + signal + ' to pid ' + String(pid) + ' failed: ' + String(error.code ?? error)) }
-      }
-      report.attempts.push({ signal, mode: 'known-pids-after-foreign-member', pids: [...this.#knownPids] })
-      return
-    }
-    try {
-      process.kill(-this.pgid, signal)
+    const decision = this.#ownership.escalate(signal)
+    report.enumerationAvailable = decision.enumerationAvailable
+    for (const warning of decision.warnings) if (!report.warnings.includes(warning)) report.warnings.push(warning)
+    for (const error of decision.errors) report.errors.push(error)
+    for (const pid of decision.unverifiedPids) if (!report.unverifiedPids.includes(pid)) report.unverifiedPids.push(pid)
+    for (const pid of decision.unknownPids) if (!report.unknownPids.includes(pid)) report.unknownPids.push(pid)
+    if (decision.groupSignalled) {
       report.attempts.push({ signal, mode: 'process-group', pgid: this.pgid })
-    } catch (error) {
-      if (error.code !== 'ESRCH') report.warnings.push('signal ' + signal + ' to process group ' + String(this.pgid) + ' failed: ' + String(error.code ?? error))
-      for (const pid of this.#knownPids) {
-        if (!isPidAlive(pid)) continue
-        try { process.kill(pid, signal) } catch (inner) { if (inner.code !== 'ESRCH') report.warnings.push('signal ' + signal + ' to pid ' + String(pid) + ' failed: ' + String(inner.code ?? inner)) }
-      }
-      report.attempts.push({ signal, mode: 'known-pids-fallback', pids: [...this.#knownPids] })
+    } else {
+      report.attempts.push({
+        signal,
+        mode: decision.mode,
+        pids: decision.signalledPids,
+        unknownPids: decision.unknownPids,
+        unverifiedPids: decision.unverifiedPids,
+        enumerationAvailable: decision.enumerationAvailable,
+      })
     }
+    return decision
   }
 
   /** Verify the owned endpoint no longer serves this browser's WebSocket path. */
@@ -763,9 +1463,13 @@ export class ManagedBrowser extends BrowserEndpoint {
     while (true) {
       const version = await this.fetchVersion(1200)
       if (version === null) {
-        const listeners = listeningPids(this.port)
-        if (listeners.ok && listeners.pids.length > 0) {
-          const owned = listeners.pids.filter(pid => this.#knownPids.has(pid) || pid === this.pid)
+        const listeners = this.#inspector.listeningPids(this.port)
+        if (listeners.available === false) {
+          report.warnings.push('the listener of the owned DevTools port ' + String(this.port) + ' could not be enumerated (' + String(listeners.reason) + '); the endpoint is gone by its WebSocket token')
+          return true
+        }
+        if (listeners.pids.length > 0) {
+          const owned = listeners.pids.filter(pid => this.#ownership.verify(pid).status === VERIFIED || (pid === this.pid && !this.hasExited()))
           if (owned.length > 0) {
             if (Date.now() >= deadline) {
               report.errors.push('cleanup verification timed out: pid(s) ' + owned.join(',') + ' still listen on the owned DevTools port ' + String(this.port))
@@ -791,6 +1495,61 @@ export class ManagedBrowser extends BrowserEndpoint {
     }
   }
 
+  /** Keep the minimal ownership proof and the diagnostic for a later re-verified reap. */
+  #preserveOwnershipEvidence(report, outcome) {
+    const state = outcome === CleanupOutcome.UNVERIFIABLE
+      ? 'unverifiable'
+      : outcome === CleanupOutcome.CLEANUP_ERROR
+        ? 'cleanup-error'
+        : 'residual'
+    try {
+      if (this.leasePath !== null) {
+        const existing = readJson(this.leasePath)
+        const base = existing !== null && typeof existing === 'object' ? existing : {}
+        writeJsonAtomic(this.leasePath, {
+          ...base,
+          ...this.#leaseFields(),
+          state,
+          processes: this.#ownership.records,
+          cleanup: {
+            outcome,
+            at: new Date().toISOString(),
+            enumerationAvailable: report.enumerationAvailable,
+            residualPids: report.residualPids,
+            unverifiedPids: report.unverifiedPids,
+            attempts: report.attempts,
+            warnings: report.warnings,
+            errors: report.errors,
+            diagnostics: {
+              stdoutTail: this.#stdout.tail(4000),
+              stderrTail: this.#stderr.tail(4000),
+            },
+          },
+          updatedAt: new Date().toISOString(),
+        })
+      }
+      report.preserved = {
+        leasePath: this.leasePath,
+        profileDir: this.profileDir,
+        runDir: this.ownsRunDir ? this.rootRunDir : null,
+      }
+      report.remaining = {
+        pids: report.residualPids,
+        unverifiedPids: report.unverifiedPids,
+        endpointOwned: report.endpointReleased === false,
+        profileDir: existsSync(this.profileDir),
+        leasePath: this.leasePath !== null && existsSync(this.leasePath),
+      }
+      report.pending = {
+        state,
+        leasePath: this.leasePath,
+        reap: 'node scripts/e2e/reap-browsers.mjs --root <registryRoot> --max-age-ms 0',
+      }
+    } catch (error) {
+      report.errors.push('the ownership evidence could not be preserved: ' + String(error && error.message ? error.message : error))
+    }
+  }
+
   /** The actual bounded disposal pipeline. */
   async #disposeInternal(options) {
     this.#disposing = true
@@ -808,6 +1567,7 @@ export class ManagedBrowser extends BrowserEndpoint {
       leasePath: this.leasePath,
       spawned: this.spawned,
       owned: true,
+      outcome: null,
       strategy: null,
       attempts: [],
       warnings: [...this.#warningsAtLaunch],
@@ -815,22 +1575,29 @@ export class ManagedBrowser extends BrowserEndpoint {
       mainExited: false,
       exitCode: null,
       exitSignal: null,
+      enumerationAvailable: true,
       processGroupEmpty: false,
       residualPids: [],
+      unverifiedPids: [],
+      unknownPids: [],
       endpointReleased: false,
       profileRemoved: false,
       leaseRemoved: false,
       timedOut: false,
+      preserved: null,
+      remaining: null,
+      pending: null,
       durationMs: 0,
       diagnostics: null,
       ok: false,
     }
     const remaining = () => Math.max(0, deadline - Date.now())
+    let unexpected = null
     try {
       this.releaseSessions('the owned browser is being disposed')
       if (this.spawnError !== null) {
-        report.errors.push('Chrome could not be spawned: ' + String(this.spawnError.message ?? this.spawnError))
         report.strategy = 'launch-failed'
+        report.processGroupEmpty = true
       } else if (this.pid !== undefined) {
         if (this.hasExited()) {
           report.strategy = 'already-exited'
@@ -858,18 +1625,38 @@ export class ManagedBrowser extends BrowserEndpoint {
           report.timedOut = true
           report.errors.push('cleanup exceeded its ' + String(options.cleanupTimeoutMs ?? this.cleanupTimeoutMs) + 'ms budget before the main process exited')
         }
-        while (remaining() > 0) {
-          const groupPids = pidsInGroup(this.pgid)
-          if (groupPids.length === 0) break
-          for (const pid of groupPids) this.#knownPids.add(pid)
-          this.#signalOwnedProcesses('SIGKILL', report)
+        // Residual escalation. An enumerated member is never added to the owned
+        // set before its identity is verified: unknown members are reported and
+        // left alone, and an unavailable enumeration stops the loop as
+        // UNVERIFIABLE instead of spinning.
+        for (let round = 0; round < 4 && remaining() > 0; round += 1) {
+          const group = this.#ownership.listGroup()
+          report.enumerationAvailable = group.available
+          if (group.available === false) {
+            report.errors.push('cleanup verification failed: process group ' + String(this.pgid) + ' could not be enumerated (' + String(group.reason) + '); residue cannot be confirmed')
+            break
+          }
+          if (group.pids.length === 0) break
+          const decision = this.#signalOwnedProcesses('SIGKILL', report)
           await this.waitForExit(Math.min(500, remaining()))
+          if (decision.signalledPids.length === 0) {
+            report.errors.push('cleanup verification failed: process group ' + String(this.pgid) + ' holds member(s) ' + group.pids.join(',') + ' whose ownership cannot be re-proven')
+            break
+          }
         }
-        const residual = pidsInGroup(this.pgid)
-        report.residualPids = residual
-        report.processGroupEmpty = residual.length === 0
-        if (!report.processGroupEmpty) {
-          report.errors.push('cleanup verification failed: process group ' + String(this.pgid) + ' still holds pid(s) ' + residual.join(','))
+        const audit = this.#ownership.audit()
+        report.enumerationAvailable = audit.enumerationAvailable
+        report.residualPids = audit.groupPids
+        report.unverifiedPids = audit.unverifiedPids
+        for (const pid of audit.unknownPids) if (!report.unknownPids.includes(pid)) report.unknownPids.push(pid)
+        report.processGroupEmpty = audit.enumerationAvailable && audit.groupPids.length === 0
+        if (audit.enumerationAvailable === false) {
+          report.errors.push('cleanup verification failed: the owned process group could not be enumerated; zero residue cannot be proven')
+        } else if (audit.groupPids.length > 0) {
+          report.errors.push('cleanup verification failed: process group ' + String(this.pgid) + ' still holds pid(s) ' + audit.groupPids.join(','))
+        }
+        if (audit.unverifiedPids.length > 0) {
+          report.errors.push('cleanup verification failed: ownership of pid(s) ' + audit.unverifiedPids.join(',') + ' cannot be re-proven')
         }
         if (!this.hasExited()) {
           report.errors.push('cleanup verification failed: the Chrome main process ' + String(this.pid) + ' is still alive')
@@ -890,52 +1677,85 @@ export class ManagedBrowser extends BrowserEndpoint {
         report.endpointReleased = true
       }
     } catch (error) {
+      unexpected = error
       report.errors.push('cleanup failed unexpectedly: ' + String(error && error.stack ? error.stack : error))
-    } finally {
-      if (this.leasePath !== null && existsSync(this.leasePath)) {
-        try {
-          rmSync(this.leasePath, { force: true })
-        } catch (error) {
-          report.errors.push('the ownership lease could not be removed: ' + String(error && error.message ? error.message : error))
-        }
-      }
-      report.leaseRemoved = this.leasePath === null || !existsSync(this.leasePath)
-      if (this.ownsRunDir && report.leaseRemoved) {
-        try {
-          const leftovers = existsSync(this.rootRunDir) ? readdirSync(this.rootRunDir) : []
-          if (!leftovers.some(entry => entry.endsWith(LEASE_SUFFIX))) rmSync(this.rootRunDir, { recursive: true, force: true })
-        } catch {
-          // The run directory is best-effort registry metadata, not a resource guarantee.
-        }
-      }
-      try {
-        if (existsSync(this.profileDir)) rmSync(this.profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
-      } catch (error) {
-        report.errors.push('the Chrome profile directory could not be removed: ' + String(error && error.message ? error.message : error))
-      }
-      report.profileRemoved = !existsSync(this.profileDir)
-      if (!report.profileRemoved) report.errors.push('cleanup verification failed: the Chrome profile directory ' + this.profileDir + ' still exists')
-      report.durationMs = Date.now() - startedAt
-      report.diagnostics = {
-        stdoutTail: this.#stdout.tail(1500),
-        stderrTail: this.#stderr.tail(1500),
-      }
-      report.ok = report.mainExited
-        && report.processGroupEmpty
-        && report.endpointReleased
-        && report.profileRemoved
-        && report.leaseRemoved
-        && report.errors.length === 0
-        && !report.timedOut
-      report.summary = summarizeCleanupReport(report)
-      this.closed = true
-      this.#report = report
     }
+
+    let outcome = outcomeForEvidence({
+      unexpected: unexpected !== null,
+      enumerationAvailable: report.enumerationAvailable,
+      unverifiedPids: report.unverifiedPids,
+      mainExited: report.mainExited,
+      groupPids: report.residualPids,
+      endpointReleased: report.endpointReleased,
+      timedOut: report.timedOut,
+      removalFailed: false,
+    })
+    if (outcome === CleanupOutcome.VERIFIED_CLEAN) {
+      // Only positive evidence may delete ownership material. The lease is
+      // removed last so an interrupted removal keeps the proof a reaper needs.
+      if (this.leasePath !== null) {
+        try {
+          if (existsSync(this.profileDir)) rmSync(this.profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+        } catch (error) {
+          report.errors.push('the Chrome profile directory could not be removed: ' + String(error && error.message ? error.message : error))
+        }
+        report.profileRemoved = !existsSync(this.profileDir)
+        if (!report.profileRemoved) report.errors.push('cleanup verification failed: the Chrome profile directory ' + this.profileDir + ' still exists')
+        if (report.profileRemoved) {
+          try {
+            rmSync(this.leasePath, { force: true })
+          } catch (error) {
+            report.errors.push('the ownership lease could not be removed: ' + String(error && error.message ? error.message : error))
+          }
+        }
+        report.leaseRemoved = !existsSync(this.leasePath)
+        if (!report.leaseRemoved) report.errors.push('cleanup verification failed: the ownership lease ' + this.leasePath + ' still exists')
+        if (report.profileRemoved && report.leaseRemoved && this.ownsRunDir) {
+          try {
+            const leftovers = existsSync(this.rootRunDir) ? readdirSync(this.rootRunDir) : []
+            if (!leftovers.some(entry => entry.endsWith(LEASE_SUFFIX))) rmSync(this.rootRunDir, { recursive: true, force: true })
+          } catch {
+            // The run directory is best-effort registry metadata, not a resource guarantee.
+          }
+        }
+        if (!report.profileRemoved || !report.leaseRemoved) outcome = CleanupOutcome.CLEANUP_ERROR
+      } else {
+        try {
+          if (existsSync(this.profileDir)) rmSync(this.profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+        } catch (error) {
+          report.errors.push('the Chrome profile directory could not be removed: ' + String(error && error.message ? error.message : error))
+        }
+        report.profileRemoved = !existsSync(this.profileDir)
+        report.leaseRemoved = true
+        if (!report.profileRemoved) outcome = CleanupOutcome.CLEANUP_ERROR
+      }
+    } else {
+      report.profileRemoved = !existsSync(this.profileDir)
+      report.leaseRemoved = this.leasePath === null || !existsSync(this.leasePath)
+      this.#preserveOwnershipEvidence(report, outcome)
+    }
+    report.outcome = outcome
+    report.ok = outcome === CleanupOutcome.VERIFIED_CLEAN
+    report.durationMs = Date.now() - startedAt
+    report.diagnostics = {
+      stdoutTail: this.#stdout.tail(1500),
+      stderrTail: this.#stderr.tail(1500),
+    }
+    report.summary = summarizeCleanupReport(report)
+    this.closed = true
+    this.#report = report
     if (options.throwOnFailure === true && !report.ok) {
       throw new BrowserCleanupError('managed browser cleanup failed for ' + this.label + ': ' + report.summary, report)
     }
     return report
   }
+}
+
+/** Remove launch material when Chrome never started (no process owns it yet). */
+function removeLaunchMaterial(leasePath, profileDir) {
+  try { rmSync(leasePath, { force: true }) } catch { /* the profile removal below is the guarantee */ }
+  try { rmSync(profileDir, { recursive: true, force: true }) } catch { /* best effort before the launch error surfaces */ }
 }
 
 /** A driver's view of a parent-owned browser. */
@@ -966,6 +1786,7 @@ export class AttachedBrowser extends BrowserEndpoint {
       leasePath: this.leasePath,
       spawned: false,
       owned: false,
+      outcome: CleanupOutcome.VERIFIED_CLEAN,
       strategy: 'attached',
       attempts: [],
       warnings: [],
@@ -988,8 +1809,58 @@ export class AttachedBrowser extends BrowserEndpoint {
   }
 }
 
-/** Validate that an explicit profile directory is not used by a live browser. */
-function assertProfileReusable(profileDir) {
+/**
+ * Find the first durable lease that names one profile directory.
+ *
+ * @param profileDir - explicit profile directory.
+ * @param registryRoot - run registry root.
+ * @returns the parsed lease with its path, or null.
+ */
+function findLeaseForProfile(profileDir, registryRoot) {
+  if (!existsSync(registryRoot)) return null
+  let entries
+  try {
+    entries = readdirSync(registryRoot)
+  } catch {
+    return null
+  }
+  for (const entry of entries) {
+    if (!entry.startsWith('run-') && !entry.startsWith('standalone-')) continue
+    const runDir = join(registryRoot, entry)
+    let files
+    try {
+      files = readdirSync(runDir)
+    } catch {
+      continue
+    }
+    for (const fileName of files) {
+      if (!fileName.endsWith(LEASE_SUFFIX)) continue
+      const leasePath = join(runDir, fileName)
+      const lease = readJson(leasePath)
+      if (lease === null || lease.profileDir !== profileDir) continue
+      return { ...lease, __leasePath: leasePath }
+    }
+  }
+  return null
+}
+
+/**
+ * Validate that an explicit profile directory can be reused by a new run.
+ *
+ * A preserved lease means the profile is ownership evidence for a run that was
+ * not proven clean; the new run must not reuse the profile or its DevTools
+ * endpoint before that lease is reaped. A live owner or a live process carrying
+ * the profile marker is refused outright; a dead unmarked profile is removed.
+ *
+ * @param profileDir - explicit profile directory.
+ * @param options - registry root used to look for preserved leases.
+ */
+function assertProfileReusable(profileDir, options = {}) {
+  const registryRoot = options.registryRoot ?? defaultRegistryRoot()
+  const lease = findLeaseForProfile(profileDir, registryRoot)
+  if (lease !== null) {
+    throw new BrowserLaunchError('the Chrome profile ' + profileDir + ' is preserved as ownership evidence for run ' + String(lease.runId) + ' (state=' + String(lease.state) + '); refusing to reuse it before it is reaped')
+  }
   if (!existsSync(profileDir)) return
   const owner = readJson(join(profileDir, OWNER_MARKER))
   if (owner !== null && !isPidAlive(owner.ownerPid)) {
@@ -1022,6 +1893,20 @@ async function discoverDevToolsPort(browser, timeoutMs) {
   while (Date.now() < deadline) {
     if (browser.spawnError !== null) {
       throw new BrowserLaunchError('Chrome could not be spawned: ' + String(browser.spawnError.message ?? browser.spawnError), { cause: browser.spawnError })
+    }
+    if (browser.pid === undefined) {
+      // spawn() returns a ChildProcess even when the executable is missing; the
+      // 'error' event with the real reason arrives asynchronously.
+      await sleep(50)
+      if (browser.spawnError !== null) {
+        throw new BrowserLaunchError('Chrome could not be spawned: ' + String(browser.spawnError.message ?? browser.spawnError), {
+          cause: browser.spawnError,
+          diagnostics: { stdoutTail: browser.stdoutTail(), stderrTail: browser.stderrTail() },
+        })
+      }
+      throw new BrowserLaunchError('Chrome could not be spawned: the launcher did not produce a process id', {
+        diagnostics: { stdoutTail: browser.stdoutTail(), stderrTail: browser.stderrTail() },
+      })
     }
     if (browser.hasExited()) {
       const exitInfo = browser.exitInfo
@@ -1149,6 +2034,7 @@ export async function withManagedBrowser(options, main) {
 export function summarizeCleanupReport(report) {
   if (report === null || report === undefined) return 'no cleanup report'
   const parts = [
+    'outcome=' + String(report.outcome ?? CleanupOutcome.UNVERIFIABLE),
     'strategy=' + String(report.strategy),
     'mainExited=' + String(report.mainExited),
     'groupEmpty=' + String(report.processGroupEmpty),
@@ -1157,18 +2043,25 @@ export function summarizeCleanupReport(report) {
     'leaseRemoved=' + String(report.leaseRemoved),
     'durationMs=' + String(report.durationMs),
   ]
+  if (report.enumerationAvailable === false) parts.push('enumerationAvailable=false')
   if (report.exitCode !== null) parts.push('exitCode=' + String(report.exitCode))
   if (report.exitSignal !== null) parts.push('exitSignal=' + String(report.exitSignal))
   if (Array.isArray(report.residualPids) && report.residualPids.length > 0) parts.push('residualPids=' + report.residualPids.join('|'))
+  if (Array.isArray(report.unverifiedPids) && report.unverifiedPids.length > 0) parts.push('unverifiedPids=' + report.unverifiedPids.join('|'))
   if (report.warnings.length > 0) parts.push('warnings=' + String(report.warnings.length))
   if (report.errors.length > 0) parts.push('errors=' + report.errors.join(' ; '))
   return parts.join(' ')
 }
 
-/** Throw when one cleanup report does not prove a full release. */
+/**
+ * Throw when one cleanup report does not prove a full release.
+ * @param report - cleanup report.
+ * @param label - resource label used in the error.
+ */
 export function assertCleanReport(report, label = 'browser') {
   if (report === null || report === undefined) throw new BrowserCleanupError(label + ': no cleanup report was produced', report)
-  if (!report.ok) throw new BrowserCleanupError(label + ': ' + summarizeCleanupReport(report), report)
+  if (report.ok && report.outcome === CleanupOutcome.VERIFIED_CLEAN) return
+  throw new BrowserCleanupError(label + ': ' + summarizeCleanupReport(report), report)
 }
 
 /** Terminate one tracked child process with a bounded TERM then KILL escalation. */
@@ -1176,23 +2069,189 @@ async function terminateTrackedChild(child, options = {}) {
   const label = options.label ?? 'child'
   const timeoutMs = options.timeoutMs ?? 10000
   if (child === null || child === undefined) return { label, exited: true, forced: false, code: null }
+  if (child.pid === undefined) return { label, exited: true, forced: false, code: null, signal: null, spawnFailed: true }
   if (child.exitCode !== null || child.signalCode !== null) {
     return { label, exited: true, forced: false, code: child.exitCode, signal: child.signalCode }
   }
   let settled = false
+  let onExit = null
   const exited = new Promise(resolve => {
-    child.once('exit', (code, signal) => {
+    onExit = (code, signal) => {
       settled = true
       resolve({ code, signal })
-    })
+    }
+    child.once('exit', onExit)
   })
+  /**
+   * Wait for the exit event with a bounded timer that is always cleared, so a
+   * successful termination never leaves a live timer behind.
+   */
+  const waitForExit = async (budgetMs) => {
+    let timer = null
+    const timeout = new Promise(resolve => {
+      timer = setTimeout(() => resolve(null), Math.max(0, budgetMs))
+    })
+    const result = await Promise.race([exited, timeout])
+    if (timer !== null) clearTimeout(timer)
+    return result
+  }
   try { child.kill('SIGTERM') } catch { /* already gone */ }
-  await Promise.race([exited, sleep(Math.min(2000, timeoutMs))])
+  await waitForExit(Math.min(2000, timeoutMs))
   if (!settled) {
     try { child.kill('SIGKILL') } catch { /* already gone */ }
-    await Promise.race([exited, sleep(Math.min(2000, Math.max(0, timeoutMs - 2000)))])
+    await waitForExit(Math.min(2000, Math.max(0, timeoutMs - 2000)))
   }
+  if (!settled && onExit !== null) child.removeListener('exit', onExit)
   return { label, exited: child.exitCode !== null || child.signalCode !== null, forced: !settled, code: child.exitCode, signal: child.signalCode }
+}
+
+/** The tokenized client URL every real Web Host prints once it is ready. */
+export const HOST_READY_PATTERN = /https?:\/\/[^\s]+[?&]token=[^\s]+/u
+
+/** Error raised when a run-owned Host child cannot be spawn or does not become ready. */
+export class HostStartError extends Error {
+  /**
+   * @param message - human-readable reason.
+   * @param details - bounded host details, including the release report.
+   */
+  constructor(message, details = {}) {
+    super(message, details.cause === undefined ? undefined : { cause: details.cause })
+    this.name = 'HostStartError'
+    this.details = details
+  }
+}
+
+/**
+ * One Host child owned by a RunContext.
+ *
+ * The ChildProcess is registered with the run context immediately after spawn,
+ * so a SIGINT/SIGTERM during the ready wait still terminates it. stdout/stderr
+ * are consumed into bounded tails so a chatty or stuck Host can never block on a
+ * full pipe, and the ready timer and poll timer are always released.
+ */
+export class ManagedHost {
+  #stdout
+  #stderr
+  #exitInfo = null
+  #error = null
+
+  /**
+   * @param state - label, ChildProcess, port and log limit.
+   */
+  constructor(state) {
+    this.label = state.label ?? 'host'
+    this.child = state.child
+    this.pid = this.child.pid
+    this.port = state.port ?? null
+    this.url = null
+    this.startedAt = Date.now()
+    this.logLimit = state.logLimit ?? 128 * 1024
+    this.#stdout = new BoundedTail()
+    this.#stderr = new BoundedTail()
+    const child = state.child
+    child.stdout?.on('data', chunk => this.#stdout.push(chunk))
+    child.stderr?.on('data', chunk => this.#stderr.push(chunk))
+    child.once('exit', (code, signal) => {
+      this.#exitInfo = { code, signal }
+    })
+    child.once('error', (error) => {
+      this.#error = error
+    })
+  }
+
+  /** Whether the Host child has been observed exiting or failing to spawn. */
+  get exited() {
+    return this.#exitInfo !== null || this.#error !== null || this.pid === undefined
+  }
+
+  /** The final exit status, when observed. */
+  get exitInfo() {
+    return this.#exitInfo
+  }
+
+  /** The spawn error, when the process never started. */
+  get spawnError() {
+    return this.#error
+  }
+
+  /** Bounded captured stdout tail. */
+  stdoutTail(limit = 4096) {
+    return this.#stdout.tail(limit)
+  }
+
+  /** Bounded captured stderr tail. */
+  stderrTail(limit = 4096) {
+    return this.#stderr.tail(limit)
+  }
+
+  /** Bounded combined log used for evidence and diagnostics. */
+  log() {
+    const combined = this.#stdout.text + this.#stderr.text
+    return combined.length <= this.logLimit ? combined : combined.slice(-this.logLimit)
+  }
+
+  /**
+   * Wait for the tokenized client URL, with every timer released on all paths.
+   *
+   * @param options - ready pattern, timeout, poll interval and abort probe.
+   * @returns the ready URL.
+   * @throws HostStartError when the Host exits, fails to spawn, the run is
+   *   interrupted or the timeout expires.
+   */
+  waitForReady(options = {}) {
+    const pattern = options.pattern ?? HOST_READY_PATTERN
+    const timeoutMs = Math.max(100, options.timeoutMs ?? 60000)
+    const pollIntervalMs = Math.max(20, options.pollIntervalMs ?? 100)
+    const isAborted = typeof options.isAborted === 'function' ? options.isAborted : () => false
+    const label = this.label
+    const self = this
+    if (this.exited) {
+      const exit = this.#exitInfo
+      return Promise.reject(new HostStartError(
+        'the ' + label + ' Host exited before printing its tokenized URL' + (exit === null ? '' : ' (code=' + String(exit.code) + ' signal=' + String(exit.signal) + ')'),
+        { diagnostics: { stdoutTail: this.stdoutTail(), stderrTail: this.stderrTail() } },
+      ))
+    }
+    return new Promise((resolveReady, rejectReady) => {
+      let finished = false
+      let timer = null
+      let poll = null
+      const finish = (fn, value) => {
+        if (finished) return
+        finished = true
+        if (timer !== null) clearTimeout(timer)
+        if (poll !== null) clearInterval(poll)
+        this.child.removeListener('exit', onExit)
+        this.child.removeListener('error', onError)
+        fn(value)
+      }
+      const onExit = (code, signal) => finish(rejectReady, new HostStartError(
+        'the ' + label + ' Host exited before printing its tokenized URL (code=' + String(code) + ' signal=' + String(signal) + ')',
+        { diagnostics: { stdoutTail: this.stdoutTail(), stderrTail: this.stderrTail() } },
+      ))
+      const onError = (error) => finish(rejectReady, new HostStartError(
+        'the ' + label + ' Host could not be spawned: ' + String(error && error.message ? error.message : error),
+        { cause: error, diagnostics: { stdoutTail: this.stdoutTail(), stderrTail: this.stderrTail() } },
+      ))
+      const scan = () => {
+        if (finished) return
+        if (isAborted()) {
+          finish(rejectReady, new HostStartError('the run was interrupted before the ' + label + ' Host printed its tokenized URL'))
+          return
+        }
+        const match = pattern.exec(self.log())
+        if (match !== null) finish(resolveReady, match[0].trim())
+      }
+      this.child.once('exit', onExit)
+      this.child.once('error', onError)
+      poll = setInterval(scan, pollIntervalMs)
+      scan()
+      timer = setTimeout(() => finish(rejectReady, new HostStartError(
+        'the ' + label + ' Host did not print a tokenized URL within ' + String(timeoutMs) + 'ms',
+        { diagnostics: { stdoutTail: this.stdoutTail(), stderrTail: this.stderrTail() } },
+      )), timeoutMs)
+    })
+  }
 }
 
 /** One runner-owned browser run: registry, browser list and bounded shutdown. */
@@ -1202,6 +2261,7 @@ export class RunContext {
   #shutdownPromise = null
   #signalHandlerDisposer = null
   #shuttingDown = false
+  #hostCleanupPaths = new Map()
 
   /** @param options - label, registry root and evidence summary path. */
   constructor(options = {}) {
@@ -1243,6 +2303,7 @@ export class RunContext {
     if (this.closed) throw new Error('run context ' + this.runId + ' is already shut down')
     const browser = await launchManagedBrowser({
       label,
+      registryRoot: this.registryRoot,
       rootRunId: this.runId,
       rootRunDir: this.runDir,
       ownerPid: process.pid,
@@ -1269,6 +2330,129 @@ export class RunContext {
     this.#children.delete(child)
   }
 
+
+  /**
+   * Spawn one Host child owned by this run and wait for its tokenized URL.
+   *
+   * The context must exist before the spawn: the ChildProcess is registered
+   * immediately, so the installed SIGINT/SIGTERM handler covers the ready wait.
+   * On any failure the Host is terminated (TERM then KILL), the port release is
+   * probed, the requested temporary paths are removed and a release report is
+   * attached to the thrown error. Only this run's Host is ever touched.
+   *
+   * @param options - label, command, args, cwd, env, port, ready pattern,
+   *   readyTimeoutMs, cleanupPaths and stop timeout.
+   * @returns the ready managed Host.
+   * @throws HostStartError when the Host never becomes ready.
+   */
+  async startHost(options = {}) {
+    if (this.closed) throw new Error('run context ' + this.runId + ' is already shut down')
+    const label = options.label ?? 'host'
+    const port = options.port ?? await freeTcpPort()
+    let child
+    try {
+      child = spawn(options.command, options.args ?? [], {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: false,
+      })
+    } catch (error) {
+      throw new HostStartError('the ' + label + ' Host could not be spawned: ' + String(error && error.message ? error.message : error), { cause: error })
+    }
+    const host = new ManagedHost({ label, child, port, logLimit: options.logLimit })
+    // Register before any await: a signal during the ready wait must own it.
+    this.trackChild(child, label)
+    this.#hostCleanupPaths.set(child, options.cleanupPaths ?? [])
+    try {
+      host.url = await host.waitForReady({
+        pattern: options.readyPattern,
+        timeoutMs: options.readyTimeoutMs,
+        pollIntervalMs: options.pollIntervalMs,
+        isAborted: () => this.#shuttingDown,
+      })
+      return host
+    } catch (error) {
+      if (this.#shuttingDown) {
+        // The signal-driven shutdown already owns this Host; racing it here
+        // could exit the process between termination and temporary-path removal.
+        throw error
+      }
+      const report = await this.#releaseHost(host, {
+        cleanupPaths: options.cleanupPaths ?? [],
+        timeoutMs: options.stopTimeoutMs,
+      })
+      error.details = {
+        ...(error.details ?? {}),
+        report,
+        outcome: report.outcome,
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Stop one run-owned Host, confirm its port and process release, and stop
+   * tracking it. A Host this context does not own is never touched.
+   *
+   * @param host - the managed Host returned by startHost.
+   * @param options - cleanup paths and stop timeout.
+   * @returns the bounded release report.
+   */
+  async stopHost(host, options = {}) {
+    if (host === null || host === undefined) {
+      return { label: null, pid: null, processExited: true, portReleased: true, removedPaths: [], errors: [], outcome: CleanupOutcome.VERIFIED_CLEAN }
+    }
+    const report = await this.#releaseHost(host, {
+      cleanupPaths: options.cleanupPaths ?? [],
+      timeoutMs: options.stopTimeoutMs,
+    })
+    return report
+  }
+
+  /** Terminate one owned Host, confirm the port release and remove temporary paths. */
+  async #releaseHost(host, options = {}) {
+    const report = {
+      label: host.label,
+      pid: host.pid ?? null,
+      port: host.port ?? null,
+      processExited: false,
+      exitCode: null,
+      exitSignal: null,
+      portReleased: true,
+      removedPaths: [],
+      errors: [],
+      diagnostics: null,
+      outcome: CleanupOutcome.VERIFIED_CLEAN,
+    }
+    const termination = await terminateTrackedChild(host.child, { label: host.label, timeoutMs: options.timeoutMs ?? 10000 })
+    this.untrackChild(host.child)
+    this.#hostCleanupPaths.delete(host.child)
+    report.processExited = termination.exited
+    report.exitCode = termination.code ?? null
+    report.exitSignal = termination.signal ?? null
+    if (!report.processExited) report.errors.push('the ' + host.label + ' Host process ' + String(host.pid) + ' is still alive after TERM and KILL')
+    if (host.port !== null && host.port !== undefined) {
+      report.portReleased = await waitForPortReleased(host.port, Math.min(5000, Math.max(1000, options.timeoutMs ?? 5000)))
+      if (!report.portReleased) report.errors.push('the ' + host.label + ' Host port ' + String(host.port) + ' still accepts connections')
+    }
+    for (const path of options.cleanupPaths ?? []) {
+      try {
+        rmSync(path, { recursive: true, force: true })
+        report.removedPaths.push(path)
+      } catch (error) {
+        report.errors.push('the temporary path ' + path + ' could not be removed: ' + String(error && error.message ? error.message : error))
+      }
+    }
+    report.diagnostics = { stdoutTail: host.stdoutTail(2000), stderrTail: host.stderrTail(2000) }
+    report.outcome = report.processExited && report.portReleased && report.errors.length === 0
+      ? CleanupOutcome.VERIFIED_CLEAN
+      : CleanupOutcome.RESIDUAL
+    report.ok = report.outcome === CleanupOutcome.VERIFIED_CLEAN
+    report.summary = 'host=' + host.label + ' outcome=' + report.outcome + ' pid=' + String(host.pid) + ' port=' + String(host.port) + ' portReleased=' + String(report.portReleased)
+    return report
+  }
+
   /** Reap the leases of this run directory (used at shutdown). */
   async reapRun(options = {}) {
     return await reapRunDir(this.runDir, { force: true, ...options })
@@ -1291,9 +2475,22 @@ export class RunContext {
     this.#browsers.clear()
     const terminated = []
     for (const [child, meta] of [...this.#children]) {
-      terminated.push(await terminateTrackedChild(child, { label: meta.label, timeoutMs: options.childTimeoutMs ?? 5000 }))
+      const cleanupPaths = [...(this.#hostCleanupPaths.get(child) ?? [])]
+      const entry = await terminateTrackedChild(child, { label: meta.label, timeoutMs: options.childTimeoutMs ?? 5000 })
+      const removedPaths = []
+      for (const path of cleanupPaths) {
+        try {
+          rmSync(path, { recursive: true, force: true })
+          removedPaths.push(path)
+        } catch (error) {
+          entry.cleanupError = 'the temporary path ' + path + ' could not be removed: ' + String(error && error.message ? error.message : error)
+        }
+      }
+      if (removedPaths.length > 0) entry.removedPaths = removedPaths
+      terminated.push(entry)
     }
     this.#children.clear()
+    this.#hostCleanupPaths.clear()
     const reaped = await this.reapRun({ maxAgeMs: 0, force: true })
     const result = {
       label: this.label,
@@ -1305,7 +2502,7 @@ export class RunContext {
       terminated,
       reaped,
       ok: reports.every(report => report.ok)
-        && terminated.every(entry => entry.exited)
+        && terminated.every(entry => entry.exited && entry.cleanupError === undefined)
         && reaped.every(entry => entry.status === 'reaped' || entry.status === 'metadata-only'),
     }
     if (this.summaryPath !== null) {
@@ -1333,6 +2530,9 @@ export class RunContext {
     const onSignal = (signal) => {
       if (this.#shuttingDown) return
       this.#shuttingDown = true
+      // A pending startHost/waitForReady rejection is expected while this
+      // handler tears the run down; the process exit code stays authoritative.
+      process.on('unhandledRejection', () => {})
       console.error('[e2e-browser] received ' + signal + '; releasing run ' + this.runId + ' (browsers, children, profiles)')
       this.shutdown({ cleanupTimeoutMs: options.cleanupTimeoutMs ?? 15000, childTimeoutMs: options.childTimeoutMs ?? 5000 }).then((result) => {
         console.error('[e2e-browser] signal cleanup ' + this.runId + ': ' + (result.ok ? 'PASS' : 'FAIL') + ' ' + JSON.stringify({
@@ -1381,7 +2581,10 @@ function boundedReport(report) {
     port: report.port,
     endpoint: report.endpoint,
     profileDir: report.profileDir,
+    outcome: report.outcome,
     strategy: report.strategy,
+    enumerationAvailable: report.enumerationAvailable,
+    unverifiedPids: report.unverifiedPids,
     attempts: report.attempts,
     warnings: report.warnings,
     errors: report.errors,
@@ -1395,6 +2598,8 @@ function boundedReport(report) {
     leaseRemoved: report.leaseRemoved,
     timedOut: report.timedOut,
     durationMs: report.durationMs,
+    preserved: report.preserved ?? null,
+    remaining: report.remaining ?? null,
     ok: report.ok,
     summary: report.summary,
     diagnostics: report.diagnostics,
@@ -1407,35 +2612,130 @@ export function cleanupReportForEvidence(report) {
 }
 
 /**
- * Prove that one lease still describes a browser this repository owns.
+ * Adopt the durable process records of one lease.
  *
- * @param lease - the parsed lease record.
- * @returns the ownership proof used by every reaper.
+ * A schema v2 lease records the identity snapshot taken at launch. A legacy
+ * schema v1 lease (or a preserved lease written before identity snapshots) only
+ * carries a pid; that record is adopted with a null creation time and therefore
+ * must re-prove itself through the run marker before it can be signalled.
+ *
+ * @param lease - parsed lease record.
+ * @returns the process records, main first.
  */
-export function proveLeaseOwnership(lease) {
-  const problems = []
-  const mainAlive = isPidAlive(lease.pid)
-  const groupPids = pidsInGroup(lease.pgid ?? lease.pid)
-  const profileDir = typeof lease.profileDir === 'string' ? lease.profileDir : ''
-  if (lease.schemaVersion !== 1) problems.push('unsupported lease schema version ' + String(lease.schemaVersion))
-  if (!Number.isInteger(lease.pid) || lease.pid <= 0) problems.push('lease has no valid pid')
-  if (!Number.isInteger(lease.port) || lease.port <= 0) problems.push('lease has no valid DevTools port')
-  if (profileDir.length === 0 || !profileDir.startsWith(tmpdir())) problems.push('profile directory is outside the temporary root')
-  if (problems.length > 0) return { ok: false, mainAlive, groupPids, matching: [], problems }
-  const marker = readJson(join(profileDir, OWNER_MARKER))
-  if (marker === null) problems.push('the ownership marker is missing from the profile directory')
-  else if (marker.runId !== lease.runId) problems.push('the ownership marker names a different run id')
-  const matching = pidsMatchingToken(profileDir)
-  const matchingPids = matching.map(match => match.pid)
-  if (mainAlive && !matchingPids.includes(lease.pid)) problems.push('the live main pid does not carry this profile directory on its command line')
-  if (mainAlive && !groupPids.includes(lease.pid)) problems.push('the lease pid is not the recorded process group leader')
-  if (!mainAlive && groupPids.length > 0 && groupPids.every(pid => !matchingPids.includes(pid))) problems.push('no process group member proves this profile directory')
-  const devtools = readDevToolsActivePort(profileDir)
-  if (devtools !== null && devtools.port !== lease.port) problems.push('DevToolsActivePort names port ' + String(devtools.port) + ' but the lease says ' + String(lease.port))
-  return { ok: problems.length === 0, mainAlive, groupPids, matching: matchingPids, problems, devToolsActivePort: devtools }
+function leaseProcessRecords(lease) {
+  const token = typeof lease.profileDir === 'string' && lease.profileDir.length > 0 ? lease.profileDir : null
+  const records = []
+  const main = lease.mainProcess
+  if (main !== null && typeof main === 'object' && Number.isInteger(main.pid) && main.pid > 0) {
+    records.push({
+      pid: main.pid,
+      startTime: typeof main.startTime === 'string' ? main.startTime : null,
+      token: typeof main.token === 'string' && main.token.length > 0 ? main.token : token,
+      origin: 'main',
+    })
+  } else if (Number.isInteger(lease.pid) && lease.pid > 0) {
+    records.push({ pid: lease.pid, startTime: null, token, origin: 'main' })
+  }
+  for (const entry of Array.isArray(lease.processes) ? lease.processes : []) {
+    if (entry === null || typeof entry !== 'object') continue
+    if (!Number.isInteger(entry.pid) || entry.pid <= 0) continue
+    if (records.some(record => record.pid === entry.pid)) continue
+    records.push({
+      pid: entry.pid,
+      startTime: typeof entry.startTime === 'string' ? entry.startTime : null,
+      token: typeof entry.token === 'string' && entry.token.length > 0 ? entry.token : token,
+      origin: 'descendant',
+    })
+  }
+  return records
 }
 
-/** Remove one lease file and its profile directory after a successful reap. */
+/**
+ * Prove that one lease still describes a browser this repository owns.
+ *
+ * The proof is the Run ID marker, the recorded process instance identities
+ * (creation time and/or run marker in the command line), the recorded process
+ * group and the DevToolsActivePort. A bare pid from a historical lease never
+ * proves ownership: if the recorded instance cannot be re-proven, or the
+ * platform cannot enumerate processes, the result is not ok and the reaper only
+ * reports it.
+ *
+ * @param lease - the parsed lease record with `__leasePath` set.
+ * @param options - process inspector.
+ * @returns the ownership proof used by every reaper.
+ */
+export function proveLeaseOwnership(lease, options = {}) {
+  const inspector = options.processInspector ?? options.inspector ?? createSystemProcessInspector()
+  const problems = []
+  const unavailable = []
+  if (lease.schemaVersion !== 1 && lease.schemaVersion !== LEASE_SCHEMA_VERSION) {
+    problems.push('unsupported lease schema version ' + String(lease.schemaVersion))
+  }
+  const profileDir = typeof lease.profileDir === 'string' ? lease.profileDir : ''
+  const pgid = Number.isInteger(lease.pgid) && lease.pgid > 0 ? lease.pgid : lease.pid
+  const group = inspector.listGroup(pgid)
+  if (!Number.isInteger(lease.pid) || lease.pid <= 0) problems.push('the lease has no recorded process identity yet (launch intent)')
+  const expectsEndpoint = lease.state === undefined || lease.state === 'ready'
+  if (expectsEndpoint && (!Number.isInteger(lease.port) || lease.port <= 0)) problems.push('lease has no valid DevTools port')
+  if (profileDir.length === 0 || !profileDir.startsWith(tmpdir())) problems.push('profile directory is outside the temporary root')
+  if (typeof lease.rootRunDir === 'string' && typeof lease.__leasePath === 'string' && dirname(lease.__leasePath) !== lease.rootRunDir) {
+    problems.push('the lease is registered outside its root run directory')
+  }
+  const marker = profileDir.length > 0 ? readJson(join(profileDir, OWNER_MARKER)) : null
+  if (marker === null) problems.push('the ownership marker is missing from the profile directory')
+  else if (marker.runId !== lease.runId) problems.push('the ownership marker names a different run id')
+  if (group.available === false) unavailable.push(group.reason ?? 'process group enumeration is unavailable')
+  const ownership = new ProcessOwnership({
+    inspector,
+    signalSink: options.signalSink,
+    pgid: Number.isInteger(pgid) && pgid > 0 ? pgid : null,
+    token: profileDir.length > 0 ? profileDir : null,
+    label: 'lease ' + String(lease.runId),
+  })
+  let main = null
+  for (const record of leaseProcessRecords(lease)) {
+    if (record.origin === 'main' && main === null) main = ownership.adoptMain(record)
+    else ownership.adopt(record)
+  }
+  const mainVerification = main === null
+    ? { status: UNKNOWN, record: null, reason: 'the lease has no main process record' }
+    : ownership.verify(main.pid)
+  const mainAlive = mainVerification.status === VERIFIED || mainVerification.status === UNVERIFIED || mainVerification.status === UNVERIFIABLE
+  if (mainVerification.status === UNVERIFIED || mainVerification.status === UNVERIFIABLE) {
+    problems.push(mainVerification.reason ?? 'the recorded process instance cannot be re-proven')
+  }
+  if (mainVerification.status === VERIFIED && group.available && !group.pids.includes(main.pid)) {
+    problems.push('the lease pid is not the recorded process group leader')
+  }
+  const matching = profileDir.length > 0 ? inspector.listMatching(profileDir) : { available: false, matches: [], reason: 'the lease has no profile marker' }
+  if (matching.available === false) unavailable.push(matching.reason ?? 'command line matching is unavailable')
+  const matchingPids = matching.matches.map(match => match.pid)
+  if (mainVerification.status === VERIFIED && matching.available && !matchingPids.includes(main.pid)) {
+    problems.push('the live main pid does not carry this profile directory on its command line')
+  }
+  if (!mainAlive && group.available && group.pids.length > 0) {
+    const groupProven = group.pids.every(pid => ownership.verify(pid).status === VERIFIED || matchingPids.includes(pid))
+    if (!groupProven) problems.push('no process group member proves this profile directory')
+  }
+  const devtools = profileDir.length > 0 ? readDevToolsActivePort(profileDir) : null
+  if (devtools !== null && devtools.port !== lease.port) {
+    problems.push('DevToolsActivePort names port ' + String(devtools.port) + ' but the lease says ' + String(lease.port))
+  }
+  return {
+    ok: problems.length === 0 && unavailable.length === 0,
+    mainAlive,
+    mainVerification,
+    groupAvailable: group.available,
+    groupPids: group.available ? group.pids : [],
+    matching: matchingPids,
+    problems,
+    unavailableProblems: unavailable,
+    devToolsActivePort: devtools,
+    ownership,
+  }
+}
+
+/** Remove one lease file and its profile directory after a verified clean reap. */
 function cleanReapedArtifacts(lease) {
   const errors = []
   if (typeof lease.profileDir === 'string' && lease.profileDir.startsWith(tmpdir())) {
@@ -1451,16 +2751,63 @@ function cleanReapedArtifacts(lease) {
   return errors
 }
 
+/** Keep a lease as the ownership proof when a reap did not verify clean. */
+function preserveLeaseCleanup(lease, details) {
+  if (typeof lease.__leasePath !== 'string') return
+  try {
+    const existing = readJson(lease.__leasePath)
+    if (existing === null || typeof existing !== 'object') return
+    const state = details.outcome === CleanupOutcome.UNVERIFIABLE
+      ? 'unverifiable'
+      : details.outcome === CleanupOutcome.CLEANUP_ERROR
+        ? 'cleanup-error'
+        : 'residual'
+    writeJsonAtomic(lease.__leasePath, {
+      ...existing,
+      state,
+      cleanup: {
+        ...(existing.cleanup ?? {}),
+        outcome: details.outcome,
+        at: new Date().toISOString(),
+        reason: details.reason ?? null,
+        residualPids: details.residualPids ?? [],
+        unverifiedPids: details.unverifiedPids ?? [],
+        attempts: details.attempts ?? [],
+        errors: details.errors ?? [],
+      },
+      updatedAt: new Date().toISOString(),
+    })
+  } catch {
+    // The previous lease file remains the last durable ownership proof.
+  }
+}
+
+/** Wait until one process group is empty. Returns whether it is empty. */
+async function waitForGroupGone(inspector, pgid, timeoutMs) {
+  const deadline = Date.now() + Math.max(0, timeoutMs)
+  while (true) {
+    const group = inspector.listGroup(pgid)
+    if (group.available === false) return false
+    if (group.pids.length === 0) return true
+    if (Date.now() >= deadline) return false
+    await sleep(100)
+  }
+}
+
 /**
  * Reap one run directory: every lease whose browser is provably this
- * repository's is terminated (TERM then KILL on the recorded process group) and
- * its profile removed. Unverifiable leases are reported, never killed.
+ * repository's is terminated (TERM then KILL on the recorded process group, with
+ * the process instance identity re-verified immediately before each escalation)
+ * and its profile removed. Unverifiable leases are reported, never killed, and
+ * keep their lease, profile and diagnostic as the proof a later reap needs.
  *
  * @param runDir - run registry directory.
- * @param options - age guard and force flag.
+ * @param options - age guard, force flag, process inspector and signal sink.
  * @returns one result entry per lease.
  */
 export async function reapRunDir(runDir, options = {}) {
+  const inspector = options.processInspector ?? options.inspector ?? createSystemProcessInspector()
+  const signalSink = options.signalSink ?? createSystemSignalSink()
   const results = []
   if (!existsSync(runDir)) return results
   let entries
@@ -1474,77 +2821,98 @@ export async function reapRunDir(runDir, options = {}) {
     const leasePath = join(runDir, entry)
     const lease = readJson(leasePath)
     if (lease === null) {
-      results.push({ leasePath, runId: null, status: 'unverified', reason: 'the lease file is not valid JSON' })
+      results.push({ leasePath, runId: null, status: 'unverified', outcome: CleanupOutcome.UNVERIFIABLE, reason: 'the lease file is not valid JSON' })
       continue
     }
     lease.__leasePath = leasePath
     const createdAt = Date.parse(lease.createdAt ?? '') || 0
     if (options.maxAgeMs !== undefined && options.maxAgeMs > 0 && Date.now() - createdAt < options.maxAgeMs) {
-      results.push({ leasePath, runId: lease.runId, status: 'skipped', reason: 'younger than maxAgeMs' })
+      results.push({ leasePath, runId: lease.runId, status: 'skipped', outcome: null, reason: 'younger than maxAgeMs' })
       continue
     }
     const ownerPid = lease.ownerPid
     if (!options.force && isPidAlive(ownerPid)) {
-      results.push({ leasePath, runId: lease.runId, status: 'skipped', reason: 'owning run ' + String(ownerPid) + ' is still alive' })
+      results.push({ leasePath, runId: lease.runId, status: 'skipped', outcome: null, reason: 'owning run ' + String(ownerPid) + ' is still alive' })
       continue
     }
-    const proof = proveLeaseOwnership(lease)
+    const proof = proveLeaseOwnership(lease, { inspector, signalSink })
     if (!proof.ok) {
-      if (!proof.mainAlive && proof.groupPids.length === 0 && !existsSync(lease.profileDir)) {
-        cleanReapedArtifacts(lease)
-        results.push({ leasePath, runId: lease.runId, status: 'metadata-only', reason: proof.problems.join('; ') })
+      const noLive = proof.mainVerification.status === EXITED && proof.groupAvailable && proof.groupPids.length === 0
+      const profileGone = typeof lease.profileDir !== 'string' || !existsSync(lease.profileDir)
+      if (noLive && profileGone && proof.unavailableProblems.length === 0) {
+        const errors = cleanReapedArtifacts(lease)
+        const outcome = errors.length === 0 ? CleanupOutcome.VERIFIED_CLEAN : CleanupOutcome.CLEANUP_ERROR
+        if (outcome !== CleanupOutcome.VERIFIED_CLEAN) preserveLeaseCleanup(lease, { outcome, reason: proof.problems.join('; '), errors })
+        results.push({ leasePath, runId: lease.runId, status: outcome === CleanupOutcome.VERIFIED_CLEAN ? 'metadata-only' : 'unverified', outcome, reason: proof.problems.join('; '), errors })
       } else {
+        const outcome = proof.unavailableProblems.length > 0 ? CleanupOutcome.UNVERIFIABLE : CleanupOutcome.RESIDUAL
+        const reason = [...proof.problems, ...proof.unavailableProblems].join('; ')
+        preserveLeaseCleanup(lease, { outcome, reason, residualPids: proof.groupPids })
         results.push({
           leasePath,
           runId: lease.runId,
           status: 'unverified',
-          reason: proof.problems.join('; '),
+          outcome,
+          reason,
           pid: lease.pid,
           profileDir: lease.profileDir,
+          residualPids: proof.groupPids,
+          unavailableProblems: proof.unavailableProblems,
         })
       }
       continue
     }
+    const pgid = Number.isInteger(lease.pgid) && lease.pgid > 0 ? lease.pgid : lease.pid
+    const ownership = proof.ownership
     const attempts = []
-    const pgid = lease.pgid ?? lease.pid
     const signal = (name) => {
-      const current = pidsInGroup(pgid)
-      if (current.length === 0) return
-      if (isPidAlive(lease.pid)) {
-        try { process.kill(-pgid, name); attempts.push({ signal: name, mode: 'process-group' }) } catch (error) { if (error.code !== 'ESRCH') attempts.push({ signal: name, error: String(error.code ?? error) }) }
-        return
-      }
-      const unproven = current.filter(pid => !proof.matching.includes(pid))
-      if (unproven.length > 0) {
-        attempts.push({ signal: name, skipped: 'unowned group members ' + unproven.join(',') })
-        return
-      }
-      try { process.kill(-pgid, name); attempts.push({ signal: name, mode: 'process-group' }) } catch (error) { if (error.code !== 'ESRCH') attempts.push({ signal: name, error: String(error.code ?? error) }) }
+      const decision = ownership.escalate(name)
+      attempts.push({
+        signal: name,
+        mode: decision.mode,
+        pids: decision.signalledPids,
+        unknownPids: decision.unknownPids,
+        unverifiedPids: decision.unverifiedPids,
+        enumerationAvailable: decision.enumerationAvailable,
+      })
+      return decision
     }
     signal('SIGTERM')
-    const termDeadline = Date.now() + (options.termTimeoutMs ?? 2000)
-    while (Date.now() < termDeadline && pidsInGroup(pgid).length > 0) await sleep(100)
-    if (pidsInGroup(pgid).length > 0) {
+    const termGone = await waitForGroupGone(inspector, pgid, options.termTimeoutMs ?? 2000)
+    if (!termGone) {
       signal('SIGKILL')
-      const killDeadline = Date.now() + (options.killTimeoutMs ?? 2000)
-      while (Date.now() < killDeadline && pidsInGroup(pgid).length > 0) await sleep(100)
+      await waitForGroupGone(inspector, pgid, options.killTimeoutMs ?? 2000)
     }
-    const residual = pidsInGroup(pgid)
+    const audit = ownership.audit()
+    const residualPids = audit.groupPids
     let errors = []
     let status = 'residual'
-    if (residual.length === 0) {
+    let outcome = CleanupOutcome.RESIDUAL
+    if (audit.enumerationAvailable === false) {
+      outcome = CleanupOutcome.UNVERIFIABLE
+    } else if (residualPids.length === 0) {
       errors = cleanReapedArtifacts(lease)
-      status = errors.length === 0 ? 'reaped' : 'residual'
+      if (errors.length === 0) {
+        outcome = CleanupOutcome.VERIFIED_CLEAN
+        status = 'reaped'
+      } else {
+        outcome = CleanupOutcome.CLEANUP_ERROR
+      }
+    }
+    if (outcome !== CleanupOutcome.VERIFIED_CLEAN) {
+      preserveLeaseCleanup(lease, { outcome, residualPids, unverifiedPids: audit.unverifiedPids, attempts, errors })
     }
     results.push({
       leasePath,
       runId: lease.runId,
       status,
+      outcome,
       pid: lease.pid,
       pgid,
       profileDir: lease.profileDir,
       attempts,
-      residualPids: residual,
+      residualPids,
+      unverifiedPids: audit.unverifiedPids,
       errors,
     })
   }
@@ -1554,14 +2922,31 @@ export async function reapRunDir(runDir, options = {}) {
 /**
  * Reap every stale run under a registry root (the targeted recovery for a
  * parent killed with SIGKILL). Runs whose owner is alive are skipped unless
- * force; only provably owned browsers are signalled.
+ * force; only provably owned browsers are signalled and only a verified clean
+ * reap deletes the profile and the lease.
  *
- * @param options - registry root, age guard and force flag.
+ * @param options - registry root, age guard, force flag, process inspector and signal sink.
  * @returns a bounded summary of every run and lease considered.
  */
 export async function reapStaleBrowserRuns(options = {}) {
   const registryRoot = options.registryRoot ?? defaultRegistryRoot()
-  const summary = { registryRoot, scannedRuns: 0, reaped: [], skipped: [], unverified: [], removedRunDirs: [], ok: true }
+  const inspector = options.processInspector ?? options.inspector ?? createSystemProcessInspector()
+  const signalSink = options.signalSink ?? createSystemSignalSink()
+  const summary = {
+    registryRoot,
+    scannedRuns: 0,
+    reaped: [],
+    skipped: [],
+    unverified: [],
+    removedRunDirs: [],
+    outcomes: {
+      [CleanupOutcome.VERIFIED_CLEAN]: 0,
+      [CleanupOutcome.RESIDUAL]: 0,
+      [CleanupOutcome.UNVERIFIABLE]: 0,
+      [CleanupOutcome.CLEANUP_ERROR]: 0,
+    },
+    ok: true,
+  }
   if (!existsSync(registryRoot)) return summary
   let entries
   try {
@@ -1585,15 +2970,16 @@ export async function reapStaleBrowserRuns(options = {}) {
         continue
       }
     }
-    const results = await reapRunDir(runDir, options)
+    const results = await reapRunDir(runDir, { ...options, inspector, signalSink })
     for (const result of results) {
+      if (result.outcome !== null && result.outcome !== undefined) summary.outcomes[result.outcome] += 1
       if (result.status === 'reaped' || result.status === 'metadata-only') summary.reaped.push(result)
       else if (result.status === 'unverified' || result.status === 'residual') summary.unverified.push(result)
       else summary.skipped.push(result)
     }
     try {
       const leftover = readdirSync(runDir)
-      const leasesLeft = leftover.some(entry => entry.endsWith(LEASE_SUFFIX))
+      const leasesLeft = leftover.some(item => item.endsWith(LEASE_SUFFIX))
       const ownerGone = meta === null || !isPidAlive(meta.ownerPid) || options.force === true
       if (!leasesLeft && ownerGone) {
         rmSync(runDir, { recursive: true, force: true })
@@ -1606,7 +2992,6 @@ export async function reapStaleBrowserRuns(options = {}) {
   summary.ok = summary.unverified.length === 0
   return summary
 }
-
 
 /** Spawn one child process tracked by a run context; awaits its exit with an optional timeout. */
 function spawnTracked(context, options) {

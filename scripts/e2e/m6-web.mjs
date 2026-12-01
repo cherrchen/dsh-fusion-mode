@@ -220,22 +220,17 @@ const installed = installedPluginLocation(HOME, PROFILE, REPO)
 check(installed.real !== null && installed.outsideRepo, 'the installed plugin resolves outside the repository', String(installed.real))
 check(installedPatch(HOME, PROFILE).includes('approvalBridge: hold'), 'the installed production patch sets approvalBridge: hold', 'installed cordis.patch.yml')
 
-const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
-  cwd: SCENARIO === 'sandbox' ? WORKSPACE : REPO,
-  env: { ...process.env, DSH_HOME: HOME },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
-let hostLog = ''
-host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
-host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
+// The run context exists before the Host spawn: the Host is owned from the
+// moment it exists, the ready wait is covered by the signal handlers, and a Host
+// that never prints its URL is terminated with its port and temporary state.
+const browsers = createRunContext({ label: 'm6-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
+browsers.installSignalHandlers()
+let host = null
 let host2 = null
+let hostLog = ''
 
 // The parent runner owns every real browser of this scenario: each phase gets
 // its own managed Chrome, and the runner disposes it after the driver exits.
-const browsers = createRunContext({ label: 'm6-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
-browsers.installSignalHandlers()
-browsers.trackChild(host, 'web-host')
-
 /** Run one browser-driver phase against one parent-owned browser. */
 async function runDrivePhase(url, phaseLabel, extraArgs) {
   const browser = await browsers.launchBrowser(phaseLabel, { profileDir: join(HOME, 'chrome-' + phaseLabel) })
@@ -258,18 +253,18 @@ async function runDrivePhase(url, phaseLabel, extraArgs) {
 
 let url = ''
 try {
-  await new Promise((resolveUrl, rejectUrl) => {
-    const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + hostLog.slice(0, 4000))), 60_000)
-    const poll = setInterval(() => {
-      const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog)
-      if (match !== null) {
-        clearInterval(poll)
-        clearTimeout(timer)
-        url = match[0].trim()
-        resolveUrl(undefined)
-      }
-    }, 250)
+  host = await browsers.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
+    cwd: SCENARIO === 'sandbox' ? WORKSPACE : REPO,
+    env: { ...process.env, DSH_HOME: HOME },
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
   })
+  hostLog += host.log()
+  url = host.url
   check(url.startsWith('http://127.0.0.1'), 'the real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
   for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
     const hit = hostLog.split('\n').filter(line => line.includes(warning)).slice(0, 2).join(' | ')
@@ -280,35 +275,25 @@ try {
   if (SCENARIO === 'restart') {
     // Restart the REAL Host process on the same home and database, then let the
     // browser user inspect the domain again.
-    host.kill('SIGTERM')
-    await Promise.race([new Promise((resolveExit) => host.once('exit', resolveExit)), new Promise((resolveExit) => setTimeout(resolveExit, 15_000))])
+    const stopped = await browsers.stopHost(host)
+    if (!stopped.ok) check(false, 'the first Web Host process, port and temporary state were released', stopped.summary)
     await sleep(4000)
     const port2 = await freePort()
-    host2 = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port2)], {
+    host2 = await browsers.startHost({
+      label: 'web-host-2',
+      port: port2,
+      command: process.execPath,
+      args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port2)],
       cwd: REPO,
       env: { ...process.env, DSH_HOME: HOME },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      readyTimeoutMs: 60_000,
     })
-    let hostLog2 = ''
-    host2.stdout.on('data', (chunk) => { hostLog2 += String(chunk) })
-    host2.stderr.on('data', (chunk) => { hostLog2 += String(chunk) })
-    browsers.trackChild(host2, 'web-host-2')
-    const url2 = await new Promise((resolveUrl, rejectUrl) => {
-      const timer = setTimeout(() => rejectUrl(new Error('the restarted Web Host did not print a tokenized URL:\n' + hostLog2.slice(0, 4000))), 60_000)
-      const poll = setInterval(() => {
-        const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog2)
-        if (match !== null) {
-          clearInterval(poll)
-          clearTimeout(timer)
-          resolveUrl(match[0].trim())
-        }
-      }, 250)
-    })
+    const hostLog2 = host2.log()
     hostLog += '\n--- restarted host ---\n' + hostLog2
     for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
       check(!hostLog2.includes(warning), 'the restarted host composition activates without "' + warning + '"', '')
     }
-    await runDrivePhase(url2, 'drive-phase-2', ['2'])
+    await runDrivePhase(host2.url, 'drive-phase-2', ['2'])
   }
   check(true, SCENARIO === 'stop-active'
     ? 'the real browser user stopped the domain while a governed tool was actively executing'
@@ -324,12 +309,17 @@ try {
       ? 'the real browser user discovered the pending approval and denied it through /fusion commands'
       : 'the real browser user discovered and settled the Sidekick approval through /fusion commands', '')
 } finally {
-  if (host2 !== null) host2.kill('SIGTERM')
-  host.kill('SIGTERM')
-  await Promise.race([
-    new Promise((resolveExit) => host.once('exit', resolveExit)),
-    new Promise((resolveExit) => setTimeout(resolveExit, 20_000)),
-  ])
+  if (host2 !== null) {
+    const stopped2 = await browsers.stopHost(host2)
+    if (!stopped2.ok) check(false, 'the restarted Web Host process, port and temporary state were released', stopped2.summary)
+    hostLog += '\n--- restarted host (final) ---\n' + host2.log()
+  }
+  if (host !== null) {
+    const stopped = await browsers.stopHost(host)
+    if (!stopped.ok) check(false, 'the Web Host process, port and temporary state were released', stopped.summary)
+    const restartedIndex = hostLog.indexOf('\n--- restarted host ---')
+    hostLog = host.log() + (restartedIndex >= 0 ? hostLog.slice(restartedIndex) : '')
+  }
   const run = await browsers.shutdown()
   if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   writeFileSync(logPath, hostLog)

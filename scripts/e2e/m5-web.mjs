@@ -178,33 +178,26 @@ check(init.code === 0, 'a Web profile can be initialized from the shipped templa
 const install = await runDsh(['plugin', '--profile', PROFILE, 'add', join(REPO, 'packages', 'bundle')])
 check(install.code === 0, 'the plugin installs through dsh plugin add', 'exit ' + String(install.code))
 
-const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
-  cwd: REPO,
-  env: { ...process.env, DSH_HOME: HOME },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
-let hostLog = ''
-host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
-host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
-
+// The run context exists before the Host spawn, so the Host is owned from the
+// moment it exists and the ready wait is covered by the signal handlers.
 const browsers = createRunContext({ label: 'm5-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
 browsers.installSignalHandlers()
-browsers.trackChild(host, 'web-host')
+let host = null
 let browser = null
 let url = ''
 try {
-  await new Promise((resolveUrl, rejectUrl) => {
-    const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + hostLog.slice(0, 4000))), 60_000)
-    const poll = setInterval(() => {
-      const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog)
-      if (match !== null) {
-        clearInterval(poll)
-        clearTimeout(timer)
-        url = match[0].trim()
-        resolveUrl(undefined)
-      }
-    }, 250)
+  host = await browsers.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
+    cwd: REPO,
+    env: { ...process.env, DSH_HOME: HOME },
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
   })
+  const hostLog = host.log()
+  url = host.url
   check(url.startsWith('http://127.0.0.1'), 'the real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
   for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
     check(!hostLog.includes(warning), 'the host composition activates without "' + warning + '"', '')
@@ -236,15 +229,14 @@ try {
     const failure = describeCleanupFailure(report, 'drive')
     if (failure !== null) check(false, failure)
   }
-  host.kill('SIGTERM')
-  await Promise.race([
-    new Promise((resolveExit) => host.once('exit', resolveExit)),
-    new Promise((resolveExit) => setTimeout(resolveExit, 20_000)),
-  ])
+  if (host !== null) {
+    const hostReport = await browsers.stopHost(host)
+    if (!hostReport.ok) check(false, 'the Web Host process, port and temporary state were released', hostReport.summary)
+    writeFileSync(logPath, host.log())
+  }
   const run = await browsers.shutdown()
   if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
 }
-writeFileSync(logPath, hostLog)
 
 // ------------------------------------------------------------------ analysis
 const result = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, 'utf8')) : { error: 'missing chain result' }

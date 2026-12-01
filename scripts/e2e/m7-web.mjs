@@ -25,7 +25,6 @@ import { buildScript, buildDenyScript, buildStopScript, prepareWorkspace, TASK_T
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 
-const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
 const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual', 'lifecycle', 'lead-approval', 'nonfusion-approval',
@@ -512,30 +511,19 @@ const browsers = createRunContext({ label: 'm7-web', summaryPath: join(EVIDENCE,
 browsers.installSignalHandlers()
 
 /** Start one real Web Host and append its output to the shared log. */
-function spawnHost() {
-  host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
+async function startHost() {
+  host = await browsers.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
     cwd: REPO,
     env: { ...process.env, DSH_HOME: HOME },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
   })
-  host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
-  host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
-  browsers.trackChild(host, 'web-host')
-}
-
-/** Wait for the tokenized client URL printed after one Host start. */
-function waitForHostUrl(fromIndex) {
-  return new Promise((resolveUrl, rejectUrl) => {
-    const timer = setTimeout(() => rejectUrl(new Error('the Web Host did not print a tokenized URL:\n' + hostLog.slice(fromIndex, fromIndex + 4000))), 60_000)
-    const poll = setInterval(() => {
-      const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog.slice(fromIndex))
-      if (match !== null) {
-        clearInterval(poll)
-        clearTimeout(timer)
-        resolveUrl(match[0].trim())
-      }
-    }, 250)
-  })
+  hostLog += host.log()
+  return host
 }
 
 /** Run one browser-driver phase on a parent-owned browser; a failure is a check, not a crash. */
@@ -564,9 +552,8 @@ async function runBrowserDrive(driveUrl, phase) {
   }
 }
 
-spawnHost()
 try {
-  url = await waitForHostUrl(0)
+  url = (await startHost()).url
   check(url.startsWith('http://127.0.0.1'), 'the real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
   for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
     const hit = hostLog.split('\n').filter(line => line.includes(warning)).slice(0, 2).join(' | ')
@@ -606,11 +593,9 @@ try {
     const patchFile = join(HOME, 'profiles', PROFILE, 'cordis.patch.yml')
     profilePatchAfterSave = existsSync(patchFile) ? readFileSync(patchFile, 'utf8') : ''
     cpSync(join(EVIDENCE, 'ui.json'), join(EVIDENCE, 'ui-phase1.json'))
-    host.kill('SIGTERM')
+    await browsers.stopHost(host)
     await orchestratorSleep(2500)
-    const logIndex = hostLog.length
-    spawnHost()
-    url = await waitForHostUrl(logIndex)
+    url = (await startHost()).url
     check(url.startsWith('http://127.0.0.1'), 'the restarted real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
     await runBrowserDrive(url, '2')
     ui2 = existsSync(join(EVIDENCE, 'ui.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'ui.json'), 'utf8')) : null
@@ -933,9 +918,12 @@ try {
 } finally {
   if (TRANSPORT !== null) await TRANSPORT.stop()
   if (transportTask !== null) await transportTask.catch(() => undefined)
+  if (host !== null) {
+    const hostReport = await browsers.stopHost(host)
+    if (!hostReport.ok) check(false, 'the Web Host process, port and temporary state were released', hostReport.summary)
+    hostLog += '\n--- host (final) ---\n' + host.log()
+  }
   try { writeFileSync(logPath, hostLog) } catch { /* best effort */ }
-  host.kill('SIGTERM')
-  await sleep(1200)
   const run = await browsers.shutdown()
   if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
   if (existsSync(logPath)) cpSync(logPath, join(EVIDENCE, 'web.log'))

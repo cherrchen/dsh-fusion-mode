@@ -175,41 +175,37 @@ check(init.code === 0, 'a Web profile can be initialized from the shipped templa
 const install = await runDsh(['plugin', '--profile', PROFILE, 'add', join(REPO, 'packages', 'bundle')], { DSH_HOME: HOME })
 check(install.code === 0, 'the plugin installs through `dsh plugin add`', `exit ${install.code}`)
 
-// 2. Boot the real Web Host with the overlay.
-const host = spawn(process.execPath, [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)], {
-  cwd: REPO,
-  env: { ...process.env, DSH_HOME: HOME },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
-let hostLog = ''
-host.stdout.on('data', (chunk) => { hostLog += String(chunk) })
-host.stderr.on('data', (chunk) => { hostLog += String(chunk) })
-
-const url = await new Promise((resolveUrl, rejectUrl) => {
-  const timer = setTimeout(() => rejectUrl(new Error(`the Web Host did not print a tokenized URL:\n${hostLog.slice(0, 4000)}`)), 60_000)
-  const poll = setInterval(() => {
-    const match = /http:\/\/[^\s]+token=[^\s]+/u.exec(hostLog)
-    if (match !== null) {
-      clearInterval(poll)
-      clearTimeout(timer)
-      resolveUrl(match[0].trim())
-    }
-  }, 250)
-})
-writeFileSync(logPath, hostLog)
-check(url.startsWith('http://127.0.0.1'), 'the real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
-for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
-  check(!hostLog.includes(warning), `the host composition activates without "${warning}"`, warning === 'did not activate' ? '' : hostLog.slice(0, 200))
-}
-
-// The parent runner owns the real browser: the driver receives its verified
-// endpoint, and this process disposes the Chrome process group, its DevTools
-// endpoint and its profile even when the driver dies or times out.
+// 2. Create the run context BEFORE the Host spawn: the Host ChildProcess is
+//    registered immediately and the installed signal handlers cover the ready
+//    wait, so a Host that lives but never prints its URL, or an interrupt during
+//    that window, cannot leak the process, its port or the temporary home.
 const browsers = createRunContext({ label: 'm1-web', summaryPath: join(EVIDENCE, 'browser-run.json') })
 browsers.installSignalHandlers()
-browsers.trackChild(host, 'web-host')
+let host = null
 let browser = null
+let url = ''
 try {
+  host = await browsers.startHost({
+    label: 'web-host',
+    port,
+    command: process.execPath,
+    args: [DSH, '--patch', overlayPath, '--profile', PROFILE, '--no-open', '--port', String(port)],
+    cwd: REPO,
+    env: { ...process.env, DSH_HOME: HOME },
+    readyTimeoutMs: 60_000,
+    cleanupPaths: [HOME],
+  })
+  const hostLog = host.log()
+  url = host.url
+  writeFileSync(logPath, hostLog)
+  check(url.startsWith('http://127.0.0.1'), 'the real Web Host serves a tokenized client URL', url.replace(/token=.*/u, 'token=…'))
+  for (const warning of ['did not activate', 'agent-preset/invalid', 'cannot get property']) {
+    check(!hostLog.includes(warning), `the host composition activates without "${warning}"`, warning === 'did not activate' ? '' : hostLog.slice(0, 200))
+  }
+
+  // The parent runner owns the real browser: the driver receives its verified
+  // endpoint, and this process disposes the Chrome process group, its DevTools
+  // endpoint and its profile even when the driver dies or times out.
   // 3. Drive the real client in headless Chrome.
   browser = await browsers.launchBrowser('drive')
   const drive = await runChildProcess(browsers, {
@@ -228,9 +224,12 @@ try {
     if (failure !== null) check(false, failure)
   }
   // 4. Stop the host so durable Session logs flush.
-  host.kill('SIGTERM')
-  await new Promise(resolveExit => host.on('exit', resolveExit))
-  browsers.untrackChild(host)
+  if (host !== null) {
+    const hostReport = await browsers.stopHost(host)
+    if (!hostReport.ok) check(false, 'the Web Host process, port and temporary state were released', hostReport.summary)
+    writeFileSync(logPath, host.log())
+    writeFileSync(logPath, host.log())
+  }
   const run = await browsers.shutdown()
   if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))
 }
