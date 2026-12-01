@@ -711,7 +711,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 ### 15.7 工作树与提交状态
 
 - 分支 `main`；审查基线/Base SHA `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`；2026-12-01 按维护者授权以原子提交提交并推送到 `origin/main`（非 force），未 tag/Release/publish；逐项核查见 §15.10。
-- 变更规模（最终）：tracked modified 41 个文件（产品源码/测试/脚本与交接 patch 一致；行数随验证文档同步变化）；untracked 13 项（含 `tests/fixtures/e2e-chrome/` 目录 4 个文件、6 个新 E2E 脚本、3 个新 native 测试、1 个新 unit 测试、1 个新参考文档、1 个已归档计划）；`evidence/` 仍由 `.gitignore` 排除，未提交任何证据、临时 Profile、Tarball 或缓存。
+- 提交前工作树：tracked modified 41 个文件 + untracked 13 项（6 个新 E2E 脚本、4 个 fixture、3 个新 native 测试、1 个新 unit 测试、1 个新参考文档、1 个已归档计划）；提交后完整变更 = **57 个文件（16 新增 / 41 修改，+7,919 / −560）**；`evidence/` 仍由 `.gitignore` 排除，未提交任何证据、临时 Profile、Tarball 或缓存。
 - 候选内容指纹：候选 Tarball SHA-256 `54542d06…`（439,745 B / 111 members；文档同步后再次 `pnpm pack` 仍为同一 SHA，说明非打包文档不进 Artifact）；untracked 交接包 `evidence/fc06/candidate-untracked.tgz` SHA-256 `93b673b5…`（77,249 B）。验证开始时 `git diff` 实测 SHA-256 `080dba68…`（314,981 B，41 files），与交接 patch `2f3cd306…`（271,479 B，36 files）的差异仅为 5 个文档文件；产品源码/脚本/测试与 patch 一致（`git apply --check --reverse` exit 0）。原记录的 `57220d97…` 为本 Agent 在最终文档同步前生成的交接元数据（生成后又有 docs-only 编辑），与非嵌套环境复核实测 `080dba68…`/`49782825…` 的差异仅为文档文件，判定为交接元数据漂移、不影响 Artifact。文档同步过程中的实测值（`git diff` SHA-256）：验证开始 `080dba68…`、外部验证文档更新后 `49782825…`、本记录写入前 `6320a9bd…`，差异全部为文档文件；由于本记录本身属于 diff 内容，提交时的最终值由提交者在提交前复算，**Artifact 始终为 `54542d06…`**，不受文档变化影响。`git diff --check` exit 0。
 - **Commit Readiness = READY**：生产代码、测试、E2E 基础设施与文档均已就绪；唯一外部验证项（非嵌套原生 Sandbox）已于 2026-12-01 在同一候选上补齐（§15.9）。提交拆分建议见下。
 
@@ -813,7 +813,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 | 4. 活动态热卸载顺序 | PASS：`fusion-mode.held-approvals` effect 在构造函数最后注册，Cordis 逆向 dispose ⇒ 先于 `fusion-mode.database`（`handles.clear()` + SQLite close）；E2 detached-signal 反向对照与 E3（`approval/decided=cancelled`、turn 结束、无新请求/Session）共同证明审批撤销、Agent 取消、Guard 释放与关库顺序安全 |
 | 5. 归档持久化失败后 Host 重启 | PASS：重启后无原生 Agent 存活，`sidekick-active`/`waiting-approval`/`interrupting` 一律恢复为 `uncertain`（`restarted-with-active-sidekick`、epoch 递增、owner 撤回），需要 live Sidekick 的 Batch 取消，activation/approval/effect 冻结为 uncertain，启动路径不调用 `agents.start/resume`；E3 重装重启证据：recovery case awaiting-user、convergence uncertain、无 replay、无替代 Sidekick |
 | 6. M1/M3 历史 stale 断言 | 证明仅为过时日志文本（产品自 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`，断言写于 `8f5b502`）；按维护者授权最小修正测试 oracle，真实回归 `m1-web` **33/33**、`m3-web` **52/52** 全绿。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改） |
-| 7. 新增文件与候选身份 | PASS：新增 13 个文件（浏览器资源管理模块/回收器/验收驱动/会话日志/热卸载驱动与 fixture/3 个 native 测试/1 个 unit 测试/E2E 资源管理文档/归档计划）全部纳入提交；Artifact 仍为 `54542d06…`（439,745 B / 111 members），提交前后两次 `pnpm pack` 一致 |
+| 7. 新增文件与候选身份 | PASS：本轮新增 16 个文件、修改 41 个（合计 57 个文件，+7,919/−560）：6 个 E2E 脚本、4 个 fixture、3 个 native 测试、1 个 unit 测试、E2E 资源管理文档与归档计划全部纳入提交；Artifact 仍为 `54542d06…`（439,745 B / 111 members），提交前后两次 `pnpm pack` 一致 |
 
 **提交前测试基础设施修正（有限范围）**：压测发现真实 Chrome 启动早期退出时，`verifyDevToolsOwnership` 可能把“进程已退出（未回收僵尸进程无命令行）”误报为“端点归属失败”，导致 T03 在并行负载下偶发失败。修正为：归属验证失败时先有界等待子进程退出（已退出则报 `Chrome exited …`），并在写入 Lease 前要求端点仍在应答（`fetchVersion`），避免返回已退出的浏览器；T03 断言改为匹配退出诊断。修正只涉及测试基础设施（`scripts/e2e/browser.mjs` 与测试 oracle），不改变产品 Artifact。
 
