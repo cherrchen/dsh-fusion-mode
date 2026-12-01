@@ -290,8 +290,14 @@ export interface ActivationIntentRecord {
 /** Kinds of native side effects the journal understands. */
 export type EffectType = 'start-activation' | 'resume-activation' | 'deliver-completion' | 'interrupt' | 'cancel' | 'stop-cancellation'
 
-/** Durable lifecycle of one native effect. */
-export type EffectState = 'intended' | 'sent' | 'confirmed' | 'failed' | 'uncertain'
+/**
+ * Durable lifecycle of one native effect.
+ *
+ * `sent` has no receipt yet; `uncertain` lost its receipt; `acknowledged` is
+ * the same unknown objective outcome after the user confirmed the recovery case
+ * for it. Acknowledging resolves the decision, never the native fact.
+ */
+export type EffectState = 'intended' | 'sent' | 'confirmed' | 'failed' | 'uncertain' | 'acknowledged'
 
 /** One native effect journal entry. */
 export interface EffectRecord {
@@ -455,8 +461,8 @@ export interface AcceptanceRecord {
   readonly leadSessionId: LeadSessionId
   /** Acceptance identity. */
   readonly acceptanceId: string
-  /** Whether this conclusion judged a batch or the whole user task. */
-  readonly kind: 'batch' | 'global'
+  /** Whether this conclusion judged a batch, one Lead-owned task, or the whole user task. */
+  readonly kind: 'batch' | 'task' | 'global'
   /** User task accepted or judged. */
   readonly userTaskId: UserTaskId
   /** Batch judged, when the conclusion is batch-scoped. */
@@ -790,6 +796,12 @@ export interface TaskProgressRecord {
   readonly note: string | null
   /** Scope-bound raw evidence references. */
   readonly evidenceRefs: readonly string[]
+  /**
+   * Task content revision the transition produced, so replaying the operation
+   * returns its original result instead of the current task head. Null on rows
+   * written before the field existed.
+   */
+  readonly taskRevision: number | null
   /** Batch revision the caller declared, when it declared one. */
   readonly batchRevision: number | null
   /** Hash of the payload that wrote it. */

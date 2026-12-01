@@ -15,8 +15,14 @@
 import type { RepairSupplementSubmission } from './continuation.ts'
 import type { CriterionResultInput, CriterionResultRecord } from './criteria.ts'
 
-/** Kind of one acceptance conclusion. */
-export const ACCEPTANCE_KINDS = ['batch', 'global'] as const
+/**
+ * Kind of one acceptance conclusion.
+ *
+ * `task` is the Lead's own formal acceptance of a plan task it implemented
+ * itself; it is recorded in the same transaction as the global conclusion and
+ * never implies a batch pass.
+ */
+export const ACCEPTANCE_KINDS = ['batch', 'task', 'global'] as const
 
 /** One acceptance kind. */
 export type AcceptanceKind = typeof ACCEPTANCE_KINDS[number]
@@ -56,6 +62,18 @@ export interface CollabBatchAcceptOutput {
   readonly unverifiedCriteria: readonly string[]
 }
 
+/** One Lead-owned task acceptance submitted with the global conclusion. */
+export interface CollabTaskAcceptanceInput {
+  /** Plan task the Lead implemented itself. */
+  readonly taskId: string
+  /** Verdict for that task only. */
+  readonly verdict: AcceptanceVerdict
+  /** One result per criterion of the task content the Lead judged. */
+  readonly criteriaResults: readonly CriterionResultInput[]
+  /** Lead note retained with the durable task conclusion. */
+  readonly note?: string
+}
+
 /** Input of `collab_global_accept`. */
 export interface CollabGlobalAcceptInput {
   /** Plan revision the Lead judged; required when the user task has a plan. */
@@ -66,6 +84,14 @@ export interface CollabGlobalAcceptInput {
   readonly criteriaResults: readonly CriterionResultInput[]
   /** Delivery summary retained with the conclusion. */
   readonly summary?: string
+  /**
+   * Formal acceptances of the tasks the Lead implemented itself.
+   *
+   * A Lead-assigned task can only become `accepted` here, through a structured
+   * verdict bound to the task content the Lead actually judged. Progress tools
+   * never write `accepted`, and a Sidekick batch may not claim Lead work.
+   */
+  readonly taskAcceptances?: readonly CollabTaskAcceptanceInput[]
 }
 
 /** Output of `collab_global_accept`. */

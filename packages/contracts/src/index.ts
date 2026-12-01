@@ -29,6 +29,7 @@ export * from './task-progress.ts'
 export * from './control.ts'
 export * from './projection.ts'
 export * from './acceptance.ts'
+export * from './stats.ts'
 
 import type { CollaborationControlView } from './control.ts'
 import type { ExecutionPhase, FusionRole } from './domain.ts'
