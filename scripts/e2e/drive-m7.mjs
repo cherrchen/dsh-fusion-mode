@@ -853,19 +853,19 @@ try {
     // Two-layer model menu Probe: role -> model -> effort, from the native
     // catalog. No selection is made here, so the scenario state is unchanged.
     try {
-      await clickAction(session, 'model')
-      await sleep(900)
-      const top = await session.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(x => x.innerText)")
-      const leadItem = await clickTextContains(session, top.some(item => item.trim() === '主导') ? '主导' : 'Lead')
-      await sleep(300)
-      await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
-      await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
-      await sleep(700)
-      const models = await session.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(x => x.innerText)")
-      await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-      await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-      await sleep(300)
-      observations.modelMenu = { top, leadItem, models }
+      // The native first layer renders one row per role ("主导 · <model>"),
+      // never a bare role label, so open the role submenu by its real prefix
+      // through the same helpers the dedicated menu scenario uses.
+      const top = await openModelMenu(session)
+      const roleItem = top.find(item => /^(主导|Lead)\s*·/u.test(item.text))
+      const leadItem = roleItem !== undefined
+      let models = []
+      if (roleItem !== undefined) {
+        const prefix = roleItem.text.startsWith('主导') ? '主导 ·' : 'Lead'
+        models = (await openMenuSubmenu(session, prefix)).map(item => item.text)
+        await closeMenu(session)
+      }
+      observations.modelMenu = { top: top.map(item => item.text), leadItem, models }
     } catch (error) {
       observations.modelMenu = { error: String(error && error.message).slice(0, 300) }
     }
