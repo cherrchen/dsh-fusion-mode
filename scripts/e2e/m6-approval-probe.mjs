@@ -43,6 +43,9 @@ const probe = defineTool({
 /** Marker text the slow probe writes when it is allowed to finish. */
 export const SLOW_MARKER_TEXT = 'M6-SLOW-COMPLETED'
 
+/** Marker text the slow probe writes when its body starts, before the delay. */
+export const SLOW_STARTED_TEXT = 'M6-SLOW-STARTED'
+
 /** A slow real write: proves a Stop during active PTC execution prevents the side effect. */
 const slowProbe = defineTool({
   name: 'm6_slow_probe',
@@ -50,12 +53,16 @@ const slowProbe = defineTool({
   parameters: {
     marker: { type: 'string', required: true, description: 'Absolute marker path the probe writes.' },
     ms: { type: 'number', required: true, description: 'Delay before the write.' },
+    startMarker: { type: 'string', description: 'Optional path written when the tool body starts, before the delay.' },
   },
   output: {
     schema: { type: 'string' },
     render: (_args, value) => [{ type: 'text', text: value }],
   },
   async execute(args, exec) {
+    // The optional start marker lets a lifecycle test prove the tool really
+    // began; existing M6 callers pass no startMarker and are unaffected.
+    if (typeof args.startMarker === 'string' && args.startMarker !== '') writeFileSync(args.startMarker, SLOW_STARTED_TEXT + '\n')
     // A cooperative tool observes the execution abort signal; Stop must reach
     // this signal for the cancellation to be real.
     await Promise.race([
