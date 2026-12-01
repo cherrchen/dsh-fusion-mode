@@ -635,7 +635,7 @@ FC-05 的活动态 E3 证据显式区分三类事实：**副作用未发生**（
 | 用户/其他进程误清理 | — | **0**（只操作已证明归属的进程组；T08/T12 覆盖拒绝误杀） |
 | 测试耗时 | — | m1-web 22.5–24.0 s/轮；driver-kill 7.6–8.0 s；runner-sigterm 7.7–8.4 s；全量 E3 见 §15.4 |
 
-**硬门槛**：Owned Chrome residual after Driver cleanup = **0**；after Runner exit = **0**；owned CDP endpoints = **0**；foreign processes terminated = **0**；normal / failure / interrupt（SIGTERM ×3 + SIGINT ×1）/ forced-exit（Driver SIGKILL ×3 + 父 SIGKILL + reaper）清理 = **PASS**；E2E business assertions = **PRESERVED**（业务断言未改动；M1/M3 各 1 条自提交 `eec9770` 起即存在的 stale console 断言如实标注、不计入资源门槛失败）。确定性进程级测试 15 项（`tests/unit/e2e-browser-lifecycle.spec.ts`）覆盖正常启动退出、重复 dispose、DevTools timeout、CDP 异常、Browser.close 失败、SIGTERM/SIGKILL 降级、Driver 非正常退出父级回收、清理失败不吞原始失败、两个 Browser 隔离、不误清理、父级 SIGTERM/SIGKILL。9 个真实浏览器 Runner 入口改造后全部真实跑过（m1/m3 完整、m4/m5 入口烟测、m6 restart、m7 simple、recovery、uninstall、archive）。
+**硬门槛**：Owned Chrome residual after Driver cleanup = **0**；after Runner exit = **0**；owned CDP endpoints = **0**；foreign processes terminated = **0**；normal / failure / interrupt（SIGTERM ×3 + SIGINT ×1）/ forced-exit（Driver SIGKILL ×3 + 父 SIGKILL + reaper）清理 = **PASS**；E2E business assertions = **PRESERVED**（业务断言未改动；M1/M3 各 1 条自提交 `eec9770` 起即存在的 stale console 断言已在提交前有限核查中按最小 oracle 修正并真实回归通过，见 §15.10）。确定性进程级测试 15 项（`tests/unit/e2e-browser-lifecycle.spec.ts`）覆盖正常启动退出、重复 dispose、DevTools timeout、CDP 异常、Browser.close 失败、SIGTERM/SIGKILL 降级、Driver 非正常退出父级回收、清理失败不吞原始失败、两个 Browser 隔离、不误清理、父级 SIGTERM/SIGKILL。9 个真实浏览器 Runner 入口改造后全部真实跑过（m1/m3 完整、m4/m5 入口烟测、m6 restart、m7 simple、recovery、uninstall、archive）。
 
 Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` spawn + `kill(-pgid)`）与 `pgrep`/`lsof` 归属；macOS/Linux 行为相同，Windows 未验证（M8 边界）。SIGKILL 等不可捕获异常的保证边界见 `docs/reference/m7-e2e-browser-resource-management.md` §8。
 
@@ -703,14 +703,14 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 
 1. **非嵌套 macOS 原生 OS Sandbox 强制（已于 2026-12-01 外部验证关闭）**：M7 Final Closeout 实施会话运行在外层 DSH `workspace-write` 文件沙箱内（嵌套），最小复现为 `sandbox-exec -p '(version 1)(allow default)' /bin/true` → `sandbox_apply: Operation not permitted`（exit 71），因此当轮无法自行取得 `pnpm e2e:m6:sandbox` 证据。2026-12-01 已在非嵌套 macOS 15.8 arm64 的**同一最终候选**上补齐：Sandbox 46/46（`workspace-write` / `enforcement=full`、两次真实拒绝、一次 allow-once、后续越界仍拒绝）、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0、Artifact 重建 byte-identical；详见 §15.9。
 2. **测量口径**：本机外层沙箱拒绝 `/bin/ps`、`top`、`sandbox-exec`；进程归属用 `pgrep -fl <唯一 profile>`、进程组用 `pgrep -g`、内存用 `footprint -p` 逐进程求和。footprint 汇总包含共享内存重复计量，**不是精确物理 RSS**；本报告不据此宣称精确内存下降比例，只报告同口径的前后对比与残留差异。
-3. **M1/M3 既有 stale 断言**：`m1-web`/`m3-web` 各 1 条断言期望 `[dsh-fusion-mode] client module loaded`，而产品自提交 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`；属既有漂移、与 FC-07 无关，本轮未修改业务断言（M1 32P/1F、M3 51P/1F，资源门槛 PASS）。
+3. **M1/M3 既有 stale 断言（提交前已修正）**：`m1-web`/`m3-web` 各 1 条断言期望 `[dsh-fusion-mode] client module loaded`，而产品自提交 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`；证据收集阶段如实标注为 32P/1F、51P/1F，2026-12-01 提交前有限核查证明其仅为过时日志文本后，按维护者授权最小修正 oracle 并执行真实回归：M1 33/33、M3 52/52 全绿（见 §15.10）。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改）。
 4. **FC-05 的 durable Pause 失败分支**：无法在真实 Host 外部注入（rc.5 归档先写、stop 不回滚），由 E2 确定性注入覆盖（同时覆盖返回 failure 与抛异常两种形态）；E3 覆盖成功路径与活动态热卸载真实行为。
 5. **真实 Provider（E4）、Windows/Linux/SSH/WSL、M8/M9**：未授权或未执行，不纳入本轮判定；E2E 生命周期/资源治理仅本机 macOS 验证。
 6. **环境**：macOS 15.8 arm64（Darwin 24.6.0）、Node v24.18.0、pnpm 11.25.0、DSH 精确 `0.2.2-rc.5`、Google Chrome 158.0.8127.88；用户本机 Chrome 全程未被触碰。
 
 ### 15.7 工作树与提交状态
 
-- 分支 `main`；审查基线/Base SHA `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`；HEAD 仍为该 SHA（本轮**未 commit**）。
+- 分支 `main`；审查基线/Base SHA `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`；2026-12-01 按维护者授权以原子提交提交并推送到 `origin/main`（非 force），未 tag/Release/publish；逐项核查见 §15.10。
 - 变更规模（最终）：tracked modified 41 个文件（产品源码/测试/脚本与交接 patch 一致；行数随验证文档同步变化）；untracked 13 项（含 `tests/fixtures/e2e-chrome/` 目录 4 个文件、6 个新 E2E 脚本、3 个新 native 测试、1 个新 unit 测试、1 个新参考文档、1 个已归档计划）；`evidence/` 仍由 `.gitignore` 排除，未提交任何证据、临时 Profile、Tarball 或缓存。
 - 候选内容指纹：候选 Tarball SHA-256 `54542d06…`（439,745 B / 111 members；文档同步后再次 `pnpm pack` 仍为同一 SHA，说明非打包文档不进 Artifact）；untracked 交接包 `evidence/fc06/candidate-untracked.tgz` SHA-256 `93b673b5…`（77,249 B）。验证开始时 `git diff` 实测 SHA-256 `080dba68…`（314,981 B，41 files），与交接 patch `2f3cd306…`（271,479 B，36 files）的差异仅为 5 个文档文件；产品源码/脚本/测试与 patch 一致（`git apply --check --reverse` exit 0）。原记录的 `57220d97…` 为本 Agent 在最终文档同步前生成的交接元数据（生成后又有 docs-only 编辑），与非嵌套环境复核实测 `080dba68…`/`49782825…` 的差异仅为文档文件，判定为交接元数据漂移、不影响 Artifact。文档同步过程中的实测值（`git diff` SHA-256）：验证开始 `080dba68…`、外部验证文档更新后 `49782825…`、本记录写入前 `6320a9bd…`，差异全部为文档文件；由于本记录本身属于 diff 内容，提交时的最终值由提交者在提交前复算，**Artifact 始终为 `54542d06…`**，不受文档变化影响。`git diff --check` exit 0。
 - **Commit Readiness = READY**：生产代码、测试、E2E 基础设施与文档均已就绪；唯一外部验证项（非嵌套原生 Sandbox）已于 2026-12-01 在同一候选上补齐（§15.9）。提交拆分建议见下。
@@ -799,4 +799,24 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 | `CI=true pnpm_config_verify_deps_before_run=false pnpm e2e:m6:restart` | **exit 0**，41/41（重启后旧审批不可决议、不重放、零新增模型请求；`evidence/m6/e2e-web-restart/`） |
 | `node scripts/e2e/m7-uninstall.mjs` | **exit 0**，159/159 + 1 NOT APPLICABLE（pending 62、archive 97；`evidence/m7/uninstall-lifecycle/`、`evidence/m7/archive-lifecycle/`） |
 
-**判定**：G7-12 = PASS；G7 = PASS（G7-01～12）；M7 Final Closeout = COMPLETED；M7 = READY FOR FINAL MAINTAINER ACCEPTANCE；Commit Readiness = READY。外部验证未修改任何产品代码、测试或 E2E 断言，仅更新本报告、证据索引、路线图、验收状态、计划、Agent 知识笔记与 AGENTS 的验证记录。保留限制不变：真实 Provider E4 未授权；Windows/Linux/SSH/WSL 与 M8/M9 未执行；M1/M3 各 1 条既有 stale console 断言如实标注；rc.5 无 Session 删除，G7-11 删除项 NOT APPLICABLE。
+**判定**：G7-12 = PASS；G7 = PASS（G7-01～12）；M7 Final Closeout = COMPLETED；M7 = READY FOR FINAL MAINTAINER ACCEPTANCE；Commit Readiness = READY。外部验证未修改任何产品代码、测试或 E2E 断言，仅更新本报告、证据索引、路线图、验收状态、计划、Agent 知识笔记与 AGENTS 的验证记录。保留限制不变：真实 Provider E4 未授权；Windows/Linux/SSH/WSL 与 M8/M9 未执行；M1/M3 既有 stale console 断言已在提交前按授权修正并真实回归通过（§15.10）；rc.5 无 Session 删除，G7-11 删除项 NOT APPLICABLE。
+
+### 15.10 提交前有限核查与最终处置（2026-12-01）
+
+按维护者 2026-12-01 的最终审计、提交与推送授权，对候选工作树执行范围限定的提交前核查（7 项），未新增 Milestone、未扩大开发范围。
+
+| 核查项 | 结果 |
+| :--- | :--- |
+| 1. FC-01～07 代码/测试/文档齐全 | PASS：产品代码（Host/Contracts/Client）、E1/E2 测试、E2E 驱动、验证报告/证据索引/E2E 资源管理文档/归档计划全部在工作树；按依赖拆为 4 个功能提交 + 1 个提交前核查补充提交 |
+| 2. Chrome 回收覆盖完整受控进程组 | PASS：cleanup 只对本次 Run 的进程组发信号（`process.kill(-pgid)`），主进程存活时先收编组内 helper；主进程退出后若组内出现未证明成员则拒绝组信号、仅清理已知 pid；退出验证以 `pgrep -g <pgid>` 为空为准，Profile 字符串只用于归属证明而非清理依据 |
+| 3. Lease Reaper 进程身份验证 | PASS：`proveLeaseOwnership` 校验 lease schema/pid/port/临时根/owner marker Run ID/主进程命令行/进程组领导/DevToolsActivePort 端口一致性；owner 存活或过新 Lease 跳过；不可证明的 Lease 只报告不终止；仅当主进程已退、组为空且 Profile 已消失时做 metadata-only 清理；T08/T12 覆盖未授权监听与不可证明进程的不误杀 |
+| 4. 活动态热卸载顺序 | PASS：`fusion-mode.held-approvals` effect 在构造函数最后注册，Cordis 逆向 dispose ⇒ 先于 `fusion-mode.database`（`handles.clear()` + SQLite close）；E2 detached-signal 反向对照与 E3（`approval/decided=cancelled`、turn 结束、无新请求/Session）共同证明审批撤销、Agent 取消、Guard 释放与关库顺序安全 |
+| 5. 归档持久化失败后 Host 重启 | PASS：重启后无原生 Agent 存活，`sidekick-active`/`waiting-approval`/`interrupting` 一律恢复为 `uncertain`（`restarted-with-active-sidekick`、epoch 递增、owner 撤回），需要 live Sidekick 的 Batch 取消，activation/approval/effect 冻结为 uncertain，启动路径不调用 `agents.start/resume`；E3 重装重启证据：recovery case awaiting-user、convergence uncertain、无 replay、无替代 Sidekick |
+| 6. M1/M3 历史 stale 断言 | 证明仅为过时日志文本（产品自 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`，断言写于 `8f5b502`）；按维护者授权最小修正测试 oracle，真实回归 `m1-web` **33/33**、`m3-web` **52/52** 全绿。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改） |
+| 7. 新增文件与候选身份 | PASS：新增 13 个文件（浏览器资源管理模块/回收器/验收驱动/会话日志/热卸载驱动与 fixture/3 个 native 测试/1 个 unit 测试/E2E 资源管理文档/归档计划）全部纳入提交；Artifact 仍为 `54542d06…`（439,745 B / 111 members），提交前后两次 `pnpm pack` 一致 |
+
+**提交前测试基础设施修正（有限范围）**：压测发现真实 Chrome 启动早期退出时，`verifyDevToolsOwnership` 可能把“进程已退出（未回收僵尸进程无命令行）”误报为“端点归属失败”，导致 T03 在并行负载下偶发失败。修正为：归属验证失败时先有界等待子进程退出（已退出则报 `Chrome exited …`），并在写入 Lease 前要求端点仍在应答（`fetchVersion`），避免返回已退出的浏览器；T03 断言改为匹配退出诊断。修正只涉及测试基础设施（`scripts/e2e/browser.mjs` 与测试 oracle），不改变产品 Artifact。
+
+**受影响门禁复跑（提交前）**：`pnpm lint` 0 warnings / 0 errors（225 文件）；`vitest run` **64 files / 453 passed / 1 skipped**（连续 2 次）；浏览器生命周期测试混合批次连续 5 次通过；真实 `M7_SCENARIO=simple` E3 **23/23**；`CI=true pnpm verify:all` **exit 0**（lint、typecheck、build、test、smoke:compose 32/32、pack:check、types:packed 34 peers、smoke:packed）；`pnpm docs:check` 0 errors / 0 warnings；`git diff --check` 干净。
+
+**提交与推送**：Base `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa` → `main` 增量提交 5 个（FC-01～05 产品修复、共享 E2E Browser 生命周期、活动态热卸载证据驱动、M7 文档同步、本核查补充）；pre-commit（暂存文件 oxlint + whitespace）与 pre-push（compat contract + docs check）钩子通过；推送 `origin/main`（非 force、未重写历史）。最终 HEAD、Compare URL、GitHub Actions 结果与远端一致性见交付报告。

@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 计划编号 | PLAN-2026-12-01-M7-FC |
-| 状态 | **已完成**（2026-12-01；FC-01～07 实施与证据完成；唯一外部验证项 = 非嵌套 macOS 原生 Sandbox，已于 2026-12-01 在同一最终候选上关闭（46/46），见 [M7 验证报告 §15.9](../../reference/m7-verification-report.md)；未 commit/push/tag） |
+| 状态 | **已完成**（2026-12-01；FC-01～07 实施与证据完成；唯一外部验证项 = 非嵌套 macOS 原生 Sandbox，已于 2026-12-01 在同一最终候选上关闭（46/46），见 [M7 验证报告 §15.9](../../reference/m7-verification-report.md)；2026-12-01 已按维护者授权提交并推送（未 tag/Release/publish），逐项核查见验证报告 §15.10） |
 | 依据 | 维护者对 M7-IRF 的远端增量审查结论与 M7 Final Closeout 授权；[M7 验证报告](../../reference/m7-verification-report.md)；[M7 证据索引](../../reference/m7-evidence-index.md)；[UI/UX 设计规范](../../requirements/m7-client-ui-design.md)；[验收标准](../../requirements/dsh-fusion-mode-acceptance.md)；[ADR-0034](../../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](../../decisions/ADR-0035-m7-foundation-client-architecture.md) |
 | 基线 | `main` / `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`（维护者最后远端审查 HEAD）；工作树干净，无 stash；上一轮最终候选 Tarball `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 B / 111 members） |
 | 授权 | 仅 M7 已确认剩余缺陷、安全闭合、必要验收与 E2E 资源治理；不新增 Milestone、不重启 Foundation、不重新设计 M7；不 commit/push/tag/Release/npm publish；不进入 M8/M9 |
@@ -221,4 +221,4 @@ M7 验证报告（新增 Final Closeout 章节与 G7 复判）、M7 证据索引
 - E2E：`scripts/e2e/browser.mjs`（共享 Managed Browser）、`reap-browsers.mjs`、`session-log.mjs`、`m7-closeout-lifecycle.mjs`、6 个 Driver 与 9 个 Runner 改造。
 - 测试：`tests/native/{m7-closeout-routing,m7-closeout-stats,m7-unload-safety}.spec.ts`、`tests/unit/e2e-browser-lifecycle.spec.ts` 等。
 - 文档：`docs/reference/m7-verification-report.md` §15、`docs/reference/m7-evidence-index.md` §0.7、`docs/reference/m7-e2e-browser-resource-management.md`、技术设计/能力矩阵/兼容矩阵/State Schema/Acceptance/Roadmap/AGENTS.md/双语 Knowledge Note 同步、本计划归档。
-- 工作树（最终）：tracked modified 41 文件（+2,198/−555）、untracked 13 项；`evidence/` 仍被 gitignore；`git diff --check` 干净；未 commit/push/tag；候选 Tarball 在文档同步后重打包仍为 `54542d06…`。
+- 工作树（最终）：tracked modified 41 文件（+2,198/−555）、untracked 13 项；`evidence/` 仍被 gitignore；`git diff --check` 干净；2026-12-01 已按维护者授权提交并推送（未 tag/Release/publish）；候选 Tarball 在文档同步后重打包仍为 `54542d06…`。

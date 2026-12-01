@@ -201,7 +201,7 @@ FC07_ROUNDS=3 node scripts/e2e/fc07-acceptance.mjs
 - 跨平台：真实 Chrome 验收仅在本机 macOS arm64 / Chrome 158 上执行；Windows/Linux/SSH/WSL 未验证（与 M8 边界一致）。
 - M4/M5 的真实浏览器 lane 本轮未重跑：它们共用 drive-m3/browser.mjs 同一代码路径，已由 M3 真实运行与单元测试覆盖；重跑它们属于后续 E3 回归，不在 FC-07 验收证据内。
 - Chrome 自身崩溃（非本治理路径）表现为主进程已退出、租约仍在：dispose 会命中 already-exited 分支并回收 Helper/Profile/端口；未专门构造真实 Chrome 崩溃场景。
-- M1/M3 Runner 中存在一条**既有**过期断言（期望 `[dsh-fusion-mode] client module loaded`，而产品自 eec9770 起输出 `[dsh-fusion-mode] workspace services ready`）。该断言与本工作包无关，FC-07 未修改业务断言；实际结果为 32/33 与 47/48（仅此 1 条失败），资源门槛全部 PASS。修复该断言需要产品/证据负责人另行授权。
+- M1/M3 Runner 曾存在一条**既有**过期断言（期望 `[dsh-fusion-mode] client module loaded`，而产品自 eec9770 起输出 `[dsh-fusion-mode] workspace services ready`）。该断言与本工作包无关；2026-12-01 提交前有限核查证明其仅为过时日志文本后，按维护者授权最小修正 oracle 并执行真实回归（m1-web 33/33、m3-web 52/52）。M4/M5 runner 仍保留同一过时文本（历史 E3 不在本轮范围）。本工作包始终未修改业务断言。
 - 浏览器 Context 复用未启用（§10），因此 §"有限复用"中关于 Cookie/LocalStorage/IndexedDB/Service Worker 的验证项**不适用**；若未来引入同 Browser 跨场景复用，必须补充上述验证。
 
 ## 16. 扩展接口（FC-05 及后续）
