@@ -36,6 +36,16 @@ import type { ExecutionPhase, FusionRole } from './domain.ts'
 /** The single user-facing package name; the client graph anchors on it. */
 export const FUSION_MODE_PACKAGE_NAME = 'dsh-fusion-mode'
 
+/**
+ * Loader entry id of the plugin's host service row, and therefore the native
+ * settings namespace its deployment defaults and UI preferences live in.
+ *
+ * The bundle patch declares the row under this id; the client settings page
+ * reads the same namespace from ctx.configForms. Changing one without the other
+ * silently detaches the settings page from its host row.
+ */
+export const FUSION_SERVICE_ENTRY_ID = 'dsh-fusion-mode-service'
+
 /** The Connection channel between the client half and the host service. */
 export const CHANNEL = '/dsh-fusion-mode'
 

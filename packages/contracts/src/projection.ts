@@ -74,6 +74,59 @@ export interface FusionRoutingView {
   readonly sidekick: ModelRoute | null
 }
 
+/**
+ * One bounded sum of per-Session counters.
+ *
+ * A counter the native data never exposed stays null instead of becoming zero:
+ * a fold over counters with mixed coverage must not present a partial sum as a
+ * complete total.
+ */
+export interface FusionStatsTotals {
+  /** Completed native turns. */
+  readonly turns: number | null
+  /** Native tool steps. */
+  readonly steps: number | null
+  /** Uncached input tokens. */
+  readonly inputTokens: number | null
+  /** Output tokens. */
+  readonly outputTokens: number | null
+  /** Cache read tokens. */
+  readonly cacheReadTokens: number | null
+  /** Cache write tokens. */
+  readonly cacheWriteTokens: number | null
+  /** Decoded output tokens. */
+  readonly decodeTokens: number | null
+  /** Decode time in milliseconds. */
+  readonly decodeMs: number | null
+}
+
+/**
+ * Host-folded statistics of the Sidekick Sessions that are older than the
+ * bounded navigation list.
+ *
+ * The navigation list is bounded and a reloaded page holds no projection face
+ * for an ended Sidekick, so the client cannot read those counters itself. The
+ * Host folds the durable native projection rows of every Sidekick that no live
+ * Agent owns, and publishes the bounded totals with their coverage, so the
+ * client never presents a partial sum as a complete one. A live Sidekick is
+ * excluded here because the client reads it directly; the two scopes are
+ * disjoint, so a total is never counted twice.
+ */
+export interface FusionStatsAggregate {
+  /** Sidekick Sessions folded into this aggregate. */
+  readonly sessions: number
+  /** How many of them contributed at least one real counter. */
+  readonly counted: number
+  /** Whether the native per-Session statistics projection was readable. */
+  readonly sessionStats: boolean
+  /** Whether every folded Session contributed its token counters. */
+  readonly tokensComplete: boolean
+  /** Sums over the counters that were available; a missing counter stays null. */
+  readonly totals: FusionStatsTotals
+  /** Model ids observed in the folded Sessions, bounded and deduplicated. */
+  readonly models: readonly string[]
+}
+
 /** One legal trusted control action the current domain state admits. */
 export type FusionLegalAction = 'status' | 'stop' | 'pause' | 'resume' | 'approve' | 'deny' | 'recover'
 
@@ -108,6 +161,12 @@ export interface FusionProjectionView {
   readonly convergence: ConvergenceStatus
   /** Whether the permanent Stop latch is set. */
   readonly stopRequested: boolean
+  /**
+   * Whether the native workspace currently holds this Lead Session in its
+   * archive set. An archived Session gets no execution eligibility from the
+   * native pre-step gate; the client shows the state and refuses to submit.
+   */
+  readonly sessionArchived: boolean
   /** Whether the reversible Pause latch is set. */
   readonly pauseRequested: boolean
   /** Execution generation. */
@@ -142,6 +201,15 @@ export interface FusionProjectionView {
   readonly legalActions: readonly FusionLegalAction[]
   /** Routing of the next legal request of each role. */
   readonly routing: FusionRoutingView
+  /**
+   * Host-folded statistics of the Sidekick Sessions outside the bounded
+   * sidebar list, or null while the fold has not produced a value yet.
+   *
+   * The client adds only the live Sidekick it has open; this value covers every
+   * other Sidekick Session of the domain, so neither a reload nor a long history
+   * changes the totals and nothing is counted twice.
+   */
+  readonly statsAggregate: FusionStatsAggregate | null
   /**
    * Deployment-level default routing a new Session inherits.
    *
@@ -230,6 +298,29 @@ function isRecovery(value: unknown): boolean {
   return typeof value.createdAt === 'string'
 }
 
+/** Validate one optional counter: a finite non-negative number or null. */
+function isNullableCount(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+}
+
+const STATS_TOTAL_KEYS = [
+  'turns', 'steps', 'inputTokens', 'outputTokens',
+  'cacheReadTokens', 'cacheWriteTokens', 'decodeTokens', 'decodeMs',
+] as const
+
+/** Validate one bounded statistics aggregate. */
+function isStatsAggregate(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (!isVersion(value.sessions) || !isVersion(value.counted)) return false
+  if (typeof value.sessionStats !== 'boolean' || typeof value.tokensComplete !== 'boolean') return false
+  if (!isRecord(value.totals)) return false
+  for (const key of STATS_TOTAL_KEYS) {
+    if (!isNullableCount(value.totals[key])) return false
+  }
+  if (!Array.isArray(value.models) || !value.models.every(model => typeof model === 'string')) return false
+  return value.models.length <= 32
+}
+
 const PROJECTION_TASK_STATUSES = ['pending', 'running', 'implemented', 'accepted', 'blocked', 'cancelled', 'superseded'] as const
 
 /** Validate one read-only plan task. */
@@ -289,6 +380,10 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
   if (!isVersion(value.stateVersion) || !isVersion(value.projectionRevision) || !isVersion(value.epoch)) return null
   if (!isMember(value.phase, PROJECTION_PHASES) || !isMember(value.convergence, PROJECTION_CONVERGENCES)) return null
   if (typeof value.stopRequested !== 'boolean' || typeof value.pauseRequested !== 'boolean') return null
+  // Older wire-v2 records predate the archive field; an absent value means the
+  // Session was not archived when the record was published.
+  const sessionArchived = value.sessionArchived ?? false
+  if (typeof sessionArchived !== 'boolean') return null
   if (!isMember(value.leadActivity, PROJECTION_ACTIVITIES)) return null
   if (value.sidekickActivity !== null && !isMember(value.sidekickActivity, PROJECTION_ACTIVITIES)) return null
   for (const key of ['userTaskId', 'batchId', 'sidekickSessionId', 'activationId'] as const) {
@@ -312,6 +407,10 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
   if (new Set(historyRaw.map(entry => entry.sessionId)).size !== historyRaw.length) return null
   if (!Array.isArray(value.legalActions) || !value.legalActions.every(entry => isMember(entry, PROJECTION_ACTIONS))) return null
   if (!isRecord(value.routing) || !isRoute(value.routing.lead) || !isRoute(value.routing.sidekick)) return null
+  // Older wire-v2 records predate the Host-folded statistics; an absent value is
+  // read as "not computed yet", never as a zero total.
+  const statsAggregate = value.statsAggregate ?? null
+  if (statsAggregate !== null && !isStatsAggregate(statsAggregate)) return null
   if (typeof value.updatedAt !== 'string') return null
   return {
     ...(value as unknown as FusionProjectionView),
@@ -321,6 +420,8 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
       tasks: ((value.plan as Record<string, unknown>).tasks ?? []) as readonly FusionPlanTaskView[],
     },
     defaultRouting: defaultRouting as unknown as FusionRoutingView,
+    statsAggregate: statsAggregate as FusionStatsAggregate | null,
+    sessionArchived,
   }
 }
 
