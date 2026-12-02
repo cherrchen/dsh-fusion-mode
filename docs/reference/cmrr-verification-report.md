@@ -1,5 +1,7 @@
 # CMRR 验证报告
 
+> 2026-12-02 工作树候选及其新鲜证据见 [§9 CMRR-CC 合同闭合复核](#9-cmrr-cc-合同闭合复核)。§1～8 保留为历史记录。
+>
 > 本报告是**实施方推荐判定**，不代表维护者已经签收。历史 M1～M7 报告中的 PASS 与测试数只作为
 > 历史事实引用，不构成本轮新鲜证据。唯一追踪表见 [CMRR Finding Ledger](./cmrr-finding-ledger.md)，
 > 证据位置见 [CMRR 证据索引](./cmrr-evidence-index.md)，跨模块不变量见
@@ -197,3 +199,102 @@ G7-05 知情审批（APR-01）REVERIFIED；G7-06 保守 Recovery（AUTH-01）REV
     Commit Readiness             = READY WITH CONDITIONS（待维护者授权 commit）
 
 实施方推荐：维护者签收 M1～M7 并批准 M8 准入。本节不是维护者决定。
+
+## 9. CMRR-CC 合同闭合复核
+
+### A. 执行摘要
+
+这是 CMRR 合同整改，不是新里程碑。F1～F10、R02-C、R05 的实施方定点判定见 Ledger；最终产物通过工程门禁、16 个 Packed 场景和非嵌套 macOS 原生 Sandbox。交付维护者复核，不代表 M1～M7 已签收或 M8 已准入。四项 M8 技术债仍按原处置；本节分别标明定点、新鲜、历史和未执行证据。
+
+### B. Finding Closure Matrix
+
+逐项原 Finding、反例、根因、合同、实现、回归、组合、Gate、判定和限制见 [唯一 Finding Ledger](./cmrr-finding-ledger.md#cmrr-cc-合同闭合复核2026-12-02)。
+
+### C. Recovery 与执行权威
+
+[恢复/执行权威设计](../architecture/cmrr-cc-recovery-authority.md) 以 `effective`、`sent` 和未确认 `uncertain` 的实际集合准入。一个历史 Case 无显式 ID 就不授权任何未知事实；同一发生实例可复用 open Case，后来发现的新事实需要自己的 Case。原生结束可把 Activation 标为 `cancelled`，这不撤销外部 Effect；用户确认不把未知变成原生成功。E1 实际关闭并重开 SQLite 检验仅 Activation 未知、两类并存、再次重启不重复开 Case、后续新一轮合法 Pause→Resume 以及永久 Stop。测试不把协调器的收敛通知当作外部模型运行。
+
+F7 E2 中存储恢复但进程仍撤权：Resume 不在 `legalActions`，可信命令返回失败，零新 Interrupt、Effect、模型请求。已提交但未到送达 seam 的 Effect 记已知未发送；已经发布但无回执仍未知，命令不报告成功也不重放。R05 的 Native Testkit 阳性保留正常同 Session Resume；拒绝路径中，真实追加直接输入即使退休写失败也不会进入模型请求。冷读已添加未信任消息的 Session 时，对照确认的初始消息 ID，拒送、精确退休，不新建 Sidekick；另一个 Lead 正常。
+
+### D. Plan、Acceptance 与历史库
+
+末轮 `cmrr-plan` 核实了 A→B→A 不准旧批次发出 Activation/Effect，按现行修订重新冻结后才准委派；可审计的过期实施不再投影为当前实施；全局失败→通过后重放失败，返回原结论且无新增验收或 Effect。
+
+[任务与证据资格设计](../architecture/cmrr-cc-plan-acceptance.md) 区分任务 ID、状态 revision 和语义世代。旧实现不会跨世代；Lead 单任务能在批次未闭合时独立验收；相反依赖必须先完成正式批次验收。依赖递归判断当前资格，冻结批次不跟随 Plan 改写，同批允许原子验收，最终交付仍需要全局合格结论。真实 PTC/Git 的 Lead-only E2 中，核验工作记录在精确 Lead/用户任务上，随后分别产生 `task` 与 `global`，无 Batch、Activation 或 Sidekick 请求。
+
+原始 `v10-h3.sqlite` 和 `v10-replay.sqlite` 用独立副本打开，首次应用 `[11,12]`，再次打开不迁移；原件 SHA-256 未变。H3 历史状态仍是 `accepted`，现行投影为 `pending`，新全局验收因 T1/T2 当前不合格被拒，旧结论不变。原 replay 头为 3，但同操作重放是 `running`, `revision: null`, `revisionSource: historical-unprovable`；改 payload 冲突，Progress/Effect 不增加。旧写入得到的 2 有历史日志佐证，不等于该数据库自己可证明 2。无工具证据要求且有可复核解释、不可变快照与当前依赖的历史通过有 E1 正向对照；旧因果不明的 evidence 不获得正向资格。
+
+### E. Approval、Evidence 与 Handoff
+
+- 审批只在完整实际操作可见时允许 Host 作 allow-once 决定；不可完整展示仍可 Deny/Stop。完整性、scope、有效 workdir、操作指纹和观察 token 不由模型理由代替。原生 held ask 的 E2 反例中，命令和直接入口均拒绝批准，Deny 成功，工具 body 执行计数为零。
+- 结果只归唯一匹配的原生 occurrence。歧义和 result-first 原始事实仍可查看，但不能当当前验收证据。Call 时记录的任务/Plan 事实不由晚到 Result 改写；明确区分 Lead 工作、当前批次的 Sidekick 工作及全局集成。
+- `delegate`、`escalate`、`return_to_batch`、`complete`、`rework`、`interrupt`、`forced` 共用展示对账。F8 的实际补偿测试针对 delivered Interrupt：展示失败时零卡，修复后同 ID/phase 一卡，反复同步后仍是 2 个原生请求、1 个已确认 Interrupt Effect；已 append 后再抛异常的分支保留原有 `committed`/`delivered` 各一条。不把七类映射等同于七类均取得新鲜故障注入。
+
+### F. 资源所有权
+
+Parent Runner 持有 Browser、RunContext 和 Lease。Profile 参数按 argv 边界和完整路径比较；信号前重核实例、依据和归属，不用同名前缀或裸 PID。若组为空仍有已知或身份不明的监听者、原 CDP 路径仍可达或退出不能证明，保持非 clean 并保留 lease/profile。S24～S31、S33 和 Host 生命周期的信号观测使用受控 fixture，不能当作向无关真实进程发过信号。S32 单独检验 Darwin 可读当前进程强实例身份。真实资源的结论仅及各 Run 的观测范围，不做全机推论。
+
+独立对账最终产物的 17 份 `browser-run.json`：29 份 Browser report 均记录主实例退出、进程组空、端点释放、profile/lease 删除、可枚举、无已知残留及待核实 PID；对应 Run 与 Chrome profile 路径均已不存在，隔离的 registry/chrome 根为空。Host 的正常 `stopHost` 仅证明所属进程/监听端口释放，不提前删除仍用于重启或取证的 DSH Home；不以全机扫描或清理测试证据目录替代联合证明。
+
+### G. 测试与门禁证据
+
+| 层 | 证据 |
+| --- | --- |
+| 原始 Closure Oracle | 固定 `0451b4ea` 的独立 Oracle 及 v10 生成日志原样保留；其中的通过表示观察到预期反例，不是候选通过。F4/F6 在原始 v10 副本上有本轮独立正向断言，其余以正式正确性回归与实际状态观察判定 |
+| E1/E2 | 最终 `CI=true pnpm verify:all` exit 0：77 文件，589 passed / 1 skipped；含真实 SQLite 与 Native Testkit。Compose smoke 32/32；正式构建、pack、strict packed types、packed smoke 通过 |
+| 兼容 | 精确 DSH `0.2.2-rc.5`；开发 pin、允许列表、peer、lockfile、真实安装树一致；Node v24.18.0，Darwin arm64。未扩大支持版本 |
+| E2P | 本轮前置候选 M2 19/19、M5 锁 33/33（含故障恢复后的 v12）、M6 crash 11/11；末轮只改 Plan/验收准入及重放，不改这些跨进程合同，未重复执行这三项 |
+| Packed E3 | M7 主场景 71/71、deny 52/52、stop 53/53、simple 23/23、dual 57/57、Lead 原生审批 25/25、非 Fusion 原生审批 28/28、menu 45/45、stats 37/37、connection 71/71 |
+| Packed E3（其余场景） | Recovery 36/36、M6 Pause 43/43、settings 52/52、长工具 lifecycle 54/54、uninstall/archive 159/159 + 1 N/A；全部安装最终 SHA-256 的 Tarball |
+| Native OS Sandbox | 最终产物，非嵌套 macOS `workspace-write` 46/46：两次未授权外部写入被拒，仅一次独立授权命中，授权不延续；拒绝靶点不在 workspace 或任一可写临时根 |
+
+实测发现原 Runner 把普通 Host stop 当成最终清理，过早删除重启依赖的 Profile 或尚待读取的 SQLite/日志；保留原失败日志。修复在 `RunContext.stopHost` 恢复默认保留 DSH Home，继续要求显式许可、进程退出和端口联合证明才删除注册路径；H11 实际停止、重启并最终显式清理一个测试 Host。另一次 OS Sandbox 在 `/tmp` 误把上游允许写的临时根内路径作为拒绝靶点，43/46 是无效布置，不是通过也不是产品绕过；保留该记录并在非临时卷用原命令重验。
+
+| 门槛 | 本轮直接证据与历史复用边界 |
+| --- | --- |
+| G1 | 新鲜 compose/packed smoke、Native Testkit 与主 E3；其余历史 M1 细目未全量逐项重跑 |
+| G2 | 新鲜原 v10→v12/真实 SQLite、M2 19/19、M6 crash、F1/F6；存储恢复、真实未知状态不重放 |
+| G3 | `m3-chain`、R05 live/cold、恢复生命周期及实际 E3 请求；M3 独立全套 E3 未重跑 |
+| G4 | E1 原生事件因果、歧义与历史拒绝、E2 真 PTC 读取及验收；M4 独立全套 E3 未重跑 |
+| G5 | E1 混合依赖、正式内容和 v10 样本、E2 两批及 Lead-only 真 Git/Oracle、E2P 单写者；混合计划没有独立 Packed 浏览器全拓扑重跑 |
+| G6 | E1/E2 Stop/Pause/Recovery/审批准入，E2P crash、E3 Pause、Stop、allow/deny；OS 强制见本节独立条目 |
+| G7-01～03 | 新鲜 main/simple/dual/menu/settings、R05 和 E2 routing；保留历史其他尺寸、导航细项作为历史证据 |
+| G7-04～06 | 新鲜 M6 Pause、M7 Stop/审批/Recovery、多域/撤权及未知事实；未将原生命令的 Pause/Resume 测试表述成两个紧凑按钮的独立 E3 |
+| G7-07 | F8 E2 原生事件与请求精确对账、同一 Tarball 的 E3 主链；未运行七类各自的独立 Packed 展示故障注入 |
+| G7-08～10 | E1/E2 资格与只读状态，实际 E3 main/stats/connection/dual 的统计、重连与无重放 |
+| G7-11 | 新鲜 closeout 54/54、uninstall/archive 159/159、packed smoke；rc.5 独立删除能力仍 1 N/A |
+| G7-12 | 工程门禁、精确兼容、受影响 E2P、真实实例与清理对账；OS 强制必须以同产物非嵌套运行判断 |
+
+没有执行 E4、正式跨平台 Sandbox、真实模型阈值校准或旧矩阵重跑。Closure Review 当时观测到固定基线远端汇总为 failure、macOS job 为 cancelled；提交前复核时，基线的 [CI run 46674840511](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/46674840511) 已显示完成且全部 job 成功。两个时间点都不是新候选的 CI，也未修改 CI 矩阵。
+
+### H. 候选身份
+
+| 字段 | 值 |
+| --- | --- |
+| 原始双路 Review / CMRR 起点 / Closure Review | `23e5d8a593d0d1f4f0f1e9b1e41ec7542a0de2eb` / `352c550958a7085694a236d4e5b413a301f248bf` / `0451b4ea47c9dd6f2682c0711d2abadb9f888721` |
+| Production source SHA-256（106 文件） | `90a881c317b8d87a860e3cd0a0ab869c977aec26e59fb807be407c2eb6137395` |
+| Test harness SHA-256（157 文件） | `a86dae1294834c11719e069c5d6c19862df1ca08207bfe7d2dadd98b64cf0b12` |
+| Lockfile SHA-256 | `9f3b93f056f2b8d6465f912eae3b2b1c5ca7ffab71433f3834eaed584c30d31f` |
+| Tarball SHA-256 | `f6dddcfad01f870dfba619c7a30edc4e0ef7cf10276c819c460975c984f0c3d0` |
+| Tarball / 版本 | 475,372 bytes / 114 members；`v0.0.0` 未发布 |
+| Schema / Wire / Handoff | SQLite v12 单调迁移 / Projection v2 / Handoff schema v1 |
+
+指纹输入是 Git 跟踪及未忽略的现存文件：生产源为 `packages/` 除包 `lib/`、`dist/`；测试为 `tests/`、`scripts/`、`vitest.config.ts`、`tsconfig.base.json`。排序后逐行拼接 `<文件 SHA-256><两个空格><相对路径><LF>` 并再次 SHA-256。不包含报告及忽略的 evidence。
+
+### I. 工作树
+
+候选冻结时，本地 `HEAD`、`origin/main` 及远端 `refs/heads/main` 均是固定 Closure Review SHA。最终提交前工作树含 43 个修改、5 个新增、零删除；保留既有改动，无新依赖，无上游、CI 矩阵、版本、发布行为修改。资源治理与其 fixture 独立提交；共享运行时、v12 数据合同、工具接口、相关回归及闭环文档作为一个整体提交。
+
+### J. 外部专项复验
+
+当前 macOS 非嵌套专项已在最终产物上取得新鲜证据；不另发 Sandbox 复验 Prompt。未逐项重跑的历史细目和延期平台见 G 节。为方便另一位维护者核验，最终日志和可重建身份见[证据索引](./cmrr-evidence-index.md#cmrr-cc-最终候选证据)。
+
+### K. 提交前定点复核
+
+源码、测试驱动、锁文件与最终 Tarball 指纹重新比对一致；本轮未更改已冻结的生产或测试输入。前置 E2P 与最终生产源的差异仅在协调器的计划投影、冻结批次准入与验收重放；未触及锁、恢复、Sidekick 历史或原生派发。因此前置全套 E2P 不视为最终产物重跑；以下独立 OS 进程补证使用最终候选源码的隔离镜像及受控合成 fixture，不计入 Packed 场景数。
+
+- F1：一个进程生成已持久 Pause、仅 Activation 未知的 SQLite 状态，另一进程恢复；案例只列该 Activation、无未知 Effect、拒绝旧 Resume。重开复用原 Case；确认不改变客观未知，随后新的合法暂停与 Resume 可完成。最终 Packed Recovery 36/36 另证真实 Host 重启与 EXTV-01；EXTV-02 的真实模型菜单回归保持通过。
+- R05：第一次补证误期待启动后绑定仍为 retained；保留失败日志。恢复按设计把旧绑定收为 ended，保留批次审计状态。独立两进程复核确认同批返回被拒，无新增 Activation 或 Effect；原生直接打开时重新从自己的持久历史识别并隔离，Sidekick 请求与替代绑定均为零，普通 Session 请求仍正常。原 E2 另证同一 Host 冷加载时的精确失败原因和合法同 Session Resume。
+- v11→v12：向迁移日志写入注入错误（五个 ALTER 后），回滚后版本、列与历史任务进度不变；撤除注入后只迁移一次，原任务 revision 7 保留，未补造内容世代。v10 原始历史样本结果见本节 D。
+
+实施方结论：CMRR-CC Implementation = COMPLETED；CMRR-CC Verification = PASS（本轮合同与定点证据范围）；M7 Maintainer Acceptance = PENDING FINAL REVIEW；M8 Readiness = READY AFTER MAINTAINER ACCEPTANCE；Release Readiness = NOT READY。

@@ -21,6 +21,7 @@
 
 import { brandAs, type CollaborationRecord, type ExecutionPhase } from '@dsh-fusion-mode/contracts'
 import { deriveEffectKey } from '../../../domain/identity.ts'
+import { recoveryAuthority } from '../../../domain/recovery-facts.ts'
 import type { FusionStore, FusionTransaction } from './fusion-store.ts'
 
 /** Summary of one recovered domain. */
@@ -171,6 +172,20 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
   //    Lead was never woken. Recovery must not wake a model, so the handoff is
   //    cancelled with a recorded reason instead of silently claiming delivery.
   for (const handoff of tx.handoffsInPhase('committed')) {
+    if (handoff.kind === 'interrupt') {
+      const wakeUp = tx.effectByOperationKey(deriveEffectKey(handoff.operationKey, 'interrupt'))
+      if (wakeUp === undefined || wakeUp.state === 'intended' || wakeUp.state === 'failed') {
+        // The durable side shows the resume wake-up was never delivered: the
+        // host restarted before it left, so the honest committed interrupt is
+        // cancelled rather than replayed. An uncertain effect stays uncertain
+        // — the wake-up was never proven undelivered, and Resume does not
+        // report that domain resumed.
+        tx.updateHandoff({ ...handoff, phase: 'cancelled', reason: 'host restarted before the resume wake-up was delivered; it was not replayed', updatedAt: stamp })
+        actions.push('undelivered resume wake-up cancelled')
+        cancelledHandoffs += 1
+      }
+      continue
+    }
     if (handoff.kind !== 'complete') continue
     const delivery = tx.effectByOperationKey(deriveEffectKey(handoff.operationKey, 'deliver-completion'))
     if (delivery === undefined || delivery.state === 'intended' || delivery.state === 'failed') {
@@ -226,7 +241,8 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
   // rule in `markConverged`: an activation that was withdrawn with its generation
   // is tracked by the effective-generation check, while a lost native effect
   // receipt is an objectively unknown result that only the user can acknowledge.
-  const hasUnknown = tx.effectsInState('uncertain').length > 0
+  const unknown = recoveryAuthority(tx).unknown
+  const hasUnknown = unknown.effects.length + unknown.activations.length > 0
   const sidekickPhase = current.phase === 'sidekick-active' || current.phase === 'waiting-approval' || current.phase === 'interrupting'
   let nextPhase: ExecutionPhase = current.phase
   let reasonCode = current.reasonCode
@@ -241,7 +257,7 @@ function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
     reasonCode = 'restarted-while-stopping'
   } else if (hasUnknown) {
     nextPhase = 'uncertain'
-    reasonCode = 'unknown-native-effect'
+    reasonCode = unknown.effects.length === 0 ? 'unknown-native-activation' : 'unknown-native-effect'
   } else if (current.phase === 'handoff-pending') {
     nextPhase = 'lead-active'
     reasonCode = 'recovered-from-handoff-pending'

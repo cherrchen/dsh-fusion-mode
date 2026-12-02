@@ -58,4 +58,67 @@ describe('CMRR APR-01 — the held approval separates operation facts from the a
       await harness.dispose()
     }
   })
+
+  it('holds a real ask deny-only when the complete operation cannot be displayed', async () => {
+    const effects: ProbeEffects = { executed: 0 }
+    // A generic tool carries no known operation schema; the long `payload`
+    // argument cannot be rendered byte-exact, so this occurrence may only be
+    // denied or stopped. The probe is still a real held ask on the native chain.
+    const LONG_PROGRAM = [
+      "try { const value = await tools.fixture_escalation_probe({ justification: 'MODEL-JUSTIFICATION-MARKER', payload: 'PAYLOAD-' + 'x'.repeat(1200) })",
+      'return { value } } catch (error) { return { error: String(error && error.message) } }',
+    ].join('\n')
+    const probe = escalationProbeTool(effects)
+    const harness = await mountFusionHarness({
+      script: [
+        toolCallResponse('call-delegate', 'run_code', {
+          code: "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'run the long probe' })",
+          description: 'delegate',
+        }),
+        toolCallResponse('call-probe', 'run_code', { code: LONG_PROGRAM, description: 'escalate once' }),
+        textResponse('sidekick handled the decision'),
+        textResponse('lead settled'),
+      ],
+      fixtureTools: [{
+        ...probe,
+        parameters: { justification: { type: 'string', required: true }, payload: { type: 'string' } },
+      }],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+      approvalBridge: 'hold',
+    })
+    try {
+      const lead = await harness.createLead('lead-apr01-incomplete')
+      ask(lead, 'delegate the long probe')
+      await until(() => harness.service.pendingApprovals('lead-apr01-incomplete').length === 1, 'held approval')
+      const view = harness.service.controlView('lead-apr01-incomplete')
+      const approval = view!.approvals[0]!
+      // The occurrence is decidable but its operation is not shown in full.
+      expect(approval.decidable).toBe(true)
+      expect(approval.operationComplete).toBe(false)
+      expect(approval.operationSummary).toContain('Tool: fixture_escalation_probe')
+      const projection = harness.service.projectionOf('lead-apr01-incomplete')
+      expect(projection).not.toBeNull()
+      expect(projection!.legalActions).toContain('deny')
+      expect(projection!.legalActions).not.toContain('approve')
+      // Neither the trusted command nor the programmatic path may allow it.
+      const refused = await harness.service.runControlCommand(
+        lead,
+        { action: 'approve', args: [approval.approvalId, approval.observationToken!] },
+        'cmd-approve-incomplete',
+      )
+      expect(refused.ok).toBe(false)
+      expect(harness.service.decideApproval('lead-apr01-incomplete', approval.approvalId, approval.observationToken!, 'allow-once')).toBe(false)
+      // Deny remains legal and settles the same occurrence exactly once.
+      const denied = await harness.service.runControlCommand(
+        lead,
+        { action: 'deny', args: [approval.approvalId, approval.observationToken!] },
+        'cmd-deny-incomplete',
+      )
+      expect(denied.ok).toBe(true)
+      expect(effects.executed).toBe(0)
+    } finally {
+      await harness.dispose()
+    }
+  })
 })

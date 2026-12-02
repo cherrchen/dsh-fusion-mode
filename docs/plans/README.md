@@ -47,6 +47,7 @@ active：
 
 completed：
 
+- [2026-12-02-cmrr-contract-closure.md](./completed/2026-12-02-cmrr-contract-closure.md) — CMRR-CC：跨里程碑合同闭合及提交前定点复核（实施与验证完成；不等于维护者签收或发布）。
 - [2026-11-30-m7-implementation.md](./completed/2026-11-30-m7-implementation.md) — M7 Implementation（M7-B～G）：Implementation Preflight PRE-01～03、正式双角色工作台/历史/生命周期、运行控制与审批/Recovery、Handoff/Plan、模型配置/统计、生产装配与 G7 证据（已完成；M7-G = COMPLETED（2026-11-30 外部验证），G7 = PASS）。
 - [2026-11-30-m7-b-g-candidate.md](./completed/2026-11-30-m7-b-g-candidate.md) — M7 第二轮（M7-B～G）候选实施计划（已由维护者授权并执行，归档）。
 - [2026-11-30-m7-foundation.md](./completed/2026-11-30-m7-foundation.md) — M7 Foundation（含 FND-R 收尾）：PF-09～13、生产审批装配、`types:packed`、原生 Client 接缝、结构化 Projection、真实浏览器 E3 与非嵌套 Sandbox（已完成；Foundation = PASS WITH LIMITATIONS，G7 = NOT RUN）。

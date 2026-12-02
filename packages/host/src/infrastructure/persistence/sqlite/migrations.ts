@@ -13,7 +13,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 /** Highest schema version this build understands. */
-export const FUSION_SCHEMA_VERSION = 11
+export const FUSION_SCHEMA_VERSION = 12
 
 /** One schema migration step. */
 export interface Migration {
@@ -767,6 +767,42 @@ function applyV11(db: DatabaseSync): void {
   db.exec('ALTER TABLE task_progress ADD COLUMN task_revision INTEGER;')
 }
 
+/**
+ * v12 — content-generation provenance (CMRR CC-02, 2026-12).
+ *
+ * `status === 'accepted'` and an old `implemented` progress row were the only
+ * durable facts: they could not say *which* content they proved, so a semantic
+ * plan edit, a content reversion, or a legacy record could silently inherit a
+ * pass written for different work. Three additive columns record the missing
+ * identities:
+ *
+ * - `plan_tasks.content_revision` — the plan revision that produced the current
+ *   semantic content. A semantic edit advances it and resets the nonterminal
+ *   status; an unrelated edit leaves it alone.
+ * - `task_progress.content_revision` — the generation a transition observed, so
+ *   only an `implemented` row of the exact current generation counts as proof.
+ * - `acceptances.task_content_json` — the `{taskId, contentRevision}` subset one
+ *   conclusion actually verified.
+ * - `tool_evidence.causal_verified` — whether the result was causally paired to
+ *   its exact call inside one native Turn. Historical rows keep the default 0:
+ *   no migration ever backfills a causal proof it cannot verify.
+ * - `tool_evidence.observed_plan_revision` — the owning Plan revision observable
+ *   when the call was recorded; NULL when there was none or the row predates
+ *   the column.
+ *
+ * All five stay NULL/0 on historical rows: absence grants no positive inference
+ * and is never backfilled by a guess.
+ */
+function applyV12(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE plan_tasks ADD COLUMN content_revision INTEGER;
+    ALTER TABLE task_progress ADD COLUMN content_revision INTEGER;
+    ALTER TABLE acceptances ADD COLUMN task_content_json TEXT;
+    ALTER TABLE tool_evidence ADD COLUMN causal_verified INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tool_evidence ADD COLUMN observed_plan_revision INTEGER;
+  `)
+}
+
 /** Every migration of this build, in ascending version order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'M1 PTC evidence index', apply: applyV1 },
@@ -780,6 +816,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 9, description: 'approval operation facts', apply: applyV9 },
   { version: 10, description: 'deployment-level model defaults', apply: applyV10 },
   { version: 11, description: 'original task-progress result for exact operation replay', apply: applyV11 },
+  { version: 12, description: 'task content-generation provenance for tasks, progress and acceptances', apply: applyV12 },
 ]
 
 /** Raised when the database records a newer schema than this build understands. */

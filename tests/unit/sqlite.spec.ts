@@ -100,7 +100,7 @@ describe('private durable database (E1)', () => {
     const path = join(dir, 'state.sqlite')
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(statSync(dir).mode & 0o777).toBe(0o700)
     // The domain tables are queried through the scoped store only.
@@ -115,7 +115,7 @@ describe('private durable database (E1)', () => {
     createV1Database(path)
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    expect(database.appliedMigrations).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     const row = database.prepare('SELECT COUNT(*) AS count FROM ptc_tool_calls').get() as { count: number }
     expect(row.count).toBe(1)
     const legacy = database.prepare('SELECT session_id, lead_session_id FROM ptc_tool_calls').get() as { session_id: string; lead_session_id: string | null }
@@ -132,7 +132,7 @@ describe('private durable database (E1)', () => {
     createV8DatabaseWithApprovals(path)
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([9, 10, 11])
+    expect(database.appliedMigrations).toEqual([9, 10, 11, 12])
     const store = new FusionStore(database)
     const before = store.listApprovals(brandAs<'LeadSessionId'>('lead-v8'))
     expect(before).toHaveLength(2)
@@ -147,7 +147,7 @@ describe('private durable database (E1)', () => {
     expect(after.every(row => row.state === 'uncertain')).toBe(true)
   })
 
-  it('migrates a v10 database to v11 without losing historical task progress', () => {
+  it('migrates a v10 database through v11 and v12 without losing historical task progress', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
     // Build a real v10 database by applying every migration up to v10.
@@ -168,24 +168,50 @@ describe('private durable database (E1)', () => {
         'lead-v10', 'op-v10', 'plan-v10', 'T1', null, 'pending', 'implemented',
         'lead-v10', 'lead', null, '[]', null, 'payload-v10', '2026-12-01T00:00:00.000Z',
       )
+      raw.prepare(`INSERT INTO tool_evidence (
+        lead_session_id, evidence_id, native_session_id, native_call_id, root_call_id, parent_call_id, sub_call_id,
+        call_event_seq, result_event_seq, occurrence_seq, tool_name, category, arguments_json, result_json, error_text,
+        result_status, completeness, content_hash, bytes, source_role, user_task_id, batch_id, activation_id,
+        origin_known, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        'lead-v10', 'ev-v10', 'lead-v10', 'call-v10', 'root-v10', null, 'call-v10',
+        10, 11, 1, 'bash', 'work', '{"command":"pnpm test"}', '{"exitCode":0}', null,
+        'success', 'full', null, 32, 'lead', null, null, null,
+        1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+      )
     } finally {
       raw.close()
     }
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
-    expect(database.appliedMigrations).toEqual([11])
+    expect(database.appliedMigrations).toEqual([11, 12])
     const store = new FusionStore(database)
     const row = store.transaction(brandAs<'LeadSessionId'>('lead-v10'), tx => tx.taskProgressByOperationKey('op-v10'))
     expect(row?.toStatus).toBe('implemented')
     // The original result of a historical row is unknown; it is never invented.
     expect(row?.taskRevision).toBeNull()
+    // v12 provenance stays empty on every historical row: no content
+    // generation, no causal proof and no observed plan revision is ever
+    // backfilled by a migration guess.
+    expect(row?.contentRevision ?? null).toBeNull()
+    const evidence = store.transaction(brandAs<'LeadSessionId'>('lead-v10'), tx => tx.toolEvidenceByRefs(['ev-v10'])[0])
+    expect(evidence).toBeDefined()
+    expect(evidence?.originKnown).toBe(true)
+    expect(evidence?.causalVerified).toBe(false)
+    expect(evidence?.observedPlanRevision ?? null).toBeNull()
+    database.close()
+    handles.pop()
+    // A reopened database is already current: no migration runs twice.
+    const reopened = open(path)
+    expect(reopened.appliedMigrations).toEqual([])
+    expect(reopened.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
   })
 
   it('does not re-run migrations when reopened', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
     const first = FusionDatabase.open({ path })
-    expect(first.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    expect(first.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     first.close()
     const second = open(path)
     expect(second.appliedMigrations).toEqual([])

@@ -181,6 +181,7 @@ function evidence(world: Mounted, lead: string, options: { sessionId: string; ba
     batchId: brandAs<'BatchId'>(options.batchId),
     activationId: null,
     originKnown: true,
+    causalVerified: true,
     createdAt: stamp,
     updatedAt: stamp,
   }
@@ -456,5 +457,348 @@ describe('CMRR PLAN-05 — an idempotent replay returns the original result (E1)
       payloadHash: hashPayload({ different: true }),
       input: { ...definition('different content'), reason: 'initial plan' },
     })).toThrow(/different plan payload/)
+  })
+})
+
+/** Lead-attributed raw work evidence with the causal proof and observed generation of a real paired call. */
+function leadEvidence(world: Mounted, lead: string, options: { userTaskId: string; seed: string; observedPlanRevision?: number }): string {
+  const scope = referenceScopeOf(lead)
+  const nativeCallId = 'call-' + options.seed
+  const evidenceId = deriveEvidenceId(lead, lead, nativeCallId, 1)
+  const stamp = new Date().toISOString()
+  const record: ToolEvidenceRecord = {
+    leadSessionId: brandAs<'LeadSessionId'>(lead),
+    evidenceId,
+    nativeSessionId: brandAs<'NativeSessionId'>(lead),
+    nativeCallId,
+    rootCallId: 'root-' + options.seed,
+    parentCallId: null,
+    subCallId: nativeCallId,
+    callEventSeq: 10,
+    resultEventSeq: 11,
+    occurrenceSeq: 1,
+    toolName: 'bash',
+    category: 'work',
+    argumentsJson: '{"command":"pnpm test"}',
+    resultJson: '{"exitCode":0,"stdout":"tests passed"}',
+    errorText: null,
+    resultStatus: 'success',
+    completeness: 'full',
+    contentHash: null,
+    bytes: 32,
+    sourceRole: 'lead',
+    userTaskId: brandAs<'UserTaskId'>(options.userTaskId),
+    batchId: null,
+    activationId: null,
+    originKnown: true,
+    causalVerified: true,
+    observedPlanRevision: options.observedPlanRevision ?? 1,
+    createdAt: stamp,
+    updatedAt: stamp,
+  }
+  world.store.transaction(brandAs<'LeadSessionId'>(lead), tx => tx.insertToolEvidence(record))
+  return mintRef(scope, evidenceId)
+}
+
+function leadProgress(world: Mounted, lead: string, seed: string, taskId: string, status: 'running' | 'implemented'): void {
+  const actor = leadActor(world, lead)
+  world.coordinator.taskProgress({ actor, ...op(seed, lead, lead, 'progress'), input: { taskId, status } })
+}
+
+function acceptLeadTask(world: Mounted, lead: string, seed: string, taskId: string, planRevision: number, evidenceRefs: readonly string[]): void {
+  const actor = leadActor(world, lead)
+  world.coordinator.acceptLeadTask({
+    actor,
+    operationKey: deriveOperationKey({ kind: 'task-accept', leadSessionId: lead, sourceSessionId: lead, rootCallId: 'root-' + seed, callId: 'call-' + seed }),
+    payloadHash: hashPayload({ seed }),
+    input: { taskId, planRevision, verdict: 'pass', criteriaResults: [{ criterionId: 'LT1', result: 'pass', evidenceRefs: [...evidenceRefs] }] },
+  })
+}
+
+const LEAD_TASK_CRITERIA = [{ criterionId: 'LT1', description: 'the lead work holds with real output', required: true, evidenceRequired: true }]
+
+describe('CMRR CC-F5 — dependencies are enforced at acceptance time, not at scheduling (E1)', () => {
+  it('F5-A: a Sidekick task depending on a Lead task passes only after the independent Lead acceptance, inside one open batch', async () => {
+    const world = mount()
+    const lead = 'lead-f5a'
+    const userTaskId = openTask(world, lead)
+    const plan = createPlan(world, lead, 'f5a-plan', {
+      ...definition('lead groundwork'),
+      tasks: [
+        { taskId: 'T1', title: 'lead groundwork', description: 'lead groundwork', assignee: 'lead' as const, dependsOn: [], criteria: [...LEAD_TASK_CRITERIA] },
+        { taskId: 'T2', title: 'sidekick build', description: 'sidekick build', assignee: 'sidekick' as const, dependsOn: ['T1'], criteria: [] },
+      ],
+    })
+    const batch = defineBatch(world, lead, plan.revision, 'f5a-batch', ['T2'])
+    const started = await delegate(world, lead, 'f5a-delegate', String(batch.batchId))
+    progress(world, lead, started.sessionId, 'f5a-p1', 'T2', 'implemented', 1)
+    const evidenceRef = evidence(world, lead, { sessionId: started.sessionId, batchId: String(batch.batchId), userTaskId, seed: 'f5a-evidence' })
+    await complete(world, lead, started.sessionId, started.activationId, 'f5a-complete')
+    // The dependency T1 has no qualified acceptance yet: the batch pass is refused.
+    expect(() => passBatch(world, lead, 'f5a-pass-early', String(batch.batchId), evidenceRef)).toThrow(/depends on T1/)
+    // The Lead accepts its own task independently while the batch is still open.
+    leadProgress(world, lead, 'f5a-lead-run', 'T1', 'running')
+    leadProgress(world, lead, 'f5a-lead-impl', 'T1', 'implemented')
+    const leadRef = leadEvidence(world, lead, { userTaskId, seed: 'f5a-lead-ev', observedPlanRevision: 1 })
+    acceptLeadTask(world, lead, 'f5a-accept-t1', 'T1', plan.revision, [leadRef])
+    // Now the batch passes, then the global conclusion, then the close.
+    passBatch(world, lead, 'f5a-pass', String(batch.batchId), evidenceRef)
+    const actor = leadActor(world, lead)
+    const global = world.coordinator.globalAccept({
+      actor,
+      ...op('f5a-global', lead),
+      input: { planRevision: plan.revision, verdict: 'pass', criteriaResults: [{ criterionId: 'C1', result: 'pass', explanation: 'integration verified' }] },
+    })
+    expect(global.status).toBe('accepted')
+    const closed = world.coordinator.completeUserTask({ actor, summary: 'delivered' })
+    expect(closed.status).toBe('accepted')
+    const snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(snapshot.acceptances.map(record => record.kind).sort()).toEqual(['batch', 'global', 'task'])
+    // Exactly one activation ever existed: the original delegation.
+    expect(snapshot.activations).toHaveLength(1)
+  })
+
+  it('F5-inverse: a Lead task depending on a Sidekick task is refused before the batch pass and accepted after it', async () => {
+    const world = mount()
+    const lead = 'lead-f5inv'
+    const userTaskId = openTask(world, lead)
+    const plan = createPlan(world, lead, 'f5i-plan', {
+      ...definition('sidekick groundwork'),
+      tasks: [
+        { taskId: 'T1', title: 'sidekick groundwork', description: 'sidekick groundwork', assignee: 'sidekick' as const, dependsOn: [], criteria: [] },
+        { taskId: 'T2', title: 'lead integration', description: 'lead integration', assignee: 'lead' as const, dependsOn: ['T1'], criteria: [...LEAD_TASK_CRITERIA] },
+      ],
+    })
+    const batch = defineBatch(world, lead, plan.revision, 'f5i-batch', ['T1'])
+    const started = await delegate(world, lead, 'f5i-delegate', String(batch.batchId))
+    progress(world, lead, started.sessionId, 'f5i-p1', 'T1', 'implemented', 1)
+    const evidenceRef = evidence(world, lead, { sessionId: started.sessionId, batchId: String(batch.batchId), userTaskId, seed: 'f5i-evidence' })
+    await complete(world, lead, started.sessionId, started.activationId, 'f5i-complete')
+    leadProgress(world, lead, 'f5i-lead-run', 'T2', 'running')
+    leadProgress(world, lead, 'f5i-lead-impl', 'T2', 'implemented')
+    const leadRef = leadEvidence(world, lead, { userTaskId, seed: 'f5i-lead-ev', observedPlanRevision: 1 })
+    // Before the batch pass the dependency is unproven.
+    expect(() => acceptLeadTask(world, lead, 'f5i-accept-early', 'T2', plan.revision, [leadRef])).toThrow(/depends on T1/)
+    passBatch(world, lead, 'f5i-pass', String(batch.batchId), evidenceRef)
+    acceptLeadTask(world, lead, 'f5i-accept-t2', 'T2', plan.revision, [leadRef])
+    const snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(snapshot.planTasks.find(task => String(task.planTaskId) === 'T2')?.status).toBe('accepted')
+  })
+
+  it('F5-B: a Lead task rejects evidence that is only Sidekick work of the same user task', async () => {
+    const world = mount()
+    const lead = 'lead-f5b'
+    const userTaskId = openTask(world, lead)
+    const plan = createPlan(world, lead, 'f5b-plan', {
+      ...definition('lead task'),
+      tasks: [
+        { taskId: 'T1', title: 'lead task', description: 'lead task', assignee: 'lead' as const, dependsOn: [], criteria: [...LEAD_TASK_CRITERIA] },
+        { taskId: 'T2', title: 'sidekick task', description: 'sidekick task', assignee: 'sidekick' as const, dependsOn: [], criteria: [] },
+      ],
+    })
+    const sidekickRef = evidence(world, lead, { sessionId: 'sk-f5b', batchId: 'batch-f5b', userTaskId, seed: 'f5b-sk-ev' })
+    leadProgress(world, lead, 'f5b-lead-run', 'T1', 'running')
+    leadProgress(world, lead, 'f5b-lead-impl', 'T1', 'implemented')
+    expect(() => acceptLeadTask(world, lead, 'f5b-accept', 'T1', plan.revision, [sidekickRef])).toThrow(/not raw Lead work/)
+  })
+})
+
+describe('CMRR CC-R02-C — a semantic revision owes a fresh implementation and fresh evidence (E1)', () => {
+  it('rejects acceptance of revised Lead content on the old implementation, accepts the fresh one, and preserves qualification across an unrelated revision', async () => {
+    const world = mount()
+    const lead = 'lead-r02c'
+    const userTaskId = openTask(world, lead)
+    const plan = createPlan(world, lead, 'r02c-plan', {
+      ...definition('lead content A'),
+      tasks: [
+        { taskId: 'T1', title: 'lead content A', description: 'lead content A', assignee: 'lead' as const, dependsOn: [], criteria: [...LEAD_TASK_CRITERIA] },
+        { taskId: 'T2', title: 'unrelated sidekick task', description: 'unrelated', assignee: 'sidekick' as const, dependsOn: [], criteria: [] },
+      ],
+    })
+    leadProgress(world, lead, 'r02c-run-1', 'T1', 'running')
+    leadProgress(world, lead, 'r02c-impl-1', 'T1', 'implemented')
+    const staleRef = leadEvidence(world, lead, { userTaskId, seed: 'r02c-ev-old', observedPlanRevision: 1 })
+    // A semantic rewrite of T1 starts a new content generation.
+    createPlanRevision(world, lead, 'r02c-revise', {
+      ...definition('lead content A'),
+      tasks: [
+        { taskId: 'T1', title: 'lead content B', description: 'lead content B', assignee: 'lead' as const, dependsOn: [], criteria: [...LEAD_TASK_CRITERIA] },
+        { taskId: 'T2', title: 'unrelated sidekick task', description: 'unrelated', assignee: 'sidekick' as const, dependsOn: [], criteria: [] },
+      ],
+    }, 1)
+    // The durable row still claims `implemented` — the revision never rewrites
+    // it — yet the projection honestly reads the unproven current content as
+    // pending, because no generation-2 implementation exists.
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).planTasks.find(task => String(task.planTaskId) === 'T1')?.status).toBe('implemented')
+    expect(world.coordinator.qualifiedPlanTasks(brandAs<'LeadSessionId'>(lead), plan.planId).find(task => String(task.planTaskId) === 'T1')?.status).toBe('pending')
+    // The old implementation proves nothing about the new content.
+    expect(() => acceptLeadTask(world, lead, 'r02c-accept-stale', 'T1', 2, [staleRef])).toThrow(/no implementation record for its current content/)
+    // Re-implement the new content; the pre-revision evidence still cannot prove it.
+    leadProgress(world, lead, 'r02c-run-2', 'T1', 'running')
+    leadProgress(world, lead, 'r02c-impl-2', 'T1', 'implemented')
+    expect(() => acceptLeadTask(world, lead, 'r02c-accept-stale-ev', 'T1', 2, [staleRef])).toThrow(/predates the current content/)
+    const freshRef = leadEvidence(world, lead, { userTaskId, seed: 'r02c-ev-fresh', observedPlanRevision: 2 })
+    acceptLeadTask(world, lead, 'r02c-accept-fresh', 'T1', 2, [freshRef])
+    expect(world.coordinator.qualifiedPlanTasks(brandAs<'LeadSessionId'>(lead), plan.planId).find(task => String(task.planTaskId) === 'T1')?.status).toBe('accepted')
+    // An unrelated revision (only T2 changes) preserves the qualified acceptance.
+    createPlanRevision(world, lead, 'r02c-revise-unrelated', {
+      ...definition('lead content A'),
+      tasks: [
+        { taskId: 'T1', title: 'lead content B', description: 'lead content B', assignee: 'lead' as const, dependsOn: [], criteria: [...LEAD_TASK_CRITERIA] },
+        { taskId: 'T2', title: 'unrelated sidekick task revised', description: 'unrelated revised', assignee: 'sidekick' as const, dependsOn: [], criteria: [] },
+      ],
+    }, 2)
+    expect(world.coordinator.qualifiedPlanTasks(brandAs<'LeadSessionId'>(lead), plan.planId).find(task => String(task.planTaskId) === 'T1')?.status).toBe('accepted')
+  })
+})
+
+describe('CMRR CC-LEGACY — historical rows without generation provenance (E1, synthetic v10 shape)', () => {
+  /** Strip the v12 provenance columns of one sample, exactly as a pre-v12 writer shaped them. */
+  function stripToLegacy(world: Mounted, lead: string): void {
+    world.database.prepare('UPDATE plan_tasks SET content_revision = NULL WHERE lead_session_id = ?').run(lead)
+    world.database.prepare('UPDATE acceptances SET task_content_json = NULL WHERE lead_session_id = ?').run(lead)
+    world.database.prepare('UPDATE tool_evidence SET causal_verified = 0, observed_plan_revision = NULL WHERE lead_session_id = ?').run(lead)
+    world.database.prepare('UPDATE task_progress SET content_revision = NULL WHERE lead_session_id = ?').run(lead)
+  }
+
+  async function legacyBatchPassed(world: Mounted, lead: string, seed: string, options: { readonly evidenceRequired: boolean; readonly citeEvidence: boolean }): Promise<{ batchId: string; userTaskId: string; planRevision: number }> {
+    const userTaskId = openTask(world, lead)
+    const plan = createPlan(world, lead, seed + '-plan')
+    const batch = defineBatch(world, lead, plan.revision, seed + '-batch', ['T1', 'T2'], [{ criterionId: 'B1', description: 'the increment passes', required: true, evidenceRequired: options.evidenceRequired }])
+    const started = await delegate(world, lead, seed + '-delegate', String(batch.batchId))
+    progress(world, lead, started.sessionId, seed + '-p1', 'T1', 'implemented', 1)
+    progress(world, lead, started.sessionId, seed + '-p2', 'T2', 'implemented', 1)
+    const evidenceRef = evidence(world, lead, { sessionId: started.sessionId, batchId: String(batch.batchId), userTaskId, seed: seed + '-evidence' })
+    await complete(world, lead, started.sessionId, started.activationId, seed + '-complete')
+    const actor = leadActor(world, lead)
+    world.coordinator.acceptBatch({
+      actor,
+      ...op(seed + '-accept', lead),
+      input: {
+        batchId: String(batch.batchId),
+        expectedBatchRevision: 1,
+        verdict: 'pass',
+        criteriaResults: [{ criterionId: 'B1', result: 'pass', ...(options.citeEvidence ? { evidenceRefs: [evidenceRef] } : { explanation: 'verified by inspection' }) }],
+      },
+    })
+    return { batchId: String(batch.batchId), userTaskId, planRevision: plan.revision }
+  }
+
+  it('positive: an evidence-optional historical batch pass keeps its qualification through its recorded explanation', async () => {
+    const world = mount()
+    const lead = 'lead-legacy-pos'
+    await legacyBatchPassed(world, lead, 'leg-pos', { evidenceRequired: false, citeEvidence: false })
+    stripToLegacy(world, lead)
+    const tasks = world.coordinator.qualifiedPlanTasks(brandAs<'LeadSessionId'>(lead), world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).plans[0]!.planId)
+    expect(tasks.find(task => String(task.planTaskId) === 'T1')?.status).toBe('accepted')
+    expect(tasks.find(task => String(task.planTaskId) === 'T2')?.status).toBe('accepted')
+  })
+
+  it('negative: a semantic revision after the freeze strips the unprovable historical qualification', async () => {
+    const world = mount()
+    const lead = 'lead-legacy-neg'
+    await legacyBatchPassed(world, lead, 'leg-neg', { evidenceRequired: true, citeEvidence: true })
+    stripToLegacy(world, lead)
+    createPlanRevision(world, lead, 'leg-neg-revise', definition('revised content the batch never implemented'), 1)
+    const tasks = world.coordinator.qualifiedPlanTasks(brandAs<'LeadSessionId'>(lead), world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).plans[0]!.planId)
+    // The mismatched snapshot can no longer prove the current content: the
+    // historical row stays, but the projection reads the honest pending work.
+    expect(tasks.find(task => String(task.planTaskId) === 'T1')?.status).toBe('pending')
+  })
+
+  it('negative: legacy cited evidence without the causal proof never revalidates the historical pass', async () => {
+    const world = mount()
+    const lead = 'lead-legacy-ev'
+    await legacyBatchPassed(world, lead, 'leg-ev', { evidenceRequired: true, citeEvidence: true })
+    stripToLegacy(world, lead)
+    const tasks = world.coordinator.qualifiedPlanTasks(brandAs<'LeadSessionId'>(lead), world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).plans[0]!.planId)
+    expect(tasks.find(task => String(task.planTaskId) === 'T1')?.status).toBe('pending')
+    // The raw evidence itself stays readable and auditable.
+    const snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(snapshot.toolEvidence.length).toBeGreaterThan(0)
+    expect(snapshot.toolEvidence[0]?.originKnown).toBe(true)
+  })
+})
+
+describe('CMRR CC-DELEGATE — a frozen batch never delegates content revised after its freeze (E1)', () => {
+  it('A→B→A: delegation is refused with STALE_REVISION and zero activations or effects; a batch revision at the current plan revision delegates', async () => {
+    const world = mount()
+    const lead = 'lead-aba'
+    openTask(world, lead)
+    const plan = createPlan(world, lead, 'aba-plan')
+    const batch = defineBatch(world, lead, plan.revision, 'aba-batch')
+    const revise = (seed: string, title: string, expected: number) => createPlanRevision(world, lead, seed, {
+      ...definition(title),
+      tasks: [
+        { taskId: 'T1', title, description: title, assignee: 'sidekick' as const, dependsOn: [], criteria: [] },
+        { taskId: 'T2', title: 'test the increment', description: 'cover the feature', assignee: 'sidekick' as const, dependsOn: ['T1'], criteria: [] },
+      ],
+    }, expected)
+    // A→B then B→A: the content shape returns to the frozen text, but the
+    // content generation advanced past the batch's plan revision twice.
+    revise('aba-revise-b', 'implement aba-plan B', 1)
+    revise('aba-revise-a', 'implement aba-plan', 2)
+    await expect(delegate(world, lead, 'aba-delegate-stale', String(batch.batchId))).rejects.toThrow(/revised after the batch froze its snapshot/)
+    const stalled = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(stalled.activations).toHaveLength(0)
+    expect(stalled.effects).toHaveLength(0)
+    // Revising the same batch onto the current plan revision restores a legal delegation.
+    world.coordinator.batchDefine({
+      actor: leadActor(world, lead),
+      ...op('aba-batch-revise', lead, lead, 'batch'),
+      input: {
+        planRevision: 3,
+        batchId: String(batch.batchId),
+        expectedBatchRevision: 1,
+        taskIds: ['T1', 'T2'],
+        objective: 'deliver the increment',
+        criteria: [{ criterionId: 'B1', description: 'the increment passes with real command output', required: true, evidenceRequired: true }],
+        reason: 'redefine at the current revision',
+      },
+    })
+    const started = await delegate(world, lead, 'aba-delegate', String(batch.batchId))
+    expect(started.activationId.length).toBeGreaterThan(0)
+    const snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(snapshot.activations).toHaveLength(1)
+  })
+})
+
+describe('CMRR CC-GLOBAL-REPLAY — a replayed global acceptance is canonical from its own record (E1)', () => {
+  it('fail then pass then replay: the replayed pass returns the original outcome exactly and neither replay adds a row nor reads live state', () => {
+    const world = mount()
+    const lead = 'lead-gr'
+    const userTaskId = openTask(world, lead)
+    const actor = leadActor(world, lead)
+    // An unplanned user task uses the minimal criterion from the coordinator.
+    const failOp = op('gr-fail', lead)
+    const failed = world.coordinator.globalAccept({
+      actor,
+      ...failOp,
+      input: { verdict: 'fail', criteriaResults: [{ criterionId: 'delivery', result: 'fail', explanation: 'integration missing' }] },
+    })
+    expect(failed.status).toBe('active')
+    expect(failed.verdict).toBe('fail')
+    const passOp = op('gr-pass', lead)
+    const passed = world.coordinator.globalAccept({
+      actor,
+      ...passOp,
+      input: { verdict: 'pass', criteriaResults: [{ criterionId: 'delivery', result: 'pass', explanation: 'integration verified' }] },
+    })
+    expect(passed.status).toBe('accepted')
+    const before = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    const acceptancesBefore = before.acceptances.length
+    const effectsBefore = before.effects.length
+    // Replaying the pass operation returns the full original outcome exactly.
+    const replayPass = world.coordinator.globalAccept({ actor, ...passOp, input: { verdict: 'pass', criteriaResults: [{ criterionId: 'delivery', result: 'pass', explanation: 'integration verified' }] } })
+    expect(replayPass).toEqual(passed)
+    // Replaying the original fail after the task was accepted still reports
+    // the nonterminal conclusion it produced — never the live task state.
+    const replayFail = world.coordinator.globalAccept({ actor, ...failOp, input: { verdict: 'fail', criteriaResults: [{ criterionId: 'delivery', result: 'fail', explanation: 'integration missing' }] } })
+    expect(replayFail).toEqual(failed)
+    expect(replayFail.status).toBe('active')
+    const after = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(after.acceptances.length).toBe(acceptancesBefore)
+    expect(after.effects.length).toBe(effectsBefore)
+    expect(String(failed.userTaskId)).toBe(userTaskId)
   })
 })

@@ -283,6 +283,7 @@ function isApproval(value: unknown): boolean {
   if (!isNullableString(value.nativeRequestId)) return false
   if (!isNullableString(value.observationToken)) return false
   if (typeof value.decidable !== 'boolean') return false
+  if (value.operationComplete !== undefined && typeof value.operationComplete !== 'boolean') return false
   if (!isNullableString(value.activationId)) return false
   if (typeof value.toolName !== 'string') return false
   if (!isMember(value.role, ['lead', 'sidekick'] as const)) return false

@@ -13,6 +13,19 @@ tracked 树中，但路径与内容可在工作区核实。产品合同与判定
 | ChatGPT 原始 Finding 记录（已入库） | [docs/reference/cross-review/chatgpt-independent-findings.md](./cross-review/chatgpt-independent-findings.md) |
 | 历史最终候选 tarball 身份 | `evidence/full-review-23e5d8a5/artifact-identity.json`（SHA-256 `54542d06…`，439,745 B，111 members） |
 
+## CMRR-CC 最终候选证据
+
+| 证据 | 路径 |
+| --- | --- |
+| 最终 Tarball 和指纹 | `evidence/cmrr-cc/dsh-fusion-mode-0.0.0.tgz`、`evidence/cmrr-cc/final-candidate-identity.json` |
+| 工程、兼容 | `evidence/cmrr-cc/final-verify-all.log`、`evidence/cmrr-cc/final-compat.log` |
+| 原 Closure 反例及 v10 副本复核 | `evidence/cmrr-closure-0451b4ea/oracles/`、`evidence/cmrr-cc/original-v10-current.log`、`evidence/cmrr-cc/baseline-checksums.txt` |
+| 最终 Packed 和原生 Sandbox | `evidence/cmrr-cc/final-packed-*.log`、`evidence/cmrr-cc/final-packed.39nTqO/candidate/evidence/`（原生计数、SQLite/Session 状态、`checks.json`、`browser-run.json`） |
+| 前置候选 E2P 和 Runner 反向证据 | `evidence/cmrr-cc/candidate-e2e-m{2,5-lock,6-crash}.log`、`evidence/cmrr-cc/candidate-exit-results.csv`、`evidence/cmrr-cc/recheck-*.log`；不可当作最终产物的 Packed 证据 |
+| 提交前独立进程与迁移回滚补证 | `evidence/cmrr-cc/precommit-f1-{seed,check}.log`、`evidence/cmrr-cc/precommit-r05-boundary-{seed,check}.log`、`evidence/cmrr-cc/precommit-v12-rollback.log`；旧 R05 夹具的判定错误保留在 `evidence/cmrr-cc/precommit-r05-check.log`。 |
+
+逐项意义与限制见[验证报告 §9](./cmrr-verification-report.md#9-cmrr-cc-合同闭合复核)。
+
 ## 本轮新鲜证据
 
 | 证据 | 路径 | 内容 |

@@ -72,6 +72,8 @@ CREATE UNIQUE INDEX tool_evidence_occurrence_unique
 - 结果先于调用到达时，结果事件先建行；迟到的调用事件因 `ON CONFLICT DO NOTHING` 不会把已结算行降级为 `pending`。
 - 同一发生的重复结算只填一次（`WHERE tool_evidence.result_event_seq IS NULL`）。
 
+**因果配对**：结果只能结算其**所属原生 Turn 唯一证明**的那次调用。事件到达时，宿主从该 Session 自身的持久事件日志（`ownEvents`）中自结果向前回溯到最近的 `turn/start`：该开区间内按原始身份（`callId` 及嵌套时的 `rootCallId`/`parentCallId`/`subCallId`/`name` 四元组全等）匹配的调用候选恰为一条时，因果序成立；`turn/end` 之后到达的结果、候选为零或多于一条、事件日志无法读取，都使因果序为 `null` 并**失败关闭**。配对落到持久层时以精确的 `call_event_seq` 加 `result_event_seq IS NULL` 查行，且要求持久行的嵌套身份元组与结果全等；结果序列小于等于所证调用序列时同样拒绝。无法证明归属的结果记录为自身发生（`call_event_seq` 为 NULL、`origin_known = 0`、归属字段为空），绝不回退到最早待结算行（FIFO）或当前域绑定。
+
 **状态与完整性分离**：`result_status` ∈ `pending | success | failure | cancelled | unknown`；`completeness` ∈ `full | truncated | pruned | preview | unavailable`。`pending` 与 `cancelled` 都不是成功；内容被剪枝不代表工具执行失败。
 
 **归属**：`user_task_id/batch_id/activation_id/source_role` 在事件发生时确定；迟到结果沿用其调用行的归属而不是当前 Batch。无法恢复历史归属时 `origin_known = 0`，且该行不归属任何任务。M1 的 `ptc_tool_calls` 保留为历史表，不再写入；`lead_session_id` 为 NULL 的旧行永远不对任何域可见。

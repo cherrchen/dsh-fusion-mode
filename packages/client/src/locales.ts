@@ -92,6 +92,8 @@ export interface FusionStrings {
   operationLabel: string
   /** Shown when the native request exposes no operation facts. */
   operationUnavailable: string
+  /** Shown when the operation facts are incomplete and only Deny or Stop is permitted. */
+  operationIncomplete: string
   /** The asker's explanation label. */
   reasonLabel: string
   /** Shown when the native callback is gone and the approval is audit-only. */
@@ -273,6 +275,7 @@ export const en: FusionStrings = {
   approvalTitle: 'Approval required',
   operationLabel: 'Operation',
   operationUnavailable: 'The native request did not expose operation facts; it is refused rather than shown as informed consent.',
+  operationIncomplete: 'The complete operation is not displayed. You can deny this request or stop the collaboration.',
   reasonLabel: 'Model-provided reason',
   approvalNotDecidable: 'This occurrence has no live native callback and cannot be decided.',
   allowOnce: 'Allow once',
@@ -403,6 +406,7 @@ export const zh: FusionStrings = {
   approvalTitle: '需要审批',
   operationLabel: '实际操作',
   operationUnavailable: '原生请求未提供实际操作事实；系统会拒绝该请求，而不是把它展示为知情授权。',
+  operationIncomplete: '未展示完整操作。你可以拒绝此请求或停止协作。',
   reasonLabel: '模型提供的理由',
   approvalNotDecidable: '该请求已没有可结算的原生回调，不能决议。',
   allowOnce: '允许一次',

@@ -497,5 +497,27 @@ Astra 的 3 个隔离 spec / 9 个用例在当前候选上 9/9 复现（复现�
 | M8-DEBT-03 | ChatGPT CR-07 / Astra I1（唯一发布 Artifact 与部分成功恢复） | MEDIUM | 登记 Backlog，M8 发布门禁 |
 | M8-DEBT-04 | ChatGPT CR-08（Actions 未固定不可变 SHA） | LOW | 登记 Backlog |
 
+## CMRR-CC 合同闭合复核（2026-12-02）
+
+固定 Closure Review 基线 `0451b4ea47c9dd6f2682c0711d2abadb9f888721`。本节把新反例映射回原 25 项，不新增平行 Finding，不重开没有新反例的历史项，不改动四项已授权的 M8 延期。原反例、原断言及数值保存在 `evidence/cmrr-closure-0451b4ea/`；这里的结果是实施方复核，不能替代维护者签收。候选证据及未执行范围见[验证报告](./cmrr-verification-report.md#9-cmrr-cc-合同闭合复核)。
+
+| Closure / 原 Finding | 原反例与根因 | 合同与实现 | 新回归 / 组合证据 | Gate / 当前判定及限制 |
+| --- | --- | --- | --- | --- |
+| F1 / AUTH-01、EXTV-01 | Pause 后仅遗留 unknown Activation，重开 SQLite 得到 `settled`、零 Case，Resume 成功；恢复只看 Effect | SQLite 统一分类 effective、sent、unknown；Case 只授权列举的 ID；原生结束和用户确认独立；旧 Case 不接收新事实 | `cmrr-authority` 覆盖 Effect-only、Activation-only、并存、重复重启、不匹配旧 Case、新一轮合法 Pause→settled→Resume | G2/G3/G6/G7-04/06：E1 反例关闭；真实 Host 证据见报告，不把 `acknowledged` 视作原生成功 |
+| F2 / APR-01 | 长命令和 PTC 程序首尾展示相同，但被省略的中段改变实际操作；摘要非空错作完整性证明 | 完整事实或 deny-only；客户端按钮与 Host `allow-once` 都校验完整性；观察 token 保留绑定，理由不是事实 | `cmrr-approval-facts`、`cmrr-approval`：同首尾异中段、真实 held ask、命令与 API 拒绝允许、Deny 后工具执行计数为零 | G6/G7-05：定点 E1/E2 反例关闭；普通/Lead 原生路径和 OS 强制需按各自证据区分 |
+| F3 / EVD-01 | 原 Oracle 中 Call 10、20 复用 ID，Result 21 被 FIFO 配给 10 并保留可信归属 | 只按含结果的原生 Turn 与完整调用身份唯一匹配；歧义保留孤立结果；SQLite 不补写旧因果证明 | `cmrr-evidence` 正常、含歧义/早到/重复/跨 Turn 与重启；`m5-chain` 用真实 PTC 输出验收 | G4/G5：E1/E2 反例关闭；无法证明的历史工具结果仍可审计，不能供新验收 |
+| F4 / PLAN-01 | v10 H3 原程序用冻结 A 接受当前 B，旧行在固定基线仍可写全新的全局通过 | 当前资格不读状态标签；以世代、不可变快照、Lead 判定、证据和依赖证明；历史行保留 | `cmrr-plan` 相关/无关修订与历史资格正反例；原 v10 H3 库副本首次迁移 `[11,12]` 后与再次打开均拒绝新全局通过，历史验收不变 | G5/G7-08：原样本及正式回归关闭；旧无证据的行需要新 work proof |
+| F5-A / PLAN-02 | 批次等待 Lead 前置验收，组合式 Global 验收却先等待批次关闭 | 独立 `collab_task_accept`；统一依赖资格；批次与全局仍各自提交 | `cmrr-plan` 两种跨角色依赖拓扑、有前置先拒绝再按顺序通过，恰好一个 Activation；真实 Lead-only 见 `m5-chain` | G5/G7-08：E1/E2 反例关闭；未把 Lead-only E2 当作全套混合计划 Packed E3 |
+| F5-B / PLAN-02 | 同 UserTask 的 Sidekick 证据能独自证明 Lead 工作；Session 归属过宽 | Lead 工作须来自自己的原生 Session、无 Batch/Activation、当前内容对应的调用；Sidekick 批次证据严格匹配 Batch/Session | `cmrr-plan` 拒绝同 userTask 的 Sidekick 证据；`m5-chain` 真工具/独立判定/全局关闭、零 Sidekick 请求 | G4/G5/G7-08：E1/E2 正反对照关闭；Host 判身份与事实，不替 Lead 作业务判断 |
+| F6 / PLAN-05 | v10 writer 曾返回 2，固定基线重放返回当前头 3 | 当前写入保存原结果；缺失值返回 `null` 和 `historical-unprovable`，不借当前头补值 | `cmrr-plan`、`sqlite`；原 v10 replay 库副本迁移前后对照，重开仍返回 `null`，不同 payload 冲突，Progress/Effect 行不变 | G2/G5：原样本及正式回归关闭；不声称从旧库恢复了未保存的 2 |
+| F7 / UI-DEF-01、AUTH-04 | durable Pause 写失败后撤权；存储恢复，UI 仍放行且命令报告 Resume 成功，Wake Effect 仍 `intended` | projection 与命令共用否决条件；命令等待真实送达结果；未发布记已知失败，已发布结果不明保持未知 | `cmrr-client` 存储恢复但撤权仍在：无 Resume、命令失败、零 Interrupt/Effect/请求；`cmrr-authority` 检查已提交未发送记录收敛 | G6/G7-04/10：E1/E2 反例关闭；不将命令接受误当原生送达 |
+| F8 / UI-DEF-05 | SQLite 有 delivered Interrupt，展示 append 一次失败后刷新没有卡，虽未重复业务请求 | 从真实 Handoff 记录与 Lead 自有事件日志对账；按 ID/语义阶段去重；不触碰 Effect | `cmrr-client` 写入前失败、写入后抛异常与多次同步；补卡后请求维持 2，唯一已确认 Effect 不变 | G7-07：E2 反例关闭；七类映射不等于逐类 Packed 故障复验 |
+| F9 / RES-01 | fake 进程的 Profile 仅与本 Run 前缀相似，却被纳入整组信号 | 精确 argv、实例身份、父子归属与信号前重核；无法证明者不发信号 | `e2e-process-ownership` S24/25/32 等检查用户界外的假实例、PID 复用及真实当前进程实例查询 | G7-12 / FC-07：fixture 反例关闭；真实 Chrome/Host 结果按本 Run 记录，不推广到全机 |
+| F10 / RES-02 | 原组为空但独立监听者仍活着，reaper 宣告 clean 并删除 lease | 主实例退出、已知实例/组、监听及 CDP 端点共同闭合；失败保留恢复材料 | `e2e-process-ownership` S26～31/33 及 Host 生命周期：脱组、未知监听、不可读枚举、主实例不可证均不能通过 | G7-12 / FC-07：fixture 反例关闭；真实清理须保留本 Run 的联合观测 |
+| R02-C / PLAN-01、PLAN-02 | 实质修订后上一代的 `implemented` 或旧工具结果仍可证明新版任务 | 内容变更推进世代；实现者及最新转换必须匹配当前世代；Lead 工具结果不得早于该世代 | `cmrr-plan` 旧实施拒绝、重实施后旧证据仍拒绝、真实当前证据通过，无关修订资格不丢 | G4/G5/G7-08：E1 定点关闭；旧记录不删除、不赋予当前资格 |
+| R05 / ISO-02 | 原生先把直接输入记入 Session；单靠取消/退休失败时可保留被污染记录 | Rc.5 初始消息回执、自己的持久历史、精确 Session 本地围栏与 `agent/pre-step`；不创建替代 Activation | `cmrr-isolation` 退休写故障仍无请求、其他 Lead 正常；`m3-chain` 冷加载被注入的历史，拒送并退休，真实同 Session 正常 Resume 保持通过 | G3/G6/G7-01：E2 反例关闭；不承诺删除 DSH 已经记入的原生消息 |
+
+本轮提交前逐条复核：原范围内 21 项均维持 **CLOSED — VERIFIED**（已重开项以本节闭合结论为准）。F1 和 R05 的独立进程补证见验证报告 §9；EXTV-01 的未知 Activation 与 EXTV-02 的真实菜单回归均保留通过证据。
+
 四项均未标记为已修复。M8-DEBT-01 与 ISO-01 的普通 Session 缓存污染是不同问题，后者已在本轮
 关闭。

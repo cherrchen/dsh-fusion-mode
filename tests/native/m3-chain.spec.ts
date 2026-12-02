@@ -184,3 +184,113 @@ describe('M3 same-batch resume (E2)', () => {
     }
   })
 })
+describe('CMRR R05 — a poisoned cold Sidekick history is never resumed (E2)', () => {
+  it('fails the resume with the exact quarantine reason and retires the exact Session', async () => {
+    const leadDelegate = runCode([
+      "const handoff = await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'investigate the failing build' })",
+      'return { handoff }',
+    ].join('\n'), 'call-delegate')
+    const childEscalate = runCode([
+      "await tools.collab_communicate({ content: 'the build fails because the fixture is stale' })",
+      "return await tools.collab_handoff({ kind: 'escalate', message: 'I need a decision: replace the fixture or fix the build?' })",
+    ].join('\n'), 'call-escalate')
+    const harness = await mountFusionHarness({
+      script: [leadDelegate, childEscalate, textResponse('lead notes the escalation')],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+    })
+    try {
+      const lead = await harness.createLead('lead-cold-poison')
+      ask(lead, 'delegate the investigation')
+      await until(() => harness.service.snapshot('lead-cold-poison')?.handoffs.some(handoff => handoff.kind === 'escalate' && handoff.phase === 'delivered'), 'escalation delivered')
+      await until(() => lead.status === 'idle', 'the lead noted the escalation')
+      const escalated = harness.service.snapshot('lead-cold-poison')!
+      const sidekickSessionId = String(escalated.activations[0]!.nativeSessionId)
+      const batchId = String(escalated.batches[0]!.batchId)
+
+      // The confirmed start-activation receipt is the exact id of the initial
+      // user message the subagent runtime committed for the reserved child.
+      const childEvents = harness.eventsOf(sidekickSessionId)
+      const initialEvent = childEvents.find(event => event.type === 'user/message' && (event.data as { readonly source?: { readonly kind?: string } }).source?.kind === 'user')
+      expect(initialEvent).toBeDefined()
+      const initialMessageId = String((initialEvent!.data as { readonly id: string }).id)
+      const coordinator = harness.service.coordinator
+      expect(coordinator).not.toBeNull()
+      expect(coordinator!.sidekickInitialMessageId('lead-cold-poison' as never, sidekickSessionId as never)).toBe(initialMessageId)
+
+      // The original Agent is gone after the activation settled; its durable
+      // log is flushed before a write handle can continue it.
+      await until(() => harness.ctx.agents.get(sidekickSessionId as never) === undefined, 'the original Sidekick Agent was disposed')
+      const nextSeq = Math.max(...childEvents.map(event => event.seq)) + 1
+      const persistence = harness.ctx.get('sessionPersistence') as {
+        open(id: string, access: 'read' | 'write'): Promise<{
+          read(offset?: number, length?: number): Promise<{ readonly events: readonly unknown[] }>
+          append(events: readonly unknown[]): Promise<void>
+          flush(): Promise<void>
+          close(): Promise<void>
+        }>
+      }
+      // Disposal drains the live router asynchronously; poll with read-only
+      // handles (they never repair or truncate) until the durable log carries
+      // the full observed prefix, so the write continuation never races it.
+      let drained = false
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        try {
+          const reader = await persistence.open(sidekickSessionId, 'read')
+          const slice = await reader.read()
+          await reader.close()
+          if (slice.events.length >= childEvents.length) { drained = true; break }
+        } catch { /* the drain is still in flight */ }
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      expect(drained).toBe(true)
+      const writeHandle = await persistence.open(sidekickSessionId, 'write')
+      // A full-envelope copy of the Session's own initial user message with a
+      // fresh message id: the restored history now carries user-sourced text
+      // the durable receipt never reserved. The fixture write bypasses the
+      // live event router by design, so no runtime cache ever observes it.
+      const forgedEvent = JSON.parse(JSON.stringify(initialEvent)) as { seq: number; data: { id: string } }
+      forgedEvent.seq = nextSeq
+      forgedEvent.data.id = 'forged-injected-message-id'
+      await writeHandle.append([forgedEvent])
+      await writeHandle.flush()
+      await writeHandle.close()
+      expect(harness.eventsOf(sidekickSessionId).some(event => (event.data as { readonly id?: string }).id === 'forged-injected-message-id')).toBe(false)
+
+      // The Lead now produces the same-batch return. The Host loads the cold
+      // history fresh, proves it against the durable receipt, refuses the
+      // resume and retires the exact Session — no replacement, no child request.
+      const leadReturn = ((request: never): ReturnType<typeof textResponse> => {
+        const batch = batchIdOf(request as never)
+        return runCode([
+          "return await tools.collab_handoff({ kind: 'return_to_batch', batchId: '" + batch + "', message: 'replace the fixture' })",
+        ].join('\n'), 'call-return')
+      }) as unknown as ScriptStep
+      harness.adapter.append(leadReturn)
+      harness.adapter.append(textResponse('lead records the outcome'))
+      const sidekickRequestsBefore = harness.adapter.requests.filter(request => String(request.model) === 'mock-sidekick').length
+      ask(lead, 'proceed with the decision for batch ' + batchId)
+      await until(() => harness.service.snapshot('lead-cold-poison')?.activations.some(activation => activation.state === 'failed') === true, 'the resume activation failed')
+
+      const snapshot = harness.service.snapshot('lead-cold-poison')!
+      expect(snapshot.activations).toHaveLength(2)
+      const failedActivation = snapshot.activations[1]!
+      expect(failedActivation.state).toBe('failed')
+      expect(String(failedActivation.nativeSessionId)).toBe(sidekickSessionId)
+      // The exact bounded reason, carrying no user content.
+      const failureEffect = snapshot.effects.find(effect => effect.effectType === 'resume-activation')
+      expect(failureEffect?.state).toBe('failed')
+      expect(failureEffect?.failureReason).toBe('the Sidekick Session contains untrusted user input or its initial native message cannot be verified')
+      // No child model request was ever issued from the poisoned history.
+      expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-sidekick')).toHaveLength(sidekickRequestsBefore)
+      // The successful durable retirement ended the exact Session's binding;
+      // no replacement Sidekick was created for the batch.
+      expect(snapshot.bindings.find(binding => binding.role === 'sidekick')?.lifecycle).toBe('ended')
+      expect(snapshot.bindings.filter(binding => binding.role === 'sidekick')).toHaveLength(1)
+      // The receipt proof still reads the original initial message id.
+      expect(coordinator!.sidekickInitialMessageId('lead-cold-poison' as never, sidekickSessionId as never)).toBe(initialMessageId)
+    } finally {
+      await harness.dispose()
+    }
+  })
+})

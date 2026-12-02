@@ -479,6 +479,14 @@ export interface AcceptanceRecord {
   readonly verdict: 'pass' | 'fail'
   /** Per-criterion results. */
   readonly criteria: readonly CriterionResultRecord[]
+  /**
+   * Content-generation subset this particular conclusion proved —
+   * `{taskId, contentRevision}` per judged task. It is not a plan counter or a
+   * summary: only the task identities and generations this pass actually
+   * verified. Null on records written before schema v12 and on conclusions
+   * that judged no task content.
+   */
+  readonly taskContent?: readonly { readonly taskId: string; readonly contentRevision: number }[] | null
   /** Lead note retained with the conclusion. */
   readonly note: string | null
   /** Delivery summary of a global conclusion. */
@@ -650,6 +658,13 @@ export interface PlanTaskRecord {
   readonly status: PlanTaskStatus
   /** Task content revision; progress writes advance it, plan revisions may too. */
   readonly revision: number
+  /**
+   * Plan revision that produced the current semantic content (title,
+   * description, assignee, dependencies and criteria). A semantic edit advances
+   * it to that revision; an unrelated edit leaves it untouched. Null on rows
+   * written before schema v12 — a null generation can never back a new proof.
+   */
+  readonly contentRevision?: number | null
   /** Presentation order inside the plan. */
   readonly position: number
   /** Task that superseded this one during a plan revision, when one did. */
@@ -802,6 +817,12 @@ export interface TaskProgressRecord {
    * written before the field existed.
    */
   readonly taskRevision: number | null
+  /**
+   * Content generation this transition observed. An `implemented` row counts
+   * as proof only when it names the task's current generation; null on rows
+   * written before schema v12 grants no positive inference.
+   */
+  readonly contentRevision?: number | null
   /** Batch revision the caller declared, when it declared one. */
   readonly batchRevision: number | null
   /** Hash of the payload that wrote it. */
@@ -893,6 +914,21 @@ export interface ToolEvidenceRecord {
   readonly activationId: ActivationId | null
   /** Whether the historical attribution could be recovered. */
   readonly originKnown: boolean
+  /**
+   * Whether the result was causally paired to its exact call inside the same
+   * native Turn and the row carries the call's own proven attribution. False
+   * on every row written before this proof existed — legacy rows are never
+   * backfilled. Optional only for compatibility with fixtures and the public
+   * type; absence reads as unproven.
+   */
+  readonly causalVerified?: boolean
+  /**
+   * Plan revision of the owning user task observable when the *call* was
+   * recorded, or null when the call had no plan attribution. Ownership and
+   * timing always follow the original call; a late result never rewrites it.
+   * Optional only for compatibility with fixtures and the public type.
+   */
+  readonly observedPlanRevision?: number | null
   /** UTC ISO creation time. */
   readonly createdAt: string
   /** UTC ISO last update time. */

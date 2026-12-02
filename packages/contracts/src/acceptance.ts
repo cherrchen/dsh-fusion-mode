@@ -74,6 +74,31 @@ export interface CollabTaskAcceptanceInput {
   readonly note?: string
 }
 
+/**
+ * Input of `collab_task_accept`: an independent Lead acceptance of one
+ * Lead-owned implemented task, outside the global conclusion.
+ */
+export interface CollabLeadTaskAcceptInput extends CollabTaskAcceptanceInput {
+  /** Plan revision the Lead judged; a stale value is refused. */
+  readonly planRevision: number
+}
+
+/** Output of `collab_task_accept`. */
+export interface CollabLeadTaskAcceptOutput {
+  /** Task the conclusion applies to. */
+  readonly taskId: string
+  /** Task status after the call: `accepted` on pass, `implemented` on fail. */
+  readonly status: string
+  /** Recorded verdict. */
+  readonly verdict: AcceptanceVerdict
+  /** Durable acceptance identity. */
+  readonly acceptanceId: string
+  /** Criteria that failed, when the verdict is `fail`. */
+  readonly failedCriteria: readonly string[]
+  /** Criteria still unverified, when the verdict is `fail`. */
+  readonly unverifiedCriteria: readonly string[]
+}
+
 /** Input of `collab_global_accept`. */
 export interface CollabGlobalAcceptInput {
   /** Plan revision the Lead judged; required when the user task has a plan. */

@@ -19,9 +19,11 @@ import {
   COLLAB_PLAN_GET_TOOL,
   COLLAB_PLAN_SET_TOOL,
   COLLAB_TASK_PROGRESS_TOOL,
+  COLLAB_TASK_ACCEPT_TOOL,
   type BatchDefineInput,
   type CollabBatchAcceptInput,
   type CollabGlobalAcceptInput,
+  type CollabLeadTaskAcceptInput,
   type FusionRole,
   type PlanSetInput,
   type TaskProgressInput,
@@ -229,11 +231,12 @@ function taskProgressTool(service: DshFusionModeService, declaredRole: FusionRol
         properties: {
           taskId: { type: 'string', required: true },
           status: { type: 'string', required: true },
-          revision: { type: 'integer', required: true },
+          revision: { oneOf: [{ type: 'integer' }, { type: 'null' }], required: true },
+          revisionSource: { type: 'string', enum: ['historical-unprovable'] },
           batchId: { type: 'string' },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: 'task ' + value.taskId + ' ' + value.status }],
+      render: (_args, value) => [{ type: 'text', text: 'task ' + value.taskId + ' ' + value.status + (value.revision === null ? ' (original revision unavailable)' : '') }],
     },
     async execute(args, exec) {
       const actor = service.actorOf(requireAgent(exec), declaredRole)
@@ -305,6 +308,55 @@ function batchAcceptTool(service: DshFusionModeService, declaredRole: FusionRole
         callId: String(exec.callId),
       })
       const result = service.acceptBatch(actor, input, operationKey, hashPayload(input))
+      return { ...result, failedCriteria: [...result.failedCriteria], unverifiedCriteria: [...result.unverifiedCriteria] }
+    },
+  })
+}
+
+/** The Lead-only independent task acceptance tool. */
+function taskAcceptTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+  return defineTool({
+    name: COLLAB_TASK_ACCEPT_TOOL,
+    description: 'Record the formal acceptance of one Lead-owned implemented task, outside the global conclusion. Use it to accept a Lead task early — for example while Sidekick dependencies are still running — instead of nesting it in collab_global_accept. Answer every criterion of the task content with your own raw evidence; a pass binds the exact content generation you judged.',
+    parameters: {
+      taskId: { type: 'string', required: true, description: 'Lead-assigned plan task that is already implemented.' },
+      planRevision: { type: 'integer', required: true, description: 'Current plan revision you judged; a stale value is refused.' },
+      verdict: { type: 'string', required: true, enum: ['pass', 'fail'], description: 'Verdict for this task only. Pass only with your own real evidence.' },
+      criteriaResults: { type: 'array', required: true, items: CRITERION_RESULT_INPUT, description: "One result per criterion of this task's content." },
+      note: { type: 'string', description: 'Short note retained with the task conclusion.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          taskId: { type: 'string', required: true },
+          status: { type: 'string', required: true },
+          verdict: { type: 'string', required: true },
+          acceptanceId: { type: 'string', required: true },
+          failedCriteria: { type: 'array', items: { type: 'string' }, required: true },
+          unverifiedCriteria: { type: 'array', items: { type: 'string' }, required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: 'task ' + value.taskId + ' ' + value.status + ' (' + value.verdict + ')' }],
+    },
+    async execute(args, exec) {
+      const actor = service.actorOf(requireAgent(exec), declaredRole)
+      const input: CollabLeadTaskAcceptInput = {
+        taskId: requiredString(args.taskId, 'taskId'),
+        planRevision: Number(args.planRevision),
+        verdict: args.verdict,
+        criteriaResults: args.criteriaResults.map(toCriterionResult),
+        ...args.note === undefined ? {} : { note: args.note },
+      }
+      const operationKey = deriveOperationKey({
+        kind: 'task-accept',
+        leadSessionId: String(actor.leadSessionId),
+        sourceSessionId: String(actor.sessionId),
+        rootCallId: String(exec.rootCallId),
+        callId: String(exec.callId),
+      })
+      const result = service.acceptLeadTask(actor, input, operationKey, hashPayload(input))
       return { ...result, failedCriteria: [...result.failedCriteria], unverifiedCriteria: [...result.unverifiedCriteria] }
     },
   })
@@ -392,6 +444,7 @@ export function planAndAcceptanceTools(service: DshFusionModeService, declaredRo
       planSetTool(service, declaredRole),
       batchDefineTool(service, declaredRole),
       batchAcceptTool(service, declaredRole),
+      taskAcceptTool(service, declaredRole),
       globalAcceptTool(service, declaredRole),
     )
   }

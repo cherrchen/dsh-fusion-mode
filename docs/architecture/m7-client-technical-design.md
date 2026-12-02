@@ -104,6 +104,7 @@ Host 通过 M6 已建立的 `ctx.commands.register` 暴露 `/fusion`，浏览器
 - Host 在 `session/event` 中同步观察 `approval/asked`；`holdApproval` 只接受唯一可证明的 (session, toolName, callId, 当前 turn) 候选，多候选/无候选 fail closed；授权仍由原生 ApprovalService/Sandbox 执行。
 - 只有真实 Sidekick binding 进入 hold；Lead 走原生；非 Fusion 走原生；无绑定的内部 Sidekick preset 直接 `unavailable`；已撤回/暂停/停止/过期 Sidekick 不再获得原生授权机会。
 - 操作事实从同 Call ID 的真实 `tool/call`/`tool/ptc-dispatch-start` 解析，生成有界脱敏 `operationSummary` 与覆盖真实参数的 `operationFingerprint`；无法取得时 fail closed。
+- 完整性门（complete-or-deny）：仅当事实完整呈现真实操作（无截断/脱敏变更/已知 schema 之外的键/类型不符/聚合超出 2400 字节界）时 `operationComplete=true` 才可能 Allow；否则 `beginApprovalDecision` 在 durable CAS 前置拒绝 `allow-once`，该发生实例只能 Deny 或 Stop。`ApprovalView.operationComplete` 缺失按不完整处理；客户端对不完整请求禁用 Allow 并显示双语提示，`legalActions` 依此分别推出 `approve` 与 `deny`。
 - `observationToken` 绑定 occurrence/operation/activation/batch/user task/Session/epoch；决议必须提交用户观察到的 token。
 - 无法匹配、无法持久化、缺 RoleBinding、重复/冲突/终态 occurrence 时返回 `unavailable`（关闭失败），不退回自动授权。
 - 原生 `approval/decided` outcome 写 durable 终态；旧 callback/旧 epoch 不能结算新发生实例。
@@ -209,6 +210,7 @@ M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视
 - **审批操作事实**：`resolveOperationFacts` 以 Native Turn 为界，唯一候选、可序列化才建立 hold；同 Call ID 跨 Turn、多候选、畸形/缺失参数一律 fail closed。
 - **历史 Sidekick 输入隔离**：`refuseSidekickInput` 区分当前代际撤回与单 Session 隔离；历史/已退役 Session 的非法输入不再触碰当前 Batch 的 epoch、owner、审批、pending handoff 或 convergence。
 - **资源归属**：Resource provider 只接受"该 Lead 的 Fusion 投影中真实存在"的 Sidekick（当前或历史），Native Parent 仅作一致性校验。
+- **Handoff 卡片展示权威**：`plugin:fusion/handoff` 记录的展示权威是 Lead Session 自身的持久事件日志，而非进程内缓存。每次合法投影同步（包括投影本体语义未变时）都按客户端同一 wire 谓词扫描日志、对比有序语义键（`schemaVersion`/`handoffId`/`kind`/`phase`/`batchId`/`userTaskId`/`summary`/`createdAt`，不含 `updatedAt`），仅追加日志中缺失的卡片；`prepared` 永不发布，其余相位按持久相位如实发布。展示与运行时严格分离：卡片读取/追加失败只在本地下一次合法同步重试，不发模型请求、不重放 effect、不产生任何业务副作用；追加在持久化后抛错的场景同样以日志为准去重。
 
 ### 10.3 与 Foundation 的差异
 

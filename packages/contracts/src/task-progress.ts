@@ -35,8 +35,14 @@ export interface TaskProgressOutput {
   readonly taskId: string
   /** Status after the write. */
   readonly status: string
-  /** Task content revision after the write. */
-  readonly revision: number
+  /**
+   * Task content revision after the write — the immutable result this exact
+   * operation produced. `null` on a replayed row written before the original
+   * revision was persisted; the replay never substitutes the current head.
+   */
+  readonly revision: number | null
+  /** Why the revision is unknown, when it is. */
+  readonly revisionSource?: 'historical-unprovable'
   /** Batch the task belongs to, when it belongs to one. */
   readonly batchId?: string
 }

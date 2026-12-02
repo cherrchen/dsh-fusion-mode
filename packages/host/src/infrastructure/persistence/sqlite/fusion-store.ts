@@ -418,6 +418,7 @@ function planTaskOf(row: Row): PlanTaskRecord {
     criteria: json<readonly CriterionRecord[]>(row, 'criteria_json'),
     status: text(row, 'status') as PlanTaskStatus,
     revision: integer(row, 'revision'),
+    contentRevision: row.content_revision === null || row.content_revision === undefined ? null : Number(row.content_revision),
     position: integer(row, 'position'),
     supersededBy: maybeText(row, 'superseded_by') as PlanTaskRecord['supersededBy'],
     updatedAt: text(row, 'updated_at'),
@@ -440,6 +441,7 @@ function taskProgressOf(row: Row): TaskProgressRecord {
     evidenceRefs: json<readonly string[]>(row, 'evidence_refs_json'),
     batchRevision: row.batch_revision === null || row.batch_revision === undefined ? null : Number(row.batch_revision),
     taskRevision: row.task_revision === null || row.task_revision === undefined ? null : Number(row.task_revision),
+    contentRevision: row.content_revision === null || row.content_revision === undefined ? null : Number(row.content_revision),
     payloadHash: text(row, 'payload_hash'),
     createdAt: text(row, 'created_at'),
   }
@@ -459,6 +461,9 @@ function acceptanceOf(row: Row): AcceptanceRecord {
     revision: integer(row, 'revision'),
     verdict: text(row, 'verdict') as AcceptanceRecord['verdict'],
     criteria: json<readonly AcceptanceRecord['criteria'][number][]>(row, 'criteria_json'),
+    taskContent: row.task_content_json === null || row.task_content_json === undefined
+      ? null
+      : json<NonNullable<AcceptanceRecord['taskContent']>>(row, 'task_content_json'),
     note: maybeText(row, 'note'),
     summary: maybeText(row, 'summary'),
     operationKey: maybeText(row, 'operation_key') as OperationKey | null,
@@ -610,6 +615,8 @@ function toolEvidenceOf(row: Row): ToolEvidenceRecord {
     batchId: maybeText(row, 'batch_id') as BatchRecord['batchId'] | null,
     activationId: maybeText(row, 'activation_id') as ActivationIntentRecord['activationId'] | null,
     originKnown: boolean(row, 'origin_known'),
+    causalVerified: row.causal_verified === null || row.causal_verified === undefined ? false : Number(row.causal_verified) !== 0,
+    observedPlanRevision: row.observed_plan_revision === null || row.observed_plan_revision === undefined ? null : Number(row.observed_plan_revision),
     createdAt: text(row, 'created_at'),
     updatedAt: text(row, 'updated_at'),
   }
@@ -1320,7 +1327,10 @@ export class FusionTransaction {
 
   /** Read the recorded progress transitions of one task, newest last. */
   taskProgressOf(planId: string, planTaskId: string): readonly TaskProgressRecord[] {
-    const rows = this.database.prepare('SELECT * FROM task_progress WHERE lead_session_id = ? AND plan_id = ? AND plan_task_id = ? ORDER BY created_at ASC, operation_key ASC').all(this.leadSessionId, planId, planTaskId) as Row[]
+    // Rowid alone is the true insertion order: the "latest" transition is a
+    // physical fact even when the wall clock runs backward, never an artifact
+    // of how timestamps or operation keys happen to sort.
+    const rows = this.database.prepare('SELECT * FROM task_progress WHERE lead_session_id = ? AND plan_id = ? AND plan_task_id = ? ORDER BY rowid ASC').all(this.leadSessionId, planId, planTaskId) as Row[]
     return rows.map(taskProgressOf)
   }
 
@@ -1558,18 +1568,23 @@ export class FusionTransaction {
   }
 
   /**
-   * Read the unsettled occurrence of one native call inside the transaction.
+   * Read the unsettled occurrence of one proven call event inside the transaction.
    *
-   * A late result must continue the attribution its call was recorded under,
-   * not the attribution the domain happens to have when the result arrives.
+   * A result may only settle the exact call occurrence the Session log proved:
+   * the lookup is scoped to the durable `call_event_seq` the causality proof
+   * produced, so a `NULL` call sequence or a different reused identity can
+   * never match. A late result continues the attribution its proven call was
+   * recorded under, never the attribution the domain happens to have when the
+   * result arrives.
    * @param nativeSessionId - Session that issued the call.
    * @param nativeCallId - native call identity.
-   * @returns the call occurrence, or undefined when none is pending.
+   * @param callEventSeq - proven Session sequence of the call event.
+   * @returns the unsettled call occurrence, or undefined when none exists.
    */
-  pendingEvidenceOf(nativeSessionId: string, nativeCallId: string): ToolEvidenceRecord | undefined {
+  pendingEvidenceAt(nativeSessionId: string, nativeCallId: string, callEventSeq: number): ToolEvidenceRecord | undefined {
     const row = this.database.prepare(
-      'SELECT * FROM tool_evidence WHERE lead_session_id = ? AND native_session_id = ? AND native_call_id = ? AND result_event_seq IS NULL ORDER BY occurrence_seq ASC LIMIT 1',
-    ).get(this.leadSessionId, nativeSessionId, nativeCallId) as Row | undefined
+      'SELECT * FROM tool_evidence WHERE lead_session_id = ? AND native_session_id = ? AND native_call_id = ? AND call_event_seq = ? AND result_event_seq IS NULL',
+    ).get(this.leadSessionId, nativeSessionId, nativeCallId, callEventSeq) as Row | undefined
     return row === undefined ? undefined : toolEvidenceOf(row)
   }
 
@@ -2076,6 +2091,7 @@ export class FusionTransaction {
       criteria_json: jsonText(record.criteria),
       status: record.status,
       revision: record.revision,
+      content_revision: numberOrNull(record.contentRevision),
       position: record.position,
       superseded_by: orNull(record.supersededBy),
       updated_at: record.updatedAt,
@@ -2092,6 +2108,7 @@ export class FusionTransaction {
       criteria_json: jsonText(record.criteria),
       status: record.status,
       revision: record.revision,
+      content_revision: numberOrNull(record.contentRevision),
       position: record.position,
       superseded_by: orNull(record.supersededBy),
       updated_at: record.updatedAt,
@@ -2117,6 +2134,7 @@ export class FusionTransaction {
       revision: record.revision,
       verdict: record.verdict,
       criteria_json: jsonText(record.criteria),
+      task_content_json: record.taskContent === undefined || record.taskContent === null ? null : jsonText(record.taskContent),
       note: orNull(record.note),
       summary: orNull(record.summary),
       operation_key: orNull(record.operationKey),
@@ -2142,6 +2160,7 @@ export class FusionTransaction {
       evidence_refs_json: jsonText(record.evidenceRefs),
       batch_revision: record.batchRevision,
       task_revision: record.taskRevision,
+      content_revision: numberOrNull(record.contentRevision),
       payload_hash: record.payloadHash,
       created_at: record.createdAt,
     })
@@ -2300,6 +2319,12 @@ export class FusionTransaction {
     return row === undefined ? undefined : recoveryCaseOf(row)
   }
 
+  /** List recovery cases in one durable state inside the transaction. */
+  recoveryCasesInState(state: RecoveryCaseRecord['state']): readonly RecoveryCaseRecord[] {
+    const rows = this.database.prepare('SELECT * FROM recovery_cases WHERE lead_session_id = ? AND state = ? ORDER BY created_at ASC, case_id ASC').all(this.leadSessionId, state) as Row[]
+    return rows.map(recoveryCaseOf)
+  }
+
   /** List the open recovery cases of one domain. */
   openRecoveryCases(): readonly RecoveryCaseRecord[] {
     const rows = this.database.prepare("SELECT * FROM recovery_cases WHERE lead_session_id = ? AND state IN ('open','awaiting-user') ORDER BY created_at ASC").all(this.leadSessionId) as Row[]
@@ -2385,8 +2410,8 @@ export class FusionTransaction {
         lead_session_id, evidence_id, native_session_id, native_call_id, root_call_id, parent_call_id, sub_call_id,
         call_event_seq, result_event_seq, occurrence_seq, tool_name, category, arguments_json, result_json, error_text,
         result_status, completeness, content_hash, bytes, source_role, user_task_id, batch_id, activation_id,
-        origin_known, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        origin_known, causal_verified, observed_plan_revision, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (lead_session_id, native_session_id, native_call_id, occurrence_seq) DO NOTHING`).run(
       record.leadSessionId,
       record.evidenceId,
@@ -2412,6 +2437,8 @@ export class FusionTransaction {
       orNull(record.batchId),
       orNull(record.activationId),
       record.originKnown ? 1 : 0,
+      record.causalVerified === true ? 1 : 0,
+      record.observedPlanRevision ?? null,
       record.createdAt,
       record.updatedAt,
     )
@@ -2431,8 +2458,8 @@ export class FusionTransaction {
         lead_session_id, evidence_id, native_session_id, native_call_id, root_call_id, parent_call_id, sub_call_id,
         call_event_seq, result_event_seq, occurrence_seq, tool_name, category, arguments_json, result_json, error_text,
         result_status, completeness, content_hash, bytes, source_role, user_task_id, batch_id, activation_id,
-        origin_known, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        origin_known, causal_verified, observed_plan_revision, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (lead_session_id, native_session_id, native_call_id, occurrence_seq) DO UPDATE SET
         result_event_seq = excluded.result_event_seq,
         result_json = excluded.result_json,
@@ -2441,6 +2468,7 @@ export class FusionTransaction {
         completeness = excluded.completeness,
         content_hash = excluded.content_hash,
         bytes = excluded.bytes,
+        causal_verified = excluded.causal_verified,
         updated_at = excluded.updated_at
       WHERE tool_evidence.result_event_seq IS NULL`).run(
       record.leadSessionId,
@@ -2467,6 +2495,8 @@ export class FusionTransaction {
       orNull(record.batchId),
       orNull(record.activationId),
       record.originKnown ? 1 : 0,
+      record.causalVerified === true ? 1 : 0,
+      record.observedPlanRevision ?? null,
       record.createdAt,
       record.updatedAt,
     )

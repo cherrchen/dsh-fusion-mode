@@ -189,8 +189,12 @@ describe('M6 Stop convergence (E1)', () => {
     expect(stopped.collaboration?.ownerSessionId).toBeNull()
     expect(stopped.batches.every(entry => entry.status === 'cancelled')).toBe(true)
     expect(stopped.bindings.filter(entry => entry.role === 'sidekick').every(entry => entry.lifecycle === 'ended')).toBe(true)
-    // The native end of the last activation settles the convergence honestly.
-    for (const _activation of outcome.liveActivations) world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
+    // The exact native end of each withdrawn activation is checkpointed, and
+    // only then does the cancellation settle.
+    for (const entry of outcome.liveActivations) {
+      expect(world.coordinator.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(lead), entry.activationId)).toBe(true)
+    }
+    world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
     expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('settled')
     // A repeated Stop is idempotent and never widens the latch.
     const again = world.coordinator.stop(brandAs<'NativeSessionId'>(lead), 'user stop', control)
@@ -223,6 +227,9 @@ describe('M6 Pause and Resume (E1)', () => {
     const sidekick = snapshot.bindings.find(entry => entry.role === 'sidekick')!
     expect(sidekick.lifecycle).toBe('retained')
     expect(sidekick.nativeSessionId === brandAs<'NativeSessionId'>(batch.sessionId)).toBe(true)
+    for (const entry of paused.liveActivations) {
+      expect(world.coordinator.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(lead), entry.activationId)).toBe(true)
+    }
     world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
     expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('settled')
 
@@ -281,6 +288,9 @@ describe('M6 steering (E1)', () => {
     // domain records the second correction when it converges again, so an idle
     // interruption does not fabricate another generation.
     if (second !== null) expect(second.ordinal).toBe(2)
+    for (const entry of steering!.liveActivations) {
+      expect(world.coordinator.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(lead), entry.activationId)).toBe(true)
+    }
     world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
     snapshot = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
     expect(snapshot.collaboration?.phase).toBe('lead-active')
@@ -504,6 +514,9 @@ describe('M6-PF11 real convergence and Resume eligibility (E1)', () => {
     expect(refused.reason).toMatch(/has not converged/i)
 
     // The real native end settles the withdrawal, and only then may Resume run.
+    for (const entry of paused.liveActivations) {
+      expect(world.coordinator.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(lead), entry.activationId)).toBe(true)
+    }
     world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
     expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('settled')
     const resumed = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'resume now', {
@@ -685,6 +698,9 @@ describe('M6 same-batch revision after steering (E1)', () => {
       text: 'also keep the public API stable',
     })
     expect(steering).not.toBeNull()
+    for (const entry of steering!.liveActivations) {
+      expect(world.coordinator.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(lead), entry.activationId)).toBe(true)
+    }
     world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
     const settled = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
     expect(settled.collaboration?.phase).toBe('lead-active')

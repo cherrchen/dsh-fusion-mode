@@ -31,6 +31,7 @@ import type {
   CollabGlobalAcceptInput,
   CollabGlobalAcceptOutput,
   CollabHandoffInput,
+  CollabLeadTaskAcceptInput,
   CommunicationRecord,
   ContextSection,
   ContinuationRecord,
@@ -519,6 +520,18 @@ export interface GlobalAcceptRequest {
   readonly actor: TrustedActor
   /** Validated tool arguments. */
   readonly input: CollabGlobalAcceptInput
+  /** Stable identity of the real native operation occurrence. */
+  readonly operationKey: OperationKey
+  /** Hash of the complete model-supplied payload. */
+  readonly payloadHash: string
+}
+
+/** Inputs of the Lead-only independent task acceptance command. */
+export interface LeadTaskAcceptRequest {
+  /** Trusted Lead actor. */
+  readonly actor: TrustedActor
+  /** Validated tool arguments. */
+  readonly input: CollabLeadTaskAcceptInput
   /** Stable identity of the real native operation occurrence. */
   readonly operationKey: OperationKey
   /** Hash of the complete model-supplied payload. */

@@ -371,4 +371,81 @@ describe('M5 two-batch workspace chain (E2)', () => {
       await harness.dispose()
     }
   })
+
+  it('runs a Lead-only plan to acceptance with real native evidence and zero Sidekick sessions', async () => {
+    const record: WorkRecord = { oracle: [], writes: [] }
+    // One Lead-owned task with an evidence-required criterion: the Lead plans,
+    // reports its own progress, does real work through the ordinary tools and
+    // proves every conclusion with the raw evidence that work produced.
+    const leadPlanAndWork = runCode([
+      "const plan = await tools.collab_plan_set({",
+      "  objective: 'deliver the clamp and slug modules',",
+      "  constraints: ['the independent oracle must pass'],",
+      "  criteria: [{ criterionId: 'C1', description: 'the repository passes the independent oracle', required: true, evidenceRequired: true }],",
+      "  tasks: [",
+      "    { taskId: 'T1', title: 'implement both modules', description: 'src/a.mjs and src/b.mjs', assignee: 'lead', dependsOn: [], criteria: [{ criterionId: 'LT1', description: 'the oracle passes for both modules', required: true, evidenceRequired: true }] },",
+      "  ],",
+      "  reason: 'initial plan',",
+      "})",
+      "await tools.collab_task_progress({ taskId: 'T1', status: 'running' })",
+      'await tools.fixture_write_file({ path: ' + JSON.stringify('repo/src/a.mjs') + ', content: ' + JSON.stringify(MODULE_A_OK) + ' })',
+      'await tools.fixture_write_file({ path: ' + JSON.stringify('repo/src/b.mjs') + ', content: ' + JSON.stringify(MODULE_B_FIXED) + ' })',
+      'await tools.fixture_run_oracle({})',
+      "return await tools.collab_task_progress({ taskId: 'T1', status: 'implemented' })",
+    ].join('\n'), 'lead-plan-work')
+
+    const leadAcceptAndDeliver = runCode([
+      "const found = await tools.collab_search_tool_calls({ toolName: 'fixture_run_oracle', sourceRole: 'lead' })",
+      'const passRef = found.hits[found.hits.length - 1].ref',
+      "const proof = await tools.collab_query_tool_calls({ refs: [passRef] })",
+      "if (!String(proof.records[0].resultJson).includes('ORACLE PASS')) throw new Error('the oracle did not pass before acceptance')",
+      "const taskAccept = await tools.collab_task_accept({ taskId: 'T1', planRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'LT1', result: 'pass', evidenceRefs: [passRef] }] })",
+      "if (taskAccept.status !== 'accepted') throw new Error('the Lead task was not accepted: ' + String(taskAccept.status))",
+      "await tools.collab_global_accept({ planRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'C1', result: 'pass', evidenceRefs: [passRef], explanation: 'the independent oracle passes' }], summary: 'delivered the modules' })",
+      "return await tools.collab_task_complete({ summary: 'delivered the Lead-only increment' })",
+    ].join('\n'), 'lead-accept-deliver')
+
+    const harness = await mountFusionHarness({
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+      script: [
+        leadPlanAndWork,
+        leadAcceptAndDeliver,
+        textResponse('delivered: the Lead-only increment passes the independent oracle'),
+      ],
+    })
+    try {
+      for (const definition of workspaceTools(harness.workspaceRoot, record)) harness.ctx.tools.register(definition)
+      prepareWorkspace(harness.workspaceRoot)
+
+      const lead = await harness.createLead('lead-m5-leadonly')
+      ask(lead, 'deliver the two modules yourself with a real verification')
+
+      await until(() => harness.service.snapshot('lead-m5-leadonly')?.userTasks[0]?.status === 'accepted', 'the whole task accepted')
+      const snapshot = harness.service.snapshot('lead-m5-leadonly')!
+      expect(record.oracle.map(run => run.passed)).toEqual([true])
+      expect(snapshot.plans[0]).toMatchObject({ revision: 1, status: 'accepted' })
+      expect(snapshot.planTasks.map(task => task.status)).toEqual(['accepted'])
+      // Exactly the independent task acceptance and the global conclusion —
+      // no batch ever existed and no Sidekick session was ever created.
+      expect(snapshot.acceptances.map(acceptance => acceptance.kind).sort()).toEqual(['global', 'task'])
+      expect(snapshot.batches).toEqual([])
+      expect(snapshot.activations).toEqual([])
+      expect(snapshot.bindings.filter(binding => binding.role === 'sidekick')).toEqual([])
+      expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-sidekick')).toEqual([])
+      // The raw proof is real Lead work of this exact user task, causally
+      // verified against the plan revision the call was observed under.
+      const userTaskId = String(snapshot.userTasks[0]!.userTaskId)
+      const leadWork = snapshot.toolEvidence.filter(row => row.toolName === 'fixture_run_oracle')
+      expect(leadWork.length).toBeGreaterThan(0)
+      for (const row of leadWork) {
+        expect(String(row.sourceRole)).toBe('lead')
+        expect(String(row.userTaskId)).toBe(userTaskId)
+        expect(row.causalVerified).toBe(true)
+        expect(row.observedPlanRevision).toBe(1)
+      }
+    } finally {
+      await harness.dispose()
+    }
+  })
 })

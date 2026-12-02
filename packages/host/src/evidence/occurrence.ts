@@ -728,6 +728,76 @@ function readPtcCallIdentity(data: unknown): PtcCallIdentity | null {
   return { record, rootCallId, parentCallId, subCallId, toolName }
 }
 
+/** The call identity one raw call event proves, before any normalization. */
+interface RawCallIdentity {
+  readonly nativeCallId: string
+  readonly rootCallId: string | null
+  readonly parentCallId: string | null
+  readonly subCallId: string | null
+  /** Tool name the event proves, or null when the payload does not carry one. */
+  readonly toolName: string | null
+}
+
+/**
+ * Read only the identity of one raw call event.
+ *
+ * The identity is read without normalizing the payload: a call whose arguments
+ * cannot be serialized is still a causality contender, because omitting it
+ * would let a different call look unique.
+ * @param event - durable call event (`tool/call` or `tool/ptc-dispatch-start`).
+ * @returns the proven identity, or null when the event proves none.
+ */
+function rawCallIdentity(event: { readonly type: string; readonly data: unknown }): RawCallIdentity | null {
+  if (event.type === 'tool/call') {
+    const payload = recordOf(event.data)
+    if (payload === null) return null
+    const callId = requiredText(payload, 'callId')
+    if (callId === null) return null
+    return { nativeCallId: callId, rootCallId: null, parentCallId: null, subCallId: null, toolName: requiredText(payload, 'name') }
+  }
+  if (event.type === 'tool/ptc-dispatch-start') {
+    const identity = readPtcCallIdentity(event.data)
+    if (identity === null) return null
+    return { nativeCallId: identity.subCallId, rootCallId: identity.rootCallId, parentCallId: identity.parentCallId, subCallId: identity.subCallId, toolName: identity.toolName }
+  }
+  return null
+}
+
+/**
+ * Prove the exact call a result event settles inside its native turn.
+ *
+ * A result is only attributed when the durable Session log shows exactly one
+ * matching call inside the turn that contains it: the walk scans backwards
+ * from the result event and stops at the enclosing `turn/start`, so an
+ * identity reused across turns never escapes its own turn. A result outside
+ * any open turn, one that matches zero calls, or one that matches several is
+ * unprovable and returns null; the caller must then record the result as its
+ * own unattributed occurrence rather than trusting a binding or a FIFO row.
+ * @param events - durable Session events in log order (`session.ownEvents()`).
+ * @param result - normalized result occurrence to pair.
+ * @returns the unique proven call event sequence, or null when unprovable.
+ */
+export function causalCallSequence(events: readonly EvidenceEventInput['event'][], result: EvidenceOccurrence): number | null {
+  if (result.resultEventSeq === null) return null
+  const candidates: number[] = []
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]
+    if (event === undefined || event.seq >= result.resultEventSeq) continue
+    // A turn boundary reached while walking back decides containment: the
+    // first `turn/start` opens the containing turn, while a `turn/end` (or the
+    // start of the log) means the result sits outside every turn.
+    if (event.type === 'turn/end') return null
+    if (event.type === 'turn/start') return candidates.length === 1 ? candidates[0] ?? null : null
+    const identity = rawCallIdentity(event)
+    if (identity === null) continue
+    if (identity.nativeCallId !== result.nativeCallId) continue
+    if (identity.rootCallId !== result.rootCallId || identity.parentCallId !== result.parentCallId || identity.subCallId !== result.subCallId) continue
+    if (result.toolName !== '' && identity.toolName !== result.toolName) continue
+    candidates.push(event.seq)
+  }
+  return null
+}
+
 /**
  * Whether one value is a valid Session event sequence.
  * @param seq - candidate sequence.

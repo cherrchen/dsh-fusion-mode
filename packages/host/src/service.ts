@@ -71,6 +71,8 @@ import {
   type CollabCommunicateOutput,
   type CollabHandoffInput,
   type CollabHandoffOutput,
+  type CollabLeadTaskAcceptInput,
+  type CollabLeadTaskAcceptOutput,
   type CollabTaskCompleteInput,
   type CollabTaskCompleteOutput,
   type CommunicationQueryInput,
@@ -93,6 +95,7 @@ import {
   type FusionRoleView,
   type FusionRoutingConfig,
   type HandoffId,
+  type HandoffRecord,
   type LeadSessionId,
   type ModelRoute,
   type NativeSessionId,
@@ -134,15 +137,15 @@ import type {
   ResumeDeliveryPlan,
   TrustedActor,
 } from './coordinator-types.ts'
-import { dispatchNativeEffect, KnownEffectFailure, type EffectPublication, type NativeReceipt } from './application/effect-executor.ts'
+import { dispatchNativeEffect, KnownEffectFailure, type DispatchOutcome, type EffectPublication, type NativeReceipt } from './application/effect-executor.ts'
 import { ActivationHandleRegistry } from './infrastructure/dsh/activation/handle-registry.ts'
 import { FusionDatabase, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
 import { FusionStore } from './infrastructure/persistence/sqlite/fusion-store.ts'
 import type { RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
 import { PtcEvidenceIndex, type PtcToolCallEvidence } from './evidence.ts'
-import { normalizeEvidenceEvent } from './evidence/index.ts'
+import { causalCallSequence, normalizeEvidenceEvent } from './evidence/index.ts'
 import { FusionModeError } from './errors.ts'
-import { FUSION_PROJECTION_RECORD, appendFusionHandoff, appendFusionProjection, registerFusionProjection } from './projection.ts'
+import { FUSION_HANDOFF_RECORD, FUSION_PROJECTION_RECORD, appendFusionHandoff, appendFusionProjection, registerFusionProjection } from './projection.ts'
 import { hashPayload } from './domain/identity.ts'
 import { fusionExecutionDenial } from './domain/admission.ts'
 import {
@@ -235,6 +238,12 @@ export interface PendingApproval {
   readonly operationFingerprint: string
   /** Bounded, redacted operation facts resolved from the native tool-call event. */
   readonly operationSummary: string
+  /**
+   * Whether `operationSummary` is a complete, unmodified view of the real
+   * operation. Only `true` may be approved; anything less permits denial or
+   * Stop only.
+   */
+  readonly operationComplete: boolean
   /** Opaque token binding the occurrence, operation and generation the user sees. */
   readonly observationToken: string
   /** UTC ISO creation time. */
@@ -444,6 +453,9 @@ const START_PROMPT = 'Execute the delegated batch now. Follow the delegated obje
 /** Base prompt a continuation-seeded first activation receives. */
 const START_PROMPT_CONTINUE = 'Execute the delegated batch now. Continuation material for this activation is in the system prompt as reference data; report the result through collab_handoff.'
 
+/** Bounded reason every quarantine refusal shares; it names no user content. */
+const SIDEKICK_QUARANTINE_REASON = 'the Sidekick Session contains untrusted user input or its initial native message cannot be verified'
+
 /**
  * The `ctx.dshFusionMode` service: the host-side owner of this plugin's
  * collaboration behavior.
@@ -545,6 +557,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Latest observable failure signature per domain, used as a block signature. */
   private readonly lastFailureSignature = new Map<string, string>()
 
+  /**
+   * Sidekick Sessions this process quarantined: direct user input poisoned
+   * their durable log, or their initial native message could not be verified
+   * against the confirmed start-activation receipt. Membership is process-local
+   * runtime fencing only — the durable retirement stays the business authority.
+   */
+  private readonly quarantinedSidekicks = new Set<string>()
   /** Sessions whose approval policy this process already restored (never rewritten). */
   private readonly policyRestored = new Set<string>()
   /** Domains whose approval channel could not be restored, with the reason. */
@@ -560,7 +579,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Last successfully published projection revision per domain. */
   private readonly lastProjectionRevision = new Map<string, number>()
   /** Last successfully published handoff record per handoff identity. */
-  private readonly publishedHandoffs = new Map<string, string>()
+  private readonly reconcilingHandoffs = new Set<string>()
   /** Host-folded statistics of the Sidekick scope outside the bounded history list. */
   private readonly statsAggregates = new Map<string, FusionStatsAggregate>()
   /** Signature of the Sidekick set each cached aggregate describes. */
@@ -837,6 +856,15 @@ export default class DshFusionModeService extends Service implements FusionModeR
     sourceAgent: Agent,
   ): Promise<CollabHandoffOutput> {
     const coordinator = this.requireCoordinator()
+    // A same-batch return or rework reopens the exact Sidekick Session the
+    // batch froze. When this process quarantined that Session, the reopen can
+    // never be legal — fence it before anything is prepared or staged.
+    if ((input.kind === 'return_to_batch' || input.kind === 'rework') && input.batchId !== undefined) {
+      const batch = coordinator.snapshot(actor.leadSessionId).batches.find(entry => String(entry.batchId) === String(input.batchId))
+      if (batch?.sidekickSessionId !== null && batch?.sidekickSessionId !== undefined && this.quarantinedSidekicks.has(String(batch.sidekickSessionId))) {
+        throw new FusionModeError('INVALID_STATE', SIDEKICK_QUARANTINE_REASON)
+      }
+    }
     const route = input.kind === 'delegate' ? coordinator.sidekickRouteFor(actor.leadSessionId) : {}
     const acceptance = await coordinator.prepareHandoff({ actor, input, context, route })
     if (input.kind === 'return_to_batch' || input.kind === 'rework') {
@@ -889,6 +917,18 @@ export default class DshFusionModeService extends Service implements FusionModeR
    */
   globalAccept(actor: TrustedActor, input: CollabGlobalAcceptInput, operationKey: OperationKey, payloadHash: string): CollabGlobalAcceptOutput {
     return this.requireCoordinator().globalAccept({ actor, input, operationKey, payloadHash })
+  }
+
+  /**
+   * Record an independent formal acceptance of one Lead-owned task.
+   * @param actor - trusted Lead actor.
+   * @param input - validated arguments.
+   * @param operationKey - stable identity of the native call occurrence.
+   * @param payloadHash - hash of the complete payload.
+   * @returns the recorded task conclusion.
+   */
+  acceptLeadTask(actor: TrustedActor, input: CollabLeadTaskAcceptInput, operationKey: OperationKey, payloadHash: string): CollabLeadTaskAcceptOutput {
+    return this.requireCoordinator().acceptLeadTask({ actor, input, operationKey, payloadHash })
   }
 
   /**
@@ -1090,19 +1130,26 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param control - trusted command identity.
    * @returns the durable outcome.
    */
-  resume(leadSessionId: string, reason: string, control?: ControlCommandRequest): { readonly resumed: boolean; readonly replayed: boolean; readonly stopped: boolean; readonly reason: string | null } {
+  resume(leadSessionId: string, reason: string, control?: ControlCommandRequest): { readonly resumed: boolean; readonly replayed: boolean; readonly stopped: boolean; readonly reason: string | null; readonly delivery?: Promise<DispatchOutcome> } {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return { resumed: false, replayed: false, stopped: false, reason: this.storage.reason ?? 'storage unavailable' }
+    // Runtime admission is consulted before the durable transaction: a revoked
+    // or tearing-down domain must not even write the Resume.
+    const runtimeDenial = this.resumeRuntimeDenial(leadSessionId)
+    if (runtimeDenial !== undefined) return { resumed: false, replayed: false, stopped: false, reason: runtimeDenial }
     const outcome = coordinator.resume(brandAs<'NativeSessionId'>(leadSessionId), reason, control)
+    let delivery: Promise<DispatchOutcome> | undefined
     if (outcome.resumed && !outcome.replayed) {
       // An explicit trusted Resume is a new controlling surface: a domain that
       // was conservatively withdrawn for an archive may deliver reports again.
       this.archiveWithdrawn.delete(leadSessionId)
       this.cancelDomainNativeWork(leadSessionId)
-      if (outcome.delivery !== undefined) void this.deliverResume(outcome.delivery)
+      // The wake-up is tracked, not fire-and-forget: a trusted caller awaits
+      // the receipt while a direct caller gets a promise that never rejects.
+      if (outcome.delivery !== undefined) delivery = this.deliverResume(outcome.delivery)
     }
     this.publishProjection(leadSessionId)
-    return { resumed: outcome.resumed, replayed: outcome.replayed, stopped: outcome.stopped, reason: outcome.reason }
+    return { resumed: outcome.resumed, replayed: outcome.replayed, stopped: outcome.stopped, reason: outcome.reason, ...delivery === undefined ? {} : { delivery } }
   }
 
   /**
@@ -1299,6 +1346,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (input.action === 'resume') {
       const outcome = this.resume(leadSessionId, reason, control('resume'))
       if (!outcome.resumed) return { ok: false, text: outcome.reason ?? 'the collaboration domain could not be resumed' }
+      // The durable Resume was admitted; success is only reported once the
+      // native wake-up has a proven receipt. An absent wake-up (idle domain)
+      // or an accepted delivery is a success; anything else is reported
+      // honestly without a duplicate wake.
+      const delivery = outcome.delivery === undefined ? undefined : await outcome.delivery
+      if (delivery !== undefined && delivery !== 'accepted') {
+        return { ok: false, text: delivery === 'uncertain' ? 'resume was recorded, but the native wake-up outcome is unknown' : 'resume was recorded, but its native wake-up was not sent' }
+      }
       return { ok: true, text: outcome.replayed ? 'the resume was already applied' : 'collaboration resumed' }
     }
     if (input.action === 'approve' || input.action === 'deny') {
@@ -1639,6 +1694,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
     decision: 'allow-once' | 'deny',
     control: ControlCommandRequest,
   ): ApprovalDecisionOutcome {
+    // A quarantined Sidekick can never be granted execution again; denial and
+    // the safe settlement paths stay available so the native request can close.
+    if (decision === 'allow-once' && this.quarantinedSidekicks.has(heldApproval.record.sessionId)) {
+      return { settle: false, replayed: false, state: 'pending', reason: SIDEKICK_QUARANTINE_REASON }
+    }
+    // An Allow authorizes only an operation the user could see in full. When the
+    // displayed facts were truncated, redacted or outside the proven operation
+    // schema, the only safe decisions are Deny and Stop.
+    if (decision === 'allow-once' && heldApproval.record.operationComplete !== true) {
+      return { settle: false, replayed: false, state: 'pending', reason: 'the complete operation is not available; only denial or Stop is permitted' }
+    }
     const outcome = coordinator.beginApprovalDecision({
       actor,
       approvalId: heldApproval.record.approvalId,
@@ -1686,6 +1752,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
         // A durable row without the in-process callback is audit-only: the
         // native request it belongs to cannot be settled by this Host.
         decidable: this.held.has(record.approvalId),
+        // Completeness lives on the live hold the user is actually looking at;
+        // a durable row without it fails closed for Allow.
+        operationComplete: this.held.get(record.approvalId)?.record.operationComplete === true,
         state: record.state,
         createdAt: record.createdAt,
       }))
@@ -1766,7 +1835,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Note that one activation ended natively, settling a pending control action. */
   private noteActivationSettled(leadSessionId: string, activationId: string): void {
     const pending = this.converging.get(leadSessionId)
-    if (pending !== undefined) {
+    if (pending !== undefined && pending.has(activationId)) {
+      // The activation this control action withdrew provably ended natively.
+      // Checkpoint that exact observation durably before dropping it: an
+      // uncertain activation only becomes `cancelled` on this trusted end, and
+      // a failed write must not be rewarded with a false convergence.
+      if (!this.coordinatorImpl?.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(leadSessionId), brandAs<'ActivationId'>(activationId))) return
       pending.delete(activationId)
       if (pending.size === 0) this.converging.delete(leadSessionId)
     }
@@ -1901,6 +1975,19 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param leadSessionId - domain to inspect.
    * @returns the refusal reason, or undefined when the domain is intact.
    */
+  /**
+   * The run-time refusal an early Resume must observe, or undefined.
+   *
+   * Resume consults only the teardown and revocation latches: the archive
+   * clearing exception stays in {@link runtimeRevocationDenial} because a
+   * deliberate Resume still clears a temporary archive withdrawal.
+   * @param leadSessionId - the domain being resumed.
+   * @returns the denial reason, or undefined when no runtime latch refuses.
+   */
+  private resumeRuntimeDenial(leadSessionId: string): string | undefined {
+    return this.teardownDenial() ?? (this.runtimeRevoked.has(leadSessionId) ? this.runtimeRevocationDenial(leadSessionId) : undefined)
+  }
+
   private runtimeRevocationDenial(leadSessionId: string | undefined): string | undefined {
     if (leadSessionId === undefined) return undefined
     if (this.tearingDown) return 'the Fusion plugin is unloading; execution authority was withdrawn'
@@ -2328,14 +2415,19 @@ export default class DshFusionModeService extends Service implements FusionModeR
         // once it produced a value; scheduling it here keeps every legitimate
         // trigger (a new Sidekick, an ended binding) covered.
         this.scheduleStatsFold(leadSessionId)
+        const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
+        if (leadAgent === undefined) return
+        // Handoff cards reconcile against the durable Session log on every
+        // legitimate sync — before the projection's own semantic early-return —
+        // so a card whose append failed or was lost is republished even when
+        // the structured projection itself did not change.
+        this.reconcileHandoffCards(leadSessionId, leadAgent.session, coordinator)
         // Semantic change suppression ignores the publication timestamp and
         // the publication revision. Two builds of the same business and
         // runtime state therefore never append a second record, no matter how
         // much wall-clock time passed.
         const serialized = JSON.stringify({ ...view, updatedAt: 'semantic', projectionRevision: 0 })
         if (this.lastProjection.get(leadSessionId) === serialized) return
-        const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
-        if (leadAgent === undefined) return
         const previous = this.lastProjectionRevision.get(leadSessionId)
           ?? this.durableProjectionRevision(leadAgent.session)
         const published: FusionProjectionView = {
@@ -2381,8 +2473,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * Publish one durable handoff occurrence into the Lead conversation.
    *
    * The card is driven by a real native Session record, not by a plain system
-   * message, and its identity is the durable handoff id. Re-publishing the same
-   * phase is suppressed; a later phase replaces the same card on the next
+   * message, and its identity is the durable handoff id. Publication resolves
+   * exactly that durable row and appends only the phase the Session log does
+   * not already show; a later phase replaces the same card on the next
    * fold/refresh.
    * @param leadSessionId - Lead Session that owns the conversation.
    * @param handoffId - durable handoff identity.
@@ -2392,12 +2485,30 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.coordinatorImpl
     const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
     if (coordinator === null || leadAgent === undefined) return
-    const handoff = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).handoffs
-      .find(entry => String(entry.handoffId) === handoffId)
-    if (handoff === undefined) return
-    const event: FusionHandoffEvent = {
+    let handoff: HandoffRecord | undefined
+    try {
+      handoff = coordinator.handoffOf(brandAs<'LeadSessionId'>(leadSessionId), handoffId)
+    } catch (error) {
+      this.note('fusion mode: could not read the durable handoff for its card: ' + String(error))
+      return
+    }
+    if (handoff === undefined || handoff.phase === 'prepared') return
+    this.appendMissingHandoffs(leadSessionId, leadAgent.session, [handoff])
+  }
+
+  /**
+   * Map one durable handoff row onto its bounded wire record.
+   *
+   * Every semantic field comes straight from the durable row so two Host
+   * processes can never disagree on what a card should say; `updatedAt` is a
+   * transient publication timestamp and takes no part in deduplication.
+   * @param handoff - the durable handoff row.
+   * @returns the wire record to append.
+   */
+  private handoffEventOf(handoff: HandoffRecord): FusionHandoffEvent {
+    return {
       schemaVersion: 1,
-      handoffId,
+      handoffId: String(handoff.handoffId),
       kind: handoff.kind,
       phase: handoff.phase,
       batchId: handoff.batchId === null ? null : String(handoff.batchId),
@@ -2406,14 +2517,105 @@ export default class DshFusionModeService extends Service implements FusionModeR
       createdAt: handoff.createdAt,
       updatedAt: new Date().toISOString(),
     }
-    const semantic = JSON.stringify({ ...event, updatedAt: 'semantic' })
-    if (this.publishedHandoffs.get(handoffId) === semantic) return
-    try {
-      appendFusionHandoff(leadAgent.session, event)
-      this.publishedHandoffs.set(handoffId, semantic)
-    } catch (error) {
-      this.note('fusion mode: could not publish a handoff event card: ' + String(error))
+  }
+
+  /**
+   * Semantic identity of one wire record.
+   *
+   * The publish timestamp is deliberately excluded: two records that agree on
+   * every durable field are the same card no matter when they were appended.
+   * @param value - the wire record.
+   * @returns its ordered semantic key.
+   */
+  private handoffSemanticOf(value: FusionHandoffEvent): string {
+    return JSON.stringify([value.schemaVersion, value.handoffId, value.kind, value.phase, value.batchId, value.userTaskId, value.summary, value.createdAt])
+  }
+
+  /**
+   * Read the semantic key of every valid handoff card already on the Session log.
+   *
+   * The durable log is the presentation authority — a memory cache can be lost
+   * on restart or believe a card exists that its append never committed. The
+   * scan mirrors the client wire predicate (schema v1 plus every expected field
+   * type) and the latest valid record per handoff identity wins.
+   * @param session - Lead Session whose own event log is scanned.
+   * @returns handoff id → latest published semantic key.
+   */
+  private publishedHandoffSemantics(session: { readonly ownEvents: () => readonly { readonly type: string; readonly data: unknown }[] }): Map<string, string> {
+    const semantics = new Map<string, string>()
+    for (const event of session.ownEvents()) {
+      if (event.type !== FUSION_HANDOFF_RECORD) continue
+      const value = event.data
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) continue
+      const record = value as Record<string, unknown>
+      if (record.schemaVersion !== 1) continue
+      if (typeof record.handoffId !== 'string' || record.handoffId.length === 0) continue
+      if (typeof record.kind !== 'string' || typeof record.phase !== 'string') continue
+      if (record.batchId !== null && typeof record.batchId !== 'string') continue
+      if (record.userTaskId !== null && typeof record.userTaskId !== 'string') continue
+      if (typeof record.summary !== 'string' || typeof record.createdAt !== 'string' || typeof record.updatedAt !== 'string') continue
+      semantics.set(record.handoffId, this.handoffSemanticOf(value as FusionHandoffEvent))
     }
+    return semantics
+  }
+
+  /**
+   * Append every durable handoff card the Session log does not already show.
+   *
+   * A `prepared` handoff is an unsettled intent and never reaches the wire;
+   * every other phase is published under its exact durable phase. A failed
+   * append leaves the durable log untouched so the next legitimate sync sees
+   * the card as missing again — this method never retries on its own. The
+   * per-session guard exists because a native append emits `session/event`
+   * synchronously and must not reenter the reconciliation.
+   * @param leadSessionId - Lead Session that owns the conversation.
+   * @param session - the resident Lead Session to append on.
+   * @param handoffs - durable handoff rows to reconcile.
+   */
+  private appendMissingHandoffs(leadSessionId: string, session: Parameters<typeof appendFusionHandoff>[0], handoffs: readonly HandoffRecord[]): void {
+    if (handoffs.length === 0 || this.reconcilingHandoffs.has(leadSessionId)) return
+    this.reconcilingHandoffs.add(leadSessionId)
+    try {
+      const observed = this.publishedHandoffSemantics(session)
+      for (const handoff of handoffs) {
+        if (handoff.phase === 'prepared') continue
+        const event = this.handoffEventOf(handoff)
+        const semantic = this.handoffSemanticOf(event)
+        if (observed.get(event.handoffId) === semantic) continue
+        try {
+          appendFusionHandoff(session, event)
+          observed.set(event.handoffId, semantic)
+        } catch (error) {
+          this.note('fusion mode: could not publish a handoff event card: ' + String(error))
+        }
+      }
+    } catch (error) {
+      this.note('fusion mode: could not read the published handoff cards: ' + String(error))
+    } finally {
+      this.reconcilingHandoffs.delete(leadSessionId)
+    }
+  }
+
+  /**
+   * Reconcile every durable handoff card against the Session log once.
+   *
+   * Runs on every legitimate projection sync — including one whose projection
+   * is unchanged or whose earlier card append failed — because the durable log,
+   * not a process cache, is the presentation authority. A read failure stays
+   * local to presentation and never touches business state.
+   * @param leadSessionId - Lead Session that owns the conversation.
+   * @param session - the resident Lead Session to append on.
+   * @param coordinator - the durable authority.
+   */
+  private reconcileHandoffCards(leadSessionId: string, session: Parameters<typeof appendFusionHandoff>[0], coordinator: FusionCoordinator): void {
+    let handoffs: readonly HandoffRecord[]
+    try {
+      handoffs = coordinator.handoffsOf(brandAs<'LeadSessionId'>(leadSessionId))
+    } catch (error) {
+      this.note('fusion mode: could not read the durable handoffs for their cards: ' + String(error))
+      return
+    }
+    this.appendMissingHandoffs(leadSessionId, session, handoffs)
   }
 
   /**
@@ -2448,12 +2650,15 @@ export default class DshFusionModeService extends Service implements FusionModeR
       const unusable = control.phase === 'uncertain' || control.phase === 'stopping' || control.phase === 'stopped'
       if (!unusable) {
         if (!control.pauseRequested) legalActions.push('pause')
-        // Resume starts a new generation, so it waits until the withdrawn one
-        // really converged; a cancellation still in flight is not resumable.
-        else if (control.convergence === 'settled') legalActions.push('resume')
+        // Resume is advertised only when both the runtime latches and the
+        // durable facts admit it: a revoked runtime or an unresolved native
+        // outcome stays refused even under a `settled` convergence flag.
+        else if (this.resumeRuntimeDenial(leadSessionId) === undefined && coordinator.resumeAdmissionOf(brandAs<'NativeSessionId'>(leadSessionId))) legalActions.push('resume')
       }
     }
-    if (control.approvals.some(approval => approval.decidable && approval.observationToken !== null)) legalActions.push('approve', 'deny')
+    const decidableApprovals = control.approvals.filter(approval => approval.decidable && approval.observationToken !== null)
+    if (decidableApprovals.some(approval => approval.operationComplete === true)) legalActions.push('approve')
+    if (decidableApprovals.length > 0) legalActions.push('deny')
     if (control.recovery !== null && !control.stopRequested) legalActions.push('recover')
     const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
     return {
@@ -2800,7 +3005,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private planSummaryOf(snapshot: DomainSnapshot): FusionPlanSummary | null {
     const plan = snapshot.plans.at(-1)
     if (plan === undefined) return null
-    const tasks = snapshot.planTasks
+    // The panel reads the qualified projection: an `accepted` row that can no
+    // longer prove its current content reads as pending, never as a finished
+    // task. The durable rows and the snapshot itself stay unchanged.
+    const qualified = this.coordinatorImpl?.qualifiedPlanTasks(brandAs<'LeadSessionId'>(String(plan.leadSessionId)), plan.planId) ?? snapshot.planTasks
+    const tasks = qualified
       .filter(task => task.planId === plan.planId)
       .slice()
       .sort((left, right) => left.position - right.position)
@@ -2927,7 +3136,15 @@ export default class DshFusionModeService extends Service implements FusionModeR
         if (pending !== undefined) {
           const snapshot = this.coordinatorImpl?.snapshot(brandAs<'LeadSessionId'>(lead))
           for (const activation of snapshot?.activations ?? []) {
-            if (String(activation.nativeSessionId) === sessionId) pending.delete(String(activation.activationId))
+            if (String(activation.nativeSessionId) !== sessionId) continue
+            const activationId = String(activation.activationId)
+            if (!pending.has(activationId)) continue
+            // A disposed Agent cannot produce another native effect: the exact
+            // end of each withdrawn activation it owned is observed here. The
+            // durable checkpoint lands before the identity leaves the
+            // convergence set — a failed write must not fake convergence.
+            if (this.coordinatorImpl?.recordWithdrawnActivationEnd(brandAs<'LeadSessionId'>(lead), activation.activationId) !== true) continue
+            pending.delete(activationId)
           }
           if (pending.size === 0) this.converging.delete(lead)
         }
@@ -2953,6 +3170,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       if (denial !== undefined) return { kind: 'deny', reason: denial }
       return next()
     })
+    // A quarantined Sidekick must never reach a model request again — not even
+    // through a native direct reopen path that restored its poisoned history
+    // without any Fusion effect. The pre-step rejection is the runtime fence
+    // the durable retirement cannot guarantee inside this process.
+    this.ctx.on('agent/pre-step', ({ agent }, next) => this.quarantinedSidekicks.has(String(agent.session.id)) ? Promise.resolve({ kind: 'reject' as const }) : next())
     const commands = this.ctx.get('commands')
     if (commands !== undefined) {
       this.ctx.effect(() => {
@@ -2965,6 +3187,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (this.approvalBridge === 'hold') {
       this.ctx.on('approval/request', (request, next) => {
         const sessionId = String(request.agent.session.id)
+        if (this.quarantinedSidekicks.has(sessionId)) {
+          this.note('fusion mode: refused an approval from a quarantined Sidekick Session')
+          return Promise.resolve('unavailable')
+        }
         const binding = this.coordinatorImpl?.bindingOf(sessionId)
         if (binding === undefined) {
           // A Session with the internal Sidekick preset but no durable binding
@@ -3020,9 +3246,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Handle one durable session event: turn boundaries, user input and PTC evidence. */
   private onSessionEvent(
     sessionId: string,
-    session: { readonly header: { readonly agentPreset?: string; readonly parentSession?: unknown } },
+    session: { readonly header: { readonly agentPreset?: string; readonly parentSession?: unknown }; readonly ownEvents: () => readonly OperationEventView[] },
     event: { readonly type: string; readonly seq: number; readonly data: unknown },
   ): void {
+    // Plugin presentation records are Host output, never business evidence: a
+    // handoff card or projection frame appended by this service must not
+    // reenter the turn, input or evidence pipelines.
+    if (event.type === FUSION_HANDOFF_RECORD || event.type === FUSION_PROJECTION_RECORD) return
     if (event.type === 'turn/start') {
       // The plugin subscribes to every native Session, but a Fusion-only derived
       // cache must only ever hold a Session this Host really recognized as a
@@ -3073,6 +3303,16 @@ export default class DshFusionModeService extends Service implements FusionModeR
           return
         }
         const actualText = userTextOf(event.data)
+        // The exact Session is quarantined in this process before any retirement
+        // bookkeeping: even when the durable write fails, the runtime fence
+        // (pre-step rejection, execution denial, approval refusal) still keeps
+        // the poisoned history away from every later model request.
+        this.quarantinedSidekicks.add(sessionId)
+        // Abort only the held approvals this exact Session asked for; a
+        // retirement failure must never widen into a domain-wide abort.
+        for (const approval of this.held.values()) {
+          if (approval.record.sessionId === sessionId) approval.abort()
+        }
         // Diagnostics keep controlled facts only: the source, the length and the
         // refusal classification. The message text itself stays in the native
         // conversation log and never reaches a plugin log or the error list.
@@ -3136,7 +3376,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.publishProjectionForSession(sessionId)
       return
     }
-    this.recordToolEvidenceEvent(sessionId, event)
+    this.recordToolEvidenceEvent(sessionId, session, event)
   }
 
   /**
@@ -3264,9 +3504,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * control call is kept out of the work index because its own records already
    * trace it.
    * @param sessionId - Session the event belongs to.
+   * @param session - the Session, used to read its own committed event log.
    * @param event - the durable event.
    */
-  private recordToolEvidenceEvent(sessionId: string, event: { readonly type: string; readonly seq: number; readonly data: unknown }): void {
+  private recordToolEvidenceEvent(
+    sessionId: string,
+    session: { readonly ownEvents: () => readonly OperationEventView[] },
+    event: { readonly type: string; readonly seq: number; readonly data: unknown },
+  ): void {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
     // Scope first: an ordinary (non-Fusion) Session's tool events must never
@@ -3285,6 +3530,18 @@ export default class DshFusionModeService extends Service implements FusionModeR
       FUSION_BUDGET.queryResponseBytes,
     )
     if (normalized === null || normalized.occurrence.category === 'control') return
+    // A result may only settle the exact call its containing turn proves. The
+    // durable Session log is read for that proof; a log that cannot be read
+    // yields null causality, which fails closed downstream — the result is
+    // still recorded, as its own unattributed occurrence.
+    let causalCallSeq: number | null = null
+    if (normalized.phase === 'result') {
+      try {
+        causalCallSeq = causalCallSequence(session.ownEvents(), normalized.occurrence)
+      } catch (error) {
+        this.note('fusion mode: could not read the containing turn for tool evidence: ' + String(error))
+      }
+    }
     if (normalized.phase === 'result') {
       if (normalized.occurrence.resultStatus === 'failure') {
         this.observeToolFailure(String(leadSessionId), sessionId, normalized.occurrence, event.seq)
@@ -3292,7 +3549,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         this.observeToolProgress(String(leadSessionId), sessionId, normalized.occurrence.toolName)
       }
     }
-    void coordinator.recordToolOccurrence({ leadSessionId, phase: normalized.phase, occurrence: normalized.occurrence }).catch((error: unknown) => {
+    void coordinator.recordToolOccurrence({ leadSessionId, phase: normalized.phase, occurrence: normalized.occurrence, causalCallSeq }).catch((error: unknown) => {
       this.note('fusion mode: could not index native tool evidence: ' + String(error))
     })
   }
@@ -3358,6 +3615,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
    */
   private executionDenial(agent: Agent): string | undefined {
     const sessionId = String(agent.session.id)
+    if (this.quarantinedSidekicks.has(sessionId)) return SIDEKICK_QUARANTINE_REASON
     const coordinator = this.coordinatorImpl
     const domainOfSession = coordinator?.evidenceLeadOf(sessionId)
     return fusionExecutionDenial({
@@ -3409,6 +3667,28 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.publishProjection(sessionId)
       return
     }
+    // A resumed Sidekick Session is restored from its persisted log before its
+    // Agent starts. Before claiming it, prove its own history against the
+    // durable start-activation receipt: exactly one user-sourced message, the
+    // reserved initial activation input. A mismatch means the log carries
+    // untrusted input no model may ever see; the Session is quarantined in this
+    // process and never claimed, and no other domain is cancelled for it.
+    if (source === 'resume') {
+      const cached = coordinator.bindingOf(sessionId)
+      if (cached !== undefined && cached.role === 'sidekick') {
+        let verified = false
+        try {
+          verified = this.verifiedSidekickHistory(agent, coordinator, cached.leadSessionId)
+        } catch (error) {
+          this.note('fusion mode: could not verify a resumed Sidekick history: ' + String(error))
+        }
+        if (!verified) {
+          this.quarantinedSidekicks.add(sessionId)
+          this.note('fusion mode: quarantined a resumed Sidekick Session: ' + SIDEKICK_QUARANTINE_REASON)
+          return
+        }
+      }
+    }
     const claim = coordinator.claimSidekickSession({
       sessionId: brandAs<'NativeSessionId'>(sessionId),
       sessionPreset: meta.agentPreset,
@@ -3424,6 +3704,48 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // this delegation just created; a resumed Session keeps whatever policy the
       // durable log already says, and is never rewritten.
       await this.restoreApprovalPolicy(agent, String(claim.binding.leadSessionId))
+    }
+  }
+
+  /**
+   * Prove one restored Sidekick history against its durable start receipt.
+   *
+   * The confirmed start-activation effect carries the exact id of the initial
+   * user message the subagent runtime committed for the reserved child Session.
+   * A genuine Sidekick history holds exactly one user-sourced message — that
+   * initial activation input — because every later Host instruction arrives
+   * with the Fusion decision source. Anything else (a direct user injection, a
+   * rewritten first message, a missing receipt) fails the proof.
+   * @param agent - the exact loaded Agent whose history is inspected.
+   * @param coordinator - durable coordinator.
+   * @param leadSessionId - domain the Session is bound to.
+   * @returns whether the own history matches the durable receipt exactly.
+   */
+  private verifiedSidekickHistory(agent: Agent, coordinator: FusionCoordinator, leadSessionId: LeadSessionId): boolean {
+    const session = agent.session
+    const initial = coordinator.sidekickInitialMessageId(leadSessionId, brandAs<'NativeSessionId'>(String(session.id)))
+    if (initial === undefined) return false
+    const userMessages = session.snapshotEvents(session.inheritedEventCount).filter(event => event.type === 'user/message' && userSourceKindOf(event.data) === 'user')
+    return userMessages.length === 1 && (userMessages[0]?.data as { readonly id?: string } | undefined)?.id === initial
+  }
+
+  /**
+   * Retire one quarantined Sidekick Session durably, best-effort.
+   *
+   * This runs only after the failed-effect checkpoint already landed, so the
+   * activation is never left `intended`; a retirement error is noted as a
+   * bounded controlled diagnostic while the process-local runtime fence
+   * (quarantine membership) stays in force regardless.
+   * @param coordinator - durable coordinator.
+   * @param leadSessionId - domain of the Session.
+   * @param sessionId - exact quarantined Session.
+   */
+  private async retireQuarantinedSidekick(coordinator: FusionCoordinator, leadSessionId: LeadSessionId, sessionId: string): Promise<void> {
+    if (!this.quarantinedSidekicks.has(sessionId)) return
+    try {
+      coordinator.refuseSidekickInput(leadSessionId, brandAs<'NativeSessionId'>(sessionId), SIDEKICK_QUARANTINE_REASON)
+    } catch (error) {
+      this.note('fusion mode: could not retire the quarantined Sidekick Session: ' + String(error))
     }
   }
 
@@ -3734,6 +4056,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       failed: async (reason) => {
         this.pendingStartPrompts.delete(String(plan.sessionId))
         await coordinator.activationStartFailed({ leadSessionId: plan.leadSessionId, activationId: plan.activationId, reason })
+        await this.retireQuarantinedSidekick(coordinator, plan.leadSessionId, String(plan.sessionId))
       },
       uncertain: async (reason) => {
         this.pendingStartPrompts.delete(String(plan.sessionId))
@@ -3783,7 +4106,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         })
         return { agents, message, route: plan.route }
       },
-      admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
+      admit: () => (this.quarantinedSidekicks.has(String(plan.sessionId)) ? SIDEKICK_QUARANTINE_REASON : undefined) ?? this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
       finalize: () => coordinator.markResumeSentSync(plan.activationId),
       invoke: async (_validated, prepared, publication: EffectPublication) => {
         publication.markPublished()
@@ -3810,6 +4133,24 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
           if (controller.signal.aborted) {
             throw new KnownEffectFailure('the collaboration stopped before the resumed instruction was delivered')
+          }
+          // The handle is loaded and nothing was delivered yet: the last safe
+          // moment to prove the restored history against the durable receipt.
+          // A Session this process quarantined — or one whose own history does
+          // not carry exactly the reserved initial message — is rejected before
+          // the final authorization, quarantined so the runtime fence refuses
+          // any later reopen, and never receives the resumed instruction.
+          let historyVerified = false
+          if (!this.quarantinedSidekicks.has(String(plan.sessionId))) {
+            try {
+              historyVerified = this.verifiedSidekickHistory(handle.agent, coordinator, plan.leadSessionId)
+            } catch {
+              historyVerified = false
+            }
+          }
+          if (!historyVerified) {
+            this.quarantinedSidekicks.add(String(plan.sessionId))
+            throw new KnownEffectFailure(SIDEKICK_QUARANTINE_REASON)
           }
           const confirmed = coordinator.confirmResumeDeliverySync(plan.activationId)
           if (!confirmed.allowed) {
@@ -3855,6 +4196,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       },
       failed: async (reason) => {
         await coordinator.activationStartFailed({ leadSessionId: plan.leadSessionId, activationId: plan.activationId, reason })
+        await this.retireQuarantinedSidekick(coordinator, plan.leadSessionId, String(plan.sessionId))
       },
       uncertain: async (reason) => {
         await this.freezeUncertain(plan.leadSessionId, () => coordinator.activationUncertain({
@@ -3897,9 +4239,6 @@ export default class DshFusionModeService extends Service implements FusionModeR
       await this.handles.releaseIfCurrent(sessionId, activationId)
       this.noteActivationSettled(String(binding.leadSessionId), activationId)
       this.publishProjection(String(binding.leadSessionId))
-      for (const handoff of coordinator.snapshot(binding.leadSessionId).handoffs.slice(-5)) {
-        this.publishHandoff(String(binding.leadSessionId), String(handoff.handoffId))
-      }
       if (outcome.kind === 'deliver-report' && !archiveWithdrawn) await this.deliverReport(outcome.plan)
     } catch (error) {
       this.note('fusion mode: could not settle a Sidekick activation: ' + String(error))
@@ -3931,9 +4270,6 @@ export default class DshFusionModeService extends Service implements FusionModeR
       await this.handles.releaseIfCurrent(sessionId, String(entry.activationId))
       this.noteActivationSettled(String(entry.leadSessionId), String(entry.activationId))
       this.publishProjection(String(entry.leadSessionId))
-      for (const handoff of coordinator.snapshot(entry.leadSessionId).handoffs.slice(-5)) {
-        this.publishHandoff(String(entry.leadSessionId), String(handoff.handoffId))
-      }
       if (outcome.kind === 'deliver-report' && !archiveWithdrawn) await this.deliverReport(outcome.plan)
     } catch (error) {
       this.note('fusion mode: could not settle a resumed Sidekick activation: ' + String(error))
@@ -3942,10 +4278,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
   }
 
-  /** Deliver one trusted Resume wake-up to the Lead with a durable receipt. */
-  private async deliverResume(plan: ResumeDeliveryPlan): Promise<void> {
+  /**
+   * Deliver one trusted Resume wake-up to the Lead with a durable receipt.
+   * @param plan - the committed wake-up to deliver.
+   * @returns the dispatch outcome; this seam never rejects.
+   */
+  private async deliverResume(plan: ResumeDeliveryPlan): Promise<DispatchOutcome> {
     const coordinator = this.coordinatorImpl
-    if (coordinator === null) return
+    if (coordinator === null) return 'failed'
     const controller = new AbortController()
     const registered = this.handles.register({
       leadSessionId: String(plan.leadSessionId),
@@ -3955,46 +4295,79 @@ export default class DshFusionModeService extends Service implements FusionModeR
       epoch: plan.expectedEpoch,
       controller,
     })
-    const outcome = await dispatchNativeEffect<DeliveryPrepared, ResumeDeliveryPlan>({
-      prepare: async (signal) => {
-        signal.throwIfAborted()
-        const lead = this.ctx.get('agents')?.get(sessionIdOf(String(plan.leadSessionId)))
-        if (lead === undefined) throw new Error('the Lead Agent is not resident in this Host process')
-        const { createUserMessage } = await import('@deepseek-ai/dsh-llm')
-        signal.throwIfAborted()
-        const message = createUserMessage({
-          content: [{ type: 'text', text: plan.text }],
-          source: { kind: 'fusion-decision', handoffId: String(plan.handoffId), batchId: plan.batchId === null ? null : String(plan.batchId) },
+    let outcome: DispatchOutcome = 'failed'
+    try {
+      outcome = await dispatchNativeEffect<DeliveryPrepared, ResumeDeliveryPlan>({
+        prepare: async (signal) => {
+          signal.throwIfAborted()
+          const lead = this.ctx.get('agents')?.get(sessionIdOf(String(plan.leadSessionId)))
+          if (lead === undefined) throw new Error('the Lead Agent is not resident in this Host process')
+          const { createUserMessage } = await import('@deepseek-ai/dsh-llm')
+          signal.throwIfAborted()
+          const message = createUserMessage({
+            content: [{ type: 'text', text: plan.text }],
+            source: { kind: 'fusion-decision', handoffId: String(plan.handoffId), batchId: plan.batchId === null ? null : String(plan.batchId) },
+          })
+          return { lead, message }
+        },
+        admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
+        finalize: () => coordinator.markResumeDeliverySentSync(plan.effectId),
+        invoke: (_validated, prepared, publication: EffectPublication) => {
+          publication.markPublished()
+          prepared.lead.followup(prepared.message)
+          return Promise.resolve({ id: 'lead-resume-followup:' + String(plan.effectId) })
+        },
+        accepted: async (receipt) => {
+          await coordinator.resumeDeliveryDelivered({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, receipt: receipt.id })
+          // A delivered Resume is a real control handoff back to the Lead. It gets
+          // the same deduplicated card publication every other delivered handoff
+          // uses; publishing a card is presentation only and never re-runs the
+          // trusted delivery.
+          this.publishHandoff(String(plan.leadSessionId), String(plan.handoffId))
+        },
+        failed: async (reason) => {
+          await coordinator.resumeDeliveryFailed({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, reason })
+        },
+        uncertain: async (reason) => {
+          await this.freezeUncertain(plan.leadSessionId, () => coordinator.reportDeliveryUncertain({
+            leadSessionId: plan.leadSessionId,
+            effectId: plan.effectId,
+            reason,
+          }))
+        },
+      }, controller)
+      // A refusal or a pre-publication abort never reached the send seam at
+      // all: the committed wake-up is recorded as a known failure so the
+      // durable state stays honest instead of waiting on a receipt forever.
+      if (outcome === 'refused' || outcome === 'cancelled') {
+        await coordinator.resumeDeliveryFailed({
+          leadSessionId: plan.leadSessionId,
+          effectId: plan.effectId,
+          reason: 'the resume wake-up was ' + outcome + ' before it could be sent',
         })
-        return { lead, message }
-      },
-      admit: () => this.teardownDenial() ?? this.runtimeRevocationDenial(String(plan.leadSessionId)),
-      finalize: () => coordinator.markResumeDeliverySentSync(plan.effectId),
-      invoke: (_validated, prepared, publication: EffectPublication) => {
-        publication.markPublished()
-        prepared.lead.followup(prepared.message)
-        return Promise.resolve({ id: 'lead-resume-followup:' + String(plan.effectId) })
-      },
-      accepted: async (receipt) => {
-        await coordinator.resumeDeliveryDelivered({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, receipt: receipt.id })
-        // A delivered Resume is a real control handoff back to the Lead. It gets
-        // the same deduplicated card publication every other delivered handoff
-        // uses; publishing a card is presentation only and never re-runs the
-        // trusted delivery.
-        this.publishHandoff(String(plan.leadSessionId), String(plan.handoffId))
-      },
-      failed: async (reason) => {
-        await coordinator.resumeDeliveryFailed({ leadSessionId: plan.leadSessionId, effectId: plan.effectId, reason })
-      },
-      uncertain: async (reason) => {
+      }
+    } catch (error) {
+      this.note('fusion mode: the resume wake-up raised unexpectedly: ' + String(error))
+      outcome = 'uncertain'
+      try {
         await this.freezeUncertain(plan.leadSessionId, () => coordinator.reportDeliveryUncertain({
           leadSessionId: plan.leadSessionId,
           effectId: plan.effectId,
-          reason,
+          reason: 'the resume wake-up raised before its outcome was recorded',
         }))
-      },
-    }, controller)
-    if (outcome !== 'accepted') await registered.release()
+      } catch (freezeError) {
+        this.note('fusion mode: could not record the uncertain resume wake-up outcome: ' + String(freezeError))
+      }
+    } finally {
+      if (outcome !== 'accepted') {
+        try {
+          await registered.release()
+        } catch (error) {
+          this.note('fusion mode: a resume delivery handle could not be released: ' + String(error))
+        }
+      }
+    }
+    return outcome
   }
 
   /** Deliver one settlement report to the Lead with a durable receipt. */
@@ -4132,6 +4505,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // different working directories.
       operation: operation.canonical,
       operationTarget: operation.summary,
+      operationComplete: operation.complete,
     })
     const record: ApprovalRequestMetadata = {
       leadSessionId: brandAs<'LeadSessionId'>(leadSessionId),
@@ -4219,6 +4593,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
           nativeApprovalId: callId ?? 'request',
           operationFingerprint,
           operationSummary: operation.summary,
+          operationComplete: operation.complete,
           observationToken,
           createdAt,
         },
@@ -4257,6 +4632,13 @@ export interface OperationFacts {
    * cannot be established yields no facts at all instead of a summary.
    */
   readonly facts: readonly OperationFact[]
+  /**
+   * Whether the rendered facts are a complete, unmodified view of the real
+   * operation. `false` means something was truncated, redacted, carried outside
+   * a known argument schema, or over the aggregate display bound — such a
+   * request may only ever be denied or stopped, never approved.
+   */
+  readonly complete: boolean
 }
 
 /** Native operation semantics of one tool: what the user is really authorizing. */
@@ -4304,9 +4686,9 @@ function boundedText(value: string, limit = 300): string {
 
 /** Replace obvious credentials in a free-form string. */
 function redactSecretText(value: string): string {
-  return boundedText(value
+  return value
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/giu, '$1[redacted]')
-    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[redacted]'))
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[redacted]')
 }
 
 /** Redact one operation value by key and shape. */
@@ -4371,23 +4753,39 @@ function resolveOperationWorkdir(modelWorkdir: unknown, sessionCwd: string | und
 }
 
 /** Append the sandbox permission scope of an escalating operation, when it has one. */
-function pushSandboxScope(facts: OperationFact[], value: Record<string, unknown>, subject: string): void {
+function pushSandboxScope(
+  facts: OperationFact[],
+  value: Record<string, unknown>,
+  subject: string,
+  display: (text: string, limit: number) => string,
+): void {
   const requested = value.sandbox_permissions
   if (typeof requested !== 'string' || requested.length === 0) return
-  facts.push({ label: 'Sandbox scope', value: 'requests ' + requested + ' for this ' + subject + ' (in addition to the standing policy)' })
+  facts.push({ label: 'Sandbox scope', value: 'requests ' + display(requested, 100) + ' for this ' + subject + ' (in addition to the standing policy)' })
 }
 
 /**
  * Render one fact value on a single line.
  *
  * The approval surface renders one fact per line, so a multi-line program or
- * command keeps its exact content with escaped newlines instead of being split
- * into facts that no longer belong to their label.
+ * command keeps its exact content with escaped line breaks and control
+ * characters instead of being split into facts that no longer belong to their
+ * label. The escaping is unambiguous: `\\` stays a literal backslash and every
+ * invisible character shows as its JSON escape, so a complete fact is still the
+ * exact value the user is authorizing.
  * @param value - bounded fact value.
- * @returns the same content with line breaks escaped.
+ * @returns the same content with line breaks and control characters escaped.
  */
 function oneLineFact(value: string): string {
-  return value.replaceAll('\n', '\\n')
+  return value
+    .replaceAll('\\', '\\\\')
+    // eslint-disable-next-line no-control-regex -- escaping invisible characters is the point of this renderer
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, character => {
+      const inner = JSON.stringify(character).slice(1, -1)
+      return inner === character
+        ? '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')
+        : inner
+    })
 }
 
 /**
@@ -4401,51 +4799,94 @@ function oneLineFact(value: string): string {
  * @param toolName - native tool name.
  * @param argumentsValue - parsed call arguments.
  * @param context - session directory facts and ask position.
- * @returns the ordered operation facts, or null when the real target is unprovable.
+ * @returns the ordered operation facts and whether they are a complete view of
+ *   the real operation, or null when the real target is unprovable.
  */
-function describeOperation(toolName: string, argumentsValue: unknown, context: OperationContext): OperationFact[] | null {
+function describeOperation(
+  toolName: string,
+  argumentsValue: unknown,
+  context: OperationContext,
+): { readonly facts: OperationFact[]; readonly complete: boolean } | null {
   if (!isPlainRecord(argumentsValue)) {
+    // A bash command or PTC program described by opaque arguments cannot be
+    // shown at all; a generic tool with renderable arguments may only be denied.
+    if (toolName === 'bash' || toolName === 'run_code') return null
     if (typeof argumentsValue === 'string' && argumentsValue.length > 0) {
-      return [{ label: 'Operation', value: boundedText(redactSecretText(argumentsValue), 700) }]
+      return { facts: [{ label: 'Operation', value: boundedText(redactSecretText(argumentsValue), 700) }], complete: false }
     }
     return null
   }
   const value = argumentsValue
+  let complete = true
+  // A rendered field that differs from the real value — truncated or redacted —
+  // means the user cannot see the full operation they would authorize.
+  const display = (text: string, limit: number): string => {
+    const rendered = boundedText(redactSecretText(text), limit)
+    if (rendered !== text) complete = false
+    return rendered
+  }
   const facts: OperationFact[] = []
   if (toolName === 'bash') {
+    const KNOWN_KEYS = new Set(['command', 'description', 'workdir', 'run_in_background', 'timeoutMs', 'sandbox_permissions', 'justification'])
+    if (Object.keys(value).some(key => !KNOWN_KEYS.has(key))) complete = false
     const command = value.command
     if (typeof command !== 'string' || command.trim().length === 0) return null
-    facts.push({ label: 'Command', value: boundedText(redactSecretText(command), 700) })
+    facts.push({ label: 'Command', value: display(command, 700) })
+    if (value.workdir !== undefined && typeof value.workdir !== 'string') complete = false
     const workdir = resolveOperationWorkdir(value.workdir, effectiveCwdOf(context))
     if (workdir === undefined) return null
-    facts.push({ label: 'Workdir', value: boundedText(redactSecretText(workdir), 300) })
+    facts.push({ label: 'Workdir', value: display(workdir, 300) })
+    if (value.run_in_background !== undefined && typeof value.run_in_background !== 'boolean') complete = false
     if (value.run_in_background === true) facts.push({ label: 'Execution', value: 'background job; the command outlives this turn' })
+    if (value.timeoutMs !== undefined && !(typeof value.timeoutMs === 'number' && Number.isFinite(value.timeoutMs))) complete = false
     if (typeof value.timeoutMs === 'number' && Number.isFinite(value.timeoutMs)) {
       facts.push({ label: 'Timeout', value: String(value.timeoutMs) + ' ms' })
     }
-    pushSandboxScope(facts, value, 'command')
-    return facts
+    if (value.sandbox_permissions !== undefined && !(typeof value.sandbox_permissions === 'string' && value.sandbox_permissions.length > 0)) complete = false
+    pushSandboxScope(facts, value, 'command', display)
+    return { facts, complete }
   }
   if (toolName === 'run_code') {
+    const KNOWN_KEYS = new Set(['code', 'description', 'timeoutMs', 'sandbox_permissions', 'justification'])
+    if (Object.keys(value).some(key => !KNOWN_KEYS.has(key))) complete = false
     const code = value.code
     if (typeof code !== 'string' || code.trim().length === 0) return null
+    facts.push({ label: 'Program', value: display(code, 900) })
     const description = value.description
-    facts.push({ label: 'Program', value: boundedText(code, 900) })
     if (typeof description === 'string' && description.trim().length > 0) {
-      facts.push({ label: 'Program label', value: boundedText(description.trim(), 200) })
+      // The program label is inert model text: it is bounded and redacted for
+      // the card, but it does not change what is authorized, so it does not
+      // decide permission completeness.
+      facts.push({ label: 'Program label', value: boundedText(redactSecretText(description.trim()), 200) })
     }
+    const workdir = resolveOperationWorkdir(undefined, effectiveCwdOf(context))
+    if (workdir === undefined) return null
+    facts.push({ label: 'Workdir', value: display(workdir, 300) })
+    if (value.timeoutMs !== undefined && !(typeof value.timeoutMs === 'number' && Number.isFinite(value.timeoutMs))) complete = false
     if (typeof value.timeoutMs === 'number' && Number.isFinite(value.timeoutMs)) {
       facts.push({ label: 'Timeout', value: String(value.timeoutMs) + ' ms' })
     }
-    pushSandboxScope(facts, value, 'program')
-    return facts
+    if (value.sandbox_permissions !== undefined && !(typeof value.sandbox_permissions === 'string' && value.sandbox_permissions.length > 0)) complete = false
+    pushSandboxScope(facts, value, 'program', display)
+    return { facts, complete }
   }
-  const redacted = redactOperation(value)
+  // A tool without a known execution schema is still shown redacted so the user
+  // can deny or stop it. It may only ever be allowed when the displayed
+  // Arguments are byte-equal to the real arguments minus the top-level
+  // `justification` the card already shows as the asker's reason.
+  const operationArguments = Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'justification'))
+  const safeArguments = JSON.stringify(operationArguments)
+  const redacted = redactOperation(operationArguments)
   const rendered = isPlainRecord(redacted) ? JSON.stringify(redacted) : String(redacted)
-  return [
-    { label: 'Tool', value: toolName },
-    { label: 'Arguments', value: boundedText(redacted === null ? '{}' : rendered, 700) },
-  ]
+  const displayed = display(rendered, 700)
+  if (displayed !== safeArguments) complete = false
+  return {
+    facts: [
+      { label: 'Tool', value: toolName },
+      { label: 'Arguments', value: displayed },
+    ],
+    complete,
+  }
 }
 
 /**
@@ -4498,13 +4939,16 @@ export function resolveOperationFacts(
   if (candidates.length !== 1) return null
   const parsed = parseOperationArguments(candidates[0])
   if (parsed === null) return null
-  const facts = describeOperation(toolName, parsed.value, { sessionCwd, events, askSeq: ask.seq })
-  if (facts === null || facts.length === 0) return null
-  const rendered = facts.map(fact => ({ label: fact.label, value: oneLineFact(fact.value) }))
+  const described = describeOperation(toolName, parsed.value, { sessionCwd, events, askSeq: ask.seq })
+  if (described === null || described.facts.length === 0) return null
+  const rendered = described.facts.map(fact => ({ label: fact.label, value: oneLineFact(fact.value) }))
+  const rawSummary = rendered.map(fact => fact.label + ': ' + fact.value).join('\n')
+  const fits = Buffer.byteLength(rawSummary, 'utf8') <= 2400
   return {
     canonical: parsed.canonical,
-    summary: rendered.map(fact => fact.label + ': ' + fact.value).join('\n').slice(0, 2400),
+    summary: fits ? rawSummary : 'Operation: display limit exceeded; approval unavailable',
     facts: rendered,
+    complete: described.complete && fits,
   }
 }
 

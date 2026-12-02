@@ -231,16 +231,20 @@ export function FusionStatusView({ sessionId, view, injected, t, offline, readin
             // A request whose real operation target could not be established is
             // never actionable: an approval that cannot show what it authorizes
             // is not informed consent.
-            const operationLines = approval.operationSummary.split('\n').map(line => line.trim()).filter(line => line !== '')
+            const operationLines = approval.operationSummary.split('\n').filter(line => line !== '')
             const operationKnown = operationLines.length > 0
-            const decidable = canDecide && approval.decidable && token !== null && operationKnown
+            const decidable = canDecide && approval.decidable && token !== null
+            // Allow authorizes only an operation the card could show in full;
+            // an incomplete or unknown operation permits denial or Stop only.
+            const allow = decidable && operationKnown && approval.operationComplete === true
             const decide = (action: 'approve' | 'deny'): void => {
-              if (token === null) return
+              if (token === null || !decidable || (action === 'approve' && !allow)) return
               submit('/fusion ' + action + ' ' + approval.approvalId + ' ' + token)
             }
             return (
               <div key={approval.approvalId} data-fusion-approval={approval.approvalId}
-                data-fusion-approval-token={token ?? ''} data-fusion-approval-decidable={String(decidable)} style={{
+                data-fusion-approval-token={token ?? ''} data-fusion-approval-decidable={String(decidable)}
+                data-fusion-approval-complete={String(approval.operationComplete === true)} style={{
                   display: 'grid', gap: 4, padding: 8,
                   border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 10,
                 }}>
@@ -260,9 +264,10 @@ export function FusionStatusView({ sessionId, view, injected, t, offline, readin
                   </span>
                 )}
                 {decidable ? null : <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('approvalNotDecidable')}</span>}
+                {!decidable || allow ? null : <span data-fusion-approval-incomplete="" style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('operationIncomplete')}</span>}
                 <div style={row}>
                   <Button size="sm" variant="primary" data-fusion-action="approve" data-fusion-approval-id={approval.approvalId}
-                    disabled={!decidable} onClick={() => { decide('approve') }}>{t('allowOnce')}</Button>
+                    disabled={!allow} onClick={() => { decide('approve') }}>{t('allowOnce')}</Button>
                   <Button size="sm" variant="outline" data-fusion-action="deny" data-fusion-approval-id={approval.approvalId}
                     disabled={!decidable} onClick={() => { decide('deny') }}>{t('deny')}</Button>
                 </div>

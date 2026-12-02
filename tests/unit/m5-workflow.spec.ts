@@ -227,6 +227,7 @@ function evidence(world: Mounted, lead: string, options: { sessionId: string; ba
     batchId: brandAs<'BatchId'>(options.batchId),
     activationId: null,
     originKnown: true,
+    causalVerified: true,
     createdAt: stamp,
     updatedAt: stamp,
   }
@@ -1057,6 +1058,7 @@ describe('PF-07 criterion-level re-verification (E1)', () => {
       batchId: brandAs<'BatchId'>(options.batchId),
       activationId: null,
       originKnown: true,
+      causalVerified: true,
       createdAt: options.createdAt,
       updatedAt: options.updatedAt ?? options.createdAt,
     }
@@ -1178,7 +1180,8 @@ describe('PF-07 criterion-level re-verification (E1)', () => {
     })).toThrow(/re-verification/i)
 
     // Evidence of another batch of the same user task is a fact the Lead may
-    // read, but sharing the user task does not make it work done for this batch.
+    // read, but sharing the user task does not make it work done for this batch:
+    // Sidekick evidence proves a batch only when it belongs to that exact batch.
     await pause()
     const foreignBatch = stampedEvidence(world, lead, { ...reviewed, seed: 'id-foreign-batch', batchId: 'batch-other', createdAt: now })
     expect(() => acceptBatch(world, lead, 'pf07-id-foreign', reviewed.batchId, {
@@ -1187,7 +1190,7 @@ describe('PF-07 criterion-level re-verification (E1)', () => {
         { criterionId: 'BA', result: 'pass', evidenceRefs: [foreignBatch] },
         { criterionId: 'BB', result: 'pass', evidenceRefs: [oldB] },
       ],
-    })).toThrow(/re-verification/i)
+    })).toThrow(/belongs to another user task or batch/)
 
     // The Lead's own work after the failure does answer the criterion.
     await pause()

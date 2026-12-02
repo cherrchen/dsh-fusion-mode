@@ -9,8 +9,10 @@
  * @module tests/native/cmrr-isolation
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { FusionHarness } from './support/fusion-harness.ts'
 import { ask, mountFusionHarness, until } from './support/fusion-harness.ts'
@@ -108,6 +110,95 @@ describe('CMRR ISO-02 — refusing direct Sidekick input retains no user text (E
       await new Promise(resolve => setTimeout(resolve, 100))
       expect(harness.adapter.requests.length).toBe(requestsBefore)
     } finally {
+      await harness.dispose()
+    }
+  })
+})
+
+/** A fixture tool whose body stays in flight until released and ignores cancellation. */
+function gatedProbeTool(): { readonly tool: ToolDefinition; readonly started: Promise<void>; release(): void } {
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const tool = defineTool({
+    name: 'fixture_gated_probe',
+    description: 'Stays in flight until the test releases it and ignores cancellation.',
+    parameters: {},
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute() {
+      started.resolve()
+      await release.promise
+      return 'released'
+    },
+  })
+  return { tool, started: started.promise, release: () => { release.resolve() } }
+}
+
+describe('CMRR R05 — a failed durable retirement still fences the poisoned Sidekick (E2)', () => {
+  it('keeps the exact Session out of every model request when refuseSidekickInput cannot write', async () => {
+    const gate = gatedProbeTool()
+    const harness = await mountFusionHarness({
+      script: [
+        toolCallResponse('call-delegate', 'run_code', {
+          code: "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'run the batch' })",
+          description: 'delegate',
+        }),
+        toolCallResponse('call-gated', 'run_code', { code: 'return await tools.fixture_gated_probe({})', description: 'gated program' }),
+        textResponse('ordinary reply'),
+        textResponse('second lead reply'),
+      ],
+      fixtureTools: [gate.tool],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+    })
+    const coordinator = harness.service.coordinator
+    if (coordinator === null) throw new Error('the production coordinator must be mounted')
+    const originalRefusal = coordinator.refuseSidekickInput.bind(coordinator)
+    let sidekickSessionId = ''
+    const spy = vi.spyOn(coordinator, 'refuseSidekickInput').mockImplementation((leadSessionId, sessionId, reason) => {
+      if (String(sessionId) === sidekickSessionId) throw new Error('injected: the durable retirement cannot be written')
+      return originalRefusal(leadSessionId, sessionId, reason)
+    })
+    try {
+      const lead = await harness.createLead('iso-lead-fence')
+      ask(lead, 'delegate the batch')
+      await gate.started
+      sidekickSessionId = String(harness.service.snapshot('iso-lead-fence')!.activations.at(-1)!.nativeSessionId)
+      const sidekick = harness.ctx.agents.get(sidekickSessionId as SessionId)
+      expect(sidekick).toBeDefined()
+      // The Sidekick's first (legitimate) request is in flight inside the gate;
+      // every later request of this Session would be driven by the poisoned log.
+      const requestsBefore = harness.adapter.requests.length
+
+      sidekick!.session.append('user/message', createUserMessage({ content: [{ type: 'text', text: CANARY }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+
+      await until(() => harness.service.diagnostics.some(line => line.includes('could not retire the Sidekick Session')), 'the retirement failure was noted')
+      // The retirement was attempted against the exact Session.
+      expect(spy).toHaveBeenCalled()
+      expect(spy.mock.calls.some(call => String(call[1]) === sidekickSessionId)).toBe(true)
+      // The durable retirement never landed: the binding still describes the
+      // pre-refusal state. The runtime fence, not the durable row, is what
+      // keeps the poisoned history away from the model inside this process.
+      expect(harness.service.snapshot('iso-lead-fence')!.bindings.find(binding => binding.role === 'sidekick')?.lifecycle).not.toBe('ended')
+      // No model request ever carried the refused text, and the refusal itself
+      // issued no request — the quarantined Session is rejected at pre-step.
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(harness.adapter.requests.length).toBe(requestsBefore)
+      expect(requestTexts(harness).some(text => text.includes('ISO-02-SENSITIVE-MARKER'))).toBe(false)
+
+      // An ordinary Session and a second Fusion Lead stay fully normal.
+      const ordinary = await harness.createOrdinary('iso-fence-ordinary')
+      ask(ordinary, 'ordinary conversation')
+      await until(() => ordinary.status === 'idle' && harness.adapter.requests.length === requestsBefore + 1, 'ordinary turn settled')
+      const second = await harness.createLead('iso-lead-normal')
+      ask(second, 'second lead conversation')
+      await until(() => second.status === 'idle' && harness.adapter.requests.length === requestsBefore + 2, 'second lead turn settled')
+      expect(requestTexts(harness).some(text => text.includes('ISO-02-SENSITIVE-MARKER'))).toBe(false)
+    } finally {
+      spy.mockRestore()
+      gate.release()
       await harness.dispose()
     }
   })

@@ -131,5 +131,7 @@ describe('PRE-02 approval operation facts (E1)', () => {
     expect(facts!.summary).not.toContain('sk-secret-value-should-not-leak')
     expect(facts!.summary).not.toContain('abcdefghijklmnop')
     expect(facts!.canonical).toContain('sk-secret-value-should-not-leak')
+    // A display that had to redact credentials is never an approvable operation.
+    expect(facts!.complete).toBe(false)
   })
 })

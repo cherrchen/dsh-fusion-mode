@@ -24,6 +24,7 @@ function bashTurn(options: {
   readonly workdir?: unknown
   readonly cwdChange?: string
   readonly callId?: string
+  readonly extra?: Record<string, unknown>
 }): { readonly events: OperationEventView[]; readonly ask: { callId: string; seq: number; nativeTurn: string | null } } {
   const events: OperationEventView[] = [event(1, 'turn/start', {})]
   let seq = 2
@@ -32,7 +33,7 @@ function bashTurn(options: {
     seq += 1
   }
   const callId = options.callId ?? 'call-bash'
-  const args: Record<string, unknown> = { command: options.command }
+  const args: Record<string, unknown> = { command: options.command, ...options.extra }
   if (options.workdir !== undefined) args.workdir = options.workdir
   events.push(event(seq, 'tool/call', { name: 'bash', callId, arguments: JSON.stringify(args) }))
   seq += 1
@@ -62,6 +63,9 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     expect(factMap(b!.summary).get('Workdir')).toBe('/tmp/workspace-b')
     // The user-visible facts differ even though the command text is identical.
     expect(a!.summary).not.toBe(b!.summary)
+    // Both are fully shown and may be approved.
+    expect(a!.complete).toBe(true)
+    expect(b!.complete).toBe(true)
   })
 
   it('resolves a relative workdir against the effective directory, not the header', () => {
@@ -69,12 +73,14 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
     expect(facts).not.toBeNull()
     expect(factMap(facts!.summary).get('Workdir')).toBe('/tmp/effective/sub/dir')
+    expect(facts!.complete).toBe(true)
   })
 
   it('honours an absolute workdir unchanged', () => {
     const turn = bashTurn({ command: 'touch marker.txt', workdir: '/var/tmp/absolute' })
     const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
     expect(factMap(facts!.summary).get('Workdir')).toBe('/var/tmp/absolute')
+    expect(facts!.complete).toBe(true)
   })
 
   it('fails closed when the session directory is unknown and the workdir is relative', () => {
@@ -111,8 +117,11 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     expect(map.get('Program')).toBe(code.replaceAll('\n', '\\n'))
     expect(map.get('Sandbox scope')).toMatch(/danger-full-access/)
     expect(map.get('Program label')).toBe('clean the build directory')
+    // A PTC program escalates in the Session's effective working directory.
+    expect(map.get('Workdir')).toBe('/tmp/workspace-a')
     // The model's own justification is not an operation fact.
     expect(facts!.summary).not.toContain('MODEL-JUSTIFICATION-MARKER')
+    expect(facts!.complete).toBe(true)
   })
 
   it('bounds an over-long command while keeping both ends verifiable', () => {
@@ -125,6 +134,8 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     expect(command.length).toBeLessThanOrEqual(700)
     expect(command).toContain('HEAD-MARKER-')
     expect(command).toContain('-TAIL-MARKER')
+    // A truncated display is never an approvable operation.
+    expect(facts!.complete).toBe(false)
   })
 
   it('keeps the model reason out of the operation facts for a generic tool', () => {
@@ -138,5 +149,63 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     expect(facts).not.toBeNull()
     expect(facts!.summary).not.toContain('MODEL-REASON')
     expect(factMap(facts!.summary).get('Tool')).toBe('fixture_escalation_probe')
+    // Justification-only arguments render byte-exact, so the request stays approvable.
+    expect(facts!.complete).toBe(true)
+  })
+
+  it('marks a truncated bash command deny-only while keeping both ends and a distinct fingerprint', () => {
+    const head = 'HEAD-MARKER-' + 'h'.repeat(400)
+    const tail = 't'.repeat(400) + '-TAIL-MARKER'
+    const first = bashTurn({ command: head + 'middle-A-' + 'm'.repeat(400) + tail })
+    const second = bashTurn({ command: head + 'middle-B-' + 'n'.repeat(400) + tail })
+    const a = resolveOperationFacts(first.events, first.ask, 'bash', '/tmp/workspace-a')
+    const b = resolveOperationFacts(second.events, second.ask, 'bash', '/tmp/workspace-a')
+    expect(a).not.toBeNull()
+    expect(b).not.toBeNull()
+    expect(a!.complete).toBe(false)
+    expect(b!.complete).toBe(false)
+    const commandA = factMap(a!.summary).get('Command')!
+    expect(commandA.length).toBeLessThanOrEqual(700)
+    expect(commandA).toContain('HEAD-MARKER-')
+    expect(commandA).toContain('-TAIL-MARKER')
+    // The hidden middle still distinguishes the real operations.
+    expect(a!.canonical).not.toBe(b!.canonical)
+  })
+
+  it('marks a truncated PTC program deny-only', () => {
+    const code = 'const head = 1\n' + 'x'.repeat(2000) + '\nreturn tail'
+    const callId = 'call-long-program'
+    const events: OperationEventView[] = [
+      event(1, 'turn/start', {}),
+      event(2, 'tool/call', { name: 'run_code', callId, arguments: JSON.stringify({ code, justification: 'why' }) }),
+      event(3, 'approval/asked', {}),
+    ]
+    const facts = resolveOperationFacts(events, { callId, seq: 3, nativeTurn: '1' }, 'run_code', '/tmp/workspace-a')
+    expect(facts).not.toBeNull()
+    expect(facts!.complete).toBe(false)
+    const program = factMap(facts!.summary).get('Program')!
+    expect(program.length).toBeLessThanOrEqual(900)
+    expect(program).toContain('const head = 1')
+    expect(program).toContain('return tail')
+  })
+
+  it('marks a command deny-only when a credential had to be redacted from it', () => {
+    const turn = bashTurn({ command: 'echo Bearer abcdefghijklmnop' })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/workspace-a')
+    expect(facts).not.toBeNull()
+    expect(facts!.complete).toBe(false)
+    expect(facts!.summary).not.toContain('abcdefghijklmnop')
+    expect(facts!.summary).toContain('[redacted]')
+  })
+
+  it('marks a bash request deny-only when an argument falls outside the known operation schema', () => {
+    const unknownKey = bashTurn({ command: 'touch marker.txt', extra: { audit_tag: 'x' } })
+    const facts = resolveOperationFacts(unknownKey.events, unknownKey.ask, 'bash', '/tmp/workspace-a')
+    expect(facts).not.toBeNull()
+    expect(facts!.complete).toBe(false)
+    const wrongType = bashTurn({ command: 'touch marker.txt', extra: { run_in_background: 'yes' } })
+    const wrong = resolveOperationFacts(wrongType.events, wrongType.ask, 'bash', '/tmp/workspace-a')
+    expect(wrong).not.toBeNull()
+    expect(wrong!.complete).toBe(false)
   })
 })

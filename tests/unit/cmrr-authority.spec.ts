@@ -381,3 +381,173 @@ describe('CMRR AUTH-01 — an already-persisted unknown effect survives startup 
     expect(resumed.resumed).toBe(false)
   })
 })
+
+describe('CMRR AUTH-02 — recovery cases carry durable authority over unresolved identities', () => {
+  it('keeps a withdrawn activation unresolved until the user acknowledges its exact identity', async () => {
+    const world = mount()
+    const lead = 'lead-auth02'
+    openTask(world, lead)
+    const batch = await delegate(world, lead, 'auth02')
+    // The start effect was confirmed; the only running native fact is the
+    // activation itself.
+    expect(effectStates(world, lead)).toEqual(['confirmed'])
+
+    const paused = world.coordinator.pause(brandAs<'NativeSessionId'>(lead), 'pause with a live activation', {
+      commandId: 'cmd-pause-auth02',
+      payloadHash: hashPayload({ action: 'pause' }),
+    })
+    expect(paused.persisted).toBe(true)
+    expect(paused.liveActivations.map(entry => String(entry.activationId))).toEqual([batch.activationId])
+    // The withdrawn activation is an unresolved native fact, not a settled one.
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).activations.map(activation => activation.state)).toEqual(['uncertain'])
+    expect(effectStates(world, lead)).toEqual(['confirmed'])
+
+    restart(world)
+    openStartupCases(world, world.coordinator.recover())
+    const frozen = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(frozen.collaboration?.phase).toBe('uncertain')
+    expect(frozen.collaboration?.pauseRequested).toBe(true)
+    expect(frozen.collaboration?.reasonCode).toBe('unknown-native-activation')
+    expect(frozen.recoveryCases).toHaveLength(1)
+    // The case names exactly the one unresolved identity.
+    const occurrence = JSON.parse(frozen.recoveryCases[0]!.summaryJson) as { occurrence: { effects: string[]; activations: string[] } }
+    expect(occurrence.occurrence.activations).toEqual([batch.activationId])
+    expect(occurrence.occurrence.effects).toEqual([])
+
+    // Resume is refused because the cancellation outcome is unresolved — not
+    // because the domain fails to be paused.
+    const refused = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'try to resume')
+    expect(refused.resumed).toBe(false)
+    expect(refused.reason).not.toMatch(/not paused/)
+
+    // A second startup re-observes the same identities and reuses the case.
+    restart(world)
+    openStartupCases(world, world.coordinator.recover())
+    const reobserved = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(reobserved.recoveryCases).toHaveLength(1)
+    expect(reobserved.recoveryCases[0]?.caseId).toBe(frozen.recoveryCases[0]?.caseId)
+
+    const confirmed = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: frozen.recoveryCases[0]!.caseId,
+      expectedStateVersion: reobserved.collaboration!.stateVersion,
+      note: 'inspected the workspace; accepting the unknown activation end',
+      command: { commandId: 'cmd-confirm-auth02', payloadHash: hashPayload({ recover: 'auth02' }) },
+    })
+    expect(confirmed.confirmed).toBe(true)
+
+    // After another restart the acknowledged activation stays honestly
+    // uncertain — the confirmation resolved the decision, not the native fact —
+    // and no open case re-litigates it.
+    restart(world)
+    openStartupCases(world, world.coordinator.recover())
+    const acked = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(acked.activations.map(activation => activation.state)).toEqual(['uncertain'])
+    expect(acked.recoveryCases.filter(entry => entry.state === 'open' || entry.state === 'awaiting-user')).toHaveLength(0)
+
+    // A later legal pause finds no new unknowns: the acknowledged activation is
+    // history, the cancellation settles, and Resume reopens the domain without
+    // creating another Sidekick.
+    const sidekicksBefore = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).bindings.filter(entry => entry.role === 'sidekick').length
+    const rePaused = world.coordinator.pause(brandAs<'NativeSessionId'>(lead), 'pause again', { commandId: 'cmd-pause-auth02-2', payloadHash: hashPayload({ action: 'pause', round: 2 }) })
+    expect(rePaused.persisted).toBe(true)
+    world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).collaboration?.convergence).toBe('settled')
+    const resumed = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'resume', { commandId: 'cmd-resume-auth02', payloadHash: hashPayload({ resume: 'auth02' }) })
+    expect(resumed.resumed).toBe(true)
+    expect(world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).bindings.filter(entry => entry.role === 'sidekick')).toHaveLength(sidekicksBefore)
+  })
+
+  it('treats a new unknown effect after an acknowledgement as a new occurrence the confirmed case cannot consume', async () => {
+    const world = mount()
+    const lead = 'lead-auth02-fault'
+    openTask(world, lead)
+    const batch = await delegate(world, lead, 'auth02f')
+    await leaveSentDelivery(world, lead, batch.sessionId, batch.activationId, 'auth02f')
+    world.coordinator.pause(brandAs<'NativeSessionId'>(lead), 'pause', { commandId: 'cmd-pause-fault', payloadHash: hashPayload({ action: 'pause' }) })
+    restart(world)
+    openStartupCases(world, world.coordinator.recover())
+    const frozen = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    const firstCase = frozen.recoveryCases[0]!.caseId
+    const confirmed = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: firstCase,
+      expectedStateVersion: frozen.collaboration!.stateVersion,
+      note: 'accept the first unknown outcome',
+      command: { commandId: 'cmd-confirm-fault-1', payloadHash: hashPayload({ recover: firstCase }) },
+    })
+    expect(confirmed.confirmed).toBe(true)
+
+    // A genuinely new fault is a new occurrence with its own identities: the
+    // already-acknowledged effect is never re-litigated inside it.
+    insertUnknownEffect(world, lead, 'auth02f-new')
+    restart(world)
+    openStartupCases(world, world.coordinator.recover())
+    const second = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    const openCases = second.recoveryCases.filter(entry => entry.state === 'open' || entry.state === 'awaiting-user')
+    expect(openCases).toHaveLength(1)
+    const secondCase = openCases[0]!.caseId
+    expect(secondCase).not.toBe(firstCase)
+    const occurrence = JSON.parse(openCases[0]!.summaryJson) as { occurrence: { effects: string[]; activations: string[] } }
+    expect(occurrence.occurrence.effects).toEqual(['effect-auth02f-new'])
+    expect(occurrence.occurrence.activations).toEqual([])
+
+    // Re-confirming the already-judged occurrence is late and cannot consume
+    // the new unknown identity.
+    const late = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: firstCase,
+      expectedStateVersion: second.collaboration!.stateVersion,
+      note: 'try to reuse the first confirmation on the new fault',
+      command: { commandId: 'cmd-confirm-fault-2', payloadHash: hashPayload({ recover: 'again' }) },
+    })
+    expect(late.confirmed).toBe(false)
+    expect(late.replayed).toBe(true)
+    expect(world.store.listEffects(brandAs<'LeadSessionId'>(lead)).find(effect => String(effect.effectId) === 'effect-auth02f-new')?.state).toBe('uncertain')
+
+    // Only a confirmation of the new case acknowledges the new identity.
+    const secondConfirmed = world.coordinator.confirmRecovery({
+      actor: leadActor(world, lead),
+      caseId: secondCase,
+      expectedStateVersion: second.collaboration!.stateVersion,
+      note: 'accept the second unknown outcome',
+      command: { commandId: 'cmd-confirm-fault-3', payloadHash: hashPayload({ recover: secondCase }) },
+    })
+    expect(secondConfirmed.confirmed).toBe(true)
+    expect(world.store.listEffects(brandAs<'LeadSessionId'>(lead)).find(effect => String(effect.effectId) === 'effect-auth02f-new')?.state).toBe('acknowledged')
+  })
+
+  it('records a committed wake-up that never reached the send seam as a known failure, not a pending send', async () => {
+    const world = mount()
+    const lead = 'lead-auth02-wake'
+    openTask(world, lead)
+    expect(world.coordinator.pause(brandAs<'NativeSessionId'>(lead), 'pause', { commandId: 'cmd-pause-wake', payloadHash: hashPayload({ pause: 'wake' }) }).persisted).toBe(true)
+    world.coordinator.markConverged(brandAs<'NativeSessionId'>(lead))
+    const command = { commandId: 'cmd-resume-wake', payloadHash: hashPayload({ resume: 'wake' }) }
+    const resumed = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'resume', command)
+    expect(resumed.resumed).toBe(true)
+    const plan = resumed.delivery
+    if (plan === undefined) throw new Error('expected a committed wake-up plan')
+    // The send seam never ran: the effect is still `intended`.
+    const intended = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead)).effects.find(effect => String(effect.effectId) === String(plan.effectId))
+    expect(intended?.state).toBe('intended')
+
+    // A prepublication abort is a known failure: the effect fails and the
+    // committed handoff is cancelled, never replayed by a later read.
+    await world.coordinator.resumeDeliveryFailed({
+      leadSessionId: brandAs<'LeadSessionId'>(lead),
+      effectId: plan.effectId,
+      reason: 'the wake-up was cancelled before publication',
+    })
+    const settled = world.coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+    expect(settled.effects.find(effect => String(effect.effectId) === String(plan.effectId))?.state).toBe('failed')
+    expect(settled.handoffs.find(handoff => String(handoff.handoffId) === String(plan.handoffId))?.phase).toBe('cancelled')
+
+    // Replaying the same trusted Resume command reports the failed wake-up
+    // honestly instead of claiming the domain was resumed.
+    const replay = world.coordinator.resume(brandAs<'NativeSessionId'>(lead), 'resume again', command)
+    expect(replay.replayed).toBe(true)
+    expect(replay.resumed).toBe(false)
+    expect(replay.reason).toMatch(/wake-up.*never delivered/)
+  })
+})

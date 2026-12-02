@@ -145,6 +145,9 @@ export const COLLAB_BATCH_DEFINE_TOOL = 'collab_batch_define'
 /** Report legal task progress (both roles; a Sidekick only for its own batch). */
 export const COLLAB_TASK_PROGRESS_TOOL = 'collab_task_progress'
 
+/** Program-only binding recording an independent Lead acceptance of one Lead-owned task. */
+export const COLLAB_TASK_ACCEPT_TOOL = 'collab_task_accept'
+
 /** Record the formal whole-task acceptance conclusion (Lead only). */
 export const COLLAB_GLOBAL_ACCEPT_TOOL = 'collab_global_accept'
 
@@ -164,6 +167,7 @@ export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_PLAN_SET_TOOL,
   COLLAB_BATCH_DEFINE_TOOL,
   COLLAB_TASK_PROGRESS_TOOL,
+  COLLAB_TASK_ACCEPT_TOOL,
   COLLAB_GLOBAL_ACCEPT_TOOL,
 ] as const
 

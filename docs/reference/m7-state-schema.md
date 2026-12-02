@@ -1,9 +1,9 @@
-# M7 协作状态、SQLite v11 与 Projection Wire v2 扩展
+# M7 协作状态、SQLite v12 与 Projection Wire v2 扩展
 
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-STATE-SCHEMA |
-| 状态 | M7 Implementation（M7-B～G）实现参考；M7-IRF（2026-12-01）把部署默认改为原生插件配置、把 Session 配置固定为冻结快照；M7 Final Closeout（2026-12-01）只细化既有字段的运行时行为，Schema 仍 v10、wire 仍 v2。M7 Foundation 的 v7～v9 与 wire v2 历史见 [Foundation 验证报告 §12](./m7-foundation-verification-report.md) |
+| 状态 | 当前 Schema 为 **v12**（CMRR CC 内容代际与证据因果证明，见 §6.6）；M7 Implementation（M7-B～G）实现参考；M7-IRF（2026-12-01）把部署默认改为原生插件配置、把 Session 配置固定为冻结快照；M7 Final Closeout（2026-12-01）只细化既有字段的运行时行为，当时 Schema 仍 v10、wire 仍 v2。M7 Foundation 的 v7～v9 与 wire v2 历史见 [Foundation 验证报告 §12](./m7-foundation-verification-report.md) |
 | 适用版本 | 插件 `v0.0.0`（未发版）；DSH 精确 `0.2.2-rc.5` |
 | 依据 | [M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md) |
 | 权威 | SQLite 仍是 Fusion 业务状态唯一权威；原生 Session Projection 是唯一读通道；`/fusion` 是唯一可信会话命令通道；部署默认的唯一权威是插件原生配置（原生 settings 文档，经 `plugins.bundle.config` 编辑） |
@@ -12,7 +12,7 @@
 
 ## 1. SQLite Schema v11
 
-`FUSION_SCHEMA_VERSION = 11`。CMRR（2026-12-01）的 v11 是在 v10 之上的单调追加迁移，只新增
+本节记录 v11 引入时的状态（历史）：当时 `FUSION_SCHEMA_VERSION = 11`。CMRR（2026-12-01）的 v11 是在 v10 之上的单调追加迁移，只新增
 一列：`task_progress.task_revision INTEGER`（可空）。它记录一次 progress 操作自己产生的任务
 内容版本，使旧操作的幂等重放能返回**原始**结果而不是读取当前任务头。历史行为 NULL，表示其原始
 结果无法证明；重放这类行时保守回落到当前头，绝不臆造版本。除该列外，v1～v10 已提交表结构不变。
@@ -146,3 +146,20 @@ plan task 做结构化验收。`acceptances` 表结构不变；任务验收行 `
 （`label: value`，bash 含真实 workdir、`run_code` 含 program 与 sandbox scope）；字段名、
 类型与向后兼容规则不变。旧记录仍是单行字符串，客户端按行渲染即可。历史 Token 折叠改读真实
 扁平 wire 由共享 `normalizeTokenUsage` 完成，属于读取规范化，不改变 wire。
+
+### 6.6 Schema v12：内容代际与证据因果证明（CMRR CC）
+
+CMRR CC 把 Schema 从 v11 提升到 **v12**，仍是单调追加迁移，不改写任何既有行。
+设计权威见 [cmrr-cc-plan-acceptance.md](../architecture/cmrr-cc-plan-acceptance.md)。
+
+| 列 | 含义 |
+|---|---|
+| `plan_tasks.content_revision` | 任务内容的语义代际：语义编辑（含 A→B→A 回退）总是产生新代际；无关修订保持不变。历史行保持 NULL |
+| `task_progress.content_revision` | 该次 status transition 所证明的内容代际；只有匹配当前代际的最新 progress 才证明实施 |
+| `acceptances.task_content_json` | v12 起 pass 验收持久化被判定的任务内容快照（exact generation），供验收资格重判；历史行 NULL |
+| `tool_evidence.causal_verified` | 该证据是否有持久化因果证明（call 期归属 + turn 证明配对）。`NOT NULL DEFAULT 0`；迁移绝不把旧行猜测为可信，`origin_known = 1` 本身不是因果证明 |
+| `tool_evidence.observed_plan_revision` | call 发生时同步捕获的 owning Plan 版本；upsert 冲突只更新 `causal_verified`，不改写首次观察版本。历史行 NULL |
+
+验收资格的唯一权威是 `taskAcceptanceQualifies`：`accepted` 行只有在证据 `originKnown && causalVerified`、
+exact generation、exact batch/Lead 归属与依赖递归全部成立时才冻结内容；不再成立的历史验收保持可审计，
+但投影子图读回 `pending`，且不再阻止诚实的语义修订。

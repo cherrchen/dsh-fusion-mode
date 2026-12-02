@@ -220,6 +220,12 @@ export interface ApprovalView {
    * holds.
    */
   readonly decidable: boolean
+  /**
+   * Whether the displayed operation facts are a complete, unmodified view of
+   * the real operation. `true` is required for Allow; a missing value (a
+   * historical record) fails closed and permits only Deny or Stop.
+   */
+  readonly operationComplete?: boolean
   /** Durable state. */
   readonly state: ApprovalMetadataState
   /** UTC ISO creation time. */
