@@ -11,7 +11,7 @@
  */
 
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -104,6 +104,7 @@ function makeFakeBrowser(options: any = {}) {
   fake.setProcess(pid, {
     alive: true,
     startTime,
+    argv: ['fake-process', '--user-data-dir=' + profileDir],
     commandLine: 'fake-process --user-data-dir=' + profileDir,
   })
   fake.setGroup(pid, options.groupPids ?? [pid])
@@ -139,7 +140,7 @@ function makeFakeBrowser(options: any = {}) {
     signalSink: sink,
   })
   writeFileSync(leasePath, JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: 3,
     state: 'ready',
     runId,
     label: 'fake-browser',
@@ -154,8 +155,8 @@ function makeFakeBrowser(options: any = {}) {
     profileDir,
     browserWsPath: null,
     chromeCommand: 'fake-process',
-    mainProcess: { pid, startTime, token: profileDir },
-    processes: [{ pid, startTime, token: profileDir, origin: 'child' }],
+    mainProcess: { pid, startTime, token: profileDir, origin: 'child', proof: null },
+    processes: [{ pid, startTime, token: profileDir, origin: 'child', proof: null }],
     knownPids: [pid],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -182,13 +183,19 @@ describe('process instance identity', () => {
 
   it('S02 a creation-time change between TERM and KILL suppresses the KILL', () => {
     const fake = createFakeInspector()
-    fake.setProcess(900, { alive: true, startTime: 'S1', commandLine: 'owned --user-data-dir=/tmp/marker' })
+    fake.setProcess(900, {
+      alive: true,
+      startTime: 'S1',
+      argv: ['owned', '--user-data-dir=/tmp/marker'],
+      commandLine: 'owned --user-data-dir=/tmp/marker',
+    })
     fake.setGroup(900, [900])
     const sink = createFakeSignalSink()
     const ownership = new ProcessOwnership({ inspector: fake.inspector, signalSink: sink, pgid: 900, token: '/tmp/marker' })
     ownership.adoptMain({ pid: 900, startTime: 'S1', token: '/tmp/marker' })
     const term = ownership.escalate('SIGTERM')
-    expect(term.groupSignalled).toBe(true)
+    expect(term.groupSignalled).toBe(false)
+    expect(term.signalledPids).toEqual([900])
     expect(sink.signals.filter(entry => entry.signal === 'SIGTERM').length).toBe(1)
     fake.setProcess(900, { alive: true, startTime: 'S2', commandLine: 'foreign' })
     const kill = ownership.escalate('SIGKILL')
@@ -198,7 +205,12 @@ describe('process instance identity', () => {
 
   it('S03 an unverified member that appears after the leader exited is not adopted and not signalled', () => {
     const fake = createFakeInspector()
-    fake.setProcess(900, { alive: true, startTime: 'S1', commandLine: 'owned --user-data-dir=/tmp/marker' })
+    fake.setProcess(900, {
+      alive: true,
+      startTime: 'S1',
+      argv: ['owned', '--user-data-dir=/tmp/marker'],
+      commandLine: 'owned --user-data-dir=/tmp/marker',
+    })
     fake.setGroup(900, [900])
     const sink = createFakeSignalSink()
     const ownership = new ProcessOwnership({ inspector: fake.inspector, signalSink: sink, pgid: 900, token: '/tmp/marker' })
@@ -217,7 +229,12 @@ describe('process instance identity', () => {
 
   it('S04 an unknown group member is reported and never signalled while the owned member is signalled individually', () => {
     const fake = createFakeInspector()
-    fake.setProcess(900, { alive: true, startTime: 'S1', commandLine: 'owned --user-data-dir=/tmp/marker' })
+    fake.setProcess(900, {
+      alive: true,
+      startTime: 'S1',
+      argv: ['owned', '--user-data-dir=/tmp/marker'],
+      commandLine: 'owned --user-data-dir=/tmp/marker',
+    })
     fake.setProcess(888, { alive: true, startTime: 'S2', commandLine: 'foreign process' })
     fake.setGroup(900, [900, 888])
     const sink = createFakeSignalSink()
@@ -228,6 +245,89 @@ describe('process instance identity', () => {
     expect(sink.signals).toEqual([{ target: 'pid', id: 900, signal: 'SIGTERM', isGroup: false }])
     expect(decision.unknownPids).toContain(888)
     expect(decision.warnings.join(' ')).toContain('never signalled')
+  })
+
+  it('S24 only the exact-profile root is signalled when a group mixes lookalike and unreadable members', () => {
+    const profile = "/fixture/run 1's"
+    const fake = createFakeInspector()
+    fake.setProcess(4100, {
+      alive: true,
+      startTime: 'S0',
+      parentPid: 1,
+      argv: ['fake-process', '--user-data-dir=' + profile],
+      commandLine: 'fake-process --user-data-dir=' + profile,
+    })
+    // Decoys a flattened command line could not separate from the owned run:
+    // near-prefix paths, a --user-data-dir string inside another argument,
+    // and one member whose argv cannot be read at all.
+    fake.setProcess(4101, { alive: true, startTime: 'S1', parentPid: 1, argv: ['helper', '--user-data-dir=' + profile + '0'] })
+    fake.setProcess(4102, { alive: true, startTime: 'S2', parentPid: 1, argv: ['helper', '--user-data-dir=' + profile + '-other'] })
+    fake.setProcess(4103, { alive: true, startTime: 'S3', parentPid: 1, argv: ['helper', '--label=--user-data-dir=' + profile] })
+    fake.setProcess(4104, { alive: true, startTime: 'S4', parentPid: 1, argv: null })
+    fake.setGroup(4100, [4100, 4101, 4102, 4103, 4104])
+    const sink = createFakeSignalSink()
+    const ownership = new ProcessOwnership({ inspector: fake.inspector, signalSink: sink, pgid: 4100, token: profile })
+    ownership.observeChild(4100)
+    const term = ownership.escalate('SIGTERM')
+    expect(term.groupSignalled).toBe(false)
+    expect(term.signalledPids).toEqual([4100])
+    expect(sink.signals).toEqual([{ target: 'pid', id: 4100, signal: 'SIGTERM', isGroup: false }])
+    expect(term.unknownPids).toEqual(expect.arrayContaining([4101, 4102, 4103, 4104]))
+    expect(ownership.records.map(record => record.pid)).toEqual([4100])
+  })
+
+  it('S25 a lineage-proven helper is kept and signalled after the root exits, but a replacement is never targeted', () => {
+    const profile = '/fixture/run 2'
+    const fake = createFakeInspector()
+    fake.setProcess(4200, {
+      alive: true,
+      startTime: 'S0',
+      parentPid: 1,
+      argv: ['fake-process', '--user-data-dir=' + profile],
+      commandLine: 'fake-process --user-data-dir=' + profile,
+    })
+    fake.setProcess(4201, { alive: true, startTime: 'S1', parentPid: 4200, argv: ['helper', '--type=utility'] })
+    fake.setGroup(4200, [4200, 4201])
+    const sink = createFakeSignalSink()
+    const ownership = new ProcessOwnership({ inspector: fake.inspector, signalSink: sink, pgid: 4200, token: profile })
+    ownership.observeChild(4200)
+    // The explicit live capture while the verified root still runs records
+    // the helper's lineage; it carries no --user-data-dir at all.
+    const captured = ownership.snapshotVerified()
+    expect(captured.map(record => record.pid)).toContain(4201)
+    const lineage = ownership.records.find(record => record.pid === 4201)
+    expect(lineage?.proof).toBe('lineage')
+    // The root dies; the recorded helper stays signallable.
+    fake.markExited(4200)
+    fake.setGroup(4200, [4201])
+    const kill = ownership.escalate('SIGKILL')
+    expect(kill.groupSignalled).toBe(false)
+    expect(kill.signalledPids).toEqual([4201])
+    // A replacement process instance under the same pid is never targeted.
+    fake.setProcess(4201, { alive: true, startTime: 'S9', parentPid: 4200, argv: ['helper', '--type=utility'] })
+    const again = ownership.escalate('SIGKILL')
+    expect(again.signalledPids).toEqual([])
+    expect(again.unverifiedPids).toContain(4201)
+    // A replacement sharing the one-second start time but carrying a different
+    // strong instance id is still a different instance — never targeted.
+    fake.setProcess(4201, { alive: true, startTime: 'S1', parentPid: 4200, argv: ['helper', '--type=utility'], instanceId: 'fake:other-instance' })
+    const third = ownership.escalate('SIGKILL')
+    expect(third.signalledPids).toEqual([])
+    expect(third.unverifiedPids).toContain(4201)
+    // And a descendant whose strong id becomes unobservable refuses too.
+    fake.setProcess(4201, { alive: true, startTime: 'S1', parentPid: 4200, argv: ['helper', '--type=utility'], instanceId: null })
+    expect(ownership.verify(4201).status).not.toBe('VERIFIED')
+  })
+
+  it('S32 the real inspector exposes a non-null strong instance id for this process', () => {
+    if (process.platform !== 'darwin' && process.platform !== 'linux') return
+    const inspector = createSystemProcessInspector()
+    const identity = inspector.readIdentity(process.pid)
+    expect(identity.available).toBe(true)
+    expect(identity.alive).toBe(true)
+    expect(identity.instanceId).not.toBeNull()
+    expect(typeof identity.instanceId).toBe('string')
+    expect(identity.parentPid).toBe(process.ppid)
   })
 
   it('S05 an unreadable process identity sends zero signals', () => {
@@ -538,7 +638,12 @@ describe('cleanup outcome and preserved ownership material', () => {
     const fixtureB = makeLeaseFixture(roots, { runId: 'run-b', pid: 2000, ownerPid: 999999, startTime: 'SB' })
     const fake = createFakeInspector()
     for (const fixture of [fixtureA, fixtureB]) {
-      fake.setProcess(fixture.pid, { alive: true, startTime: fixture.startTime, commandLine: 'owned --user-data-dir=' + fixture.profileDir })
+      fake.setProcess(fixture.pid, {
+        alive: true,
+        startTime: fixture.startTime,
+        argv: ['owned', '--user-data-dir=' + fixture.profileDir],
+        commandLine: 'owned --user-data-dir=' + fixture.profileDir,
+      })
       fake.setGroup(fixture.pid, [fixture.pid])
     }
     const sink = createFakeSignalSink({
@@ -562,6 +667,269 @@ describe('cleanup outcome and preserved ownership material', () => {
     expect(sink.signals.every(entry => entry.id !== 1000)).toBe(true)
     expect(existsSync(fixtureB.profileDir)).toBe(false)
     expect(existsSync(fixtureB.leasePath)).toBe(false)
+  })
+
+  it('S26 an unrecognized listener on the recorded port retains all material and receives no signal', async () => {
+    const roots = makeRoots()
+    const fixture = makeLeaseFixture(roots, { runId: 'run-unknown-listener', pid: 5100, ownerPid: 999999, startTime: 'S0' })
+    const fake = createFakeInspector()
+    // The recorded main is gone and the recorded group is empty, but a process
+    // nobody recorded — carrying only a --profile= lookalike — holds the port.
+    fake.setGroup(5100, [])
+    fake.setProcess(5101, { alive: true, startTime: 'S9', parentPid: 1, argv: ['other', '--profile=' + fixture.profileDir] })
+    fake.setListener(4242, [5101])
+    const sink = createFakeSignalSink()
+    const summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(sink.signals).toEqual([])
+    expect(summary.unverified.length).toBeGreaterThan(0)
+    expect(summary.unverified[0].outcome).toBe(CleanupOutcome.UNVERIFIABLE)
+    expect(existsSync(fixture.leasePath)).toBe(true)
+    expect(existsSync(fixture.profileDir)).toBe(true)
+    const lease = readJsonFile(fixture.leasePath)
+    expect(lease.state).toBe('unverifiable')
+    expect(lease.cleanup.unverifiedPids).toContain(5101)
+  })
+
+  it('S27 a recorded escaped instance is signalled outside its group and the lease is removed only after process and port are gone', async () => {
+    const roots = makeRoots()
+    const fixture = makeLeaseFixture(roots, { runId: 'run-escaped', pid: 5200, ownerPid: 999999, startTime: 'S0' })
+    // A schema 3 lease carrying a lineage-proven descendant that escaped the
+    // recorded process group while staying alive.
+    const lease = JSON.parse(readFileSync(fixture.leasePath, 'utf8'))
+    lease.schemaVersion = 3
+    lease.processes = [
+      { pid: 5200, startTime: 'S0', token: fixture.profileDir, instanceId: 'inst-5200', origin: 'child', proof: null },
+      { pid: 5201, startTime: 'S1', token: fixture.profileDir, instanceId: 'inst-5201', origin: 'descendant', proof: 'lineage' },
+    ]
+    writeFileSync(fixture.leasePath, JSON.stringify(lease))
+    const fake = createFakeInspector()
+    fake.setGroup(5200, [])
+    fake.setProcess(5201, { alive: true, startTime: 'S1', parentPid: 5200, argv: ['helper'], instanceId: 'inst-5201' })
+    fake.setListener(4242, [5201])
+    const sink = createFakeSignalSink({
+      onSignal: (id: number, signal: string) => {
+        if (id === 5201 && signal === 'SIGKILL') fake.markExited(5201)
+      },
+    })
+    let summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    // Both rounds of the escalation land on the recorded instance even though
+    // the recorded process group is empty.
+    expect(sink.signals).toEqual([
+      { target: 'pid', id: 5201, signal: 'SIGTERM', isGroup: false },
+      { target: 'pid', id: 5201, signal: 'SIGKILL', isGroup: false },
+    ])
+    // The process is gone but the port still lists it: not clean, lease kept.
+    expect(summary.unverified.length).toBe(1)
+    expect(summary.unverified[0].outcome).toBe(CleanupOutcome.UNVERIFIABLE)
+    expect(existsSync(fixture.leasePath)).toBe(true)
+    expect(existsSync(fixture.profileDir)).toBe(true)
+    fake.setListener(4242, [])
+    summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(summary.reaped.length).toBe(1)
+    expect(summary.reaped[0].outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+    expect(existsSync(fixture.leasePath)).toBe(false)
+    expect(existsSync(fixture.profileDir)).toBe(false)
+  })
+
+  it('S28 an unavailable listener enumeration stays unverifiable with zero signals', async () => {
+    const roots = makeRoots()
+    const fixture = makeLeaseFixture(roots, { runId: 'run-listener-down', pid: 5300, ownerPid: 999999, startTime: 'S0' })
+    const fake = createFakeInspector()
+    fake.setGroup(5300, [])
+    fake.failListener('lsof is not permitted in this sandbox')
+    const sink = createFakeSignalSink()
+    const summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(sink.signals).toEqual([])
+    expect(summary.unverified.length).toBeGreaterThan(0)
+    expect(summary.unverified[0].outcome).toBe(CleanupOutcome.UNVERIFIABLE)
+    expect(existsSync(fixture.leasePath)).toBe(true)
+    expect(existsSync(fixture.profileDir)).toBe(true)
+  })
+
+  it('S33 group and listener empty but the main instance unproven is never VERIFIED_CLEAN', async () => {
+    const roots = makeRoots()
+    const fixture = makeLeaseFixture(roots, { runId: 'run-main-unproven', pid: 6200, ownerPid: 999999, startTime: 'S0' })
+    // The recorded main is still alive and escaped its group, but no strong
+    // instance id is observable: nothing proves this process is the recorded
+    // browser, and nothing proves it is gone either. An empty group and a
+    // released port must never add up to VERIFIED_CLEAN here.
+    const fake = createFakeInspector()
+    fake.setProcess(6200, {
+      alive: true,
+      startTime: 'S0',
+      instanceId: null,
+      argv: ['fake-process', '--user-data-dir=' + fixture.profileDir],
+      commandLine: 'fake-process --user-data-dir=' + fixture.profileDir,
+    })
+    fake.setGroup(6200, [])
+    const sink = createFakeSignalSink()
+    const summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+      termTimeoutMs: 120,
+      killTimeoutMs: 120,
+    })
+    expect(summary.ok).toBe(false)
+    const entry = summary.unverified.find((result: any) => result.runId === 'run-main-unproven') as any
+    expect(entry).toBeDefined()
+    // Never a positive cleanup: the unproven instance keeps the lease and the
+    // profile as the ownership evidence a later re-verified reap needs.
+    expect(entry.outcome).not.toBe(CleanupOutcome.VERIFIED_CLEAN)
+    expect(entry.outcome === CleanupOutcome.UNVERIFIABLE || entry.outcome === CleanupOutcome.RESIDUAL).toBe(true)
+    // The unproven process was never signalled and every proof material survives.
+    expect(sink.signals.filter((signal: any) => signal.id === 6200)).toEqual([])
+    expect(existsSync(fixture.leasePath)).toBe(true)
+    expect(existsSync(fixture.profileDir)).toBe(true)
+  })
+
+  it('S29 mismatched observations keep a lease unverified and untouched', async () => {
+    const roots = makeRoots()
+    // The recorded pid now names a different instance: proof fails, no signal.
+    const replaced = makeLeaseFixture(roots, { runId: 'run-replaced', pid: 5400, ownerPid: 999999, startTime: 'S0' })
+    // DevToolsActivePort disagrees with the lease port: proof fails.
+    const mismatched = makeLeaseFixture(roots, { runId: 'run-mismatched', pid: 5401, ownerPid: 999999, startTime: 'S1' })
+    writeFileSync(join(mismatched.profileDir, 'DevToolsActivePort'), '9999\n/devtools/browser/elsewhere\n')
+    const fake = createFakeInspector()
+    fake.setProcess(5400, { alive: true, startTime: 'S9', parentPid: 1, argv: ['foreign', '--user-data-dir=' + replaced.profileDir] })
+    fake.setGroup(5400, [5400])
+    fake.setGroup(5401, [])
+    const sink = createFakeSignalSink()
+    const summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(sink.signals).toEqual([])
+    expect(summary.unverified.length).toBe(2)
+    const reasons = summary.unverified.map((entry: any) => String(entry.reason)).join(' ')
+    expect(reasons).toContain('different process instance')
+    expect(reasons).toContain('DevToolsActivePort')
+    expect(existsSync(replaced.leasePath)).toBe(true)
+    expect(existsSync(mismatched.leasePath)).toBe(true)
+    expect(fake.inspector.isAlive(5400)).toBe(true)
+  })
+
+  it('S30 a census-only legacy descendant outside its group is never signalled and keeps the lease unverified', async () => {
+    const roots = makeRoots()
+    const fixture = makeLeaseFixture(roots, { runId: 'run-legacy-escaped', pid: 6100, ownerPid: 999999, startTime: 'S0' })
+    // A schema 2 lease: descendant records are census material — reported
+    // while they live, never signal-authorized, and their survival outside the
+    // recorded group keeps the whole closure unverified instead of vanishing.
+    const lease = JSON.parse(readFileSync(fixture.leasePath, 'utf8'))
+    lease.processes = [
+      { pid: 6100, startTime: 'S0', token: fixture.profileDir },
+      { pid: 6101, startTime: 'S1', token: fixture.profileDir },
+    ]
+    writeFileSync(fixture.leasePath, JSON.stringify(lease))
+    const fake = createFakeInspector()
+    fake.setGroup(6100, [])
+    // The descendant lives outside the recorded group and holds no port.
+    fake.setProcess(6101, { alive: true, startTime: 'S1', parentPid: 6100, argv: ['helper'] })
+    const sink = createFakeSignalSink()
+    let summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(sink.signals).toEqual([])
+    expect(summary.unverified.length).toBe(1)
+    expect(summary.unverified[0].outcome).toBe(CleanupOutcome.UNVERIFIABLE)
+    expect(existsSync(fixture.leasePath)).toBe(true)
+    expect(existsSync(fixture.profileDir)).toBe(true)
+    const preserved = readJsonFile(fixture.leasePath)
+    expect(preserved.cleanup.unverifiedPids).toContain(6101)
+    // Once the recorded descendant is provably gone the same lease reaps clean.
+    fake.markExited(6101)
+    summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(summary.reaped.length).toBe(1)
+    expect(summary.reaped[0].outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+    expect(existsSync(fixture.leasePath)).toBe(false)
+    expect(existsSync(fixture.profileDir)).toBe(false)
+  })
+
+  it('S31 a profile reached through a symlinked parent outside the temporary root is never claimed or deleted', async () => {
+    const roots = makeRoots()
+    // Only directories this test creates are involved, and nothing outside is
+    // ever deleted: the real path must simply fail the containment proof.
+    const outside = mkdtempSync(join(REPO, '.tmp-outside-'))
+    dirs.push(outside)
+    const outsideProfile = join(outside, 'profile')
+    mkdirSync(outsideProfile, { recursive: true })
+    writeFileSync(join(outsideProfile, '.fusion-e2e-owner.json'), JSON.stringify({ schemaVersion: 1, runId: 'run-linked', rootRunId: 'run-linked', ownerPid: 999999 }))
+    const linkParent = join(roots.dir, 'chrome-link')
+    symlinkSync(outside, linkParent, 'dir')
+    const profileDir = join(linkParent, 'profile')
+    const runDir = join(roots.registryRoot, 'run-linked')
+    mkdirSync(runDir, { recursive: true })
+    const leasePath = join(runDir, 'linked.lease.json')
+    writeFileSync(leasePath, JSON.stringify({
+      schemaVersion: 2,
+      state: 'ready',
+      runId: 'run-linked',
+      label: 'run-linked',
+      rootRunId: 'run-linked',
+      rootRunDir: runDir,
+      ownerPid: 999999,
+      pid: 6400,
+      pgid: 6400,
+      port: 4242,
+      profileDir,
+      mainProcess: { pid: 6400, startTime: 'S0', token: profileDir },
+      processes: [{ pid: 6400, startTime: 'S0', token: profileDir }],
+      createdAt: new Date(0).toISOString(),
+    }))
+    const fake = createFakeInspector()
+    const sink = createFakeSignalSink()
+    const summary = await reapStaleBrowserRuns({
+      registryRoot: roots.registryRoot,
+      maxAgeMs: 0,
+      force: true,
+      processInspector: fake.inspector,
+      signalSink: sink,
+    })
+    expect(sink.signals).toEqual([])
+    expect(summary.unverified.length).toBe(1)
+    expect(String(summary.unverified[0].reason)).toContain('outside the temporary root')
+    expect(existsSync(outsideProfile)).toBe(true)
+    expect(existsSync(join(outsideProfile, '.fusion-e2e-owner.json'))).toBe(true)
+    expect(existsSync(leasePath)).toBe(true)
   })
 })
 

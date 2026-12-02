@@ -24,7 +24,7 @@ FC-07 的目标：所有真实浏览器 E2E 共享一个可验证、零残留的
 | Managed Browser | `scripts/e2e/browser.mjs` 中的 `ManagedBrowser`：拥有 Chrome 进程组、DevTools 端点、临时 Profile 与所有权 Lease。 |
 | Attached Browser | Driver 视角的父 Runner 浏览器（`AttachedBrowser`）：只持有 CDP 会话，不拥有进程。 |
 | Lease | `<runDir>/*.lease.json` 所有权记录：Run ID、pid/pgid、端口、Profile、浏览器 WebSocket 路径、owner pid。 |
-| 归属证明 | 唯一 Run ID 的四项一致性：Profile 内 owner marker、`DevToolsActivePort` 的 WebSocket 路径、监听 pid 属于录制进程组、命令行携带 `--user-data-dir=<profile>`。 |
+| 归属证明 | 唯一 Run ID 的一致性：Profile 内 owner marker、`DevToolsActivePort` 的端口与 WebSocket 路径、录制进程实例身份（创建时间，v3 起含强 `instanceId`）与原生命 argv 中精确的 `--user-data-dir=<profile>`。早期版本的"监听 pid 属于进程组 + 命令行子串"合同已由 §17 取代。 |
 | Cleanup Report | 一次 `dispose()` 的正面证据：`mainExited`、`processGroupEmpty`、`endpointReleased`、`profileRemoved`、`leaseRemoved` 与 `ok`。 |
 
 ## 3. 所有权模型
@@ -61,15 +61,15 @@ Runner 使用 `context.envForBrowser(browser, extra)` 生成上述环境；Drive
 
 1. 关闭所有 Driver/父进程持有的 CDP 会话（拒绝未完成请求、移除监听器）。
 2. 通过浏览器级 CDP 发送 `Browser.close` 并等待主进程真实退出。**WebSocket 关闭不算 Browser 退出证据**，只有进程 `exit` 事件才算。
-3. 验证受控进程组为空（`pgrep -g <pgid>`），Helper 也必须在组内消失。
-4. 验证该端口不再服务本浏览器的 WebSocket 路径（`/json/version` 失败，或返回不同路径/不同监听者）。
+3. 联合验证进程释放：受控进程组为空（`pgrep -g` 仅为观察）**且**全部录制进程实例已退出——逃出组的已录制成员与普查级遗留后代也计入残留/不可验证（§17）。
+4. 联合验证端口释放：端口监听枚举可用且为空，并且该端口不再服务本浏览器的 WebSocket 路径（`/json/version` 失败，或返回不同路径/不同监听者）。
 5. 删除本次 Profile 与 Lease，重新检查不存在。
 6. 产出 Cleanup Report；任一字段不满足 `ok=false`，调用方必须把它记为 FAIL，也必须检查 report（不允许"清理失败但 E2E 仍 PASS"）。
 
 ## 6. 异常退出与有界降级
 
-- 优雅关闭（`Browser.close`）超时 → 对**本进程组**发送 `SIGTERM` → 等待超时 → 对同进程组发送 `SIGKILL` → 等待并验证。
-- 组信号前校验：主进程存活时组即本次拥有；主进程已退出后，若组内出现不在已知 pid 集合中的成员，则拒绝组信号，只对已知 pid 逐个降级并记录 warning。
+- 优雅关闭（`Browser.close`）超时 → 对每个重新验证通过的录制实例逐个发送 `SIGTERM` → 等待超时 → 对仍验证通过的实例逐个发送 `SIGKILL` → 等待并验证。**自 CC-06 起不存在进程组信号**：历史版本曾对组发 `kill(-pgid)`（本节下方原描述已作废，现合同见 §17）。
+- 发信号前校验：每个目标 pid 在信号系统调用前重新验证实例身份；身份无法复核的录制成员、未知组成员与普查级遗留后代一律不发信号，只报告。
 - 所有等待都有上限（默认 graceful 5s / SIGTERM 3s / SIGKILL 3s / 验证 5s / 总预算 30s），可逐项覆盖；总超时会写入 report.errors 并使 `ok=false`。
 - 清理错误不吞原始失败：`withManagedBrowser` 在 Driver 已抛错时把清理失败追加到原错误信息；只有"仅清理失败"才抛 `BrowserCleanupError`。
 - Chrome stdout/stderr 以 16 KiB 有界尾部保留，仅用于失败诊断。
@@ -87,7 +87,7 @@ Runner 使用 `context.envForBrowser(browser, extra)` 生成上述环境；Drive
 | Runner SIGINT/SIGTERM | 信号处理器 `await context.shutdown()`：回收全部 Browser、终止仍在运行的 Host/Driver 子进程、清理 Lease 与 Profile，然后以 130/143 退出（测试 T13；真实 Chrome 场景见 measurement）。 |
 | 部分启动失败 | 启动失败方在抛错前完成自身清理；RunContext 继续服务后续 phase（测试 T15）。 |
 | 多阶段中途失败 | 每个 phase 独立 Browser；finally 逐个回收；Runner 末尾 shutdown 兜底。 |
-| Runner 自身启动的 DSH Host | 通过 `context.trackChild(host)` 注册；shutdown 时 TERM（2s）→ KILL（2s）有界终止；正常路径由既有 SIGTERM+exit 流程先行回收。transport proxy 为进程内对象，按原有 `finally` 停止。 |
+| Runner 自身启动的 DSH Host | `startHost` 在 spawn 后立即把 Host 与其 cleanupPaths 一并注册到 RunContext；`stopHost`/shutdown 走联合释放证明：进程终止 + 端口拒绝连接 + 监听枚举为空后，shutdown 与显式登记的 cleanupPaths 子集才删除临时路径；普通中途 `stopHost` 只证明进程/端口释放并为重启取证保留 DSH Home。非 clean 保留注册与材料供重试，成功后经终态报告幂等（§17）。transport proxy 为进程内对象，按原有 `finally` 停止。 |
 
 ## 8. 父级 SIGKILL 的保证边界与定点回收
 
@@ -100,15 +100,15 @@ Runner 被 `SIGKILL`（或宿主机崩溃）时**无法捕获信号**，因此�
    node scripts/e2e/reap-browsers.mjs --root <registryRoot> --max-age-ms 0 --all
    ~~~
 
-3. 回收器**先证明后终止**：Lease schema、Profile owner marker、`DevToolsActivePort` 端口、主 pid 命令行 token、录制进程组（且 pid 必须是组领导）全部一致才向该组发 TERM→KILL；否则状态为 `unverified`，只报告、不动进程。
+3. 回收器**先证明后终止**：Lease schema（接受 v1/v2/v3）、Profile owner marker、`DevToolsActivePort` 端口/WebSocket 路径、录制实例身份（创建时间；v3 后代还需强 `instanceId`）、原生命 argv 中精确的 `--user-data-dir`，以及 `mainProcess.pid`/`pgid` 与 `lease.pid` 的一致性全部成立，才对验证通过的录制实例逐个发 TERM→KILL——**不再对进程组发信号，命令行子串也不再是证明**；否则状态为 `unverified`/`residual`，只报告、不动进程。最终闭合是联合证明：进程审计 + 端口监听审计 + 原 WebSocket 路径，且录制主进程必须已退出（§17）。
 4. 已知存活的 owner 进程默认跳过，避免误杀并发运行；`--all` 用于人工确认后的强制回收。
 5. Driver 侧的"父 Runner 被 SIGKILL"同理：Driver 继续 attach 的浏览器由后续 Lease 回收；Driver 自身 standalone 启动的浏览器由下一轮/回收器处理。
 
 ## 9. 安全约束
 
-- 禁止 `killall` / `pkill` / 进程名匹配 / PID 范围清理；只终止本次创建且归属证明成立的进程组或已知 pid。
-- 无法证明归属（例如端口被外来监听者占用、组内出现未知成员、Lease 与命令行不一致）时**只报告不终止**。
-- PID 复用防护：进程组只在"组领导仍存活"或"所有组成员都属于已知 pid 集合"时使用 `kill(-pgid)`；主进程退出后出现未知成员则降级为已知 pid 个体信号。
+- 禁止 `killall` / `pkill` / 进程名匹配 / PID 范围清理；只终止本次创建且归属证明成立的**已验证录制进程实例**（逐 PID；历史合同中的 `kill(-pgid)` 组信号已移除）。
+- 无法证明归属（例如端口被外来监听者占用、组内出现未知成员、Lease 与实例身份/argv 不一致）时**只报告不终止**。
+- PID 复用防护：每个录制实例在每次信号前重新验证创建时间；v3 后代与录制了强 id 的实例还必须匹配 `instanceId`，复核失败即拒绝信号。
 - 本机用户自己的 Chrome 不受影响：不使用 Chrome 进程名/默认 Profile，也不做全量扫描；测量与清理都以唯一 Run ID 路径为 token（真实 Chrome 验收中验证：用户 Chrome 进程数与 pid 前后不变，且未收到任何信号）。
 
 ## 10. 有限复用与隔离
@@ -221,3 +221,19 @@ FC07_ROUNDS=3 node scripts/e2e/fc07-acceptance.mjs
 | `summarizeCleanupReport(report)` / `assertCleanReport(report)` | 报告摘要与严格校验。 |
 
 Cleanup Report 的稳定字段：`label`、`runId`、`pid`、`pgid`、`port`、`endpoint`、`profileDir`、`strategy`（`browser-close|sigterm|sigkill|already-exited|launch-failed|attached`）、`attempts`、`warnings`、`errors`、`mainExited`、`exitCode`、`exitSignal`、`processGroupEmpty`、`residualPids`、`endpointReleased`、`profileRemoved`、`leaseRemoved`、`timedOut`、`durationMs`、`diagnostics`、`ok`、`summary`。
+
+## 17. CC-06：进程实例身份与联合闭合证明（F9/F10 修复）
+
+本轮只收紧 `scripts/e2e/browser.mjs` 的测试治理面与新增 `scripts/e2e/darwin-process-argv.py`；Host、service 与业务断言均未改动。
+
+- **严格边界**：进程实例身份 = 精确 argv + 创建时间（`startTime`）+ 父进程 + 强 `instanceId`。压平后的 `ps`/`pgrep`/`commandLine` 子串只作观察，永不作授权依据；`listMatching()` 不再参与任何归属证明。升级只发逐 PID 信号，不再存在进程组信号，避免观察与组杀之间成员变动；升级与审计期间不吸纳任何新进程进入可信集合。
+- **精确 argv 读取 API**：macOS 经 `darwin-process-argv.py`（ctypes `sysctl(KERN_PROCARGS2)`，先查大小后读取，任何错误失败关闭返回 `null`）；Linux 读 `/proc/<pid>/cmdline`，要求 NUL 结尾且 UTF-8 严格解码，否则不可用。读取前后各取一次 `ps -o ppid=,lstart=`，创建时间或父进程变化即视为身份不稳定、argv 不可用；无压平 argv 兜底。
+- **强实例身份来源**：Linux 为 `linux:<bootId>:<startTicks>`（`/proc/<pid>/stat` comm 之后字段 22 的 starttime + `/proc/sys/kernel/random/boot_id`，两者均有效才下发）；macOS 为 `darwin:<startSec>:<startUsec>`（helper 内 `proc_pidinfo(PROC_PIDTBSDINFO)` 在 KERN_PROCARGS2 前后各采一次，`(pid,ppid,sec,usec)` 不一致即整体失败）。Node 侧只在 helper/`stat` 观察到的 ppid 与 ps 样本一致时才采纳 native 身份。`lstart` 仍是 legacy 主记录的下限：v2 根实例可凭精确 profile argv + lstart 复核；但 lineage 后代必须有非空且跨双读一致的 `instanceId` 才能入账，复核时无强 id 一律拒绝（不做乐观降级）。
+- **`--user-data-dir` 边界**：`profileArgument()` 按 argv 边界解析（`--` 终止、`--user-data-dir <v>` 与 `=v` 两种形式、重复或空值即不可知）。`profile+'0'`、`profile+'-other'`、`--label=--user-data-dir=…` 与 `argv=null` 均不能冒充归属。
+- **租约 schema v3**：v3 记录携带 `origin`/`proof`/`instanceId`（`lineage` 仅由 `snapshotVerified()` 在已验证父级存活时显式捕获：读子进程身份→校验 `startTime`/`parentPid`/argv/强 id→复核父级→复读子进程不变才入账）；v1/v2 租约仍被接受，但其后代记录仅为普查用途，永不接收信号；录制 token 一律取 canonical profileDir。录制主记录还要求 `mainProcess.pid` 与 `pgid` 均等于 `lease.pid`（detached 启动合同），不一致即证明失败。
+- **录制但仅普查的成员**：逃出录制组后仍存活的 legacy 后代此前会从闭合结论中消失；现在凡是已录制却只能分类为 unknown 的成员一律并入 unverified 集合，闭合只有在录制主进程已退出（`mainStatus === EXITED`）且所有集合为空时才成立。
+- **临时根包含**：`isInsideTemporaryRoot` 先做 lexical `relative` 包含，路径存在时还要求 lstat 为非符号链接目录且 realpath 仍落在 realpath 化临时根内（符号链接父级不可把删除引向外侧）；`cleanReapedArtifacts` 在删除前一刻重新校验包含与 owner marker，marker 变动即报错保留。
+- **Host 端点**：`RunContext` 以精确 ChildProcess 为键登记 `{host, cleanupPaths}`；`stopHost`/shutdown 对 Host 走联合释放——进程退出 + 端口拒连 + `lsof` 监听枚举为空后才删除已注册路径（枚举不可用 ⇒ UNVERIFIABLE，残留监听 ⇒ RESIDUAL），非 clean 保留登记与全部材料供调用方重试，成功后经 WeakMap 终态报告幂等；请求的删除路径必须是已注册子集。**普通 `stopHost` 是中途重启/取证操作，不是删除授权**：其 VERIFIED_CLEAN 只证明进程与端口释放，不声明也不统计 DSH Home 的存废；不带 `cleanupPaths` 的停止删除空集，DSH Home（SQLite、Session 日志、marker 证据）为重启与取证保留。只有显式传入的已注册子集在联合证明成立后被终态删除；启动失败的 error-catch 回收与 run 末尾 shutdown 的 `#releaseHost` 仍以登记的完整 cleanupPaths 做终态清理。任一子项结局非 clean 时 runDir 保留。`waitForReady` 的超时计时器在首次同步扫描前武装，立即 ready 也会清掉它。
+- **联合闭合证明**：`waitForClosure()` 独立采样 `ownership.audit()`、`auditListener(port)` 与 loopback `/json/version`（URL 由记录的端口构造，不信任租约 endpoint）。已验证残留、匹配的 CDP 路径或未释放监听 ⇒ RESIDUAL；枚举不可用或任何身份无法复核 ⇒ UNVERIFIABLE；全空才算 VERIFIED_CLEAN。只有 VERIFIED_CLEAN 才删除 Profile 与租约；Profile 删除失败保留租约并记 CLEANUP_ERROR；证明失败一律保留全部材料。
+- **非原子性残余**：PID 身份复核与信号发送之间不是原子操作——复核通过到信号到达之间进程仍可能被替换。缓解手段是每次 TERM/KILL 前都重新复核实例身份，但该窗口只能缩小不能消除；被替换的实例可能已收到信号，这是已知残余而非缺陷。
+- **证据性质**：S01–S32、T01–T15、H01–H10（57/57 通过，见 `evidence/cmrr-cc/resource-fixtures-final.log`）覆盖的是合成 fixture、FakeChrome 与自 spawn 的 fake Host；真实 Chrome、真实 DSH Host/proxy 集成与脱离进程组的 detached lineage 在本轮未实际运行，保持未验证。

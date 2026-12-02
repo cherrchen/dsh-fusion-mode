@@ -12,12 +12,13 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isPidAlive } from '../../scripts/e2e/browser.mjs'
+import { CleanupOutcome, createRunContext, freeTcpPort, isPidAlive } from '../../scripts/e2e/browser.mjs'
+import { createFakeInspector } from '../fixtures/e2e-chrome/fake-process-inspector.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const FAKE_HOST = join(REPO, 'tests', 'fixtures', 'e2e-chrome', 'fake-host.mjs')
@@ -314,5 +315,127 @@ describe('run-owned Host lifecycle', () => {
     expect(await portReleased(preexistingState.port)).toBe(false)
     try { process.kill(preexistingState.pid, 'SIGTERM') } catch { /* already gone */ }
     await waitForPidGone(preexistingState.pid)
+  }, 30000)
+
+  it('H10 an unrecognized port listener makes the release unverified and keeps material for retry', async () => {
+    const roots = makeRoots()
+    const tempDir = join(roots.tempDir, 'host-temp')
+    mkdirSync(tempDir, { recursive: true })
+    writeFileSync(join(tempDir, 'marker.txt'), 'temporary state\n')
+    const fake = createFakeInspector()
+    const context = createRunContext({
+      label: 'host-listener-test',
+      registryRoot: roots.registryRoot,
+      processInspector: fake.inspector,
+    })
+    try {
+      const port = await freeTcpPort()
+      const host = await context.startHost({
+        label: 'fake-host',
+        port,
+        command: process.execPath,
+        args: [FAKE_HOST, '--port=' + String(port)],
+        env: { ...process.env, FAKE_HOST_MODE: 'ready', FAKE_HOST_STATE_DIR: roots.hostStateDir },
+        readyTimeoutMs: 10000,
+        cleanupPaths: [tempDir],
+      })
+      // A listener nobody owns holds the recorded port: the joint release
+      // proof fails, nothing is signalled, and every temporary path stays.
+      fake.setListener(port, [999999])
+      const first = await context.stopHost(host, { cleanupPaths: [tempDir] })
+      expect(first.outcome).toBe(CleanupOutcome.RESIDUAL)
+      expect(first.ok).toBe(false)
+      expect(first.processExited).toBe(true)
+      expect(first.portReleased).toBe(false)
+      expect(first.errors.join(' ')).toContain('999999')
+      expect(first.removedPaths).toEqual([])
+      expect(existsSync(tempDir)).toBe(true)
+      // The caller may retry against the same registered Host: each retry is a
+      // fresh release attempt, not a stale report.
+      const retry = await context.stopHost(host, { cleanupPaths: [tempDir] })
+      expect(retry).not.toBe(first)
+      expect(retry.outcome).toBe(CleanupOutcome.RESIDUAL)
+      expect(existsSync(tempDir)).toBe(true)
+      // Once the port is provably empty the retry finishes the release.
+      fake.setListener(port, [])
+      const second = await context.stopHost(host, { cleanupPaths: [tempDir] })
+      expect(second.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+      expect(second.ok).toBe(true)
+      expect(second.portReleased).toBe(true)
+      expect(second.removedPaths).toEqual([tempDir])
+      expect(existsSync(tempDir)).toBe(false)
+      // A further call is idempotent through the terminal report.
+      const third = await context.stopHost(host)
+      expect(third).toBe(second)
+      const shutdown = await context.shutdown()
+      expect(shutdown.ok).toBe(true)
+    } finally {
+      if (!context.closed) await context.shutdown()
+    }
+  }, 30000)
+
+  it('H11 a normal stop preserves the DSH Home for restart and evidence; only an explicit registered subset is terminal', async () => {
+    const roots = makeRoots()
+    const homeDir = join(roots.tempDir, 'dsh-home')
+    mkdirSync(homeDir, { recursive: true })
+    writeFileSync(join(homeDir, 'marker.txt'), 'durable evidence\n')
+    const fake = createFakeInspector()
+    const context = createRunContext({
+      label: 'host-home-retention-test',
+      registryRoot: roots.registryRoot,
+      processInspector: fake.inspector,
+    })
+    try {
+      const port = await freeTcpPort()
+      const host = await context.startHost({
+        label: 'fake-host',
+        port,
+        command: process.execPath,
+        args: [FAKE_HOST, '--port=' + String(port)],
+        env: { ...process.env, FAKE_HOST_MODE: 'ready', FAKE_HOST_STATE_DIR: roots.hostStateDir },
+        readyTimeoutMs: 10000,
+        cleanupPaths: [homeDir],
+      })
+      // A normal stop is a mid-scenario restart/evidence operation: the process
+      // and port are provably released, yet nothing registered is removed —
+      // VERIFIED_CLEAN here means process+port only, never "the Home is gone".
+      const first = await context.stopHost(host)
+      expect(first.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+      expect(first.ok).toBe(true)
+      expect(first.processExited).toBe(true)
+      expect(first.portReleased).toBe(true)
+      expect(first.removedPaths).toEqual([])
+      expect(existsSync(join(homeDir, 'marker.txt'))).toBe(true)
+      // A repeated normal stop is idempotent through the same terminal report
+      // and still removes nothing.
+      const second = await context.stopHost(host)
+      expect(second).toBe(first)
+      expect(second.removedPaths).toEqual([])
+      expect(existsSync(join(homeDir, 'marker.txt'))).toBe(true)
+      // The retained Home serves a real restart on the same evidence.
+      const port2 = await freeTcpPort()
+      const restarted = await context.startHost({
+        label: 'fake-host-restarted',
+        port: port2,
+        command: process.execPath,
+        args: [FAKE_HOST, '--port=' + String(port2)],
+        env: { ...process.env, FAKE_HOST_MODE: 'ready', FAKE_HOST_STATE_DIR: join(roots.dir, 'host-state-2') },
+        readyTimeoutMs: 10000,
+        cleanupPaths: [homeDir],
+      })
+      expect(restarted.url.length).toBeGreaterThan(0)
+      expect(readFileSync(join(homeDir, 'marker.txt'), 'utf8')).toBe('durable evidence\n')
+      // Only an explicit registered subset is terminal: the first stop of the
+      // restarted Host carries it and removes exactly that subset.
+      const restartedStop = await context.stopHost(restarted, { cleanupPaths: [homeDir] })
+      expect(restartedStop.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+      expect(restartedStop.ok).toBe(true)
+      expect(restartedStop.removedPaths).toEqual([homeDir])
+      expect(existsSync(homeDir)).toBe(false)
+      const shutdown = await context.shutdown()
+      expect(shutdown.ok).toBe(true)
+    } finally {
+      if (!context.closed) await context.shutdown()
+    }
   }, 30000)
 })

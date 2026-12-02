@@ -31,20 +31,30 @@ export function createFakeInspector(options = {}) {
       const process = processes.get(pid)
       return process !== undefined && process.alive === true
     },
-    /** Read one fake process identity, or the configured failure. */
+    /**
+     * Read one fake process identity, or the configured failure. The argv is
+     * passed through exactly as the fixture declared it — the fake never
+     * derives it from the flattened commandLine.
+     */
     readIdentity(pid) {
       if (failures.throwOnIdentity) throw new Error('forced identity inspection failure')
       if (failures.identity !== null) {
-        return { available: false, alive: false, startTime: null, commandLine: null, reason: failures.identity }
+        return { available: false, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: failures.identity }
       }
       const process = processes.get(pid)
       if (process === undefined || process.alive !== true) {
-        return { available: true, alive: false, startTime: null, commandLine: null, reason: null }
+        return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
       }
       return {
         available: true,
         alive: true,
         startTime: process.startTime ?? null,
+        parentPid: process.parentPid ?? null,
+        // The strong instance id defaults to the fixture's startTime so an
+        // unchanged fixture keeps proving the same instance; an explicit
+        // instanceId (including null for "not observable") is honored.
+        instanceId: Object.hasOwn(process, 'instanceId') ? process.instanceId : (process.startTime ?? null),
+        argv: process.argv ?? null,
         commandLine: process.commandLine ?? null,
         reason: null,
       }
