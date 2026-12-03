@@ -379,7 +379,7 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 - 独立判定 Changed Statements / Changed Branch Locations / Changed Functions / Changed Executable Lines：对象范围与新增行求交（多行表达式/函数不只看起始行）；同一行多个 branch location 逐 location 判定；新增文件全部对象是义务；删除文件记录删除事实而非未覆盖现存对象。
 - 无法可靠映射 → `UNVERIFIED` 并阻止 clean verdict；不允许零分母 100%。
 - 人可读 + `--json`；退出码 0 clean / 1 uncovered / 2 invalid or unverifiable / 3 diagnostic-only（仅 `--allow-diagnostic`，永不冒充通过）。默认调用在非 formal 运行上返回 INVALID。
-- 本轮对本工作树自检得到 70.15% statements / 59.20% branches / 81.20% functions / 74.05% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff)。
+- 本轮对本工作树自检得到 70.77% statements / 60.37% branches / 81.34% functions / 74.67% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff)。
 
 ### 14.7 当前门禁命令
 
@@ -399,7 +399,26 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 
 | 项 | 状态 |
 | --- | --- |
-| Run Identity / 对象级防退化 / 基线生命周期 / Merge / 多层采集 / Scope 审计 / Changed-code Coverage | **IMPLEMENTED & TESTED**（`tests/engineering` 5 个 spec / 155 用例；真实 Node 与 Chromium 实验通过） |
+| Run Identity / 对象级防退化 / 基线生命周期 / Merge / 多层采集 / Scope 审计 / Changed-code Coverage | **IMPLEMENTED & TESTED**（`tests/engineering` 5 个 spec / 170 用例；真实 Node 与 Chromium 实验通过） |
 | 正式 Coverage 门禁 | 本机测试执行门禁受环境阻塞 → `coverage:check` = DIAGNOSTIC-ONLY；非嵌套宿主应得到 PASS-CANDIDATE |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
 | 本轮新增工具自身 Changed-code 覆盖缺口 | **OPEN — M8-E E-01**（逐文件见覆盖率基线 §11.5）；按维护者 2026-12-03 授权登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，仅适用本次 Foundation Closure，不等于 Gate PASS |
+
+## 15. Formal Run Eligibility 合同（M8A-R01-F1，2026-12-03）
+
+"测试执行成功"、"完整测试计划是否执行"、"Coverage 证据是否合法"与"是否具备正式基线资格"是四个独立问题，必须分开报告：
+
+| 概念 | 含义 | 权威来源 |
+| --- | --- | --- |
+| Test Execution Gate | 实际执行的测试是否全部成功 | provider exit code + sealed 计数 |
+| Test Suite Completeness | 规定的完整测试计划是否真的执行 | 无选择器的完整计划（`classifyTestPlan === full-suite`）+ `vitest-results.json` 存在/摘要匹配/可解析/计数一致 |
+| Coverage Evidence Integrity | 运行身份、报告摘要与映射合同是否合法 | sealed run manifest + REQUIRED 报告摘要 |
+| Formal Baseline Eligibility | 是否可生成/接受正式候选基线 | 以上三门同时 PASS |
+
+规则：
+
+1. 转发任何可能改变测试计划的参数（测试文件、`-t` 名称过滤、`--shard`、`--project`、`--exclude`、`--dir`、`--changed/--related`、`--config`）或报告控制参数（`--reporter`、`--outputFile`、`--coverage.reportsDirectory` 等）一律分类为 `partial`/`unsupported`，只作诊断证据，绝不产生正式基线。
+2. 正式资格必须验证 `vitest-results.json` 的真实内容与摘要；缺失、损坏、计数不一致或摘要不匹配都拒绝正式资格。
+3. 判定不硬编码测试文件/用例数量，而依据"无选择器的完整计划 + 真实结果文件 + 自洽计数"的合同。
+4. 完整分批运行合同尚未实现；分批/分片运行在当前阶段明确限定为非正式证据，未来由 M8-E 单独设计正式合同。
+5. 所有可能生成、接受或宣称正式基线的入口（run → collect → baseline build → baseline accept，以及 check/diff/merge）都消费同一正式资格判定；merge 输出永久标注 `NOT_ELIGIBLE`。

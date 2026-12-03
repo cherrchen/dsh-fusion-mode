@@ -24,38 +24,38 @@
 ## 2. 实际四项 Changed-code 计数（保留原始事实）
 
 测量对象：Foundation Closure 工作树相对 M8-A Review Checkpoint `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动。
-来源：sealed run `fb5136d7-8179-4199-9632-934ef3e4b7aa` 的 `coverage/coverage-final.json`；命令 `node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic --json`。
+来源：sealed run `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d` 的 `coverage/coverage-final.json`；命令 `node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic --json`。
 
 | 对象 | 覆盖 | 未覆盖 | 百分比 |
 | --- | ---: | ---: | ---: |
-| Statements | 2,503 / 3,568 | 1,065 | 70.15% |
-| Branches | 1,602 / 2,706 | 1,104 | 59.20% |
-| Functions | 324 / 399 | 75 | 81.20% |
-| Lines | 2,232 / 3,014 | 782 | 74.05% |
+| Statements | 2,636 / 3,725 | 1,089 | 70.77% |
+| Branches | 1,784 / 2,955 | 1,171 | 60.37% |
+| Functions | 327 / 402 | 75 | 81.34% |
+| Lines | 2,335 / 3,127 | 792 | 74.67% |
 
 判定为 **DIAGNOSTIC（exit 3）**：该运行位于嵌套 Sandbox，Test Execution Gate = FAIL（2 项环境阻塞失败），Changed-code Coverage 因此只能作为诊断证据；本例外不改变这一判定。
 
 ## 3. 逐文件、逐覆盖对象缺口清单
 
-机器可读快照：[scripts/coverage/bootstrap-exception-gaps.json](../../scripts/coverage/bootstrap-exception-gaps.json)（`gapVersion: 1`，含每个文件的四项总计与**未覆盖对象的源码位置 key**；59,012 B）。它由同一次 sealed run 的 diff-coverage 输出机械生成，是本例外的清单权威。
+机器可读快照：[scripts/coverage/bootstrap-exception-gaps.json](../../scripts/coverage/bootstrap-exception-gaps.json)（`gapVersion: 1`，含每个文件的四项总计与**未覆盖对象的源码位置 key**；61,792 B）。它由同一次 sealed run 的 diff-coverage 输出机械生成，是本例外的清单权威。
 
 逐文件汇总（未覆盖数为该文件内被判定为义务但未执行的对象数）：
 
 | 文件 | Stmt total | Stmt 未覆盖 | Branch total | Branch 未覆盖 | Fn total | Fn 未覆盖 | Line total | Line 未覆盖 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `scripts/coverage/merge.mjs` | 548 | 174 | 452 | 161 | 47 | 8 | 478 | 141 |
-| `scripts/coverage/diff-coverage.mjs` | 354 | 120 | 263 | 153 | 39 | 6 | 303 | 93 |
-| `scripts/coverage/baseline.mjs` | 393 | 118 | 355 | 139 | 45 | 5 | 327 | 71 |
+| `scripts/coverage/merge.mjs` | 549 | 172 | 459 | 160 | 48 | 8 | 478 | 139 |
+| `scripts/coverage/diff-coverage.mjs` | 354 | 120 | 271 | 161 | 39 | 6 | 303 | 93 |
+| `scripts/coverage/baseline.mjs` | 396 | 117 | 369 | 142 | 45 | 5 | 330 | 70 |
 | `scripts/coverage/check.mjs` | 377 | 125 | 217 | 83 | 28 | 5 | 311 | 89 |
-| `scripts/coverage/collect.mjs` | 128 | 74 | 125 | 65 | 9 | 3 | 110 | 64 |
-| `scripts/coverage/run.mjs` | 164 | 66 | 159 | 66 | 20 | 8 | 142 | 53 |
+| `scripts/coverage/collect.mjs` | 134 | 80 | 147 | 81 | 9 | 3 | 115 | 69 |
+| `scripts/coverage/run.mjs` | 178 | 74 | 181 | 83 | 19 | 8 | 152 | 58 |
+| `scripts/coverage/run-manifest.mjs` | 312 | 64 | 328 | 67 | 28 | 2 | 255 | 44 |
 | `scripts/coverage/layers/v8-node.mjs` | 210 | 57 | 136 | 61 | 20 | 8 | 184 | 43 |
 | `scripts/coverage/layers/chromium-cdp.mjs` | 197 | 46 | 163 | 71 | 24 | 4 | 165 | 29 |
 | `scripts/coverage/layers/ranges.mjs` | 195 | 46 | 148 | 61 | 20 | 3 | 156 | 25 |
-| `scripts/coverage/run-manifest.mjs` | 179 | 51 | 153 | 43 | 25 | 2 | 159 | 41 |
 | `scripts/coverage/coverage-objects.mjs` | 128 | 37 | 91 | 44 | 28 | 8 | 110 | 29 |
 | `scripts/coverage/layers/source-map.mjs` | 162 | 33 | 129 | 46 | 16 | 1 | 141 | 23 |
-| `scripts/coverage/scope.mjs` | 312 | 32 | 158 | 45 | 52 | 2 | 244 | 17 |
+| `scripts/coverage/scope.mjs` | 312 | 32 | 159 | 45 | 52 | 2 | 243 | 17 |
 | `scripts/coverage/source-diff.mjs` | 125 | 37 | 102 | 37 | 9 | 3 | 100 | 22 |
 | `scripts/coverage/layers/contract.mjs` | 36 | 29 | 12 | 12 | 9 | 7 | 35 | 28 |
 | `scripts/coverage/layers/script-source.mjs` | 60 | 20 | 43 | 17 | 8 | 2 | 49 | 14 |

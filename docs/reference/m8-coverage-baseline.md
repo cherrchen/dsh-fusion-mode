@@ -254,11 +254,11 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 项 | 值 |
 | --- | --- |
 | Run Manifest | `coverage/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
-| Run ID | `fb5136d7-8179-4199-9632-934ef3e4b7aa` |
+| Run ID | `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d` |
 | Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| Engineering Source Fingerprint | `d84bebaa073fa02abd7d633504e78bd77b03cc7c25af8b65b5313ae035ed7630`（54 文件） |
-| Coverage Source Fingerprint | `cdca0d29aa51e485547f7dd9141334f228a0f5df1355f281ba2067e5893c058c`（146 文件 = 92 + 54） |
-| Test Harness Fingerprint | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
+| Engineering Source Fingerprint | `cf2c94bfaaf78c0cef26c9595fbcb1b9204fd795d80fe0947d4ce96ca0b1b6c0`（54 文件） |
+| Coverage Source Fingerprint | `0ca7d3db0ef4a3a6bc41a9b323386b4790ab7bb561d3ff46952fad4f8ddb5833`（146 文件 = 92 + 54） |
+| Test Harness Fingerprint | `dd190090ead7601049b8fbd07769c4b1973bbf7b63ad33adc839be86ae67f401` |
 | Scope Manifest Fingerprint | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
 | Coverage Configuration Fingerprint | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
@@ -272,7 +272,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 门禁 | 结果 |
 | --- | --- |
 | Coverage Evidence Identity | **SEALED**（身份与报告摘要可验证；采集前/后身份一致） |
-| Test Execution Gate | **FAIL**——83 文件 / 759 用例：756 passed、2 failed、1 skipped；两个失败是既有环境阻塞项 `S32`（进程创建时间不可读）与 `T14`（reaper 无法证明创建时间），均为 `/bin/ps: Operation not permitted`，非产品回归 |
+| Test Execution Gate | **FAIL**——83 文件 / 774 用例：771 passed、2 failed、1 skipped；两个失败是既有环境阻塞项 `S32`（进程创建时间不可读）与 `T14`（reaper 无法证明创建时间），均为 `/bin/ps: Operation not permitted`，非产品回归 |
 
 > Coverage 门禁的 PASS 从不表示测试通过；本环境因外层 Sandbox 无法完成完整测试门禁，因此候选基线被标记为 **diagnostic-only**，且 `baseline.mjs accept` 明确拒绝接受它。
 
@@ -283,7 +283,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
 | Engineering（54 文件） | 4,037 / 8,581（47.05%） | 3,002 / 6,503（46.16%） | 554 / 1,139（48.64%） | 3,622 / 7,361（49.21%） |
 
-机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,291,842 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
+机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,307,672 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
 
 ### 11.4 与历史初始测量的迁移说明
 
@@ -298,12 +298,12 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 
 | 对象 | 覆盖 |
 | --- | ---: |
-| Statements | 2,503 / 3,568（70.15%） |
-| Branches | 1,602 / 2,706（59.20%） |
-| Functions | 324 / 399（81.20%） |
-| Lines | 2,232 / 3,014（74.05%） |
+| Statements | 2,636 / 3,725（70.77%） |
+| Branches | 1,784 / 2,955（60.37%） |
+| Functions | 327 / 402（81.34%） |
+| Lines | 2,335 / 3,127（74.67%） |
 
-判定 **DIAGNOSTIC（exit 3）**，因为测试执行门禁为 FAIL；默认（不带 `--allow-diagnostic`）调用返回 **INVALID（exit 2）**，不把诊断证据冒充通过。逐文件未覆盖对象最多的文件：`merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193。这些是**本轮新增工具自身的新增分支缺口**（不是环境阻塞），必须在 M8-E E-01 逐项闭合；本轮不宣称 Changed-code Coverage 已满足新增代码 100% 的要求。维护者 2026-12-03 授权将这些缺口登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（保留实际计数与逐对象清单，仅限本次 Foundation Closure，不等于 Gate PASS）。
+判定 **DIAGNOSTIC（exit 3）**，因为测试执行门禁为 FAIL；默认（不带 `--allow-diagnostic`）调用返回 **INVALID（exit 2）**，不把诊断证据冒充通过。逐文件未覆盖对象最多的文件：`merge.mjs` 479、`diff-coverage.mjs` 380、`baseline.mjs` 334、`check.mjs` 302、`collect.mjs` 233、`run.mjs` 223。这些是**本轮新增工具自身的新增分支缺口**（不是环境阻塞），必须在 M8-E E-01 逐项闭合；本轮不宣称 Changed-code Coverage 已满足新增代码 100% 的要求。维护者 2026-12-03 授权将这些缺口登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（保留实际计数与逐对象清单，仅限本次 Foundation Closure，不等于 Gate PASS）。
 
 ### 11.6 正式 Artifact 不变量
 
@@ -314,6 +314,17 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 项 | 状态 |
 | --- | --- |
 | Coverage Infrastructure | **IMPLEMENTED & VERIFIED（对象级基线、run identity、merge/多层、scope audit、diff coverage）**，测试执行门禁受环境阻塞 |
-| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，2026-12-03，runId fb5136d7…）** |
+| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，2026-12-03，runId 3c5ff8ea…）** |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
 | 重新生成正式候选的命令 | 在非嵌套宿主执行 `node scripts/coverage/run.mjs` → `node scripts/coverage/collect.mjs --write-baseline` → `node scripts/coverage/baseline.mjs diff` → 维护者 `accept` |
+
+### 11.8 正式基线资格（M8A-R01-F1 补记，2026-12-03）
+
+候选基线的资格不再只看 Test Execution Gate，而是四道独立门：Test Execution Gate、Test Suite Completeness、Coverage Evidence Integrity、Formal Baseline Eligibility。正式资格必须同时满足：
+
+1. 完整测试计划（无测试文件/名称过滤/shard/project/排除/配置替换等转发选择器）；
+2. 真实 `vitest-results.json` 存在、摘要与 sealed manifest 匹配、可解析、计数与 sealed 计数一致且自洽；
+3. 运行身份、REQUIRED 报告摘要与映射合同合法；
+4. provider exit code = 0 且 failed = 0。
+
+局部、过滤、分片或结果文件缺失/损坏的运行仍然是真实 Coverage，可用于诊断、针对性验证与未来合法的分批采集，但**不能成为完整正式基线**；`collect --write-baseline` 与 `baseline accept` 会以 `not-formal-run` 拒绝。完整分批正式合同未实现前，分批运行明确为非正式证据（M8-E 另行设计）。

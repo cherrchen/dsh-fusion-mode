@@ -22,9 +22,9 @@
 | 候选身份 | **`UNCOMMITTED-WORKTREE`**：`d0ccc47` + 本轮未提交改动（26 个修改 + 新增 Coverage/实验/PoC/文档/测试文件） |
 | 正式 Commit SHA | 尚不存在（未 commit/push）。不得伪造；提交后由维护者把占位身份替换为完整 40 位 SHA（外部验证 Prompt 已定义强制检查合同） |
 | Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件；与 M8-A 相同，`packages/*/src` 未改） |
-| Engineering Source Fingerprint | `d84bebaa073fa02abd7d633504e78bd77b03cc7c25af8b65b5313ae035ed7630`（54 文件） |
-| Coverage Source Fingerprint | `cdca0d29aa51e485547f7dd9141334f228a0f5df1355f281ba2067e5893c058c`（146 文件） |
-| Test Harness Fingerprint | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
+| Engineering Source Fingerprint | `cf2c94bfaaf78c0cef26c9595fbcb1b9204fd795d80fe0947d4ce96ca0b1b6c0`（54 文件） |
+| Coverage Source Fingerprint | `0ca7d3db0ef4a3a6bc41a9b323386b4790ab7bb561d3ff46952fad4f8ddb5833`（146 文件） |
+| Test Harness Fingerprint | `dd190090ead7601049b8fbd07769c4b1973bbf7b63ad33adc839be86ae67f401` |
 | Scope Manifest Fingerprint | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
 | Coverage Configuration Fingerprint | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
@@ -114,7 +114,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 - 输入：Base/Candidate 身份、Git diff（worktree / rename / delete / untracked）、经 manifest 验证的 Coverage 报告、对象映射、行覆盖、Source Map。
 - 独立判定 Changed Statements / Changed Branch Locations / Changed Functions / Changed Executable Lines；对象范围与新增行求交（多行表达式/函数不只看起始行）；同一行多个 branch location 逐 location；新增文件全部对象为义务；删除文件记录删除事实；无法映射 → UNVERIFIED 且阻止 clean；无零分母 100%。
 - 输出人可读 + `--json`；退出码 0 clean / 1 uncovered / 2 invalid or unverifiable / 3 diagnostic-only（仅 `--allow-diagnostic`，永不冒充通过）。默认调用在非 formal 运行上返回 INVALID（本轮实测 exit 2）。
-- 对本轮自身 diff 的真实结果（`--base d0ccc47… --allow-diagnostic`）：**DIAGNOSTIC（exit 3）**，statements 2,503/3,568 = **70.15%**、branches 1,602/2,706 = **59.20%**、functions 324/399 = **81.20%**、lines 2,232/3,014 = **74.05%**；16 个被判定文件。未覆盖对象最多的文件：`merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193。这是**新增工具自身的真实覆盖缺口**（非环境阻塞），列入 M8-E E-01 并在 §6 与[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff) 逐文件报告，不静默豁免。
+- 对本轮自身 diff 的真实结果（`--base d0ccc47… --allow-diagnostic`）：**DIAGNOSTIC（exit 3）**，statements 2,636/3,725 = **70.77%**、branches 1,784/2,955 = **60.37%**、functions 327/402 = **81.34%**、lines 2,335/3,127 = **74.67%**；16 个被判定文件。未覆盖对象最多的文件：`merge.mjs` 479、`diff-coverage.mjs` 380、`baseline.mjs` 334、`check.mjs` 302、`collect.mjs` 233、`run.mjs` 223。这是**新增工具自身的真实覆盖缺口**（非环境阻塞），列入 M8-E E-01 并在 §6 与[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff) 逐文件报告，不静默豁免。
 
 维护者 2026-12-03 的有限收尾授权将本轮新增工具尚未闭合的缺口登记为**一次性 Coverage Bootstrap Exception**（[m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md)）：例外保留上述四项实际计数与逐文件/逐对象清单（`scripts/coverage/bootstrap-exception-gaps.json`），纳入 M8-E E-01，仅适用本次 Foundation Closure，不扩大排除、不新增 Ignore、不降低四项 100% 目标，也**不等于 Changed-code Gate PASS**；关键正确性拒绝路径（Run Identity、报告摘要篡改、post-hoc 身份、基线保护、错误映射、非法合并、原子发布、UNVERIFIED）已核实均由独立测试覆盖。
 
@@ -198,7 +198,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
 | Engineering（54 文件） | 4,037 / 8,581（47.05%） | 3,002 / 6,503（46.16%） | 554 / 1,139（48.64%） | 3,622 / 7,361（49.21%） |
 
-- Candidate baseline：`scripts/coverage/baseline.candidate.json`（v2、kind candidate、diagnosticOnly true、runId `fb5136d7…`、1,291,842 B）。
+- Candidate baseline：`scripts/coverage/baseline.candidate.json`（v2、kind candidate、diagnosticOnly true、runId `3c5ff8ea…`、1,307,672 B）。
 - 历史初始测量：`scripts/coverage/baseline.json`（原样保留，不是接受基线）。
 - Product 四项与 M8-A 初始测量完全一致（未改生产源码）；Engineering 变化来自新增工具与真实测试执行，解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史初始测量的迁移说明)。
 
@@ -206,9 +206,9 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 | 门禁 | 命令 | 本轮结果 |
 | --- | --- | --- |
-| Coverage Evidence Identity | `pnpm coverage:identity` / `coverage:check` | **SEALED**（runId `fb5136d7…`；身份与报告摘要可验证） |
+| Coverage Evidence Identity | `pnpm coverage:identity` / `coverage:check` | **SEALED**（runId `3c5ff8ea…`；身份与报告摘要可验证） |
 | Coverage Gate（对象级防退化 + scope + ignore） | `pnpm coverage:check` | **DIAGNOSTIC-ONLY（exit 4）**：严格配对、0 对象回归/删除/异常；因测试门禁 FAIL 且候选基线为 diagnostic，拒绝给出 PASS |
-| Test Execution Gate | `pnpm test` / coverage run 内部 | **FAIL（exit 1）**：83 文件 / 759 用例，756 passed、**2 failed**（`S32`、`T14`，均为 `/bin/ps: Operation not permitted` 环境阻塞）、1 skipped |
+| Test Execution Gate | `pnpm test` / coverage run 内部 | **FAIL（exit 1）**：83 文件 / 774 用例，771 passed、**2 failed**（`S32`、`T14`，均为 `/bin/ps: Operation not permitted` 环境阻塞）、1 skipped |
 | 正式机器上的预期 | 非嵌套宿主 | `pnpm test` 应 0 failed；`node scripts/coverage/run.mjs` 应 test gate PASS；`collect --write-baseline` 生成 formal 候选；`coverage:check` 应 **PASS-CANDIDATE** |
 
 **Coverage PASS 从不表示测试通过**；本报告不把 DIAGNOSTIC-ONLY 表述为覆盖门禁通过。
@@ -260,7 +260,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | FCE-05 | Node 子进程与 Chromium 代表性采集取得真实正向证据 | **PASS** | 两个真实实验 PASS、19/19 与 15/15 checks、源码映射验证、VERIFIED_CLEAN |
 | FCE-06 | 全仓库可执行文件明确分类，无范围逃逸 | **PASS** | 505 文件 / 291 可执行 / 0 unclassified；domain-gap 检测；Product 92 不变 |
 | FCE-07 | Approved Coverage Ignore 维持 0 | **PASS** | Approved = 0；注释感知扫描；0 未批准指令 |
-| FCE-08 | Changed-code Coverage 已实现并具四类对象验证能力 | **PASS WITH LIMITATIONS**（Bootstrap Exception） | 实现 + 正负例测试 + 真实自检（DIAGNOSTIC 70.15%/59.20%/81.20%/74.05%）；自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，纳入 M8-E E-01，不等于 Gate PASS |
+| FCE-08 | Changed-code Coverage 已实现并具四类对象验证能力 | **PASS WITH LIMITATIONS**（Bootstrap Exception） | 实现 + 正负例测试 + 真实自检（DIAGNOSTIC 70.77%/60.37%/81.34%/74.67%）；自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，纳入 M8-E E-01，不等于 Gate PASS |
 | FCE-09 | SP-01 完成追加式扩展与二级面板整体替换的针对性调查 | **PASS** | 源码级结论 + 真实隔离 PoC + 上游扩展合同 |
 | FCE-10 | SP-01 集成证据、配置权威与最终菜单架构分开判定 | **PASS** | 四维度分开；Configuration Authority = NOT SINGLE AUTHORITY；Final Menu = PENDING |
 | FCE-11 | 文档、Roadmap、证据索引及候选身份一致 | **PASS WITH LIMITATIONS** | docs:check 通过；证据身份十维治理；候选为未提交工作树占位身份（提交后需绑定真实 SHA） |
@@ -302,11 +302,47 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 | 类别 | 状态 | 说明 |
 | --- | --- | --- |
-| 已通过的工具能力 | **VERIFIED** | Run Identity 生命周期、对象级防退化、基线候选/接受流程、Verified Merge、多层采集（Node 子进程、Chromium）、全仓库 Scope 审计、Changed-code Coverage、四维度 SP-01 判定；`tests/engineering` 5 spec / 155 用例通过 |
+| 已通过的工具能力 | **VERIFIED** | Run Identity 生命周期、对象级防退化、基线候选/接受流程、Verified Merge、多层采集（Node 子进程、Chromium）、全仓库 Scope 审计、Changed-code Coverage、四维度 SP-01 判定；`tests/engineering` 5 spec / 170 用例通过 |
 | 尚待生成与审批的正式基线 | **PENDING MAINTAINER APPROVAL** | 本机候选基线为 diagnostic-only，永不直接升级；外部非嵌套宿主必须产生新的 formal Run 与 Candidate Baseline 后由维护者 accept |
 | 尚待提交绑定的候选身份 | **BOUND AT PUSH** | 提交前为 `UNCOMMITTED-WORKTREE` + 内容指纹；推送后由交接报告与外部验证命令参数提供完整 40 位 SHA（不在仓库内写自引用 SHA） |
 | 尚待外部执行的验证 | **EXTERNAL REQUIRED** | 非嵌套完整测试门禁、正式 sealed run、formal 候选基线、`CI=true pnpm verify:all`、缺失的原生/Fusion 截图 |
 | 已完成调查但根因未确立的风险 | **RISK RETAINED** | H07：NON-DETERMINISTIC；失败路径 ESTABLISHED；Root Cause NOT ESTABLISHED；225 次重复 0 复现；合同与 H07 保留，仅增强诊断 |
-| 真实环境阻塞的完整工程门禁 | **BLOCKED（环境）** | Test Execution Gate = FAIL：83 文件 / 759 用例中 756 passed、2 failed（`S32`、`T14`）、1 skipped。失败项与原因：`tests/unit/e2e-process-ownership.spec.ts > S32` 与 `tests/unit/e2e-browser-lifecycle.spec.ts > T14`，均因外层 Sandbox 拒绝读取进程创建时间（`/bin/ps: Operation not permitted`）。该失败事实保留在证据日志中，不得改写为通过 |
+| 真实环境阻塞的完整工程门禁 | **BLOCKED（环境）** | Test Execution Gate = FAIL：83 文件 / 774 用例中 771 passed、2 failed（`S32`、`T14`）、1 skipped。失败项与原因：`tests/unit/e2e-process-ownership.spec.ts > S32` 与 `tests/unit/e2e-browser-lifecycle.spec.ts > T14`，均因外层 Sandbox 拒绝读取进程创建时间（`/bin/ps: Operation not permitted`）。该失败事实保留在证据日志中，不得改写为通过 |
 
 FCE 复核结果：**12 项 PASS、6 项 PASS WITH LIMITATIONS**（FCE-03、FCE-08（一次性 Bootstrap Exception）、FCE-11、FCE-12、FCE-13、FCE-14），无 FAILED、无隐瞒阻塞。Bootstrap Exception 的授权、四项实际计数、逐文件/逐对象清单、关键拒绝路径 Oracle 矩阵与解除条件见[m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md)。
+
+## 21. M8A-R01-F1 — Formal Run Eligibility 闭合（2026-12-03 增量复审）
+
+### 21.1 实际反例（修复前）
+
+| 反例 | 修复前实际结果 |
+| --- | --- |
+| `run.mjs --report-dir coverage/ce-partial -- tests/unit/contracts.spec.ts`（单文件） | sealed、Test Execution Gate PASS、`verify --verify` 报 `formal: true` |
+| 同上叠加 `-t "declares"`（1/6 用例） | sealed、gate PASS、`formal: true` |
+| 删除 `vitest-results.json` 后 `--verify` | `usable: true formal: true`（结果文件未被校验） |
+| 损坏/替换 `vitest-results.json` 后 `--verify` | `usable: true formal: true`（无解析与摘要校验） |
+| 直接 `buildCandidateBaseline` 接受局部运行 manifest | 成功且 `diagnosticOnly=false`（可被 accept） |
+| `counts === null` + exit 0 | Test Execution Gate PASS（结果文件缺失未阻断） |
+
+真实反例日志保留在 `evidence/m8-a-foundation-closure/r01-f1/`（诊断证据，不入库）。
+
+### 21.2 修复后的合同
+
+| 门 | 判定依据 | 不通过时 |
+| --- | --- | --- |
+| Test Execution Gate | provider exit code = 0；计数存在且自洽（`passed+failed+skipped+todo = total`，`total > 0`，`testFiles > 0`，success 与 failed 一致）；failed = 0 | FAIL（Coverage 可诊断） |
+| Test Suite Completeness | `classifyTestPlan(forwardedArgs).kind === full-suite`（无测试文件/名称过滤/shard/project/排除/配置替换）；`vitest-results.json` 存在、摘要匹配、可解析、计数与 sealed 计数一致 | FAIL（非正式） |
+| Coverage Evidence Integrity | sealed manifest、无 identity drift、REQUIRED 报告摘要匹配、mapping 合同一致 | FAIL（不可用） |
+| Formal Baseline Eligibility | 以上三门同时 PASS，且无正式资格问题 | FAIL（不得生成/接受正式基线） |
+
+配套约束：`vitest-results.json` 成为正式资格的必需证据；局部/过滤/分片等一律分类为 `partial` 或 `unsupported`，明确为诊断证据；完整分批运行合同未实现前，分批运行限定为非正式；`collect --write-baseline` 与 `baseline build/accept` 要求 `formal === true`（否则 `not-formal-run`）；`check`/`diff` 的 formal 判定改用正式资格；`merge` 记录输入资格并永久标注 `formalBaselineEligibility: NOT_ELIGIBLE`。判定不依赖 83 个测试文件或 759 个用例的硬编码数量，而依据"无选择器的完整计划 + 真实结果文件 + 自洽计数"的可维护合同。
+
+### 21.3 回归结果
+
+- `tests/engineering`：**170 passed**（新增正式资格 10 项 + scope 回归 3 项 + merge 资格 2 项）。
+- 修复后真实 CLI：局部运行 `test plan: partial`、gate PASS、completeness FAIL、eligibility FAIL、`formal: false`；`collect --write-baseline` 退出 2 并报 `not-formal-run`；既有候选基线未被改动。
+- 结果文件五种反向状态（缺失、损坏、计数不一致、摘要不匹配、退出码 0 但无结果）全部拒绝正式资格；正常诊断采集保持可用。
+
+### 21.4 剩余限制
+
+完整分批（多 shard/project）正式合同未实现，分批结果明确为非正式证据；本机测试执行门禁仍受环境阻塞（2 项 `/bin/ps` 拒绝），故本机 Coverage 仍为 diagnostic-only，正式基线仍待外部非嵌套宿主产生。

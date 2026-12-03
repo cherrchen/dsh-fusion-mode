@@ -40,9 +40,9 @@ node scripts/coverage/run-manifest.mjs --print-identity
 | 字段 | 期望值 |
 | --- | --- |
 | product source | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| engineering source | `d84bebaa073fa02abd7d633504e78bd77b03cc7c25af8b65b5313ae035ed7630`（54 文件） |
-| coverage source | `cdca0d29aa51e485547f7dd9141334f228a0f5df1355f281ba2067e5893c058c`（146 文件） |
-| test harness | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
+| engineering source | `cf2c94bfaaf78c0cef26c9595fbcb1b9204fd795d80fe0947d4ce96ca0b1b6c0`（54 文件） |
+| coverage source | `0ca7d3db0ef4a3a6bc41a9b323386b4790ab7bb561d3ff46952fad4f8ddb5833`（146 文件） |
+| test harness | `dd190090ead7601049b8fbd07769c4b1973bbf7b63ad33adc839be86ae67f401` |
 | scope manifest | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
 | coverage configuration | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | lockfile | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
@@ -92,7 +92,7 @@ node scripts/coverage/run-manifest.mjs --print-identity   # 与 §1.2 指纹表�
 pnpm test
 ```
 
-期望：**83 文件 / 759 用例，0 failed，1 skipped**。主 Agent 环境只有 2 个环境阻塞失败（`S32`、`T14`，原因是 `/bin/ps: Operation not permitted`）；在非嵌套宿主它们必须转绿。若仍有失败，记录失败用例与 report，不得宣称通过。
+期望：**83 文件 / 774 用例，0 failed，1 skipped**。主 Agent 环境只有 2 个环境阻塞失败（`S32`、`T14`，原因是 `/bin/ps: Operation not permitted`）；在非嵌套宿主它们必须转绿。若仍有失败，记录失败用例与 report，不得宣称通过。
 
 ### V-03 正式 sealed Coverage Run
 
@@ -127,7 +127,7 @@ Product 必须完全一致（生产源码未变）；Engineering 允许因平台
 pnpm coverage:diff --base d0ccc4750a27a80aa724f6faaf31edbfb566ccfc
 ```
 
-期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。主 Agent 在非 formal 环境下得到 DIAGNOSTIC：statements 2,503/3,568、branches 1,602/2,706、functions 324/399、lines 2,232/3,014；正式环境中非环境阻塞的缺口应更小。
+期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。主 Agent 在非 formal 环境下得到 DIAGNOSTIC：statements 2,636/3,725、branches 1,784/2,955、functions 327/402、lines 2,335/3,127；正式环境中非环境阻塞的缺口应更小。
 
 ### V-06 分母完整性对照（可重建程序）
 
@@ -255,3 +255,14 @@ CI=true pnpm verify:all
 4. V-11 Artifact 复现一致，或差异来源被证明与生产内容无关。
 5. V-10 截图被维护者接受为对应 M8-B 工作包的视觉参考。
 6. Coverage Accepted Baseline 与 SP-01 Final Menu Architecture 仍作为**维护者决策**单独记录，不得由外部 Agent 代替决定。
+
+## 8. 正式基线资格（R01-F1 补丁后必须满足）
+
+外部验证必须把以下四道门分开记录，任一 FAIL 都不得宣称正式基线：
+
+1. **Test Execution Gate**：真实完整运行 exit 0、failed 0；只有覆盖失败才为 PASS。
+2. **Test Suite Completeness**：运行命令不得带测试文件、`-t`、`--shard`、`--project`、`--exclude`、`--config` 等选择器；`coverage/vitest-results.json` 必须存在。
+3. **Coverage Evidence Integrity**：`node scripts/coverage/run-manifest.mjs --verify` 必须 `usable: true`。
+4. **Formal Baseline Eligibility**：同一命令必须 `formal: true`；否则只能作为诊断证据，且不得执行 `collect --write-baseline`。
+
+`collect --write-baseline` 现在要求 `formal === true`，否则报 `not-formal-run`；`baseline.mjs accept` 只接受 `formalBaselineEligibility: PASS` 的候选。完整分批/分片运行在本轮仍属非正式证据，不得作为正式基线来源。外部验证报告必须逐项写出四道门的结果与证据命令输出。

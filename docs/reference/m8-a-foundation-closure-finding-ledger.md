@@ -107,7 +107,7 @@
 | Negative Oracle | 只执行三元表达式一侧 → 未执行 branch location 报未覆盖；多行表达式/函数按范围判定；同 line 多分支逐 location；无法映射 → UNVERIFIED 且非零退出；无对象 → 不得零分母 100%。 |
 | Evidence | `tests/engineering/coverage-diff.spec.ts`；对本次 Foundation Closure 自身 diff 的实际运行结果。 |
 | Residual Risk | 跨平台条件分支无法在本机执行 → 显式未验证；Chromium/packed Source Map 若不可靠则不并入结论。 |
-| Closure Status | CLOSED — diff-coverage implemented with four-object judgement; real self-check DIAGNOSTIC (70.15% st / 59.20% br / 81.20% fn / 74.05% ln); self-coverage gaps recorded for M8-E |
+| Closure Status | CLOSED — diff-coverage implemented with four-object judgement; real self-check DIAGNOSTIC (70.77% st / 60.37% br / 81.34% fn / 74.67% ln); self-coverage gaps recorded for M8-E |
 | Required Maintainer Decision | 无。 |
 
 ## M8A-R07 — SP-01 补充 PoC 与菜单架构混淆
@@ -197,18 +197,36 @@
 
 ---
 
+
+## M8A-R01-F1 — Formal Run Eligibility 合同不完整（2026-12-03 增量复审）
+
+| 项 | 内容 |
+| --- | --- |
+| Severity | High（正式基线可信性） |
+| Original Claim | Runner 允许转发 Vitest 参数执行局部测试；Test Execution Gate 只看退出码与失败计数；`counts === null` 仍可能 PASS；`vitest-results.json` 属于 OPTIONAL；Manifest 复验只核实 REQUIRED 报告摘要；正式候选资格不能只依据 Test Execution Gate PASS。 |
+| Independent Verification | **全部成立**，并用真实反例复现：(1) 单文件局部运行 sealed 后 `formal: true`；(2) `-t "declares"` 名称过滤后 `formal: true`；(3) 删除/损坏/替换 `vitest-results.json` 后 `--verify` 仍 `formal: true`；(4) `buildCandidateBaseline` 直接接受局部运行 manifest（`diagnosticOnly=false`）；(5) `counts === null` 时 gate 仍可能 PASS。 |
+| Root Cause | "测试执行成功"被当成"完整测试计划已执行且证据完整"，四个本应独立的概念被压缩为一个 gate；测试结果文件没有进入正式资格的证据链。 |
+| Remediation | 新增 `classifyTestPlan()` 与四道独立门：Test Execution Gate（实际执行成功）、Test Suite Completeness（规定的完整计划 + 结果文件完整）、Coverage Evidence Integrity（身份/报告/映射合法）、Formal Baseline Eligibility（三者同时成立且无转发选择器）。`vitest-results.json` 成为正式资格的必需证据（摘要 + 解析 + 计数一致 + 自洽性）；局部、名称过滤、shard/project 选择、排除、配置替换、报告覆盖等一律分类为 partial 或 unsupported，只作诊断证据；完整分批运行合同未实现前，分批结果明确限定为非正式。`collect --write-baseline`、`baseline build/accept`、`check`、`diff`、`merge` 全部改用正式资格判定；merge 记录每个输入资格且自身永远标注 `NOT_ELIGIBLE`。 |
+| Positive Oracle | 完整计划 + 有效结果文件 → 四道门 PASS、`formal: true`；局部运行仍可诊断（`usable: true`、`formal: false`），正常诊断与合法采集能力未被破坏。 |
+| Negative Oracle | 单文件 / `-t` / `--shard` / `--project` / `--exclude` / `--config` → `test-plan-partial|unsupported`；退出码 0 但结果文件缺失 → `test-results-missing`；损坏 → `test-results-malformed`；摘要不匹配 → `test-results-digest-mismatch`；计数不一致 → `test-results-counts-mismatch`；失败执行 → gate FAIL 且只能诊断；局部运行经 collect/baseline 被拒绝（`not-formal-run`），diagnostic candidate 不可 accept；merge 输出不可作为 sealed run 消费。 |
+| Evidence | `tests/engineering/coverage-identity.spec.ts`（正式资格 10 项）、`coverage-scope.spec.ts`（ignored 本地文件与真实 Git 失败回归）、`coverage-merge.spec.ts`（merge 资格记录）；真实 CLI 反例日志 `evidence/m8-a-foundation-closure/r01-f1/`。 |
+| Residual Risk | 完整分批运行（多 shard/project 合并）本轮未实现为正式合同，只能作为非正式证据；未来 M8-E 需单独设计可验证的分批正式合同。 |
+| Closure Status | CLOSED — 四道独立门 + 结果文件证据链 + 9 类反向 Oracle + Collection/Baseline/Merge 全入口约束 |
+| Required Maintainer Decision | 无（若要求分批运行计入正式基线，需另行授权 M8-E 设计）。 |
+
 ## Closure Update（2026-12-03，FC-09 集成验证后）
 
 本节是各 Finding 的最终关闭记录；上方逐条表格的 Closure Status 已同步更新。
 
 | Finding | Severity | 独立核实 | 最终状态 | 关键证据 |
 | --- | --- | --- | --- | --- |
-| M8A-R01 | High | 成立 | **CLOSED** | `scripts/coverage/run-manifest.mjs`/`run.mjs`；sealed run `fb5136d7…`；7 项正反向 Oracle |
+| M8A-R01 | High | 成立 | **CLOSED** | `scripts/coverage/run-manifest.mjs`/`run.mjs`；sealed run `3c5ff8ea…`；7 项正反向 Oracle |
+| M8A-R01-F1 | High | 成立 | **CLOSED** | 四道资格门；局部/过滤/分片运行仅诊断；结果文件摘要/解析/计数校验；`not-formal-run` 拒绝矩阵 |
 | M8A-R02 | High | 成立 | **CLOSED** | `coverage-objects.mjs`/`baseline.mjs`；对象级比较；`coverage:check` 0 回归 |
 | M8A-R03 | High | 成立 | **CLOSED WITH LIMITATIONS** | merge/layers/原子发布；真实 v8 报告合并；Node-child 19/19、Chromium 15/15 实验 |
 | M8A-R04 | High | 成立 | **CLOSED WITH LIMITATIONS** | candidate/accepted 生命周期；真实候选（diagnostic-only）；Accepted = PENDING MAINTAINER APPROVAL |
 | M8A-R05 | High | 成立 | **CLOSED** | 全仓库审计 505 文件 / 291 可执行 / 0 unclassified；Approved Ignore = 0 |
-| M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；自检 70.15%/59.20%/81.20%/74.05%（DIAGNOSTIC，非正式）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
+| M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；自检 70.77%/60.37%/81.34%/74.67%（DIAGNOSTIC，非正式）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
 | M8A-R07 | High | 成立 | **CLOSED WITH LIMITATIONS** | SP-01 隔离 PoC 75/75，`VERIFIED_CLEAN`；Configuration Authority = NOT SINGLE AUTHORITY；Final Menu = PENDING MAINTAINER APPROVAL |
 | M8A-R08 | Medium | 成立 | **CLOSED** | `pnpm docs:check` 0 errors / 0 warnings；四维度分离；中英同步 |
 | M8A-R09 | Medium | 部分成立（差异已定位） | **CLOSED WITH LIMITATIONS** | 78/79、601/637 精确对账；43/51/8 截图对账；45 = UNCONFIRMED |
