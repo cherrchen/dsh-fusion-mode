@@ -45,6 +45,14 @@ Only established, relatively stable factual reference content belongs here.
 - [m6-verification-report.md](./m6-verification-report.md) — the final verification report for M6 user control, independent approvals, and runtime fallback: FC-01–06, the G6-01–15 acceptance matrix, M6/M6-R/M6-S/M6-Final evidence, and limitations; the [evidence index](./m6-evidence-index.md) catalogues reproduction commands and raw assertions.
 - [m6-evidence-index.md](./m6-evidence-index.md) — reproducible commands, run ids, assertion summaries, and evidence boundaries for M6/M6-R/M6-S/M6-Final.
 
+### M8-A Foundation Closure (executed 2026-12-03)
+
+- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — the FC-06 SP-01 isolated PoC and four-dimension verdict (Native Capability / Fusion Integration PoC / Configuration Authority / Final Menu Architecture), including the real rc.5 menu structure and component hierarchy, the SP-01-A/B/C/D investigation, the configuration-authority chain, and the minimal upstream extension contract.
+- [m8-h07-investigation.md](./m8-h07-investigation.md) — the H07 non-deterministic failure investigation: CI fact baseline, the `#releaseHost` listener-enumeration failure path, 225 bounded repetitions, the root cause left unestablished, diagnostic improvements, residual risk, and the external reproduction method.
+- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — the M8-A Foundation Closure (FC-01–09) execution and integration-verification report: sealed coverage run identity, object-level anti-regression and baseline lifecycle, merge/layered collection, whole-repository scope audit, changed-code coverage, the SP-01 PoC, H07, evidence identity governance, and the FCE-01–18 exit review; judged **EXECUTED WITH LIMITATIONS** (not accepted; results pending maintainer re-review).
+- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — the one-time Foundation Closure coverage bootstrap exception: the actual changed-code counts, the per-file/per-object gap snapshot (`scripts/coverage/bootstrap-exception-gaps.json`), the independent rejection-path oracle matrix, the M8-E E-01 closure obligation and the revocation conditions; it is not a changed-code gate PASS.
+- [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — the M8A-R01–R11 finding ledger: independent verification, root cause, remediation, positive/negative oracles, evidence, residual risk, and closure status.
+
 ## Naming Convention
 
 Use lowercase kebab-case, for example:

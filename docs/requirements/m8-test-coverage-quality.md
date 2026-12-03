@@ -2,6 +2,8 @@
 
 本文件定义 M8-E（Test Coverage & Quality Engineering）与 G8-07 的正式验收要求。方法与当前基线见[覆盖率范围与统计方法](./../reference/m8-coverage-scope-and-methodology.md)与[覆盖率基线](./../reference/m8-coverage-baseline.md)。
 
+> 状态口径（2026-12-03）：M8-A 已交付采集、范围、基线与缺口分类；M8-A Review Checkpoint 之后的 Foundation Closure（FC-01～05）正在把 Coverage 基础设施升级为 Run Identity、对象级防退化、可审查基线与 Changed-code Coverage。该轮**进行中、未验证**，本文所述门禁与能力不得被读作已通过；`scripts/coverage/baseline.json` 是 M8-A 初始测量，不是维护者已接受的正式基线。见[Foundation Closure 计划](../plans/active/2026-12-03-m8-a-foundation-closure.md)。
+
 ## 1. 最终目标（不可降低）
 
 M8 完成时，项目必须达到：
@@ -37,7 +39,7 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 | 阶段 | 要求 |
 | --- | --- |
-| **M8-A** | 建立采集、范围、基线、逐文件结果、缺口分类、防退化机制、闭合计划。存量不足不算失败；缺少可信基线或范围不完整算失败。 |
+| **M8-A** | 建立采集、范围、基线、逐文件结果、缺口分类、防退化机制、闭合计划。存量不足不算失败；缺少可信基线或范围不完整算失败。M8-A 初始交付已完成；当前由 Foundation Closure FC-01～05 升级 Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计与 Changed-code Coverage（进行中，未验证）。 |
 | **M8-B～D** | 新增可执行代码完整覆盖；修改代码尽量在所属阶段闭合；新增分支具有正负向测试；删除或移动代码不得隐藏缺口；存量覆盖率不得无理由下降；Coverage Baseline 更新需可审查证据。 |
 | **M8-E** | 正式闭合：四项 100% + Engineering 100%；完成测试质量审计；建立 100% 强制门禁。 |
 | **M8-F** | 新增发布/恢复/供应链/工程自动化逻辑完整覆盖；维持 M8-E 水平。 |
@@ -45,7 +47,9 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 ### 3.1 变更覆盖率（Diff Coverage）
 
-全仓库百分比不变不能证明新代码已覆盖。M8-B～D 必须调查并采用可信的 diff 覆盖率（或等价实现），针对新增/修改的可执行行。若因源映射或跨平台条件暂时无法形成完整 diff 覆盖，必须报告实际缺口及后续验证，不得静默放行。
+全仓库百分比不变不能证明新代码已覆盖。**M8-B 正式开始前**必须具备最小可信的 Changed-code / Diff Coverage 检查（不得整体推迟到 M8-E）；M8-B～D 每个阶段都必须对新增/修改的可执行行给出真实执行证据，并独立判定 Statement / Branch Location / Function / Line 四类对象。
+
+当前实现状态（2026-12-03）：该能力由 Foundation Closure FC-05 在 `scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff` 中**实现中，尚未验证**；方法前置要求见[覆盖率范围与统计方法 §13](./../reference/m8-coverage-scope-and-methodology.md#13-diff--changed-code-coverage-前置要求ar-04)。若因源映射或跨平台条件暂时无法形成完整 diff 覆盖，必须报告实际缺口及后续验证，不得静默放行。
 
 ## 4. 多层采集与合并
 
@@ -61,7 +65,7 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 滥用 ignore 指令；扩大 exclude；把未测试代码移出统计域或改名为 fixture；只 import 不验证；mock 替换目标实现；删除安全防御逻辑；无意义断言；静默排除未运行平台；四舍五入宣称 100%；合并来源不明报告；取消失败测试；在测试模式关闭安全检查。
 
-机械检查由 `pnpm coverage:check` 执行，当前基线返回 **PASS**。
+机械检查由 `pnpm coverage:check` 执行。M8-A 初始候选上的历史结果是 **PASS**；Foundation Closure 正在改造 Run Identity 与基线生命周期（进行中），改造后的门禁结果由 Lead 的集成验证给出，本文不宣称其已通过。
 
 ### 5.1 Ignore 豁免
 
@@ -100,6 +104,7 @@ G8-07 必须同时满足：
 
 - M8-A **不**启用 100% 硬阈值（存量缺口会让后续 CI 必然失败）。
 - 启用：`pnpm test:coverage`（采集）+ `pnpm coverage:check`（范围完整性、未测量文件、未批准 Ignore、基线不退化）。
+- Foundation Closure 期间继续沿用"覆盖率门禁与测试执行门禁分开报告"的口径；Run Identity 改造完成前，不得把旧报告重新赋予新源码身份。
 - M8-E 结束时切换为 100% 强制门禁。
-- 一次覆盖率运行可同时承担普通测试门禁（实测结果一致），但不得为节省时间取消必要测试。
+- 一次覆盖率运行可在最终树上同时承担覆盖率门禁与测试执行门禁，但必须分别报告两者的计数与判定；M8-A 的普通运行与覆盖率运行不是同一测试集合（见[证据索引 §8](./../reference/m8-evidence-index.md)），不得写成"实测结果一致"。但不得为节省时间取消必要测试。
 - 任何优化不得遗漏测试或覆盖率分母；不得重新引入 OOM、Chrome 残留或无界进程启动。

@@ -6,6 +6,8 @@
 - 原始数据：`evidence/m8-a/test-quality/inventory.json`、`weak-assertions.md`、`missing-oracles.md`、`mutation-feasibility.md`
 - 历史对照：`docs/reference/cmrr-finding-ledger.md`、`docs/reference/cross-review/chatgpt-independent-findings.md`
 
+> 证据身份治理（2026-12-03）：78 个 spec 文件与 602 个静态声明用例是 M8-A 审计快照（`evidence/m8-a/test-quality/inventory.json`，2026-12-03 14:53 生成），早于 `tests/engineering/coverage-tooling.spec.ts`（36 项）。后续覆盖率运行收集 **79 文件 / 640 用例**（637 passed / 2 环境阻塞 / 1 skipped）；普通运行收集 **78 文件 / 604 用例**（601 passed / 2 failed / 1 skipped）。静态声明 602 与普通运行收集 604 的 2 项差异未在审计工件中对账 → **UNCONFIRMED**。文件与用例的完整对账见[证据索引 §8](./m8-evidence-index.md)。
+
 ## 1. 最重要的 15 项发现（按风险排序）
 
 | # | 发现 | 位置 | 风险 |
@@ -75,7 +77,7 @@ M8-E 的目标不是"全仓库 mutation score 100%"，而是：
 
 | 项 | 状态 |
 | --- | --- |
-| 全仓库测试清单 | **ESTABLISHED**（78 文件 / 602 声明用例） |
+| 全仓库测试清单 | **ESTABLISHED（M8-A 审计快照）**（78 文件 / 602 声明用例；后续覆盖率运行收集 79 / 640，见文首补记） |
 | 弱断言清单 | **ESTABLISHED** |
 | 缺失 Oracle 清单 | **ESTABLISHED**（按高风险模块） |
 | Mutation Testing 可行性 | **ASSESSED — NOT RUNNABLE NOW**（8 项障碍 + 19 个候选 mutant） |

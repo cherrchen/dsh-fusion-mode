@@ -15,7 +15,7 @@
 | M7 签收同步 | **已核实**（由 `4c6e9ea` 同步；本轮补齐 M8 七阶段路线与 M8-A 计划） |
 | A-01 | **PASS** |
 | A-02 | **PASS** |
-| A-03 | **PASS WITH RECORDED GAPS**（43 张真实截图 + D-01～D-11 差异矩阵；5 项场景未捕获） |
+| A-03 | **PASS WITH RECORDED GAPS**（43 条编目截图 + 8 张探索帧 + D-01～D-11 差异矩阵；5 项场景未捕获） |
 | A-04 | **PASS WITH LIMITATIONS**（Native Capability = VERIFIED；Fusion Integration PoC = PARTIALLY VERIFIED；Final Menu Architecture = PENDING MAINTAINER APPROVAL） |
 | A-05 | **PASS** |
 | A-06 | **PASS WITH LIMITATIONS**（缺 SQL 查询计划取证） |
@@ -23,7 +23,7 @@
 | A-08 | **PASS** |
 | A-09 | **PASS** |
 | M8-A 总体 | **COMPLETED WITH RECORDED GAPS**（缺口：SP-01 隔离运行 PoC、Fusion 暂停/Recovery / Sidekick 历史 / 插件设置截图、原生 Team Board 与 Plugin Settings、多层覆盖率采集、Mutation 实验、`smoke`/`types:packed`/`smoke:packed` 未执行） |
-| M8-B Readiness | **READY FOR MAINTAINER AUTHORIZATION**（前提：接受 A-03 缺口处置） |
+| M8-B Readiness | **READY FOR MAINTAINER AUTHORIZATION**（M8-A 交付时判定，前提：接受 A-03 缺口处置）。**2026-12-03 补记**：Foundation Closure 进行中、Changed-code Coverage 前置未建立、Final Menu Architecture 待批 → 该判定仅为历史记录，M8-B 当前不具备启动条件 |
 | M8-C～G | **NOT STARTED** |
 | M8-DEBT-01～04 | **OPEN — 实施延后** |
 | External Validation Required | **YES（范围已收窄）**——仅剩 Fusion 暂停/Recovery/历史/插件设置截图与 Chromium `Profiler.*` 序列（见 §9） |
@@ -62,12 +62,13 @@ M8 Accepted Candidate 身份未被冒充：M7 接受提交固定为 `4a3098b7…
 5. rc.5 **有**原生 `TodoPanel`（在 `conversation.input.dock` 的 `id: todo` 条目内，未导出）；统计**没有**独立可注册 Slot，但原生 `ActivityPill`/`UsagePill` 是 `conversation.composer.dock` 的 id 条目、可按 id 替换/新增。
 6. `single` 槽的遮蔽语义：同 priority 重复注册抛错；不同 priority 中**最低者渲染**；被遮蔽 entry 留在 ledger，dispose 后原生恢复。因此全局接管 `conversation.input.model` 会污染 Standard/PTC/Minimal，**不采用**。
 
-**SP-01 判定（三维度，不合并）：**
+**SP-01 判定（四维度，不合并；2026-12-03 由三维度更正，补充 Configuration Authority）：**
 
 | 维度 | 判定 |
 | --- | --- |
 | Native Capability | **VERIFIED** |
-| Fusion Integration PoC | **PARTIALLY VERIFIED** |
+| Fusion Integration PoC | **PARTIALLY VERIFIED**（Foundation Closure FC-06 隔离 PoC 进行中，未验证） |
+| Configuration Authority | **NOT YET VERIFIED**（候选布局中同一 Session 的原生 Model 行与 Fusion 角色行存在潜在重复配置权威） |
 | Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
 
 真实 Chromium 证据（A-03）证明的是**能力与现状**，不是集成完成：
@@ -170,7 +171,7 @@ M8 Accepted Candidate 身份未被冒充：M7 接受提交固定为 `4a3098b7…
 | Benchmark | `pnpm bench:m8` | 2/2 passed |
 | 覆盖率基线检查 | `pnpm coverage:check` | **PASS** |
 | 范围自检 | `pnpm coverage:scope` | OK（165 files under declared roots） |
-| 全量测试（普通） | `npx vitest run` | **79 files / 637 passed / 2 env-blocked / 1 skipped** |
+| 全量测试（普通） | `npx vitest run` | **79 files / 637 passed / 2 env-blocked / 1 skipped**（该数值属于覆盖率运行；保存的普通运行日志为 78 / 601，见 §9.2） |
 | A-03 视觉采集 | `node scripts/e2e/a03-visual-baseline.mjs native capture` | 8/8 checks；22 张截图；`VERIFIED_CLEAN` |
 | A-03 视觉采集（en-US） | `A03_VARIANT=en A03_LOCALE=en-US …` | 8 张截图；`VERIFIED_CLEAN` |
 | A-03 Fusion 采集 | `node scripts/e2e/a03-visual-baseline.mjs fusion fusionCapture` | 6 张截图；`VERIFIED_CLEAN` |
@@ -194,6 +195,10 @@ M8 Accepted Candidate 身份未被冒充：M7 接受提交固定为 `4a3098b7…
 环境证据：`/bin/ps` → `Operation not permitted`；`sandbox-exec` → `sandbox_apply: Operation not permitted`。
 
 这两项**不是**本轮改动引入的回归：M7 接受基线在非嵌套环境为 603 passed / 1 skipped；本轮仅因进程身份检查不可用而失败。
+
+### 9.2 证据身份对账（2026-12-03 补记）
+
+保存的普通运行日志 `evidence/m8-a/coverage/vitest-plain.log`（14:50:55）为 **78 文件 / 601 passed / 2 failed / 1 skipped**；覆盖率运行日志 `vitest-coverage.log`（15:55:12）为 **79 文件 / 637 passed / 2 failed / 1 skipped**，差值来自后者包含 `tests/engineering/coverage-tooling.spec.ts`（+1 文件 / +36 用例）。因此本报告与整体报告中的 79 / 637 属于**覆盖率运行**，不是普通 `npx vitest run` 的计数。本报告保留历史数字；完整对账与 M8-A 十项证据身份维度见[证据索引 §8](./m8-evidence-index.md)。
 
 ## 10. 工作树与候选身份
 
@@ -231,15 +236,15 @@ M8 Accepted Candidate 身份未被冒充：M7 接受提交固定为 `4a3098b7…
 
 ## 11. External Validation
 
-**External Validation Required = YES。**
+**External Validation Required = YES（范围已收窄）。**
 
-原因：A-03 的原生/Fusion 参考截图与视觉差异矩阵未交付，SP-01 缺少真实 Chromium 端到端单入口证据，Chromium 精确覆盖率序列未完成。这些不是产品缺陷，也不是环境硬阻塞（Chrome 158 与 CDP 命令往返已在本环境成功），但构成本轮证据缺口。
+A-03 视觉基线已在 M8-A 交付（43 条编目截图 + 8 张未编目探索帧 + D-01～D-11 差异矩阵）；SP-01 具备能力与现状证据，但**没有隔离集成 PoC**；Chromium `Profiler.*` 精确覆盖率序列未完成。因此仍需外部补跑的是：Fusion 暂停 / Recovery、Sidekick 历史、插件设置页截图；原生 Team Board（NUI-08 剩余）与原生 Plugin Settings（NUI-10）；SP-01 隔离运行 PoC；Chromium 覆盖率序列与 E2P 子进程覆盖率接入；以及在非嵌套宿主核实两项 `ps` 环境阻塞转为通过。这些不是产品缺陷，也不是环境硬阻塞（Chrome 158 与 CDP 命令往返已在本环境成功），但构成本轮证据缺口。
 
-补跑清单与完整 Prompt 见[外部验证 Prompt](./m8-external-validation-prompt.md)。
+补跑清单与完整 Prompt 见[外部验证 Prompt](./m8-external-validation-prompt.md)。**Foundation Closure（2026-12-03 起，进行中）** 由 FC-07 重写该交接 Prompt；在 Closure 完成前，本报告不宣称 Closure 的外部验证结果。
 
 ## 12. 剩余限制（诚实记录）
 
-1. A-03 视觉基线未交付。
+1. A-03 视觉基线已交付（43 条编目截图 + 8 张探索帧）；Fusion 暂停 / Recovery、Sidekick 历史、插件设置页截图仍缺，这不是"未交付"。
 2. SP-01 的 Fusion Integration PoC 未完成（只有能力与现状证据）；Final Menu Architecture 待维护者批准。
 3. Chromium `Profiler.*` 精确覆盖率序列未完成；E2P 覆盖率未接入合并。
 4. Projection 的 `EXPLAIN QUERY PLAN` 未取证。

@@ -52,6 +52,14 @@
 - [m7-verification-report.md](./m7-verification-report.md) — M7 Implementation（M7-B～G）验证报告：PRE-01～03、M7-B～F 交付、G7-01～12 矩阵、正式 packed E3（380/380）、安全影响分析、2026-11-30 外部验证（非嵌套 `workspace-write` 46/46、禁用/卸载 52/52）、M7-IRF（§14）与 M7 Final Closeout（§15：FC-01～07、候选 `54542d06…`、E3 820/820 + M6 280/280）与显式限制。
 - [m7-evidence-index.md](./m7-evidence-index.md) — M7 Implementation 可复现命令、逐场景检查数、证据目录、Tarball 身份、外部验证与未执行项。
 
+### M8-A Foundation Closure（2026-12-03 执行）
+
+- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — FC-06 SP-01 原生模型选择器隔离 PoC 与四维度判定（Native Capability / Fusion Integration PoC / Configuration Authority / Final Menu Architecture）；含 rc.5 真实菜单结构与组件层级、SP-01-A/B/C/D 调查、配置权威链与上游最小扩展合同。
+- [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：CI 事实基线、`#releaseHost` listener 枚举失败路径判定、225 次有界重复实验、根因未确立、诊断增强、剩余风险与外部复现方法。
+- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — M8-A Foundation Closure（FC-01～09）执行与集成验证报告：sealed Coverage Run Identity、对象级防退化与基线生命周期、Merge/多层采集、全仓库 Scope 审计、Changed-code Coverage、SP-01 PoC、H07、证据身份治理与 FCE-01～18 逐项验收；判定 **EXECUTED WITH LIMITATIONS**（未接受，结果待维护者复评）。
+- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — Foundation Closure 的一次性 Coverage Bootstrap Exception：四项实际 Changed-code 计数、逐文件/逐对象缺口快照（`scripts/coverage/bootstrap-exception-gaps.json`）、关键拒绝路径 Oracle 矩阵、M8-E E-01 闭合义务与解除条件；不等于 Changed-code Gate PASS。
+- [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — M8A-R01～R11 发现台账：独立核实、根因、修复、正负 Oracle、证据、剩余风险与关闭状态。
+
 ## 推荐命名
 
 使用小写中划线命名，例如：

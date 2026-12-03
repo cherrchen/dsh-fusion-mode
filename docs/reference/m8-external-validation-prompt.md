@@ -1,134 +1,257 @@
-# M8-A 外部专项验证 Prompt
+# M8-A Foundation Closure 外部专项验证 Prompt
 
-**External Validation Required = YES。**
+**External Validation Required = YES（范围已收窄且可独立执行）。**
 
-只有在当前环境无法取得、且 M8-A 必要证据缺失时，才使用本 Prompt。主 Agent 已完成源码审计、能力矩阵、覆盖率基础设施、真实基线、Benchmark、设计冻结，以及 **A-03 视觉基线**（43 张真实截图 + D-01～D-11 差异矩阵，真实 DSH Web Host + 真实 Chromium）。
+本 Prompt 用于在**另一台机器**上，仅凭固定的候选仓库与本文列出的材料，独立复验 M8-A Foundation Closure 中当前环境无法完成的事项。它不要求访问任何 gitignored 目录，也不依赖主 Agent 机器上的临时文件。
 
-本 Prompt 针对 **M8-A Review Checkpoint 推送后的固定 commit** 执行（`origin/main` 上 M8-A 收尾提交的 tip）。补跑范围按下列编号项组织，不重复已经完成的调查。
+- 主 Agent 已完成：FC-01～09 实现与本地验证、SP-01 隔离 PoC、H07 专项调查、文档/证据治理、工程门禁与 Artifact 核验。
+- 剩余缺口是**环境相关**与**外部独立复验**：非嵌套宿主的完整测试门禁、正式 sealed coverage run 与 formal 候选基线、完整 verify:all、缺失的原生/Fusion 截图。
+- 权威结果见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md) 与 [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md)。
 
-## 固定候选
+## 1. 固定候选合同（必须先检查，不通过则停止）
 
-```text
-Repository:                    https://github.com/cherrchen/dsh-fusion-mode
-M7 Accepted Commit:            4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f
-M8-A Base SHA:                 4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0
-M8-A Review Checkpoint:        origin/main 上 M8-A 收尾提交（见 GitHub Compare，Base...HEAD）
-Branch:                        main
-Candidate state:               已提交并推送；工作树应干净
-
-DSH Version:                   0.2.2-rc.5（精确）
-Node Version:                  v24.18.0
-pnpm Version:                  11.25.0
-vitest:                        4.1.12
-@vitest/coverage-v8:           4.1.12
-
-Product Source Fingerprint:    260d4ba8506aaf84a22fb4365f66524ac0e8519cc49f3d3b2427e36dff63e604 (92 files)
-Engineering Scripts Fingerprint: ca58e35f0db26fe554c05cf2e23fed7e73f38b6e16cd5a8298d0f4c4f984f072
-Test Harness Fingerprint:      3798fc5c9faffb4b31d0d47e931d1c34a70d8179730eb914f9256e9494461252
-Coverage Source Fingerprint:   5f012b84747a11efb296fa6e259e9c95885f029b7bce5f4758d061648b431f78 (134 files, product+engineering)
-Coverage Scope Fingerprint:    32e419b0506201d9475fbc36983f79eae6a7becd35cf63afa2871393e1c689e2
-Coverage Scope Manifest:       scripts/coverage/scope.manifest.json
-Coverage Baseline:             scripts/coverage/baseline.json
-Coverage Config:               vitest.config.ts, vitest.bench.config.ts, scripts/coverage/**
-Benchmark Harness:             tests/bench/evidence-index.bench.ts, tests/bench/projection-snapshot.bench.ts (pnpm bench:m8)
-Visual Capture Harness:        scripts/e2e/a03-visual-baseline.mjs, scripts/e2e/drive-a03.mjs
-Native Reference Artifact:     DSH 0.2.2-rc.5 shipped web profile（未安装插件）
-Fusion Reference Artifact:     dsh-fusion-mode tarball sha256 9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e（476306 B / 114 members）
-```
-
-不得使用遗漏 Coverage 基础设施或 A-03 采集脚本的旧源码：`scripts/coverage/`、`scripts/e2e/a03-visual-baseline.mjs`、`scripts/e2e/drive-a03.mjs`、`tests/engineering/`、`tests/bench/`、`vitest.config.ts`、`vitest.bench.config.ts` 必须与所验证 commit 一致。
-
-## 补跑清单（9 项）
-
-| # | 项 | 当前证据 | 需要补跑 | 环境 |
-| ---: | --- | --- | --- | --- |
-| **1** | 同一候选在非嵌套环境运行**完整测试**，核实两个 ps 环境阻塞项 | 本机为外层 Sandbox：`/bin/ps` → `Operation not permitted`；79 文件 / **637 passed / 2 environment-blocked / 1 skipped** | 在无外层 Sandbox 宿主运行 `npx vitest run`，确认**两项转为通过**（期望 79 文件 / **639 passed** / 0 failed / 1 skipped），并记录与 M7 接受基线（78 / 603 / 1）的差异原因 | 非嵌套宿主 |
-| **2** | 重跑正式 **Coverage Baseline**，保留实际 covered/total 计数 | Product 92 文件、Engineering 42 文件；Statement/Branch/Function/Line 实测见 `baseline.json` | `pnpm test:coverage && pnpm coverage:collect --write-baseline`；报告必须给出 covered/total/uncovered 精确计数与逐文件明细，不得只给百分比；源码身份须与上表一致 | 非嵌套宿主 |
-| **3** | 必要**完整工程门禁**，含尚未执行的 Packed Types / Smoke | 本机已跑：lint、typecheck、build、test、pack:check、compat:check、docs:check、coverage:check；**未跑**：`smoke`（compose）、`types:packed`、`smoke:packed` | `pnpm smoke && pnpm types:packed && pnpm smoke:packed`；建议完整 `CI=true pnpm verify:all`。任一步失败必须如实报告，不得以局部通过宣称 `verify:all` 通过 | 非嵌套宿主 |
-| **4** | 代表性 **Node 子进程 Coverage** 采集、源码映射与合并正向实验 | `NODE_V8_COVERAGE` 机制可用，但未接入 `scripts/coverage/merge.mjs` | 用独立 Node 子进程（如 `scripts/m2/phase.ts`、`scripts/m3/lock-phase.ts`）采集 raw V8 coverage → 转换为 istanbul 格式 → 经 `merge.mjs` 合并；验证重复导入幂等、映射不一致被拒 | 任意 |
-| **5** | 代表性 **Chromium Coverage** 采集、源码映射与合并正向实验 | Chrome 158 启动成功、DevTools HTTP 成功、CDP WebSocket 命令往返成功（`Browser.getVersion`）；`Profiler.*` 序列**未完成** | `Profiler.startPreciseCoverage` → 执行已知源码样例 → `takePreciseCoverage` → 验证计数能区分已走/未走分支；验证 Source Map 能回映到 TS 源码；再与 Vitest 报告按合并合同合并 | 非嵌套宿主 |
-| **6** | **SP-01 真实 Fusion Model Selector 扩展 PoC** | 仅 Native Capability 与现状证据：原生 `conversation.input.model.options` 被 Agent Team 真实占用；Fusion 角色菜单存在于自有入口 | 在隔离运行中把 Fusion 的 Lead/Sidekick 条目注册进 `conversation.input.model.options`，验证：渲染、独立选择生效、普通 Session 零污染、权限选择器语义不变、无 Provider 请求、disposer 恢复。**不得**提前实施 M8-B 正式产品代码 | 非嵌套宿主 |
-| **7** | 缺失截图：**Native Team Board、Native Plugin Settings、Fusion Pause/Recovery、Fusion Sidekick History** | NUI-01～07 完整；NUI-08/09 部分；NUI-10 未捕获；Fusion 暂停/Recovery、历史未捕获 | 按 [视觉基线](./m8-native-ui-visual-baseline.md) 的同一口径补采（同 DSH 版本、Theme、Locale、Viewport），写入 `manifest.json` | 非嵌套宿主 |
-| **8** | 少量**反向对照 / Mutation 可行性**实验 | 19 个候选 mutant 已列出，其中 4 个预测在 100% 覆盖下存活；Stryker 未安装 | 对安全谓词（admission denial、permanent stop、runtime revocation、recovery eligibility、approval completeness）做受控错误实现 + 独立 Oracle，验证现有测试能否杀死 | 任意 |
-| **9** | **Managed Browser / RunContext / Lease 与真实资源清理结果** | 本轮四轮采集全部 `VERIFIED_CLEAN`（进程、端口、Profile、Lease 释放） | 在补充采集后重复报告 Cleanup Outcome；无法证明归属时不得发信号，不得 `killall Chrome` | 非嵌套宿主 |
-
-## 环境
-
-- 精确 DSH `0.2.2-rc.5`，不得使用上游 `main` 冒充能力基线。
-- 实际 Node / pnpm / vitest 与上表一致；如不一致须在报告中记录差异。
-- 真实 Host、真实 Chromium、可靠进程枚举、隔离 Profile、脚本化 Provider。
-- **不得发送真实付费模型请求。**
-- 如需原生 Sandbox，保持 DSH 自身 Sandbox 启用；没有外层 Sandbox 不等于允许关闭被测 DSH Sandbox。
-
-## 实际执行命令
+### 1.1 已提交候选（正式形态）
 
 ```bash
-# 0. 候选核实
-git rev-parse HEAD
-git status --short
-node --version && pnpm --version
-pnpm compat:check && pnpm docs:check
-
-# 1. 完整测试（非嵌套环境，核实两项 ps 阻塞）
-npx vitest run                      # 期望 79 files / 639 passed / 1 skipped
-
-# 2. 覆盖率基线重跑
-pnpm test:coverage
-node scripts/coverage/collect.mjs --write-baseline
-pnpm coverage:check                 # 期望 PASS
-pnpm coverage:scope                 # 期望无 scope problem
-
-# 3. 完整工程门禁
-pnpm smoke && pnpm types:packed && pnpm smoke:packed
-# 可选完整门禁：CI=true pnpm verify:all
-
-# 4. 分母完整性正负对照
-#    按 evidence/m8-a/coverage/control/CONTROL.md 复现
-
-# 5. Benchmark 复现
-pnpm bench:m8                       # 期望 2/2 passed
-
-# 6. Node 子进程覆盖率（新增采集与合并）
-
-# 7. Chromium 覆盖率
-node evidence/m8-a/native-ui/chromium-coverage-poc.mjs
-
-# 8. SP-01 隔离运行 PoC（真实 Chromium）
-
-# 9. 缺失截图补采（Native Team Board / Plugin Settings / Fusion Pause-Recovery / Sidekick History）
+export CANDIDATE_SHA=<完整的 40 位 commit SHA>   # 由维护者在提交后填写，不得使用 origin/main 等可移动引用
+test -n "$CANDIDATE_SHA" || { echo "CANDIDATE_SHA is required"; exit 1; }
+test "$(printf '%s' "$CANDIDATE_SHA" | wc -c)" -eq 40 || { echo "CANDIDATE_SHA must be a full 40-hex commit"; exit 1; }
+test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA" || { echo "candidate mismatch: $(git rev-parse HEAD) != $CANDIDATE_SHA"; exit 1; }
+test -z "$(git status --porcelain)" || { echo "worktree is not clean; external validation requires the committed candidate"; exit 1; }
 ```
 
-日志与截图路径：`evidence/m8-a/`（gitignored）。**不要**把原始证据提交进仓库。
+### 1.2 未提交工作树占位合同（仅用于提交前审查）
 
-## Coverage 纪律
+本轮 Foundation Closure 交付时**没有 commit**，因此不存在真实 SHA。不得伪造 SHA，使用以下占位合同：
 
-- 只合并同一可信源码身份（`sourceFingerprint`、`scopeManifestFingerprint`、`provider`、`providerVersion`、`transformation` 全一致）的报告。
-- 保留原始报告与计数；报告 covered/total 而非仅百分比。
-- 不得缩小统计范围或添加未批准 Ignore（当前批准数为 **0**）。
-- 缺少某进程 coverage 文件不得推断该进程内代码已覆盖。
-- 如 Source Map 映射不可靠，明确报告，不得伪造最终百分比。
-- **Coverage 数值门禁与测试执行门禁必须分别报告**：`coverage:check` 的 PASS 不表示测试通过。
+```text
+CANDIDATE_IDENTITY = UNCOMMITTED-WORKTREE
+Base commit         = d0ccc4750a27a80aa724f6faaf31edbfb566ccfc
+```
 
-## 资源治理
+```bash
+test "$(git rev-parse HEAD)" = "d0ccc4750a27a80aa724f6faaf31edbfb566ccfc" || { echo "unexpected base commit"; exit 1; }
+test -n "$(git status --porcelain)" || { echo "expected the Foundation Closure working tree"; exit 1; }
+node scripts/coverage/run-manifest.mjs --print-identity
+```
 
-- 复用 Managed Browser / RunContext / Lease（`scripts/e2e/browser.mjs`）。
-- 串行运行大型浏览器场景；每个场景后释放 Chrome / Host / Proxy / CDP / Timer / Subscription / Coverage Collector。
-- 结束后核实：Owned Chrome、Owned Host、Owned Proxy、CDP Endpoint、Process Instance、Cleanup Outcome。
-- 无法证明归属时不得发信号；不得 `killall Chrome` 或按名称批量清理。
+必须把上一条命令输出的七个内容指纹与下表逐字比较；文档、报告、计划的修改不影响这些指纹，只有**阶段范围内源码/测试/配置**的变化才会改变它们。若不一致，说明候选不是本轮被验证的内容，停止并报告。
 
-## 最终交付
+| 字段 | 期望值 |
+| --- | --- |
+| product source | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
+| engineering source | `4c4d73630bf67efde80bfb55d1579351b4755504f73c6461282812c5f7534841`（54 文件） |
+| coverage source | `4b6e33b730ce5c25a1b0103b212de46a5bcc6266be4aa726044e25192707ecb0`（146 文件） |
+| test harness | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
+| scope manifest | `2c9261c857a085491f876e6985a96f9bd55893b7e0f428c2d0774f031e6856b6` |
+| coverage configuration | `db183f56c96f5d431f5b89c3c800b063953d17f27e0c9c10e895e454927536b0` |
+| lockfile | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
 
-报告必须包含：
+### 1.3 参考 Artifact
 
-1. 实际候选身份（SHA / 工作树状态 / 指纹）。
-2. 实际环境（OS / Node / pnpm / vitest / DSH / Chrome）。
-3. 命令与 Exit Code。
-4. 第 1～9 项逐项结果（通过 / 失败 / 未执行，附证据路径）。
-5. 真实截图（新增场景）。
-6. Benchmark 原始数据。
-7. Coverage 原始结果与合并结果（含 covered/total 计数）。
-8. Source Map 与合并结果。
-9. 成功与失败事项、限制、Remaining Blockers。
-10. Cleanup Outcome（`VERIFIED_CLEAN` / `RESIDUAL` / `UNVERIFIABLE` / `CLEANUP_ERROR`）。
+```text
+SHA-256: 9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e
+Size:    476306 B
+Members: 114
+```
 
-不得修改生产合同。不得启动 M8-B～G。遵守 `AGENTS.md`。**不 commit、不 push、不 tag、不 Release、不 npm publish。** 完成后停止。
+候选身份对应的同步信息：M8-A 原始基线 `4c6e9ea…`、Review Checkpoint `d0ccc47…`；Project Version `v0.0.0`；SQLite Schema v12；Projection Wire v2；Handoff Contract v1；DSH 精确 `0.2.2-rc.5`。
+
+## 2. 必须材料（全部来自候选仓库，无需 gitignored 文件）
+
+| 材料 | 位置 / 说明 |
+| --- | --- |
+| 候选仓库 clone | 上述 CANDIDATE_SHA 的完整 clone |
+| Node / pnpm | Node `v24.18.0`（仓库 floor `>=24.9.0`）、pnpm `11.25.0` |
+| 依赖安装 | `pnpm install --frozen-lockfile`；lockfile 已包含 vitest `4.1.12` 与 `@vitest/coverage-v8` `4.1.12` |
+| DSH | 安装树精确 `0.2.2-rc.5`（`pnpm compat:check` 会校验） |
+| Chrome | 系统 Chrome（Chromium 实验与 SP-01 PoC；建议 158.x，其它版本须记录） |
+| 脚本化 Provider | `tests/fixtures/scripted-llm`（**零真实付费请求**） |
+| git / python3 | 标准工具；无需网络访问模型 Provider |
+| 可重建实验程序 | `scripts/coverage/experiments/`、`scripts/poc/sp01/`（均随候选提交） |
+| 历史原始证据 | gitignored `evidence/` **不是必需**；它们只是历史材料。`evidence/m8-a/coverage/control/CONTROL.md` 与 `evidence/m8-a/native-ui/chromium-coverage-poc.mjs` 已分别由 `scripts/coverage/experiments/denominator-control.mjs` 与 `scripts/coverage/experiments/chromium-coverage.mjs` 取代/重建 |
+
+**禁止**：发送真实付费模型请求；修改生产合同；缩小统计范围；新增未批准 Coverage Ignore；`killall Chrome` 或按名称批量清理；commit/push/tag/Release/publish。
+
+## 3. 验证项
+
+### V-01 候选与环境核实
+
+```bash
+git rev-parse HEAD && git status --porcelain
+node --version && pnpm --version
+pnpm install --frozen-lockfile
+pnpm compat:check          # 期望 exit 0
+pnpm docs:check            # 期望 0 errors / 0 warnings
+node scripts/coverage/run-manifest.mjs --print-identity   # 与 §1.2 指纹表逐字比较
+```
+
+### V-02 完整测试门禁（非嵌套宿主）
+
+```bash
+pnpm test
+```
+
+期望：**83 文件 / 759 用例，0 failed，1 skipped**。主 Agent 环境只有 2 个环境阻塞失败（`S32`、`T14`，原因是 `/bin/ps: Operation not permitted`）；在非嵌套宿主它们必须转绿。若仍有失败，记录失败用例与 report，不得宣称通过。
+
+### V-03 正式 sealed Coverage Run
+
+```bash
+node scripts/coverage/run.mjs
+```
+
+期望：**coverage evidence identity: SEALED**、**test execution gate: PASS**、83 文件 / 0 failed。记录 runId、七个身份指纹与四个报告文件摘要。
+
+### V-04 正式候选基线 + 覆盖门禁
+
+```bash
+node scripts/coverage/collect.mjs --write-baseline
+node scripts/coverage/baseline.mjs diff
+pnpm coverage:check
+```
+
+期望：候选写入 `scripts/coverage/baseline.candidate.json`（formal，`diagnosticOnly: false`）；`coverage:check` = **PASS-CANDIDATE（exit 0）**，严格配对、0 回归。
+
+记录真实计数并与期望比较：
+
+| Scope | Statements | Branches | Functions | Lines |
+| --- | --- | --- | --- | --- |
+| Product（92 文件） | 6,993 / 9,170 | 5,265 / 7,660 | 1,308 / 1,702 | 6,264 / 7,643 |
+| Engineering（54 文件） | 4,037 / 8,581 | 3,002 / 6,503 | 554 / 1,139 | 3,622 / 7,361 |
+
+Product 必须完全一致（生产源码未变）；Engineering 允许因平台条件分支产生差异，必须记录差异与原因。**不得**自行执行 `baseline.mjs accept`——接受基线是维护者动作。
+
+### V-05 Changed-code Coverage
+
+```bash
+pnpm coverage:diff --base d0ccc4750a27a80aa724f6faaf31edbfb566ccfc
+```
+
+期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。主 Agent 在非 formal 环境下得到 DIAGNOSTIC：statements 2,496/3,561、branches 1,600/2,704、functions 321/396、lines 2,226/3,008；正式环境中非环境阻塞的缺口应更小。
+
+### V-06 分母完整性对照（可重建程序）
+
+```bash
+node scripts/coverage/experiments/denominator-control.mjs
+```
+
+期望 **PASS**：未加载的生产文件在分母中 0% → 被导入后按真实执行计数（分支仍有未覆盖）→ 后续运行回到 0%（不累积）。程序会清理临时文件；若失败，检查是否留下 `packages/contracts/src/__coverage_denominator_control__.ts` 或临时测试并手动清理，记录残留在报告中。
+
+### V-07 Node 子进程代表性采集
+
+```bash
+pnpm coverage:exp:node
+```
+
+期望 **PASS / exit 0**：独立 Node 子进程（`NODE_V8_COVERAGE`）→ 源码位置 → Istanbul；正/负运行区分已执行/未执行；互补运行经 `merge.mjs` 合并完整；重复导入幂等；不兼容采集器被拒；19/19 checks；CleanupOutcome `VERIFIED_CLEAN`。记录 `evidence/` 下生成的实验 JSON 路径（外部机器本地生成）。
+
+### V-08 Chromium 代表性采集与 Source Map 回映
+
+```bash
+pnpm coverage:exp:chromium
+```
+
+期望 **PASS / exit 0**：真实系统 Chrome headless；CDP `Profiler.enable/startPreciseCoverage/execute/takePreciseCoverage/stopPreciseCoverage/disable`；普通 JS 已执行/未执行区分；TypeScript 样例经 Source Map 回映到源码行；Bundle 仅作为 generated-bundle 证据；15/15 checks；`VERIFIED_CLEAN`。记录 Chrome 版本。
+
+### V-09 SP-01 隔离 PoC（真实 Host + Chromium）
+
+```bash
+node scripts/poc/sp01/run.mjs
+```
+
+期望 **exit 0，75/75 checks**、CleanupOutcome `VERIFIED_CLEAN`、三阶段 `capturedRequests = 0`；真实 DSH Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider。该程序会安装 M8-A 参考 Fusion tarball 与 PoC bundle 到隔离 home；不得安装到正式 profile。**注意**：它验证的是"布局技术可运行"，不验证维护者是否接受最终菜单架构（Final Menu Architecture = PENDING MAINTAINER APPROVAL）；Configuration Authority 的负向发现（双写者）是预期观察结果，不是 pass/fail 条件。
+
+### V-10 缺失的原生 / Fusion 截图（外部专属）
+
+按[原生视觉基线](./m8-native-ui-visual-baseline.md)同一口径（DSH `0.2.2-rc.5`、同 Theme/Locale/Viewport、真实 Host + 真实 Chromium、隔离 Profile、脚本化 Provider）补采：
+
+1. 原生 Agent Team / Team Board（NUI-08 剩余部分）；
+2. 原生 Plugin Settings（NUI-10）；
+3. Fusion 暂停 / Recovery；
+4. Fusion Sidekick 历史；
+5. 插件设置页（Fusion 配置页）。
+
+每张截图记录 Artifact Identity、DSH Version、Scenario、Theme、Locale、Viewport、Path、对应 UI Requirement；写入 manifest 后报告新增条数。**不得**用自制模拟界面冒充原生参考。
+
+### V-11 正式 Artifact 复现
+
+```bash
+pnpm build
+rm -rf /tmp/dsh-artifact && mkdir -p /tmp/dsh-artifact
+(cd packages/bundle && pnpm pack --pack-destination /tmp/dsh-artifact)
+shasum -a 256 /tmp/dsh-artifact/*.tgz
+stat -f '%z' /tmp/dsh-artifact/*.tgz        # Linux 用 stat -c '%s'
+tar -tzf /tmp/dsh-artifact/*.tgz | wc -l
+```
+
+期望与 §1.3 完全一致（SHA-256 / 476,306 B / 114 members）。若不一致，调查并报告差异来源（打包确定性、环境差异、生产内容变化），**不得**直接更新参考摘要。
+
+### V-12 完整门禁与资源清理
+
+```bash
+CI=true pnpm verify:all
+```
+
+期望 exit 0（非嵌套宿主）。记录 Owned Chrome、Owned Host、Owned Proxy、CDP Endpoint、Process Instance、Profile、Lease、Cleanup Outcome；无法证明归属时不得发信号。主 Agent 已单跑并记录：compat 0、lint 0/0、typecheck 4/4、build 0、pack:check 0、smoke:compose 32/32、types:packed 通过、smoke:packed 通过、docs:check 0/0、git diff --check clean；仅 `pnpm test` 因 2 个环境阻塞失败。`verify:all` 本轮**未**整体执行。
+
+## 4. 事项分类（避免把后续义务塞进本轮）
+
+| 事项 | 最迟完成节点 | 本轮归属 |
+| --- | --- | --- |
+| 非嵌套完整测试门禁、正式 sealed run、formal 候选基线、`verify:all` | M8-B 前 | **本轮外部验证（V-02～V-05、V-12）** |
+| Node 子进程 / Chromium 代表性采集 | Foundation Closure | **已由主 Agent 完成；外部可重跑（V-07/V-08）** |
+| SP-01 集成 PoC | M8-B1 前 | **已由主 Agent 完成；外部可重跑（V-09）；最终架构待维护者** |
+| 缺失的原生视觉参考 | 对应 M8-B 工作包前 | **外部专属（V-10）** |
+| Coverage Accepted Baseline | M8-B 前 | **维护者审批（不是外部 Agent 动作）** |
+| Coverage Merge / Diff Coverage 能力 | M8-B 前 | **已完成（V-05 外部复验）** |
+| EXPLAIN QUERY PLAN | M8-C 开始时 | M8-C |
+| Windows / WSL / SSH | M8-D | M8-D |
+| Mutation Testing / 四项 100% | M8-E | M8-E |
+| 唯一 Artifact / 供应链 | M8-F | M8-F |
+| 真实模型与阈值校准 | M9（独立授权） | M9 |
+
+## 5. 执行纪律
+
+- 精确 DSH `0.2.2-rc.5`；不得用上游 main 冒充能力基线。
+- 真实 Host、真实 Chromium、隔离 `DSH_HOME`/Profile；复用 Managed Browser / RunContext / Lease（`scripts/e2e/browser.mjs`）。
+- 大型浏览器场景串行运行；不盲目并行 build / coverage / benchmark / 真实浏览器；内存紧张时分批并用可信 Merge 重组。
+- Coverage Gate 与 Test Execution Gate **分别报告**；`coverage:check` 的 PASS 不表示测试通过。
+- 不修改生产合同；不缩小统计范围；不新增未批准 Ignore；不为凑数弱化测试。
+- 完成时停止；不 commit / push / tag / Release / publish。
+
+## 6. 报告模板
+
+```text
+1. 候选身份
+   - CANDIDATE_SHA / CANDIDATE_IDENTITY：
+   - 实际 HEAD / 工作树状态：
+   - 七个内容指纹与 §1.2 的一致性：
+   - Artifact（若复现）：
+2. 环境
+   - OS / 架构 / Node / pnpm / vitest / @vitest/coverage-v8 / DSH / Chrome：
+   - 是否非嵌套宿主：
+3. 命令与 Exit Code（逐条）
+4. V-01～V-12 逐项结果
+   - 每项：PASS / PASS WITH LIMITATIONS / FAILED / BLOCKED / NOT RUN
+   - 证据路径（本机生成的 JSON / 截图 / 日志）
+   - 与主 Agent 期望值的差异及原因
+5. Coverage 真实计数（covered / total，四项 × 两域）
+6. 候选基线身份与 Coverage 门禁 / 测试门禁的独立结论
+7. Changed-code Coverage 结果（四类对象）
+8. 新增截图清单
+9. Artifact 复现结果（SHA-256 / 大小 / 成员数）
+10. Cleanup Outcome（每个 Owned 资源；VERIFIED_CLEAN / RESIDUAL / UNVERIFIABLE / CLEANUP_ERROR）
+11. Remaining Blockers 与剩余义务（区分 M8-B 前 / M8-C / M8-D / M8-E / M8-F / M9）
+12. 结论：外部验证是否支持 Foundation Closure 复审；明确列出仍需维护者决定的事项（Accepted Baseline、SP-01 Final Menu Architecture）
+```
+
+## 7. 退出判据
+
+外部验证只有在以下条件全部满足时才能支持 Foundation Closure 复审通过：
+
+1. 候选身份与 §1 合同一致（完整 SHA 或工作树占位 + 七指纹）。
+2. V-02、V-03、V-04、V-12 在非嵌套宿主全部通过（无环境阻塞失败）。
+3. V-06～V-09 可重跑实验全部 PASS 且资源 `VERIFIED_CLEAN`（或对阻塞给出具体、可复核的证据）。
+4. V-11 Artifact 复现一致，或差异来源被证明与生产内容无关。
+5. V-10 截图被维护者接受为对应 M8-B 工作包的视觉参考。
+6. Coverage Accepted Baseline 与 SP-01 Final Menu Architecture 仍作为**维护者决策**单独记录，不得由外部 Agent 代替决定。

@@ -27,7 +27,9 @@
 | 分母完整性配对对照 | `evidence/m8-a/coverage/control/positive-2.log` | 回到 0%（不累积） |
 | 对照实验说明 | `evidence/m8-a/coverage/control/CONTROL.md` | 三步结论 |
 
-机器可读基线：`scripts/coverage/baseline.json`；范围清单：`scripts/coverage/scope.manifest.json`；分域汇总：`coverage/domain-summary.json`（gitignored）。
+机器可读基线：`scripts/coverage/baseline.json`（M8-A 历史初始测量，**不是**接受基线；当前候选为 `scripts/coverage/baseline.candidate.json`，见 §9）；范围清单：`scripts/coverage/scope.manifest.json`；分域汇总：`coverage/domain-summary.json`（gitignored）。
+
+> ⚠ 证据身份治理（2026-12-03）：本表的历史结论把 `vitest-coverage.log` 记为 78 文件 / 601 passed；实际该日志是 **79 文件 / 637 passed / 2 failed / 1 skipped**，78 文件 / 601 passed 属于更早的普通运行 `vitest-plain.log`。历史数字保留不删除，完整对账见 §8.3。
 
 ## 3. 性能证据
 
@@ -59,11 +61,13 @@
 
 槽清单完整性交叉验证：独立提取的 116 键与 rc.5 随包发布的 `dsh-cordis-client-runner/src/client/slot-catalog.ts` 键 / kind / scope 全部一致。
 
+> ⚠ 证据身份治理（2026-12-03）：§4 三行（原生 24 + Fusion 8 + Fusion packed E3 13）按字面相加为 45，但这是**混合口径**（原生行只计编目、Fusion 行计目录文件含 2 张探索帧、packed E3 行计编目）；`manifest.json` 的编目权威是 **43 条**，磁盘原始 PNG 是 **51 张**（43 + 8 张探索帧）。历史数字保留不删除，完整对账见 §8.4。
+
 ## 5. 测试质量证据
 
 | 证据 | 路径 |
 | --- | --- |
-| 测试清单 | `evidence/m8-a/test-quality/inventory.json`（78 文件） |
+| 测试清单 | `evidence/m8-a/test-quality/inventory.json`（78 文件 / 602 声明用例；审计快照，早于 `tests/engineering/coverage-tooling.spec.ts`，见 §8.3） |
 | 弱断言清单 | `evidence/m8-a/test-quality/weak-assertions.md` |
 | 缺失 Oracle | `evidence/m8-a/test-quality/missing-oracles.md` |
 | Mutation 可行性 | `evidence/m8-a/test-quality/mutation-feasibility.md` |
@@ -79,7 +83,7 @@
 | 供应链 | `evidence/m8-a/platform-release/supply-chain.md` |
 | 机器可读审计 | `evidence/m8-a/platform-release/audit.json`（28 项发现） |
 
-## 7. 本轮未交付的证据（诚实记录）
+## 7. 证据缺口与未交付项（历史记录）
 
 | 证据 | 状态 | 说明 |
 | --- | --- | --- |
@@ -93,3 +97,161 @@
 | Mutation Testing 运行结果 | **未运行** | 工具未安装，基线存在环境耦合失败 |
 
 这些缺口构成 **External Validation Required = YES** 的依据，见[外部验证 Prompt](./m8-external-validation-prompt.md)。
+
+## 8. 证据身份治理（2026-12-03）
+
+本节是 FC-07 / M8A-R09 的带日期核对记录，也是 M8-A 证据集的身份台账。原则：能在 `evidence/m8-a/` 或仓库内工件重新计算并得到相同结果的标 **CONFIRMED**；只能解释机制、但不能绑定到同一次运行的标 **PARTIALLY VERIFIED**；无法重建来源的标 **UNCONFIRMED** 并保留。**历史数字不删除、不覆盖**。
+
+### 8.1 维度定义与 M8-A 全局身份
+
+十项维度：Evidence ID（稳定证据编号）、Candidate Identity（候选源码状态）、Production Source Identity（生产源码指纹）、Test Harness Identity（tests/ 与测试工具指纹）、Coverage Configuration Identity（覆盖配置指纹）、Artifact Identity（Tarball 摘要 / 大小 / 成员）、Measurement Environment（OS / Node / pnpm / vitest / DSH / Chrome / 沙箱）、Run Identity（运行身份：时间 / 命令 / 退出码 / run manifest）、Verification Status（门禁与判定）、Superseded By（被什么取代）。
+
+M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J.1 与 `evidence/m8-a/`，原始记录保留）：
+
+| 维度 | 值 | 状态 |
+| --- | --- | --- |
+| Candidate Identity | `main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0` + M8-A 工作树（31 项：9 修改 + 22 新增），后提交为 `4d89682` / `4b3e252` / `d0f1852` / `d0ccc47` | CONFIRMED |
+| Production Source Identity | `260d4ba8506aaf84a22fb4365f66524ac0e8519cc49f3d3b2427e36dff63e604`（`packages/*/src`，92 文件） | CONFIRMED WITH LIMITATION（数值见报告；证据目录未保存计算输入） |
+| Test Harness Identity | `3798fc5c9faffb4b31d0d47e931d1c34a70d8179730eb914f9256e9494461252`（`tests/`）；vitest 4.1.12 | PARTIALLY VERIFIED（指纹见报告；测试集合随采集阶段变化，见 §8.3） |
+| Coverage Configuration Identity | `d00733ba5bb63b82693fbfd226378ef6ecb4d446e748fcecc47324f66ca65040`（报告 §J.1）；`report-identity.json` 记录 v8 / 4.1.12 / `vite-ts-instrument` | UNCONFIRMED（无保留工件可复算该指纹） |
+| Artifact Identity | `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` / 476,306 B / 114 members（`evidence/m8-a/artifact/`）；不是 M7 接受 Artifact `a55eff9d…` / 476,671 B / 114 members | CONFIRMED（证据目录含 SHA-256 与大小） |
+| Measurement Environment | macOS Darwin arm64；Node v24.18.0；pnpm 11.25.0；vitest 4.1.12；`@vitest/coverage-v8` 4.1.12；DSH 精确 `0.2.2-rc.5`；Chrome 158.0.8127.91；外层 DSH `workspace-write` 嵌套沙箱（`/bin/ps` 与 `sandbox-exec` 被拒） | CONFIRMED |
+| Run Identity | 各证据集只有命令与本地时间，无 runId / run manifest / report digest；FC-01 的 `run-manifest.json` 尚未应用于 M8-A 证据 | NOT ESTABLISHED |
+| Verification Status | A-03 = PASS WITH RECORDED GAPS；A-04 = Native Capability VERIFIED / Fusion Integration PoC VERIFIED（隔离 PoC，75/75）/ Configuration Authority NOT SINGLE AUTHORITY / Final Menu Architecture PENDING MAINTAINER APPROVAL；A-07 = PASS WITH RECORDED GAPS；M8-A Foundation Closure = EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）；测试执行门禁 = FAIL（2 项环境阻塞失败）、Coverage 门禁 = DIAGNOSTIC-ONLY | PARTIALLY VERIFIED |
+| Superseded By | Foundation Closure FC-01 / FC-02 的 sealed run manifest（runId `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8`）与 candidate baseline 已产生（见 §9）；accepted baseline 仍为 PENDING MAINTAINER APPROVAL；M8-A 证据保持为历史测量 | SUPERSEDED FOR CURRENT RUN IDENTITY（§9）；历史测量保留 |
+
+### 8.2 证据集清单
+
+| Evidence ID | 证据集 | 路径 | Run Identity |
+| --- | --- | --- | --- |
+| E-M8A-RUN-01 | 普通测试运行 | `evidence/m8-a/coverage/vitest-plain.log`、`vitest-plain.time.txt` | 2026-12-03 14:50:55 启动；`npx vitest run`；27.68 s；exit 非 0（2 failed） |
+| E-M8A-RUN-02 | 覆盖率运行 | `evidence/m8-a/coverage/vitest-coverage.log`；`scripts/coverage/baseline.json` 的 `measurementContext` | 2026-12-03 15:55:12 启动；`npx vitest run --coverage`；29.56 s；exit 非 0（2 failed）。注意：同目录 `vitest-coverage.time.txt` 的 mtime 为 15:14:10、早于该日志，且记录 30.81 s / 727,318,528 B max RSS，是另一次运行，不是本日志的计时 |
+| E-M8A-RUN-03 | 分母完整性对照 | `evidence/m8-a/coverage/control/positive.log`、`negative.log`、`positive-2.log`、`CONTROL.md` | 三次单文件运行；无 runId |
+| E-M8A-A03-01 | 原生 / Fusion 视觉采集 | `evidence/m8-a/native-ui/`（`manifest.json` + 4 个目录 + `web.log` / `capture.jsonl`） | 4 轮采集（native zh、native en、fusion、fusion-m7 packed E3）；无统一 runId |
+| E-M8A-TQ-01 | 测试质量审计清单 | `evidence/m8-a/test-quality/inventory.json` | 2026-12-03 14:53 生成；审计快照 |
+| E-M8A-BENCH-01 | Evidence Index 基准 | `evidence/m8-a/bench/evidence-index.json` | 无 runId；Node v24.18.0 / darwin-arm64 |
+| E-M8A-BENCH-02 | Projection 基准 | `evidence/m8-a/bench/projection-snapshot.json` | 同上 |
+| E-M8A-ART-01 | 正式 Artifact 身份 | `evidence/m8-a/artifact/artifact-sha256.txt`、`artifact-size.txt`、`artifact-members.txt` | 工作树 `pnpm pack`；无 runId |
+| E-M8A-AUDIT-01 | 平台 / 发布 / 供应链审计 | `evidence/m8-a/platform-release/` | 静态源码审计；无运行身份 |
+
+### 8.3 对账一：78 / 79 个测试文件与 601 / 637 项通过
+
+原始日志原文（本地时间）：
+
+| 日志 | 启动时间 | 原始 Test Files 行 | 原始 Tests 行 |
+| --- | --- | --- | --- |
+| `vitest-plain.log`（E-M8A-RUN-01） | 14:50:55 | `2 failed, 76 passed (78)` | `2 failed, 601 passed, 1 skipped (604)` |
+| `vitest-coverage.log`（E-M8A-RUN-02） | 15:55:12 | `2 failed, 77 passed (79)` | `2 failed, 637 passed, 1 skipped (640)` |
+
+**机制（已确认）**：两次运行相隔约 64 分钟；覆盖率日志包含 `tests/engineering/coverage-tooling.spec.ts`（日志内 `✓ tests/engineering/coverage-tooling.spec.ts (36 tests)`），普通运行不含该文件。差值为 **+1 文件 / +36 用例**，`601 + 36 = 637`、`78 + 1 = 79`；两份日志的 `tests/**/*.spec.ts` 唯一文件集合分别为 79 与 78 个，可独立重算。两份日志共享同一组 2 个失败（外层沙箱禁止读取进程创建时间）与 1 个跳过。
+
+**结论**：
+
+- **79 文件 / 637 passed 属于覆盖率运行（E-M8A-RUN-02），不是普通运行。**
+- **78 文件 / 601 passed 属于更早的普通运行（E-M8A-RUN-01），发生在覆盖率工具自测文件创建之前。**
+- 两者**不是同一测试集合**，不能写成"同左 / 一致"；可以共同成立的只有 2 项环境阻塞失败与 1 项跳过。覆盖率运行可以在最终树上同时承担测试执行门禁，但必须报告它自己的计数。
+- 测试质量审计清单（E-M8A-TQ-01）为 78 文件 / 602 静态声明用例，与普通运行的 604 收集用例相差 2；该差异未在审计工件中对账 → **UNCONFIRMED**（不排除参数化 / 动态生成用例的统计口径差异）。
+- `scripts/coverage/baseline.json` 的 `measurementContext` 记录 `testFiles=79 / passed=637`，与覆盖率运行一致，它记录的是覆盖率运行而不是普通运行。本文件 §2 的历史行把 78 / 601 归给覆盖率日志，属于跨运行错标；本节保留历史数字并给出更正。
+- 两次运行的测试执行门禁均为 **FAIL**（2 failed）；"2 environment-blocked" 是对失败原因的解释，不是日志原文的状态。非嵌套宿主复验（期望 79 / 639）属于外部验证，本轮未执行。
+
+### 8.4 对账二：43 / 45 / 51 张截图
+
+| 口径 | 数值 | 来源与组成 |
+| --- | --- | --- |
+| 编目截图（权威） | **43** | `manifest.json`：`screenshotCount=43`、`entries=43`、`missing=[]`；由 `native` 16 + `native-en` 8 + `fusion` 6 + `fusion-m7` 13 组成 |
+| 磁盘原始 PNG | **51** | `evidence/m8-a/native-ui/**/*.png`；43 + 8 张未编目探索帧 |
+| 历史索引三行合计 | **45** | 本文件 §4 字面相加：原生 24（16 + 8 编目）+ Fusion 目录 8（6 编目 + 2 探索帧）+ Fusion packed E3 13（编目）= 45；这是**混合口径**的算术结果，不是一次采集的计数 |
+
+8 张未编目探索帧清单（均不在 `manifest.json` 中）：`native/discovery-01-shell.png`、`native/nui-06-todo.png`、`native/walk-01-composer.png`、`native/walk-02-permission.png`、`native/walk-03-preset.png`、`native/walk-04-model-root.png`、`fusion/fwalk-01-hero-menu.png`、`fusion/fwalk-02-fusion-composer.png`。
+
+**结论**：
+
+- **43 = 编目数，51 = 磁盘文件数，差值 8 = 探索帧；不是去重或截图复用造成的缺失。**
+- **没有任何工件以文字形式记录 45**；仓库内唯一能得到 45 的途径是上述历史三行的混合口径相加。因此 45 的来源 **UNCONFIRMED**。不得把探索帧计入 43，也不得为凑 45 编造采集批次。
+- 43 条编目路径全部存在（`missing: []`，逐条存在性核对通过）；编目数、磁盘数与探索帧清单可从 `evidence/m8-a/native-ui/` 独立重算。
+
+### 8.5 身份漂移：两个 Coverage Source Fingerprint
+
+| 值 | 出现位置 | 状态 |
+| --- | --- | --- |
+| `8ccb8ede22b5ac3365379d072c589391786d8e3f7bcd55305f887b96b2d5fb66` | 本文件 §1；[覆盖率基线](./m8-coverage-baseline.md) §1 | **UNCONFIRMED / 历史值**：无法从保留证据复现，对应报告的身份工件未保存在 `evidence/` |
+| `5f012b84747a11efb296fa6e259e9c95885f029b7bce5f4758d061648b431f78`（134 文件） | `coverage/report-identity.json`、`scripts/coverage/baseline.json`、[外部验证 Prompt](./m8-external-validation-prompt.md) | **CONFIRMED（机器可读工件）**；但该身份来自 16:23 的提交后重测（`baseline.json` / `report-identity.json` 的 mtime 为 16:23），并随提交 `d0ccc47` 记录；`evidence/m8-a/coverage/` 保存的运行日志（15:55）早于该重测，二者不能证明是同一次运行 |
+
+**机制解释**：M8-A 采集期间源码仍在收敛（覆盖率工具与 A-03 采集脚本在提交 `d0ccc47` 前继续修改），因此同一份"源码"在不同时刻得到不同指纹；仓库没有 run manifest，无法把 `8ccb8ede` 绑定到任何一次已保存运行的计数。故不宣称两者差异已完全解释，只确认它们是不同源码状态的身份。
+
+### 8.6 未决与无法确认项（保留不确定状态）
+
+1. `8ccb8ede` 由哪次采集产生、对应哪份报告：UNCONFIRMED（无 run manifest，未保留该次 `report-identity.json`）。
+2. 保存的 `vitest-coverage.log`（15:55）与提交后重测的 `scripts/coverage/baseline.json`（16:23）是否来自同一源码状态：UNCONFIRMED（无报告摘要绑定）。
+3. 测试质量审计的 602 静态声明与普通运行 604 收集用例的 2 项差异：UNCONFIRMED。
+4. 2 项失败是否在非嵌套环境全部转为通过（外部验证期望 79 / 639）：未验证（本轮不执行外部验证）。
+5. 45 张截图的来源：UNCONFIRMED（仅见混合口径算术，无工件出处）。
+6. Coverage Configuration Identity `d00733ba…` 的生成输入未保留：UNCONFIRMED。
+7. M8-A 证据集没有 runId / digest：Run Identity = NOT ESTABLISHED；不得把 M8-A 证据当作 sealed run 使用。（Foundation Closure 的新运行已有 sealed manifest，见 §9；该事实不改变 M8-A 历史证据的身份。）
+8. 覆盖率运行成本：文档记录 30.39 s / 600.7 MB peak RSS，但保存的 `vitest-coverage.time.txt` 为 30.81 s real / 727,318,528 B max RSS，且其 mtime（15:14:10）早于覆盖率日志（15:55:41）；文档成本数字无法绑定到已保存的任一次运行 → **UNCONFIRMED**（历史值保留）。普通运行的 28.67 s / 246.8 MB 与 `vitest-plain.time.txt` 一致，可 CONFIRMED。
+
+### 8.7 与 Foundation Closure 的关系（已执行，结果待维护者复评）
+
+- **FC-01 / FC-02 / FC-03 / FC-04 / FC-05 已执行并验证**：Run Identity 由真实采集运行产生并 seal（消费者只消费已验证 manifest）；对象级防退化与 candidate / accepted 基线生命周期；merge 与真实 Node 子进程 / Chromium 多层采集；全仓库 Scope 审计（0 unclassified、Approved Ignore = 0）；Changed-code Coverage 四类对象独立判定。新运行的 sealed 身份见 §9；完整 Oracle、逐项计数与证据路径见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md)，本文件不另立第二套定义。
+- **FC-06 SP-01 隔离 PoC 已执行**：真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider，**75/75** 检查通过、`VERIFIED_CLEAN`、零真实 Provider 请求、Fusion 参考 Artifact `9535513c…` 逐字节一致。四维度分开：Native Capability = VERIFIED；Fusion Integration PoC = **VERIFIED（隔离 PoC）**；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**；Final Menu Architecture = **PENDING MAINTAINER APPROVAL**。SP-01-B（整体替换二级面板）在 rc.5 无法合法实现，需要上游弹层内容扩展合同。权威记录：[SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)。
+- **FC-08 H07 专项调查已执行**：分类 **NON-DETERMINISTIC**；失败路径 **ESTABLISHED**（`#releaseHost` listener 枚举分支）；根因 **NOT ESTABLISHED**（225 次有界重复 0 次再现；CI 工件只保留断言、无 report）；回归 **NOT CONFIRMED**；合同 **UNCHANGED**；H07 **RETAINED**。H02/H03/H07 失败消息现已携带完整 release report，可复现程序为 `tests/fixtures/e2e-chrome/h07-repetition.mjs`（`--iterations` / `--concurrency` / `--negative-oracle`）；不得宣称该 flake 已修复或归因于环境。权威记录：[H07 专项调查](./m8-h07-investigation.md)。
+- **状态**：M8-A Foundation Closure = **EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）**；M8-A Implementation Review = **PENDING RE-REVIEW**；M8-A Maintainer Acceptance = **PENDING REVIEW**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**；G8 = **NOT RUN**；Release Readiness = **NOT READY**；Project Version `v0.0.0`。
+- 本节的核对方法：任何计数必须能从 `evidence/m8-a/` 或仓库内工件重算；重算不符即标记 UNCONFIRMED，不得四舍五入或选择性引用。见[Foundation Closure 计划](../plans/active/2026-12-03-m8-a-foundation-closure.md) 与 [报告](./m8-a-foundation-closure-report.md)。
+
+## 9. Foundation Closure 运行身份与门禁（2026-12-03）
+
+本节记录 M8-A Foundation Closure 的 sealed run 身份指针与门禁结论；完整逐项计数、正负 Oracle 与证据路径见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md) 与 [覆盖率基线 §11](./m8-coverage-baseline.md)（后者是候选基线与计数细节的权威；本节不重复四项覆盖率数字）。
+
+### 9.1 Sealed run 身份
+
+| 项 | 值 |
+| --- | --- |
+| Run Manifest | `coverage/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
+| Run ID | `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8` |
+| Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
+| Engineering Source Fingerprint | `4c4d73630bf67efde80bfb55d1579351b4755504f73c6461282812c5f7534841`（54 文件） |
+| Coverage Source Fingerprint | `4b6e33b730ce5c25a1b0103b212de46a5bcc6266be4aa726044e25192707ecb0`（146 文件） |
+| Test Harness Fingerprint | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
+| Scope Manifest Fingerprint | `2c9261c857a085491f876e6985a96f9bd55893b7e0f428c2d0774f031e6856b6` |
+| Coverage Configuration Fingerprint | `db183f56c96f5d431f5b89c3c800b063953d17f27e0c9c10e895e454927536b0` |
+| Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
+| Candidate Baseline | `scripts/coverage/baseline.candidate.json`（`baselineVersion: 2`、`kind: candidate`、`diagnosticOnly: true`、`testExecutionGate: FAIL`） |
+| Artifact | `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` / 476,306 B / 114 members（与 M8-A 参考逐字节一致） |
+
+工作树身份以内容指纹绑定，不依赖 Git SHA；候选为 `UNCOMMITTED-WORKTREE` 占位身份，提交后由维护者绑定完整 40 位 SHA，不得伪造。M8-A 的历史证据本身仍无 runId（§8），本节只适用于本轮 sealed run。
+
+### 9.2 门禁（分开报告，不得合并）
+
+| 门禁 | 结果 |
+| --- | --- |
+| Test Execution Gate | **FAIL**（exit 1）：83 文件 / 759 用例 = 756 passed、2 failed、1 skipped；两个失败是既有环境阻塞 `S32` / `T14`（`/bin/ps: Operation not permitted`），非产品回归 |
+| Coverage Gate | **DIAGNOSTIC-ONLY**（exit 4）：strict baseline pairing，0 object regressions / deletions / anomalies；候选基线不得被接受 |
+| Coverage Identity | **SEALED**：消费前校验 manifest 与报告摘要 |
+| 工程门禁（实际执行） | `compat:check` exit 0；lint 0 warnings / 0 errors；typecheck 4/4；build exit 0；`pack:check` exit 0；`smoke:compose` 32/32；`types:packed` passed；`smoke:packed` passed；`docs:check` 0 errors / 0 warnings；`git diff --check` clean |
+| 未执行 / 不得宣称 | 完整 `pnpm test` 通过（仅 2 项环境阻塞失败）；Coverage PASS；`verify:all` 整体通过；G8（NOT RUN）；Closure 的外部验证结果 |
+
+### 9.3 本轮已知自并发症（诚实保留）
+
+Changed-code Coverage 对本轮 closure diff（相对 `d0ccc47`）的判定为 **DIAGNOSTIC（exit 3，非 formal run）**：statements 2,496 / 3,561 = 70.09%，branches 1,600 / 2,704 = 59.17%，functions 321 / 396 = 81.06%，lines 2,226 / 3,008 = 74.00%；16 个被判文件，最大未覆盖计数集中在 `merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193，另有 48 个范围外文件被跳过。该缺口是**本轮新增工具代码自身的未覆盖分支**（非环境阻塞），已记录为 M8-E / E-01 的已知闭合项；本轮不宣称 Changed-code Coverage 已满足新增代码 100%。
+
+### 9.4 状态
+
+| 项 | 状态 |
+| --- | --- |
+| M8-A Foundation Closure | **EXECUTED WITH LIMITATIONS（未接受）** |
+| M8-A Implementation Review | **PENDING RE-REVIEW** |
+| M8-A Maintainer Acceptance | **PENDING REVIEW** |
+| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| SP-01 Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
+| M8-B～G | **NOT STARTED / NOT AUTHORIZED** |
+| G8 | **NOT RUN** |
+| Release Readiness | **NOT READY** |
+| Project Version | `v0.0.0` |
+
+状态与发布口径的唯一真源是[路线图](../roadmap/README.md)；本节只记录 Closure 的证据身份与门禁结果。
+
+## 9.5 Foundation Closure 的 Coverage Bootstrap Exception
+
+- `scripts/coverage/bootstrap-exception-gaps.json` 保存本轮新增工具 Changed-code 缺口逐文件/逐对象快照（gapVersion 1，来源 sealed run `fb2a2d3c…`）。
+- 授权与边界见 [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md)：仅适用 M8-A Foundation Closure，不扩大排除、不新增 Ignore、不降低 M8-E 四项 100% 目标，不等于 Changed-code Gate PASS。
+- 关键拒绝路径 Oracle 矩阵在该文档 §4；缺口闭合义务归 M8-E E-01。

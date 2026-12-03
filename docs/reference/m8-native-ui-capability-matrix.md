@@ -8,17 +8,34 @@
 
 ## 1. 证据等级与真实能力状态
 
-沿用仓库既有 E0～E3 分层，并对每个能力区分五种状态：
+沿用仓库既有 E0～E3 分层，并对每个能力区分以下状态：
 
 | 状态 | 含义 |
 | --- | --- |
-| 源码存在 | 在 `src/` 中确实实现 |
+| 源码存在 | 在 rc.5 安装树的 `src/` 中确实实现 |
 | 公开导出 | 出现在包 `exports` 指向的入口 `.d.ts` 中 |
 | 类型可调用 | 类型签名允许调用 |
 | 运行时装配 | 真实插件组合中确实 mounted |
+| 可直接复用 | 有合法 Slot / Factory / Renderer / Props / 公开组件入口可直接使用，无需视觉或结构复刻 |
 | 产品合同可满足 | 能支撑 Fusion 的业务合同 |
 
-**四者不等价。** 本轮对关键接缝逐项标注实际达到的状态。
+**这些状态不等价。** 本轮对关键接缝逐项标注实际达到的状态。最容易混淆的是三条：**源码存在**（有实现）、**公开导出**（在包入口声明）、**可直接复用**（有合法扩展点）。源码存在不等于公开导出，公开导出不等于可直接复用。
+
+### 1.1 关键组件与接缝的真实维度
+
+| 能力 | 源码存在 | 公开导出 | 可直接复用 | 合法入口 / 说明 |
+| --- | --- | --- | --- | --- |
+| 原生 `TodoPanel` | 是 | **否** | **否**（无内容替换接口） | `conversation.input.dock` 的 `id: 'todo'` 条目；P3 按源码复刻 |
+| `ActivityPill` / `UsagePill` | 是 | 否（组件） | 部分：按 id 的 `conversation.composer.dock` 条目可替换/新增单个 pill（P2） | 不是组件级复用 |
+| `ModelSelect` | 是 | **否** | 否 | 角色子面板 P3 按源码复刻 |
+| `ModelDirectory` / `ModelDirectoryResolver` | 是 | **是** | 是 | 与 `/model` 弹窗共用同一目录 |
+| `conversation.input.model.options` | 是 | 是（slot 类型） | 是（list 追加；上游 Agent Team 已在用） | P2 |
+| `conversation.approval.card` | 是 | 是（SlotFactory） | 是（"caller owns authorization and persistence"） | P1/P2 |
+| `conversation.approval.detail` | 是 | 是（slot） | 是 | 审批详情子槽 |
+| `conversation.chat.turnTail` | 是 | 是（list） | 是 | 类型安全的加法式入口 |
+| 原生 Subagent 面板 | 是 | **否** | 否 | 右栏 tab 机制可复用（P2），面板内部视觉 P3 |
+| File Change Summary 卡片 | **否** | 否 | 否 | rc.5 无对应物 → `Unavoidable Upstream Limitation` |
+| `ContextMeter` / 每 Turn 用量 | 是 | — | 否（硬编码） | 不扩展 |
 
 ## 2. rc.5 原生 UI 规模
 
@@ -69,7 +86,7 @@
 
 **遮蔽的额外陷阱（重要）**：子槽声明是**排他的**，且只有声明它的 entry 才能渲染它。原生模型席位声明了 `conversation.input.model.label` 与 `conversation.input.model.options` 两个子槽；一旦用另一 entry 遮蔽 `conversation.input.model`，这两个子槽随之失去渲染权——包括上游 Agent Team 已经挂在上面的模型菜单开关。在原生 entry 仍挂载时也不能重新声明同名子槽。这使 SP-01-B 从"可行但产品不可接受"变为**同时破坏其他插件的既有扩展**，因此被明确否决。
 
-### 3.3 树内已有的接管先例
+### 3.2 树内已有的接管先例
 
 | 先例 | 位置 | 语义 |
 | --- | --- | --- |
@@ -77,7 +94,7 @@
 | Fusion 以 `priority: -1` 遮蔽 `conversation.hero.agentPreset` | `packages/client/src/index.ts:246-263` | 现有 Fusion 用法 |
 | Subagent 只读 composer | `conversation.composer` chain entry `priority: -10` | 原生 Sidekick 工作台模式 |
 
-### 3.2 原生模型菜单的实际结构
+### 3.3 原生模型菜单的实际结构
 
 `dsh-client-ui-model-selection/src/client/ModelSelect.tsx`（669 行，`ModelSelect`）：
 
@@ -96,8 +113,9 @@
 - `effort` pane：该模型声明的 reasoning effort 列表。
 - 目录数据来自 `ModelDirectory`（`dsh-client-ui-model-selection` **公开导出** `ModelDirectory` 与 `ModelDirectoryResolver`），与 `/model` 弹窗共用同一个 per-session store。
 - **`ModelSelect` 组件本身未从包入口导出**（`client/index.d.ts` 只导出 `ModelDirectory`、`ModelDirectoryResolver` 与类型）。
+- **触发按钮与弹层内容位于同一个未导出组件内**：弹层经 `createPortal(<MenuSurface>…)` 渲染，二者没有 Slot / Factory 级分离，因此不存在「只替换弹层、保留原生触发入口」的合法接缝（SP-01-B 判定，见 §4.1 与 [SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)）。
 
-### 3.3 既有先例：`conversation.input.model.options` 已被第三方插件使用
+### 3.4 既有先例：`conversation.input.model.options` 已被第三方插件使用
 
 `dsh-client-ui-agent-team/src/client/mount.ts:57` 注册了：
 
@@ -127,6 +145,7 @@ scope.slots.inject('conversation.input.model.options', () => scope.slots.registe
 | `dismiss()` 关闭原生菜单并把焦点还给触发按钮 | 源码存在（`ModelSelect.tsx` 内联实现） |
 | 可复用原生模型目录 | `ModelDirectory` 公开导出 |
 | 可复用原生 `ModelSelect` 组件 | **否**（未从包入口导出） |
+| 触发按钮与弹层可分割替换 | **否**（同一未导出组件；无 popup 槽 / Factory / 公开组件接缝） |
 | `conversation.input.model` 可按 Session 条件接管 | **否**（single 槽注册无 Session 谓词；全局遮蔽会污染 Standard/PTC） |
 | 插件 dispose 后原生恢复 | 是（ledger 保留原生 entry） |
 
@@ -135,11 +154,11 @@ scope.slots.inject('conversation.input.model.options', () => scope.slots.registe
 | 方案 | 可行性 | 结论 |
 | --- | --- | --- |
 | SP-01-A 扩展原生 Model Selector 菜单 | **可行** | 根面板追加 Fusion 条目；条目内用 `dismiss()` 关闭原生菜单后打开 Fusion 自有面板；目录复用 `ModelDirectory`；选择经 Host 路由命令生效 |
-| SP-01-B 合法 single Slot 内替换选择器内容 | 技术可行，**产品不可接受** | 只能全局负 priority 遮蔽；Standard/PTC/Minimal 会失去原生选择器，除非复刻（P3 且仍是全局替换） |
+| SP-01-B 合法 single Slot 内替换选择器内容 | **rc.5 无法合法实现（需上游扩展）** | 触发按钮与弹层在同一未导出组件内；单槽遮蔽会丢失 `.label` / `.options` 子槽并破坏其他插件扩展；需要[报告 §7](./m8-sp01-native-model-selector-poc.md#7-sp-01-d上游精确位置与最小扩展合同) 的上游弹层扩展合同 |
 | SP-01-C 同一入口最小视觉复刻 | 与 A 组合使用 | 角色子面板（Lead / Sidekick → Provider / 搜索 / 模型 / Effort）按原生菜单视觉复刻 |
 | SP-01-D 保留额外 Fusion「模型」按钮 | **不接受** | 维护者已明确拒绝 |
 
-**推荐生产方案（M8-B1）**：SP-01-A + SP-01-C。
+**候选生产方案（M8-B1，待维护者批准 Final Menu Architecture）**：SP-01-A + SP-01-C。
 
 ```
 Native Model Selector (原生入口，唯一)
@@ -168,17 +187,20 @@ Native Model Selector (原生入口，唯一)
 6. 选择任一角色模型后**不产生** Provider 请求，只在下一个合法请求生效；
 7. 不存在第二套模型权威（部署默认仍在 `plugins.bundle.config`）。
 
-**SP-01 判定（三个维度必须分开，不得合并为单一 PASS）**
+**SP-01 判定（四个维度必须分开，不得合并为单一 PASS）**
 
 | 维度 | 判定 | 依据 |
 | --- | --- | --- |
 | **Native Capability** | **VERIFIED** | `conversation.input.model.options` 是真实、公开、且上游 Agent Team 自用的 list/session 扩展接缝；条目获得 `{ locked, dismiss, reportFailure }`；`dismiss()` 关闭原生菜单并回焦触发按钮；`ModelDirectory` 公开可复用；single 槽的负 priority 遮蔽与 dispose 恢复语义在 `SlotCore` 源码中确认；真实 Chromium 中已观察到该接缝被第三方条目占用（`native/nui-03a-model-menu-root.png`、`fusion/fusion-04-native-model-menu.png`） |
-| **Fusion Integration PoC** | **PARTIALLY VERIFIED** | 已证明「原生菜单当前没有 Fusion 角色条目」与「Fusion 角色菜单已存在于自有入口」。**未**在隔离运行中把 Fusion 的 Lead/Sidekick 条目实际注册进 `conversation.input.model.options` 并观察原生菜单渲染、独立选择生效与普通 Session 零污染。因此「Fusion 角色菜单已在原生入口成功运行」**不成立**，不得据此宣称集成完成 |
-| **Final Menu Architecture** | **PENDING MAINTAINER APPROVAL** | 维护者原则上接受 P2+P3 技术方向，但**尚未接受**「原生 Model / Effort 行与 Fusion Lead / Sidekick 行并列」的菜单设计：该布局存在**潜在重复配置权威**——同一 Session 的原生 Model 行与 Fusion 角色行都可能改变模型。该设计在 M8-B1 动工前必须由维护者拍板 |
+| **Fusion Integration PoC** | **VERIFIED（隔离 PoC）** | 真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider：Fusion 条目注册进原生菜单、普通 Session 零渲染、Lead/Sidekick 独立路由生效、原生标签随 Fusion 路由更新、键盘/关闭/焦点与权限选择器语义不变、其他插件扩展未破坏、live unload 与 reload 后原生菜单完全恢复、零真实 Provider 请求；**75/75** 检查通过、CleanupOutcome `VERIFIED_CLEAN`、Fusion 参考 Artifact `9535513c…` 逐字节一致。这是**隔离 PoC** 的 VERIFIED，不是 M8-B1 正式产品实现；证据见 [SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md) §2.3/§9 |
+| **Configuration Authority** | **NOT SINGLE AUTHORITY（负面发现）** | 原生 `Model` 行与 Fusion Lead 行是**两个写者**：二者最终都写原生 `agent.model.select`，但持久权威不同（原生 `model/selection` + 原生全局默认模型 vs Fusion `route_overrides` + 投影快照）。PoC 实测「原生实时模型已变、Fusion 路由快照未跟随」，Fusion 路由动作可在 Host 重启 / Session 恢复时重新覆盖。映射方式 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突必须由维护者裁决（[SP-01 报告](./m8-sp01-native-model-selector-poc.md) §6.3）；D（保持双写者）违反 UI-C04，不得作为产品结论 |
+| **Final Menu Architecture** | **PENDING MAINTAINER APPROVAL** | 维护者原则上接受 P2+P3 技术方向，但**尚未接受**「原生 Model / Effort 行与 Fusion Lead / Sidekick 行并列」的菜单设计。PoC 已证明该布局**技术可运行**，不证明其**产品可接受**；在维护者拍板前任何候选布局都不是冻结架构 |
 
-**后续补证（不提前实施 M8-B 正式产品代码）**：隔离运行的 Fusion Model Selector 扩展 PoC 列入[外部验证 Prompt](./m8-external-validation-prompt.md) 第 6 项；其通过标准即 §4.1「单入口 Oracle」七条中可由 PoC 证明的部分。
+**SP-01-B（整体替换二级面板）判定**：**rc.5 无法合法实现，需要上游扩展。** 触发按钮与弹层内容位于同一个未导出的 `ModelSelect` 组件内（弹层经 `createPortal` 渲染），没有 popup 级 Slot / Factory / Renderer / 公开组件接缝；若以单槽遮蔽替换，会令 `.label` / `.options` 子槽失去渲染权并破坏其他插件（如 Agent Team）的既有扩展。要合法替换弹层或按 Session 条件接管，需要上游新增弹层内容扩展契约（[SP-01 报告](./m8-sp01-native-model-selector-poc.md) §7 的最小扩展合同）；本仓库不修改上游，因此 SP-01-B 不进入候选实现。
 
-**不得**因本轮的源码级与截图级证据把这三项合并成单一 VERIFIED。
+**已执行的补证（FC-06，2026-12-03）**：隔离 PoC 已真实执行并产出可复核证据（见上表与 [SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)）。它补足了此前「Fusion Integration PoC = PARTIALLY VERIFIED」的缺口，但**不改变**四维度分开判定的口径，也不实施 M8-B1 正式产品代码。仍待维护者决定：① 是否接受「原生 Model / Effort 行与 Fusion Lead / Sidekick 行并列」的最终菜单架构；② 配置权威映射选 A/B/C/D 哪一种；③ 若选 B，是否向上游提出弹层扩展合同；④ 原生 `agentDefaultModel` 全局写入冲突如何处置。
+
+**不得**把四个维度合并成单一 VERIFIED：Fusion Integration PoC 的 VERIFIED 仅指隔离 PoC，不代表最终菜单架构获批；Configuration Authority 是负面发现，不是通过项。
 
 ### 4.2 SP-02 — Approval & Recovery 原生呈现
 
@@ -201,6 +223,7 @@ Native Model Selector (原生入口，唯一)
 - 因此 Global Plan 有两条合法路径：**(a)** 在 `conversation.input.dock` 注册 Fusion 自己的条目（与原生 `todo` 条目并列），视觉按 `TodoPanel` 精确复刻（P3，依据真实原生源码）；**(b)** 复用原生 `todo` 条目的 slot id 替换其内容——**不可行**，因为 `id` 是 cell 键，同 priority 重复注册会抛错，且原生条目不暴露内容替换接口。推荐 (a)。
 - Statistics：**没有** `StatsPills` 之类的独立 Slot，但原生 `ActivityPill` / `UsagePill` 是 `conversation.composer.dock` 的 list 条目（`id: 'activity'` / `'usage'`），源码注释明确写着"replace or add a single pill by id"。因此 Fusion **可以**用同一 id 替换单个 pill，或新增自己的 pill。
 - `ContextMeter`（`contextPressure`）与每 Turn 用量是硬编码的，不可 slot 扩展。
+- **维度标注（2026-12-03）**：`TodoPanel` = 源码存在 + 运行时装配，**未公开导出、无内容替换接口 → 不可直接复用**；`ActivityPill` / `UsagePill` = 源码存在 + 运行时装配，**组件未导出**，按 id 的 `conversation.composer.dock` 条目是 P2 扩展点；`ContextMeter` = 存在但硬编码，不可扩展。P3 的复刻依据是"存在但不可直接复用"，**不是**"上游没有组件"。
 - 结论：Fusion 统计应通过 `conversation.composer.dock` 的 pill 机制呈现聚合入口，**不得**把原生单 Session 统计语义改成跨 Session 汇总；必须区分「Lead 单 Session / Fusion 整体 / 分角色 / 全部历史 Sidekick / 不可相加指标 / Unknown」。
 
 **SP-03 判定：VERIFIED** —— 原生 TodoPanel 与原生 pill 机制均存在且可直接依据源码复刻/扩展，P3 理由成立且比先前判断更乐观。
@@ -232,10 +255,10 @@ Native Model Selector (原生入口，唯一)
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | UI-C01 | 原生组件、Slot、主题与视觉基准 | `dsh-client-ui-primitives` 部分使用 | `dsh-client-ui-primitives` / `-theme` | 0.2.2-rc.5 | 公开 | 直接 import | P1 | E0 | VERIFIED | 主题 token 可用但布局仍为 Fusion 自有 | 建立原生基准截图与差异矩阵 |
 | UI-C02 | Approval 与 Recovery | Fusion 自有卡片 | `conversation.approval.card` Factory | 0.2.2-rc.5 | Factory 公开 | SlotFactory | P1→P2 | E0 | VERIFIED | 原生卡片不承担授权 | M8-B2 用原生工厂渲染 held approval |
-| UI-C03 | Global Plan 与 Statistics | 简单 HTML 折叠条 + 自有统计 | **原生 `TodoPanel`**（`conversation.input.dock` 的 `id:'todo'` 条目）+ 原生 `ActivityPill`/`UsagePill`（`composer.dock` 的 `id:'activity'/'usage'`） | 0.2.2-rc.5 | 组件不导出，按源码复刻 | `conversation.input.dock` / `conversation.composer.dock` | P3（视觉）+ P2（pill 按 id） | E0 | VERIFIED | TodoPanel 未导出；ContextMeter 硬编码 | M8-B2 依原生源码复刻折叠条，pill 机制接入聚合 |
-| UI-C04 | Native Composer Conformance | 额外「模型」按钮 | `ModelSelect` + `conversation.input.model.options` | 0.2.2-rc.5 | Factory/Slot 公开，组件不导出 | Slot list | P1→P2 (+P3) | E0 | VERIFIED WITH LIMITATIONS | `ModelSelect` 组件未导出 | M8-B1 删除自有按钮，接入 options |
-| UI-C05 | Sidekick Workbench | 右栏 pane（已接受 A2 布局） | `dsh-client-ui-subagent` + `sidebar.right.pane.tab` | 0.2.2-rc.5 | 公开 | keyed slot | P1/P2 | E0 | VERIFIED | 原生面板未导出为可复用组件 | M8-B3 对齐头部/历史/只读底栏 |
-| UI-C06 | 七类 Handoff | 自有卡片（有自定义痕迹），且以 `as never` 注册 `conversation.chat.node` | `conversation.chat.node`（keyed，封闭 union）/ `conversation.chat.turnTail`（list） | 0.2.2-rc.5 | 公开 | keyed / list slot | P3 | E0 | VERIFIED (P3) | **rc.5 无 File Change Summary 卡片** | M8-B3 改用类型安全入口并复刻通用卡片视觉 |
+| UI-C03 | Global Plan 与 Statistics | 简单 HTML 折叠条 + 自有统计 | **原生 `TodoPanel`**（`conversation.input.dock` 的 `id:'todo'` 条目）+ 原生 `ActivityPill`/`UsagePill`（`composer.dock` 的 `id:'activity'/'usage'`） | 0.2.2-rc.5 | TodoPanel 存在但未导出、不可直接复用；pill 组件未导出，按 id 条目可扩展（P2） | `conversation.input.dock` / `conversation.composer.dock` | P3（视觉）+ P2（pill 按 id） | E0 | VERIFIED | TodoPanel 未导出且无替换接口；ContextMeter 硬编码 | M8-B2 依原生源码复刻折叠条，pill 机制接入聚合 |
+| UI-C04 | Native Composer Conformance | 额外「模型」按钮 | `ModelSelect` + `conversation.input.model.options` | 0.2.2-rc.5 | `options` slot 与 `ModelDirectory` 公开；`ModelSelect` 组件未导出 | Slot list | P1→P2 (+P3) | E0 | VERIFIED WITH LIMITATIONS（四维度分开：Native Capability VERIFIED / Fusion Integration PoC VERIFIED（隔离 PoC，75/75）/ Configuration Authority NOT SINGLE AUTHORITY（负面发现）/ Final Menu Architecture PENDING MAINTAINER APPROVAL） | `ModelSelect` 未导出；SP-01-B 无法合法实现（需上游弹层扩展）；原生 Model 行与 Fusion 行双写者；原生 `agentDefaultModel` 全局写入冲突 | M8-B1 删除自有按钮，接入 options；动工前需维护者批准 Final Menu Architecture 并裁决配置权威映射 A/B/C/D |
+| UI-C05 | Sidekick Workbench | 右栏 pane（已接受 A2 布局） | `dsh-client-ui-subagent` + `sidebar.right.pane.tab` | 0.2.2-rc.5 | 右栏 tab slot 公开；原生 Subagent 面板组件未导出 | keyed slot | P1/P2 | E0 | VERIFIED | 原生面板未导出为可复用组件，面板内部视觉 P3 | M8-B3 对齐头部/历史/只读底栏 |
+| UI-C06 | 七类 Handoff | 自有卡片（有自定义痕迹），且以 `as never` 注册 `conversation.chat.node` | `conversation.chat.node`（keyed，封闭 union）/ `conversation.chat.turnTail`（list） | 0.2.2-rc.5 | chat slot 公开；**rc.5 无 File Change Summary 卡片** | keyed / list slot | P3 | E0 | VERIFIED (P3) | **rc.5 无 File Change Summary 卡片 → Unavoidable Upstream Limitation** | M8-B3 改用类型安全入口并复刻通用卡片视觉 |
 | UI-C07 | 主题、布局、国际化、视觉验收 | 部分 | 原生 locale + theme | 0.2.2-rc.5 | 公开 | locale 命名空间 | P1 | E0 | VERIFIED | 需真实截图验收 | M8-B3 + G8-03 |
 
 ## 6. 视觉基线（A-03）状态
@@ -247,10 +270,12 @@ Native Model Selector (原生入口，唯一)
 | 真实 DSH Web Host | 是（`--profile web`，隔离 `DSH_HOME`） | `evidence/m8-a/native-ui/native/` |
 | 真实 Chrome | 是（158.0.8127.91，CDP，隔离 Profile） | 同上 |
 | 脚本化 Provider（无付费请求） | 是 | 同上 |
-| 原生参考截图 | **24 张**（zh-CN light/dark + en-US） | `manifest.json` |
-| Fusion 对照截图 | **19 张**（packed Artifact `9535513c…`，含 13 张 M7 packed E3 场景，71/71 checks） | 同上 |
+| 原生参考截图 | **24 张编目**（16 `native` + 8 `native-en`；zh-CN light/dark + en-US） | `manifest.json` |
+| Fusion 对照截图 | **19 张编目**（6 `fusion` + 13 `fusion-m7`；packed Artifact `9535513c…`，含 13 张 M7 packed E3 场景，71/71 checks） | 同上 |
 | 视觉差异矩阵 | **D-01～D-11** | 视觉基线文档 §4 |
 | 资源清理 | 全部 `VERIFIED_CLEAN` | 运行日志 |
+
+**截图口径（2026-12-03 证据身份治理）**：`manifest.json` 编目 **43** 条、`missing: []`；磁盘原始 PNG 共 **51** 张 = 43 条编目 + **8 张未编目探索帧**（`native/discovery-01-shell`、`native/nui-06-todo`、`native/walk-01..04`、`fusion/fwalk-01`、`fusion/fwalk-02`）。43 是编目数，51 是磁盘文件数，两者都不是"45"；45 只出现在历史证据索引的混合口径相加中（见[证据索引 §8](./m8-evidence-index.md)）。
 
 **A-03 的核心结论（用真实截图冻结）**：
 
@@ -279,17 +304,22 @@ Native Model Selector (原生入口，唯一)
 | 项 | 判定 |
 | --- | --- |
 | A-02 精确能力矩阵 | **PASS**（116 个 Slot、FactoryMap、导出面、优先级语义、model 接缝全部在安装树上核实） |
-| A-03 原生视觉基线 | **PASS WITH RECORDED GAPS**（43 张真实截图 + D-01～D-11 差异矩阵；5 项场景未捕获，已列明） |
+| A-03 原生视觉基线 | **PASS WITH RECORDED GAPS**（43 条编目截图 + 8 张探索帧 + D-01～D-11 差异矩阵；5 项场景未捕获，已列明） |
+| A-04 SP-01 | **Native Capability = VERIFIED；Fusion Integration PoC = VERIFIED（隔离 PoC，75/75、`VERIFIED_CLEAN`、零真实 Provider 请求）；Configuration Authority = NOT SINGLE AUTHORITY（负面发现）；Final Menu Architecture = PENDING MAINTAINER APPROVAL**（四维度不合并；权威报告见 [SP-01 隔离 PoC](./m8-sp01-native-model-selector-poc.md)） |
+| A-04 SP-01-B | **rc.5 无法合法实现**（触发按钮与弹层在同一未导出组件；单槽遮蔽破坏 `.label` / `.options` 子槽与其他插件扩展）；需上游弹层扩展合同（SP-01 报告 §7） |
+| A-04 SP-02～05 | **VERIFIED WITH LIMITATIONS**（能力核实完成，产品实现留 M8-B） |
+
+M8-A Foundation Closure（FC-01～09）已执行，判定 **EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）**；FC-06 的 SP-01 隔离 PoC 是本表四维度的证据来源，汇总见[Foundation Closure 报告](./m8-a-foundation-closure-report.md)。
 
 ### 8.1 本轮对能力判断的更正
 
 初版判断"rc.5 无原生 Todo 组件、无 Stats 扩展点"经更深核实后**被推翻**：
 
-- 原生 `TodoPanel` 存在于 `dsh-client-ui-conversation`（`conversation.input.dock` 的 `id: 'todo'` 条目）；
-- 原生统计 pill 是 `conversation.composer.dock` 的 `id` 条目，源码注释明确支持按 id 替换/新增。
+- 原生 `TodoPanel` 存在于 `dsh-client-ui-conversation`（`conversation.input.dock` 的 `id: 'todo'` 条目），但**未导出、无内容替换接口 → 不可直接复用**；
+- 原生统计 pill 是 `conversation.composer.dock` 的 `id` 条目，组件未导出，但源码注释明确支持按 id 替换/新增单个 pill（P2 扩展点）。
 
-这两项更正使 UI-C03 从"上游无对应组件，只能复刻"变为"**有真实原生参考可依**"，P3 的复刻依据更可靠。同时新增两项约束：单槽遮蔽会丢失子槽声明；`conversation.chat.node` 的 key 是封闭 union。
+这两项更正使 UI-C03 从"上游无对应组件，只能复刻"变为"**有真实原生参考可依**"；P2/P3 的理由是"存在但不可直接复用"，不是"上游没有组件"。同时新增两项约束：单槽遮蔽会丢失子槽声明；`conversation.chat.node` 的 key 是封闭 union。
 
 槽清单完整性已交叉验证：从 `src` 独立提取的 116 个键与 rc.5 随包发布的 `dsh-cordis-client-runner/src/client/slot-catalog.ts` **键、kind、scope 全部一致（0 diffs）**。
-| A-04 SP-01 | **Native Capability = VERIFIED；Fusion Integration PoC = PARTIALLY VERIFIED；Final Menu Architecture = PENDING MAINTAINER APPROVAL**（三维度不合并） |
-| A-04 SP-02～05 | **VERIFIED WITH LIMITATIONS**（能力核实完成，产品实现留 M8-B） |
+
+（2026-12-03 证据身份治理补记：本文件历史计数与截图口径保留不覆盖；43/45/51 的对账与 M8-A 证据身份维度见[证据索引 §8](./m8-evidence-index.md)。）

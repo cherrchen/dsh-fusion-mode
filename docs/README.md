@@ -6,7 +6,7 @@
 
 </div>
 
-该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。M1～M7 已于 2026-12-03 获维护者正式签收，M7 的产品与安全合同及其适用限制载于签收记录。M8-A（Foundation & Capability Audit）已完成并交付，M8-B～G 尚未启动。里程碑和发布状态见[路线图](./roadmap/README.md)。[维护者最终签收](./reference/cmrr-verification-report.md#104-维护者最终签收)
+该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。M1～M7 已于 2026-12-03 获维护者正式签收，M7 的产品与安全合同及其适用限制载于签收记录。M8-A（Foundation & Capability Audit）已完成并交付；其 Review Checkpoint 之后的 Foundation Closure（FC-01～09）已执行并完成集成验证，判定 **EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）**，M8-B～G = **NOT STARTED / NOT AUTHORIZED**。里程碑和发布状态见[路线图](./roadmap/README.md)。[维护者最终签收](./reference/cmrr-verification-report.md#104-维护者最终签收)
 
 ## 文档地图
 
@@ -47,6 +47,9 @@
 | 实施与验证工作流 | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | 构建与发布流水线（低内存声明装配） | [`development/build-pipeline.md`](./development/build-pipeline.md) |
 | M8-A 实施计划（Foundation & Capability Audit） | [`plans/active/2026-12-03-m8-a-foundation-capability-audit.md`](./plans/active/2026-12-03-m8-a-foundation-capability-audit.md) |
+| M8-A Foundation Closure 实施计划（FC-01～09，已执行） | [`plans/active/2026-12-03-m8-a-foundation-closure.md`](./plans/active/2026-12-03-m8-a-foundation-closure.md) |
+| M8-A Foundation Closure 报告（FC-01～09 执行与集成验证） | [`reference/m8-a-foundation-closure-report.md`](./reference/m8-a-foundation-closure-report.md) |
+| M8-A Foundation Closure Finding Ledger（M8A-R01～R11） | [`reference/m8-a-foundation-closure-finding-ledger.md`](./reference/m8-a-foundation-closure-finding-ledger.md) |
 | M8 技术设计（M8-B～G、G8-01～09） | [`architecture/m8-technical-design.md`](./architecture/m8-technical-design.md) |
 | M8 Native UI Conformance 需求（UI-C01～07） | [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) |
 | M8 测试覆盖率与质量工程需求 | [`requirements/m8-test-coverage-quality.md`](./requirements/m8-test-coverage-quality.md) |
@@ -70,7 +73,7 @@
 
 - **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`；工程结构为 `contracts` / `host` / `client` / `bundle` 四包 pnpm workspace，对外只发布 `dsh-fusion-mode`。已验证范围、证据与限制见[版本兼容矩阵](./reference/dsh-compatibility-matrix.md)。文档中的插件工具名、TypeScript 类型与数据库表结构是工程设计合同，并非 DSH 官方内置 API 签名，实现前须在锁定源码上验证。
 - **已验证与未验证边界**：M1 已实测独立 Fusion preset、原生 PTC 工具面、Sidekick 审批（原生 `ask` 恢复）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止；M2 已实测领域事务权威、迁移/故障注入、Session 隔离、幂等与跨进程恢复；M3 已实测原生双 Agent 主链、多 Activation、五类 Handoff、独立路由与单写者锁；M4 已实测通信池 Search/Query、原始工具证据索引、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、双角色原生 Compaction；M5 已实测插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复；M6 已实测用户控制、独立审批、Stop/Pause/Steering、保守恢复、Runtime 兜底与非嵌套 macOS Sandbox 强制；M7 已实测正式双角色工作台/历史/生命周期、知情审批、Recovery、Handoff/Plan、模型配置/统计、正式 packed E3，并由外部验证补齐非嵌套 `workspace-write` 与卸载专项。仍未验证/未实现：其他平台 Sandbox 覆盖、发布级安全验收、真实模型行为（M8～M9）。
-- **待确认事项**：项目治理与各模块负责人、历史数据留存期限、真实模型测试预算与发布支持矩阵。M7 UI 产品决策与原生技术接缝均已验证（G7 = PASS）。
+- **待确认事项**：项目治理与各模块负责人、历史数据留存期限、真实模型测试预算与发布支持矩阵。M7 UI 产品决策与原生技术接缝均已验证（G7 = PASS）。M8 原生接缝按能力矩阵的四维度判定（Native Capability / Fusion Integration PoC / Configuration Authority / Final Menu Architecture）：SP-01 隔离 PoC 已完成（Fusion Integration PoC = **VERIFIED（隔离 PoC）**），但 Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**，Final Menu Architecture 仍为 **PENDING MAINTAINER APPROVAL**；Coverage Accepted Baseline 同样 PENDING。M8-A Foundation Closure = **EXECUTED WITH LIMITATIONS**（未接受，结果待维护者复评）；Test Execution Gate = FAIL（2 项环境阻塞），Coverage Gate = DIAGNOSTIC-ONLY，G8 = NOT RUN，Release Readiness = NOT READY，Project Version `v0.0.0`。
 - **不修改上游**：本项目的全部产物为外部 DSH 插件/bundle，不得修改 `deepseek-harness` 仓库中的任何包。
 
 ## 基本原则

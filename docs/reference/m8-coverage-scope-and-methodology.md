@@ -101,9 +101,13 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 
 源码指纹覆盖**范围内每个文件的路径与字节内容**，因此源码一改身份即变；范围清单指纹覆盖清单字节，因此清单变化也会被发现。
 
+> 证据身份治理（2026-12-03）：M8-A 的 `report-identity.json` 由 Collection 阶段按当时工作树写出，且没有 run manifest / report digest，旧报告可能被赋予新源码身份（M8A-R01）；本文记录的是 M8-A 初始机制。Foundation Closure FC-01 正在实现 run 生命周期（start → execute → verify → seal → collect/check/merge/diff 只消费已验证 manifest），**进行中，未验证**；不应把上述机制当作最终合同。M8-A 中 `8ccb8ede…` 与 `5f012b84…` 两个源码指纹的对账见[证据索引 §8](./m8-evidence-index.md)。
+
 ## 5. 合并合同
 
 实现：`scripts/coverage/merge.mjs`；测试：`tests/engineering/coverage-tooling.spec.ts`。
+
+> 当前状态（2026-12-03）：本节记录 M8-A 已交付的初始合并合同。Foundation Closure FC-03 正在重写 merge 消费者合同（输入必须绑定目标源码身份、transformation/mapping 合同校验、路径归一化、层信息保留、staging 原子发布等），**进行中，未验证**；在 FC-03 完成前不得声称本文合同已覆盖上述缺口。
 
 ### 5.1 强制身份字段
 
@@ -145,8 +149,8 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 | --- | --- | --- | --- |
 | E1 Unit / SQLite / DOM | vitest v8 内置采集 | **已启用** | 主采集通道 |
 | E2 Native Testkit | 同上（测试进程内） | **已启用** | 与 E1 同一份报告 |
-| E2P 独立 Node 进程 | `NODE_V8_COVERAGE` | 机制可用，尚未接入自动合并 | 需在 M8-E 建立 raw→istanbul 转换并接入 `merge.mjs` |
-| E3 Chromium | CDP `Profiler.startPreciseCoverage` | 未接入；受外层 Sandbox 限制 | 需在 M8-E 单独实现并证明 Source Map 映射 |
+| E2P 独立 Node 进程 | `NODE_V8_COVERAGE` | 机制可用，尚未接入自动合并 | Foundation Closure FC-03 正在做真实 Node 子进程代表性采集实验（进行中，未验证）；接入后仍须按 §5 合并合同证明 |
+| E3 Chromium | CDP `Profiler.startPreciseCoverage` | 未接入；受外层 Sandbox 限制 | Foundation Closure FC-03 正在做真实 Chromium 代表性采集实验（进行中，未验证）；须证明 Source Map 映射 |
 | Packed Artifact | 打包产物的 Source Map | 未验证 | 若无法可靠映射，只保留其 E3 业务验收价值，不并入最终统计 |
 
 多层的目标不是「每层都 100%」，而是「每个分支至少在一层取得真实执行证据，并且所有报告能按 §5 合并」。
@@ -218,7 +222,7 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 
 ### 9.1 变更覆盖率（Diff Coverage）
 
-全仓库百分比不变**不能**证明新代码已覆盖。M8-B～D 需要 diff 覆盖率：新增/修改的可执行行必须被本次改动的测试执行。实现方式在 M8-B 前确定（基于 `coverage-final.json` 与 `git diff` 行区间求交）。
+全仓库百分比不变**不能**证明新代码已覆盖。M8-B～D 需要 diff 覆盖率：新增/修改的可执行行必须被本次改动的测试执行。**M8-B 开始前**必须具备最小可信实现（AR-04，不得整体推迟到 M8-E）；Foundation Closure FC-05 正在实现 `scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`（**进行中，未验证**），判定对象与退出码合同见 §13。
 
 ### 9.2 CI 策略
 
@@ -236,12 +240,14 @@ M8-E 结束时把 `coverage:check` 切换为四项 100% 强制门禁。
 | Wall Time | 28.67 s | 30.39 s | +6.0% |
 | User CPU | 70.71 s | 77.60 s | +9.7% |
 | Peak RSS | 246.8 MB | 600.7 MB | +143% |
-| 测试结果 | 79 files / 637 passed / 2 env-blocked / 1 skipped | 同左 | 不变 |
+| 测试结果 | **78 files / 601 passed / 2 failed（环境阻塞）/ 1 skipped**（14:50:55 运行） | **79 files / 637 passed / 2 failed（环境阻塞）/ 1 skipped**（15:55:12 运行） | 不是同一测试集合：覆盖率运行多 `tests/engineering/coverage-tooling.spec.ts`（+1 文件 / +36 用例） |
 | 报告体积 | N/A | 18 MB（`coverage-final.json` 3.76 MB、`lcov.info` 432 KB） | N/A |
 
-测量条件：macOS Darwin arm64、Node v24.18.0、vitest 4.1.12、`pool: 'forks'` 默认并发、同一工作树、连续两次运行。
+测量条件：macOS Darwin arm64、Node v24.18.0、vitest 4.1.12、`pool: 'forks'` 默认并发。两次运行发生在同一天但**不是"同一工作树、连续两次运行"的同一测试集合**：普通运行早于覆盖率工具自测文件创建；对账见[证据索引 §8](./m8-evidence-index.md)。Peak RSS 对比仍成立（普通运行 246.8 MB、覆盖率运行 600.7 MB，均为 `getrusage` 实测）。
 
 Peak RSS 从 247 MB 升到 601 MB 是插桩的固有成本。**不得**为了压低内存而在覆盖率运行中改变真实安全测试的执行语义；如需降内存，只能分批运行并用 §5 的合法合并重组。
+
+> 证据身份治理（2026-12-03）：普通运行的 28.67 s / 246.8 MB 与 `vitest-plain.time.txt` 一致；覆盖率列的 30.39 s / 600.7 MB 与保存的 `vitest-coverage.time.txt`（30.81 s / 727,318,528 B，mtime 早于覆盖率日志）不一致，无法绑定到同一运行，状态 **UNCONFIRMED**（历史值保留）。见[证据索引 §8](./m8-evidence-index.md)。
 
 ## 11. 产物纪律
 
@@ -275,6 +281,8 @@ Coverage 数值门禁 = pnpm coverage:check        （范围完整性 / 未测�
 
 两者**必须分别报告**，任一不得替代另一。`coverage:check` 的 PASS 不表示测试通过。
 
+> 状态补记（2026-12-03）：§12 的各项核查是 M8-A 初始候选的收尾记录，不是 Foundation Closure 改造后的复验结果。FC-01/FC-02 正在替换 Run Identity 与基线生命周期，FC-04 正在把 Scope 审计扩展到全仓库可执行文件分类；在这些改造完成并重新验证前，不得引用本节作为当前门禁状态。
+
 ## 13. Diff / Changed-code Coverage 前置要求（AR-04）
 
 **M8-B 正式开始前**必须具备最小可信的 Changed-code / Diff Coverage 检查，**不得**把该能力整体推迟到 M8-E。
@@ -290,4 +298,108 @@ Coverage 数值门禁 = pnpm coverage:check        （范围完整性 / 未测�
 | 局限 | 只覆盖本次 diff；跨平台条件分支若无法在本机执行，必须显式标注为"未验证"而非默认通过 |
 | 与全仓库门禁的关系 | 全仓库存量闭合、测试质量审计、四项 100% 强制门禁仍属 **M8-E** |
 
-实现位置建议：`scripts/coverage/diff-coverage.mjs`；配套测试加入 `tests/engineering/coverage-tooling.spec.ts`。该实现属 M8-B 的前置工程准备工作，不算 M8-B 的正式产品代码。
+实现位置：`scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`；配套测试为 `tests/engineering/coverage-diff.spec.ts`。该实现属 M8-B 的前置工程准备工作，不算 M8-B 的正式产品代码。
+
+**实现状态（2026-12-03）**：Foundation Closure FC-05 正在实现该能力（**进行中，未验证**）；当前仓库没有已验收的 Diff Coverage 结果，`Coverage Accepted Baseline` 仍为 PENDING MAINTAINER APPROVAL。在 FC-05 通过正负例验收前，M8-B 不得启动。
+
+## 14. Foundation Closure 最终合同（2026-12-03）
+
+本节是 M8-A Review Checkpoint 审查整改后的**当前方法权威**，替代 §4～§6 中仅靠 Collection 后置身份与逐文件计数的旧合同。历史章节保留不变；冲突时以本节为准。实现与验证证据见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md)。
+
+### 14.1 Run Identity 生命周期（替代 §4 的 report-identity 合同）
+
+身份是**测量运行的属性**，不是 Collection 的属性。实现为 `scripts/coverage/run-manifest.mjs` 与 `scripts/coverage/run.mjs`：
+
+~~~text
+startRun（写入 status=started 的 manifest，记录开始身份）
+  → 执行 provider（vitest --coverage，报告目录预清理后由 run.mjs 拥有）
+  → sealRun（重新计算身份，与开始身份逐字段比较；记录报告摘要与执行结果）
+  → status=sealed（身份未变）| invalidated（身份漂移 / 报告缺失）
+  → collect / check / merge / diff 只消费通过 verifyRunManifest 的 manifest
+~~~
+
+Manifest 版本 1 记录：runId、命令与 argv、开始/结束时间、Git commit/branch/dirty/statusDigest、Product / Engineering / Coverage Source Fingerprint、Test Harness Fingerprint、Scope Manifest Fingerprint、Coverage Configuration Fingerprint、Lockfile Fingerprint、Transformation Contract、工具版本、平台/架构、报告文件 SHA-256 与字节数、执行退出码、测试计数、Test Execution Gate、采集层级与限制。
+
+消费规则：
+
+- 工作树可以脏，但身份绑定**范围内文件内容**；Git 只是 provenance。
+- 缺失 / 不可读 / 版本不支持 / 未 sealed / invalidated / 报告摘要不一致 / 身份与当前目标不一致 → 拒绝（`collect` exit 3、`check` IDENTITY-FAIL、`merge`/diff 拒绝）。
+- Coverage Gate 与 Test Execution Gate **始终分开**。失败测试的 Coverage 只可诊断：`check` 返回 `DIAGNOSTIC-ONLY`（exit 4），不得作为完整工程验证证据。
+- 身份一旦被事后编辑破坏，旧报告立即失效——这一点由正向 Oracle 与五个反向 Oracle 覆盖（见报告 §3）。
+
+### 14.2 覆盖对象模型（替代 §8 的计数防退化）
+
+实现为 `scripts/coverage/coverage-objects.mjs`。Statement / Branch location / Function / Line 四类对象使用源码位置 key，不使用 Istanbul 数字 ID：
+
+- Statement：`startLine:startCol:endLine:endCol`
+- Branch location：`line:type:locationIndex:locStartLine:locStartCol`
+- Function：`declStartLine:declStartCol:declEndLine:declEndCol`
+- Line：Istanbul 行语义（statement 起始行）
+
+同一身份：已覆盖对象不得无理由变为未覆盖。跨身份：`scripts/coverage/source-diff.mjs` 提供 Git hunk 证据，只比较可可靠映射的未修改对象；已删除对象记录删除事实；无法可靠映射的对象输出 `UNVERIFIED` 并阻止 PASS。不得假设不同源码版本的对象 ID 稳定，也不得用计数抵消覆盖对象替换。
+
+### 14.3 基线生命周期（替代 §8.3）
+
+~~~text
+历史初始测量（scripts/coverage/baseline.json，d0ccc47 时代，保留不改）
+        ↓ 新 sealed run
+CANDIDATE 基线（scripts/coverage/baseline.candidate.json，v2 对象级）
+        ↓ 可审查差异（baseline.mjs diff）
+维护者 APPROVAL
+        ↓ baseline.mjs accept --reference <approval> --approved-by <name>
+ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 candidate runId）
+~~~
+
+- 默认写候选，绝不覆写 accepted；accepted 只能被带显式审批引用与 `--replace` 的接受操作替换。
+- 只有 formal run（Test Execution Gate PASS）可以接受；环境阻塞机器可显式 `--allow-diagnostic` 生成 diagnostic-only 候选，但 `accept` 明确拒绝它。
+- 测量上下文（runId、时间、执行计数、环境、身份、工具、报告摘要）从 sealed manifest 复制，绝不使用静态字段冒充本次运行结果。
+- `coverage:check` 优先使用 accepted 基线；不存在时使用 candidate 并显式标注 `BASELINE = CANDIDATE (NOT MAINTAINER-ACCEPTED)`；diagnostic 基线只允许诊断比较（verdict 强制 DIAGNOSTIC-ONLY）。
+
+### 14.4 Merge 与多层采集（替代 §5/§6）
+
+实现为 `scripts/coverage/merge.mjs`、`scripts/coverage/layers/`、`scripts/coverage/experiments/`：
+
+- 每个输入都必须绑定**目标源码身份**（不是仅输入之间一致）；校验 provider/transformation/mappingContract；不同采集器映射不兼容时明确拒绝。
+- 路径归一化覆盖多 checkout root、POSIX/Windows 形式；拒绝无法识别路径、越界路径、重复归一化条目与范围外文件。
+- 校验计数结构（key 存在、非负整数、branch 数组与 locations 对齐）；重复导入幂等；保留每层来源；输出 `coverage-final.json` + 计数推导的 `coverage-summary.json` + `merge-manifest.json`；目录递归创建；staging + rename 原子发布，失败不残留最终报告。
+- 只合并命中计数，绝不平均百分比；缺失某进程报告不得推断该进程代码已覆盖。
+- 真实实验：Node 子进程（`NODE_V8_COVERAGE` → raw V8 → 源码位置 → Istanbul；互补分支合并完整、重复幂等、不兼容映射拒绝）与 Chromium（CDP `Profiler.enable/startPreciseCoverage/takePreciseCoverage/stopPreciseCoverage/disable`；普通 JS 已执行/未执行区分；TS 经 Source Map 回映到源码；Bundle 只作为 generated-bundle 证据，绝不当源码覆盖）。两次实验均真实运行并 `VERIFIED_CLEAN`，证据见报告的 FC-03 节。
+
+### 14.5 全仓库 Scope 审计（替代 §2 的"只扫描声明根"）
+
+实现为 `scripts/coverage/scope.mjs` 的 `auditRepositoryScope`（CLI：`node scripts/coverage/scope.mjs --audit`）。输入是 Git tracked + 未忽略的 untracked 文件；每个可执行文件必须落入唯一分类：Product Source / Engineering Source / Build-Test-Tool Configuration / Tests / Test Fixtures / Scenario Drivers / Generated Artifacts / Other-language Engineering / Non-executable Data / 有理由的排除。未分类即硬问题。
+
+当前实跑：500 文件（290 可执行）、0 unclassified、Product 92 文件不变、Engineering 54 文件、28 个场景驱动、Approved Ignore = 0。Ignore 扫描改为注释感知（TypeScript 词法分析，字符串/模板/正则/JSX 文本中的字样不误报；真实 `v8 ignore` / `istanbul ignore` / `c8 ignore` 指令被检出）。
+
+### 14.6 Changed-code Coverage（落地 §13）
+
+实现为 `scripts/coverage/diff-coverage.mjs` 与 `pnpm coverage:diff`：
+
+- 输入：Base/Candidate 身份、Git diff（含 worktree、rename、delete、untracked）、经 Run Manifest 验证的 Coverage 报告、对象映射、行覆盖与 Source Map。
+- 独立判定 Changed Statements / Changed Branch Locations / Changed Functions / Changed Executable Lines：对象范围与新增行求交（多行表达式/函数不只看起始行）；同一行多个 branch location 逐 location 判定；新增文件全部对象是义务；删除文件记录删除事实而非未覆盖现存对象。
+- 无法可靠映射 → `UNVERIFIED` 并阻止 clean verdict；不允许零分母 100%。
+- 人可读 + `--json`；退出码 0 clean / 1 uncovered / 2 invalid or unverifiable / 3 diagnostic-only（仅 `--allow-diagnostic`，永不冒充通过）。默认调用在非 formal 运行上返回 INVALID。
+- 本轮对本工作树自检得到 70.09% statements / 59.17% branches / 81.06% functions / 74.00% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff)。
+
+### 14.7 当前门禁命令
+
+| 目的 | 命令 | 语义 |
+| --- | --- | --- |
+| 采集并 seal | `pnpm coverage:run`（或 `node scripts/coverage/run.mjs`） | 产生 sealed manifest；测试门禁单独报告 |
+| 身份核实 | `pnpm coverage:identity` | 打印当前身份或核实 manifest |
+| 生成候选基线 | `pnpm coverage:baseline` | 仅 formal run；诊断环境用 `pnpm coverage:baseline:diagnostic`（永不接受） |
+| 接受基线 | `pnpm coverage:baseline:accept --reference <ref> --approved-by <name>` | 需要维护者批准与正式候选 |
+| 基线差异 | `pnpm coverage:baseline:diff` | 接受前可审查差异（无 accepted 时以候选为准） |
+| 防退化检查 | `pnpm coverage:check` | 先验证 manifest，再做对象级比较与 scope/ignore 检查 |
+| 范围审计 | `pnpm coverage:scope` | 全仓库分类审计 + 域范围检查 |
+| 变更覆盖率 | `pnpm coverage:diff --base <rev> [--allow-diagnostic]` | 四类对象判定 |
+| 多层实验 | `pnpm coverage:exp:node` / `pnpm coverage:exp:chromium` | 真实 Node 子进程 / Chromium 采集与合并 |
+
+### 14.8 当前状态
+
+| 项 | 状态 |
+| --- | --- |
+| Run Identity / 对象级防退化 / 基线生命周期 / Merge / 多层采集 / Scope 审计 / Changed-code Coverage | **IMPLEMENTED & TESTED**（`tests/engineering` 5 个 spec / 155 用例；真实 Node 与 Chromium 实验通过） |
+| 正式 Coverage 门禁 | 本机测试执行门禁受环境阻塞 → `coverage:check` = DIAGNOSTIC-ONLY；非嵌套宿主应得到 PASS-CANDIDATE |
+| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| 本轮新增工具自身 Changed-code 覆盖缺口 | **OPEN — M8-E E-01**（逐文件见覆盖率基线 §11.5）；按维护者 2026-12-03 授权登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，仅适用本次 Foundation Closure，不等于 Gate PASS |

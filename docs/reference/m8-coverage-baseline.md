@@ -18,19 +18,23 @@
 | 命令 | `npx vitest run --coverage` |
 | 预热 | vitest 冷启动，单次运行，未做多次取均值 |
 | GC 策略 | 未强制 GC（未加 `--expose-gc`） |
-| 源码指纹 | `8ccb8ede22b5ac3365379d072c589391786d8e3f7bcd55305f887b96b2d5fb66`（见 `coverage/report-identity.json`） |
+| 源码指纹 | `8ccb8ede22b5ac3365379d072c589391786d8e3f7bcd55305f887b96b2d5fb66`（**历史记录**；当前 `coverage/report-identity.json` 与 `baseline.json` 记录 `5f012b84…`，两者不是同一源码状态，见 §10） |
 | 范围清单指纹 | 见同一文件的 `scopeManifestFingerprint` |
 
 ## 2. 测试执行结果
 
+**覆盖率运行**（`evidence/m8-a/coverage/vitest-coverage.log`，2026-12-03 15:55:12 启动；`npx vitest run --coverage`）：
+
 | 项 | 值 |
 | --- | ---: |
-| 测试文件 | 79（2 个文件因环境阻塞失败） |
+| 测试文件 | 79（77 passed + 2 failed；2 项因环境阻塞失败） |
 | 通过 | 637 |
 | 失败 | **2（环境阻塞，非产品回归）** |
 | 跳过 | 1 |
 
-> 相比 M7 接受基线（78 files / 603 passed / 1 skipped）：本轮新增 `tests/engineering/coverage-tooling.spec.ts`（36 项）与 `tests/bench/`（不进入默认套件），并按计划清理了两个临时对照文件。
+**普通运行**（`evidence/m8-a/coverage/vitest-plain.log`，同一天 14:50:55 启动；`npx vitest run`）为 **78 文件 / 601 passed / 2 failed / 1 skipped**。两次运行相差 `tests/engineering/coverage-tooling.spec.ts`（+1 文件 / +36 用例，601 + 36 = 637），因此**不是同一测试集合**；本文与历史文档中的 79/637 属于覆盖率运行，不是普通运行的计数。对账见[证据索引 §8](./m8-evidence-index.md)。
+
+> 相比 M7 接受基线（78 files / 603 passed / 1 skipped）：本轮新增 `tests/engineering/coverage-tooling.spec.ts`（36 项）与 `tests/bench/`（不进入默认套件），并按计划清理了两个临时对照文件。M7 基线与本轮基线不在同一候选源码上（M7 为非嵌套环境；本轮为嵌套沙箱且有 2 项进程身份检查不可用）。
 
 两个失败项：
 
@@ -199,7 +203,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | Peak RSS | 246.8 MB | 600.7 MB | +143% |
 | 报告体积 | — | 18 MB | — |
 
-覆盖率运行与普通运行结果一致（同 78 文件 / 601 通过 / 2 环境阻塞 / 1 跳过），因此一次 `test:coverage` 运行可以同时承担普通测试门禁；不得为了省时间取消必要测试。
+覆盖率运行（79 文件 / 637 通过）与普通运行（78 文件 / 601 通过）**不是同一测试集合**：普通运行早于 `tests/engineering/coverage-tooling.spec.ts`（36 项）创建；两者相同的只有 2 项环境阻塞失败与 1 项跳过。一次 `test:coverage` 运行可以在最终树上同时承担普通测试门禁，但必须报告它自己的计数，不得把两个运行写成"同左/一致"；不得为了省时间取消必要测试。
 
 ## 8. F.6 后续闭合计划（M8-E）
 
@@ -217,15 +221,99 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 项 | 状态 |
 | --- | --- |
 | 可信 Coverage Provider | **ESTABLISHED**（`@vitest/coverage-v8` 4.1.12 / v8） |
-| 完整 Coverage Scope Manifest | **ESTABLISHED**（132 个文件，28 条带理由排除，3 条语言边界） |
+| 完整 Coverage Scope Manifest | **ESTABLISHED（M8-A 初始）**（132 个文件，28 条带理由排除，3 条语言边界） |
 | 未加载源码进入分母 | **PROVEN**（正负对照） |
-| Product 四项基线 | **ESTABLISHED**（见 §3） |
-| Engineering 基线 | **ESTABLISHED**（见 §3） |
-| 逐文件报告 | **ESTABLISHED**（`coverage/domain-summary.json`） |
-| 未覆盖分类 | **ESTABLISHED**（见 §4 与 M8-E 计划） |
-| 合并方案与 Oracle | **PROVEN**（8 项） |
-| 多层采集 | **PARTIAL**——单层已证明，E2P/E3 待接入（M8-E） |
-| 防退化机制 | **ESTABLISHED**（`pnpm coverage:check` 已在基线上返回 PASS） |
+| Product 四项基线 | **ESTABLISHED（M8-A 初始测量）**（见 §3） |
+| Engineering 基线 | **ESTABLISHED（M8-A 初始测量）**（见 §3） |
+| 逐文件报告 | **ESTABLISHED（M8-A 初始）**（`coverage/domain-summary.json`） |
+| 未覆盖分类 | **ESTABLISHED（M8-A 初始）**（见 §4 与 M8-E 计划） |
+| 合并方案与 Oracle | **PROVEN（M8-A 初始合同）**（8 项） |
+| 多层采集 | **PARTIAL**——单层已证明，E2P/Chromium 待接入（Foundation Closure FC-03 正在做代表性实验，未验证） |
+| 防退化机制 | **ESTABLISHED（M8-A 初始）**（`pnpm coverage:check` 曾在初始基线上返回 PASS）；Foundation Closure FC-02 正把它升级为对象级比较（进行中，未验证） |
 | 覆盖率目标 | 100%（M8-E 闭合） |
 
 **A-07 判定：PASS WITH RECORDED GAPS。** 低覆盖率本身不是失败原因；本轮不存在「无法获得可信完整基线」的情况。记录在案的缺口是：**多层采集（E2P 子进程、Chromium `Profiler.*`）未接入**，**Mutation Testing 未运行**，**Diff/Changed-code 覆盖率尚未建立**（后者由 AR-04 要求作为 M8-B 前置）。
+
+## 10. 证据身份与 Foundation Closure 状态（2026-12-03 补记）
+
+本节只补注身份与当前状态，不改写 §1～§9 的历史测量数字。
+
+- **基线性质**：`scripts/coverage/baseline.json` 是 M8-A 初始测量（`note` 与 `measurementContext` 已声明包含 2 项环境阻塞），**不是维护者已接受的正式基线**。Foundation Closure FC-02 正把它改为 candidate / accepted 两阶段生命周期；Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**。
+- **Run Identity**：M8-A 覆盖率运行没有 runId / run manifest / report digest；`coverage/report-identity.json` 只在 Collection 阶段按当时工作树写出（这正是 M8A-R01 的问题）。FC-01 的 `run-manifest.json` 已进入实现（进行中，未验证），完成后身份由真实采集运行产生，事后 Collection 不得重新赋予。
+- **源码身份漂移**：本文 §1 的 `8ccb8ede…` 与当前 `coverage/report-identity.json` / `baseline.json` 的 `5f012b84…`（134 文件）不是同一源码状态；前者无保留工件可复算，状态 **UNCONFIRMED（历史值）**。完整对账与十项身份维度见[证据索引 §8](./m8-evidence-index.md)。
+- **测试计数**：79 文件 / 637 passed 属于覆盖率运行；保存的普通运行日志为 78 文件 / 601 passed（差 `tests/engineering/coverage-tooling.spec.ts` 的 1 文件 / 36 用例）。对账见证据索引 §8。
+- **成本数字**：§7 覆盖率列的 30.39 s / 600.7 MB 无法绑定到保存的运行——`vitest-coverage.time.txt` 记录 30.81 s / 727,318,528 B，且其 mtime 早于 `vitest-coverage.log`；该历史值保留，状态 **UNCONFIRMED**（见证据索引 §8.6）。
+- **不宣称 Closure 结果**：Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计、Changed-code Coverage 与测试质量整改均属 Foundation Closure，**进行中、未验证**；本文件其余章节的 M8-A 状态不得被读作 Closure 通过。
+
+## 11. Foundation Closure 候选基线（2026-12-03 实跑）
+
+本节记录 M8A-R01/R02/R04 整改后的**候选基线**。它由一次真实、已 seal 的 Coverage Run 产生，不是 Collection 阶段补写的身份，也不是维护者已接受的正式基线。
+
+### 11.1 身份与运行
+
+| 项 | 值 |
+| --- | --- |
+| Run Manifest | `coverage/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
+| Run ID | `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8` |
+| Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
+| Engineering Source Fingerprint | `4c4d73630bf67efde80bfb55d1579351b4755504f73c6461282812c5f7534841`（54 文件） |
+| Coverage Source Fingerprint | `4b6e33b730ce5c25a1b0103b212de46a5bcc6266be4aa726044e25192707ecb0`（146 文件 = 92 + 54） |
+| Test Harness Fingerprint | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
+| Scope Manifest Fingerprint | `2c9261c857a085491f876e6985a96f9bd55893b7e0f428c2d0774f031e6856b6` |
+| Coverage Configuration Fingerprint | `db183f56c96f5d431f5b89c3c800b063953d17f27e0c9c10e895e454927536b0` |
+| Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
+| Transformation Contract | provider `v8` / `@vitest/coverage-v8` 4.1.12 / `vite-ts-instrument` / sourceMaps + includeUnloadedFiles / `vite-ts-instrument/source-map` |
+| 环境 | macOS Darwin arm64、Node v24.18.0、vitest 4.1.12 |
+| 命令 | `node scripts/coverage/run.mjs`（内部执行 `vitest run --coverage --coverage.clean=false --reporter=default --reporter=json`） |
+| 报告摘要 | `coverage-final.json`、`coverage-summary.json`、`lcov.info`、`vitest-results.json` 的 SHA-256 均记录在 manifest 中，消费前逐字节校验 |
+
+### 11.2 两个门禁分别报告
+
+| 门禁 | 结果 |
+| --- | --- |
+| Coverage Evidence Identity | **SEALED**（身份与报告摘要可验证；采集前/后身份一致） |
+| Test Execution Gate | **FAIL**——83 文件 / 759 用例：756 passed、2 failed、1 skipped；两个失败是既有环境阻塞项 `S32`（进程创建时间不可读）与 `T14`（reaper 无法证明创建时间），均为 `/bin/ps: Operation not permitted`，非产品回归 |
+
+> Coverage 门禁的 PASS 从不表示测试通过；本环境因外层 Sandbox 无法完成完整测试门禁，因此候选基线被标记为 **diagnostic-only**，且 `baseline.mjs accept` 明确拒绝接受它。
+
+### 11.3 候选基线真实计数
+
+| Scope | Statements | Branches | Functions | Lines |
+| --- | ---: | ---: | ---: | ---: |
+| Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
+| Engineering（54 文件） | 4,037 / 8,581（47.05%） | 3,002 / 6,503（46.16%） | 554 / 1,139（48.64%） | 3,622 / 7,361（49.21%） |
+
+机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,291,449 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
+
+### 11.4 与历史初始测量的迁移说明
+
+- `scripts/coverage/baseline.json` 原样保留为 **M8-A 初始测量**（d0ccc47 时代，逐文件计数、无对象身份）；它**不是**接受基线。迁移不是"覆盖旧数据"，而是新增候选基线并保留历史。
+- Product 域四项计数与历史初始测量**完全一致**（6,993/9,170 等）：本轮没有修改 `packages/*/src`，Artifact 也逐字节一致（见 §11.6）。
+- Engineering 域从 42 文件 / 1,656:5,221 statements 变为 54 文件 / 4,037:8,581 statements。变化来源是新增的 Coverage 工具代码（run manifest、对象模型、baseline、diff coverage、layers 等）与其真实测试执行；不是排除项减少，也不是分母造假。新增 code 的覆盖率为 47.05%，其未覆盖分支作为 M8-E E-01 的显式缺口（见 §11.5）。
+- 历史 `baseline.json` 与候选基线的对象模型不可直接逐对象 diff（v1 只有计数）。可审查的迁移对比就是本节 §11.3/§11.4 的聚合对比；正式更新必须由 `baseline.mjs accept --reference <approval> --approved-by <name>` 完成并记录 previous run。
+
+### 11.5 Changed-code Coverage 自检（FC-05 对本轮 diff）
+
+对本轮 Foundation Closure 工作树相对 `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动，`node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic` 得到：
+
+| 对象 | 覆盖 |
+| --- | ---: |
+| Statements | 2,496 / 3,561（70.09%） |
+| Branches | 1,600 / 2,704（59.17%） |
+| Functions | 321 / 396（81.06%） |
+| Lines | 2,226 / 3,008（74.00%） |
+
+判定 **DIAGNOSTIC（exit 3）**，因为测试执行门禁为 FAIL；默认（不带 `--allow-diagnostic`）调用返回 **INVALID（exit 2）**，不把诊断证据冒充通过。逐文件未覆盖对象最多的文件：`merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193。这些是**本轮新增工具自身的新增分支缺口**（不是环境阻塞），必须在 M8-E E-01 逐项闭合；本轮不宣称 Changed-code Coverage 已满足新增代码 100% 的要求。维护者 2026-12-03 授权将这些缺口登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（保留实际计数与逐对象清单，仅限本次 Foundation Closure，不等于 Gate PASS）。
+
+### 11.6 正式 Artifact 不变量
+
+本轮重新构建并打包 `packages/bundle`：SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`、476,306 B、114 members，与 M8-A 参考 Artifact 完全一致。这证明本轮只改工程基础设施与文档，没有改变正式生产内容。
+
+### 11.7 状态
+
+| 项 | 状态 |
+| --- | --- |
+| Coverage Infrastructure | **IMPLEMENTED & VERIFIED（对象级基线、run identity、merge/多层、scope audit、diff coverage）**，测试执行门禁受环境阻塞 |
+| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，2026-12-03，runId fb2a2d3c…）** |
+| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| 重新生成正式候选的命令 | 在非嵌套宿主执行 `node scripts/coverage/run.mjs` → `node scripts/coverage/collect.mjs --write-baseline` → `node scripts/coverage/baseline.mjs diff` → 维护者 `accept` |

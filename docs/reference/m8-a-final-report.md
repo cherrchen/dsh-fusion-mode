@@ -12,6 +12,8 @@
 
 ---
 
+> **证据身份治理补记（2026-12-03）**：本报告保留 M8-A 交付时的历史计数。其中 **79 文件 / 637 passed** 属于覆盖率运行；保存的普通运行日志为 **78 文件 / 601 passed**（差异 = `tests/engineering/coverage-tooling.spec.ts` 的 1 文件 / 36 用例）。A-03 截图口径为 **43 条编目 + 8 张未编目探索帧 = 磁盘 51 张**；45 无工件出处，保持 UNCONFIRMED。对账与 M8-A 十项证据身份维度见[证据索引 §8](./m8-evidence-index.md)。本报告不宣称 Foundation Closure（FC-01～09，进行中）的任何结果。
+
 ## A. 执行摘要
 
 ### A.1 本轮做了什么
@@ -49,7 +51,7 @@ M8-A 是在不提前实施任何 M8 正式产品功能的前提下，完成能�
 | --- | --- | --- |
 | A-01 签收同步与 M8 立项 | **PASS** | 签收核实、七阶段 Roadmap、A-01～09 计划 |
 | A-02 原生 UI 能力审计 | **PASS** | 116 个 SlotMap 键 + 13 个 Factory，与随包 `slot-catalog.ts` 交叉校验 0 diffs |
-| A-03 原生视觉基线与差异分析 | **PASS WITH RECORDED GAPS** | **43 张真实截图**（另有 8 张探索帧）+ D-01～D-11 差异矩阵 |
+| A-03 原生视觉基线与差异分析 | **PASS WITH RECORDED GAPS** | **43 条编目截图**（另有 8 张探索帧）+ D-01～D-11 差异矩阵 |
 | A-04 高风险原生 UI Spike | **PASS WITH LIMITATIONS** | SP-01：Native Capability = VERIFIED、Fusion Integration PoC = PARTIALLY VERIFIED、Final Menu Architecture = PENDING MAINTAINER APPROVAL；SP-02～05 能力核实 |
 | A-05 Evidence Index 性能基线 | **PASS** | 4 档可重复基线 + 根因定位 + 两方案对比 |
 | A-06 Projection 性能基线 | **PASS WITH LIMITATIONS** | 23 类全历史读取量化；缺 `EXPLAIN QUERY PLAN` |
@@ -59,7 +61,7 @@ M8-A 是在不提前实施任何 M8 正式产品功能的前提下，完成能�
 
 ### A.4 M8-B 就绪度
 
-**READY FOR MAINTAINER AUTHORIZATION。** B1 的技术路径（删除自有模型按钮 → 角色菜单迁入 `conversation.input.model.options` → 子面板按原生两层结构复刻）已由真实截图证明可行；唯一待维护者拍板的是「角色子面板采用 P2+P3 组合」这一取舍（见 §H.4）。
+**READY FOR MAINTAINER AUTHORIZATION（M8-A 交付时判定）。** B1 的技术路径（删除自有模型按钮 → 角色菜单迁入 `conversation.input.model.options` → 子面板按原生两层结构复刻）已由真实截图证明可行；唯一待维护者拍板的是「角色子面板采用 P2+P3 组合」这一取舍（见 §H.4）。**2026-12-03 补记**：M8-A Review Checkpoint 后的 Foundation Closure 仍在进行，Changed-code Coverage 前置尚未建立，且 Final Menu Architecture = PENDING MAINTAINER APPROVAL；因此该就绪判定仅为历史记录，**M8-B 当前不具备启动条件**。
 
 ### A.5 外部验证
 
@@ -197,7 +199,7 @@ M8-A 是在不提前实施任何 M8 正式产品功能的前提下，完成能�
 
 ### D.1 SP-01 — Native Model Selector Replacement（强制）
 
-**三维度判定：Native Capability = VERIFIED；Fusion Integration PoC = PARTIALLY VERIFIED；Final Menu Architecture = PENDING MAINTAINER APPROVAL。** 详细依据见[能力矩阵 §4.1](./m8-native-ui-capability-matrix.md#41-sp-01--native-model-selector-replacement强制)。
+**四维度判定（2026-12-03 更正；M8-A 交付时的表述为三维度，缺少 Configuration Authority）：Native Capability = VERIFIED；Fusion Integration PoC = PARTIALLY VERIFIED；Configuration Authority = NOT YET VERIFIED；Final Menu Architecture = PENDING MAINTAINER APPROVAL。** 详细依据见[能力矩阵 §4.1](./m8-native-ui-capability-matrix.md#41-sp-01--native-model-selector-replacement强制)。
 
 | 项 | 结果 |
 | --- | --- |
@@ -354,7 +356,7 @@ Engineering 42 个文件中 34 个为 0%：构建、打包、发布、兼容与�
 | User CPU | 70.71 s | 77.60 s | +9.7% |
 | Peak RSS | 246.8 MB | 600.7 MB | +143% |
 | 报告体积 | — | 18 MB（`coverage-final.json` 3.76 MB、`lcov.info` 432 KB） | — |
-| 测试结果 | 79 / 637 / 2 / 1 | 同左 | 不变 |
+| 测试结果 | 78 / 601 / 2 / 1（普通运行） | 79 / 637 / 2 / 1（覆盖率运行） | 不是同一测试集合；差异 = 覆盖率工具自测 +1 文件 / +36 用例（见文首证据身份补记） |
 
 结论：一次覆盖率运行可同时承担普通测试门禁，但不得为省时间取消必要测试。
 
@@ -458,7 +460,7 @@ SQLite **schema v12**，30 张表（29 插件 + `schema_migrations`）；仅向�
 
 ### H.4 需要维护者拍板的 3 项核心取舍
 
-1. **B1 角色子面板采用 P2+P3 组合**（原生 `options` 接缝 + 原生视觉复刻）。理由：`ModelSelect` 未导出，整槽接管会破坏其他插件。
+1. **B1 角色子面板采用 P2+P3 组合**（原生 `options` 接缝 + 原生视觉复刻）。理由：`ModelSelect` 未导出，整槽接管会破坏其他插件。Final Menu Architecture 仍为 **PENDING MAINTAINER APPROVAL**，Configuration Authority 需先用 FC-06 的隔离 PoC 排除重复配置权威。
 2. **Global Plan 依原生 `TodoPanel` 做 P3 复刻**（与原生 `id: todo` 条目并列），因为 `TodoPanel` 未导出且无内容替换接口。
 3. **Fusion 统计改为「原生 pill + 聚合入口」而非替换原生语义**，因为无独立 Stats Slot 且 `ContextMeter` 硬编码。
 
@@ -574,14 +576,14 @@ SQLite **schema v12**，30 张表（29 插件 + `schema_migrations`）；仅向�
 
 | 已交付 | 仍需外部补跑 |
 | --- | --- |
-| 43 张真实原生/Fusion 截图 + D-01～D-11 差异矩阵 | Fusion 暂停 / Recovery 截图 |
+| 43 条编目原生/Fusion 截图（另 8 张探索帧）+ D-01～D-11 差异矩阵 | Fusion 暂停 / Recovery 截图 |
 | SP-01 原生菜单与角色菜单的真机对照 | Fusion Sidekick 历史截图 |
 | 覆盖率基础设施与双域真实基线 | Fusion 插件设置页截图 |
 | 双域合并合同与 8 项 Oracle | 原生 Team Board（NUI-08 剩余部分） |
 | 平台 / 生命周期 / 发布 / 供应链审计 | 原生 Plugin Settings（NUI-10） |
 | M8-B～G 技术设计与 G8 分组 | Chromium `Profiler.*` 精确覆盖率序列、E2P 子进程覆盖率接入 |
 
-完整、已填写真实候选与命令的交接 Prompt 见[外部专项验证 Prompt](./m8-external-validation-prompt.md)。
+完整、已填写真实候选与命令的交接 Prompt 见[外部专项验证 Prompt](./m8-external-validation-prompt.md)。**Foundation Closure（2026-12-03 起，进行中）** 由 FC-07 重写该交接；在 Closure 完成前，本表仍以 M8-A 交付口径为准，不宣称 Closure 的外部验证结果。
 
 ---
 

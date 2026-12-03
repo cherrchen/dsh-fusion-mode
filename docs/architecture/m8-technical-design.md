@@ -6,8 +6,8 @@
 
 | 阶段 | 名称 | 正式范围 | 本轮状态 |
 | --- | --- | --- | --- |
-| M8-A | Foundation & Capability Audit | 能力、基线与设计 | **实施中（本文件所属阶段）** |
-| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | NOT STARTED |
+| M8-A | Foundation & Capability Audit | 能力、基线与设计 | **已交付并有记录缺口（COMPLETED WITH RECORDED GAPS）；M8-A Foundation Closure（FC-01～09）= EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）** |
+| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付但本轮为 DIAGNOSTIC 判定；Final Menu Architecture = PENDING MAINTAINER APPROVAL） |
 | M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
@@ -17,6 +17,8 @@
 **串行主线**：B → C → D → E → F → G。覆盖率治理贯穿全程。允许独立调查并行，但不得让多个 Agent 无协调同时修改共享生产模块。
 
 **阶段不变量**：M8-B～F 的每个阶段都必须保持 M1～M7 已接受的业务、安全与执行权威合同（见 `AGENTS.md` 的 52 条不变量）。
+
+**Foundation Closure 状态（2026-12-03）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）的维护者源码审查开启 Foundation Closure（FC-01～09）。该轮**已执行并完成集成验证**，判定 **EXECUTED WITH LIMITATIONS（未接受）**；M8-A Implementation Review = **PENDING RE-REVIEW**，M8-A Maintainer Acceptance = **PENDING REVIEW**。已交付：可信 Coverage Run Identity（sealed run manifest，runId `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8`；后置 Collection 不得重新赋予身份）、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（四类对象独立判定；本轮对本 diff 的判定为 **DIAGNOSTIC / exit 3**）、SP-01 真实隔离 PoC（75/75，四维度分开判定）、H07 专项调查（NON-DETERMINISTIC，失败路径 ESTABLISHED，根因 NOT ESTABLISHED，H07 保留）、文档与证据身份治理，以及正式 Artifact 重构建（`9535513c…` / 476,306 B / 114 members，与 M8-A 参考逐字节一致）。仍待：Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**（`baseline.candidate.json` 为 diagnostic-only，`baseline.json` 是历史初始测量、非接受基线）；SP-01 Final Menu Architecture = **PENDING MAINTAINER APPROVAL**，配置权威映射 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突待裁决；Changed-code Coverage 自并发症（新增工具代码的未覆盖分支）列入 M8-E E-01。门禁口径：Test Execution Gate = **FAIL**（2 项环境阻塞失败），Coverage Gate = **DIAGNOSTIC-ONLY**，不得读作完整测试通过或 Coverage PASS。M8-B～G = **NOT STARTED / NOT AUTHORIZED**，G8 = **NOT RUN**，Release Readiness = **NOT READY**，Project Version `v0.0.0`。见[Foundation Closure 报告](../reference/m8-a-foundation-closure-report.md)与[计划](../plans/active/2026-12-03-m8-a-foundation-closure.md)。
 
 ## B. M8-B — Native UI Conformance
 
@@ -34,6 +36,8 @@
 - `ModelSelect` 组件本身**未导出** → 角色子面板需要 P3 视觉复刻。
 - **不得**采用整槽遮蔽方案：`conversation.input.model` 被另一 entry 遮蔽后，其子槽 `.label` / `.options` 一并失去渲染权（子槽声明排他），会破坏上游 Agent Team 已挂载的模型菜单开关。
 
+**判定维度（不得合并）**：Native Capability = **VERIFIED**；Fusion Integration PoC = **VERIFIED（隔离 PoC，75/75、`VERIFIED_CLEAN`、零真实 Provider 请求）**；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现：原生 Model 行与 Fusion Lead 行双写者，原生实时模型变化不跟随 Fusion 路由快照）**；Final Menu Architecture = **PENDING MAINTAINER APPROVAL**。四者不得合并为单一 PASS；隔离 PoC 只证明技术可运行，不证明产品可接受。**SP-01-B（整体替换二级面板）在 rc.5 无法合法实现**：触发按钮与弹层在同一未导出 `ModelSelect` 组件内，单槽遮蔽会丢失 `.label`/`.options` 子槽并破坏其他插件扩展，需要上游弹层内容扩展合同（[SP-01 报告 §7](../reference/m8-sp01-native-model-selector-poc.md#7-sp-01-d上游精确位置与最小扩展合同)）。权威报告：[SP-01 隔离 PoC](../reference/m8-sp01-native-model-selector-poc.md)。
+
 **实现方案**：
 1. 在 `conversation.input.model.options` 注册 `id: 'fusion-model-roles'`；
 2. 仅当 `sessionId` 属于 Fusion 域时渲染 Lead / Sidekick / Reset 三个条目（普通 Session 完全不渲染）；
@@ -44,7 +48,7 @@
 
 **受影响模块**：`packages/client/src/{index,controls,menu,catalog,locales}.ts(x)`；Host 路由命令不变。
 
-**前置条件**：A-02 能力矩阵已冻结（已完成）。
+**前置条件**：A-02 能力矩阵已交付；Foundation Closure FC-05 已交付**最小可信的 Changed-code / Diff Coverage 检查**（AR-04，`scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`，四类对象独立判定、正负例与退出码合同已实现；本轮对 closure diff 的判定为 **DIAGNOSTIC / exit 3**，原因是 Test Execution Gate 受环境阻塞为 FAIL，且新增工具自身未覆盖分支为 M8-E/E-01 已知缺口）。M8-B 仍为 **NOT STARTED / NOT AUTHORIZED**；M8-B1 的菜单布局不得在 Final Menu Architecture 获批前动工，配置权威映射 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突也必须在动工前裁决。
 
 **测试计划**：单入口 Oracle 七项；普通 Session 零污染的负例；disposer 恢复；无 Provider 请求计数。
 
@@ -120,7 +124,7 @@
 
 | 工作包 | 范围 | 主要层级 |
 | --- | --- | --- |
-| E-01 | 更新全仓库基线与缺口清单；建立 diff 覆盖率 | E1 |
+| E-01 | 更新全仓库基线、缺口清单与防退化治理；**Changed-code Coverage 的最小可信检查按 AR-04 在 M8-B 前建立（Foundation Closure FC-05 已交付该能力，本轮为 DIAGNOSTIC 判定；新增工具自身的未覆盖分支列入 E-01 闭合）**，M8-E 负责扩面与启用强制门禁 | E1 |
 | E-02 | Contracts、领域状态机、SQLite | E1 + 真实 SQLite |
 | E-03 | Host、原生集成、安全与异常 | E2 + E2P |
 | E-04 | Client、UI、连接与统计 | jsdom + E3 |
@@ -202,12 +206,14 @@ M9（真实模型基准与阈值校准）保持独立 Milestone，需单独授�
 
 | # | 决策项 | 影响 |
 | ---: | --- | --- |
-| 1 | M8-B1 的角色子面板采用「原生菜单 item + 自定义面板（P2+P3）」是否接受 | M8-B 主要工作量与视觉风险 |
+| 1 | M8-B1 的角色子面板采用「原生菜单 item + 自定义面板（P2+P3）」是否接受；**Final Menu Architecture 仍为 PENDING MAINTAINER APPROVAL**；需同时裁决配置权威映射 A/B/C/D（SP-01 报告 §6.3）与原生 `agentDefaultModel` 全局写入冲突 | M8-B 主要工作量、配置权威与视觉风险 |
 | 2 | Global Plan 依原生 `TodoPanel` 源码做 P3 复刻（与原生 `id:'todo'` 条目并列）是否接受 | UI-C03 验收口径 |
 | 3 | Fusion 统计经 `conversation.composer.dock` 的 pill 机制呈现聚合入口（不替换原生语义）是否接受 | UI-C03 信息架构 |
-| 9 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 |
 | 4 | Python 工程脚本的覆盖率合同（计入 / 等价验收替代） | Engineering 100% 定义 |
 | 5 | 是否授权在 M8-C 前以 `EXPLAIN QUERY PLAN` 补齐查询计划取证 | M8-C 起点 |
 | 6 | 跨平台支持范围（Windows / WSL / SSH 是否进入 M8-D 正式支持） | 发布声明与发布门禁 |
 | 7 | 数据保留与清理策略（OQ-010 / NFR-08） | M8-D 数据生命周期 |
 | 8 | M8-E 是否需要引入 Mutation Testing 工具依赖 | 测试质量治理方式 |
+| 9 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 |
+| 10 | Coverage Accepted Baseline 是否接受（`baseline.candidate.json` 为 diagnostic-only）；FC-01～09 集成验证结论 = **EXECUTED WITH LIMITATIONS**（未接受），M8-A Implementation Review = PENDING RE-REVIEW、Maintainer Acceptance = PENDING REVIEW | M8-B 起点与 M8-E 基线 |
+| 11 | Changed-code Coverage 自身缺口（新增工具代码未覆盖分支）如何在 M8-E E-01 预算内闭合 | M8-E E-01 范围与门禁 |

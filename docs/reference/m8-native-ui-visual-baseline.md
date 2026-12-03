@@ -2,7 +2,7 @@
 
 本文件是 **A-03** 的交付：真实 DSH 原生参考、真实 Fusion 对照、以及逐项视觉差异矩阵。
 
-- 机器可读索引：`evidence/m8-a/native-ui/manifest.json`（43 张截图，0 缺失）
+- 机器可读索引：`evidence/m8-a/native-ui/manifest.json`（**43 条编目**，0 缺失；磁盘原始 PNG 共 **51 张** = 43 条编目 + 8 张未编目探索帧）
 - 采集脚本：`scripts/e2e/a03-visual-baseline.mjs`（运行器）、`scripts/e2e/drive-a03.mjs`（浏览器驱动）
 - 生成索引：`evidence/m8-a/native-ui/build-manifest.mjs`
 
@@ -70,7 +70,9 @@
 
 ## 3. 截图索引
 
-完整机器可读索引见 `evidence/m8-a/native-ui/manifest.json`。下表为人类可读版本（43 项）。
+完整机器可读索引见 `evidence/m8-a/native-ui/manifest.json`。下表为人类可读版本（43 项编目）。
+
+**口径说明（2026-12-03 证据身份治理）**：`manifest.json` 的 `screenshotCount=43`、`entries=43`、`missing=[]`；编目由 16 张 `native` + 8 张 `native-en` + 6 张 `fusion` + 13 张 `fusion-m7` 组成。`evidence/m8-a/native-ui/` 下另有 **8 张未编目探索帧**：`native/discovery-01-shell`、`native/nui-06-todo`、`native/walk-01-composer`、`native/walk-02-permission`、`native/walk-03-preset`、`native/walk-04-model-root`、`fusion/fwalk-01-hero-menu`、`fusion/fwalk-02-fusion-composer`。因此：**43 = 编目数，51 = 磁盘文件数，差值 8 = 探索帧**；历史证据索引三行相加得到的 45 是混合口径算术结果，不能作为采集计数。完整对账见[证据索引 §8](./m8-evidence-index.md)。
 
 | ID | UI 要求 | 场景 | Theme | Locale | Viewport | 路径 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -252,6 +254,7 @@
 | Fusion 暂停/Recovery、历史、插件设置 | **NOT CAPTURED** |
 | 视觉差异矩阵 | **DELIVERED**（D-01～D-11，含分类与 M8-B 动作） |
 | 复用优先级理由 | **DELIVERED**（§5） |
+| 截图计数 | **43 条编目 + 8 张探索帧 = 磁盘 51 张**（编目与磁盘分别记录，不混用口径） |
 | 环境与清理 | **VERIFIED_CLEAN** |
 
 **A-03 判定：PASS WITH RECORDED GAPS。** 核心对照（模型入口、权限语义、统计重复、审批层级、Sidekick、Handoff、Todo、主题与语言）已用真实截图冻结；未捕获项已逐条列明，不构成对原生能力的虚构。
