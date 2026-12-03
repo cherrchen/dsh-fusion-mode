@@ -45,6 +45,20 @@ This directory holds the long-term documentation and engineering knowledge for `
 | Requirement, decision, and milestone traceability matrix | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | Implementation and verification workflow | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | Low-memory build and release pipeline | [`development/build-pipeline.md`](./development/build-pipeline.md) |
+| M8-A implementation plan (Foundation & Capability Audit) | [`plans/active/2026-12-03-m8-a-foundation-capability-audit.md`](./plans/active/2026-12-03-m8-a-foundation-capability-audit.md) |
+| M8 technical design (M8-B–G, G8-01–09) | [`architecture/m8-technical-design.md`](./architecture/m8-technical-design.md) |
+| M8 Native UI Conformance requirements (UI-C01–07) | [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) |
+| M8 test coverage and quality engineering requirements | [`requirements/m8-test-coverage-quality.md`](./requirements/m8-test-coverage-quality.md) |
+| M8 native UI capability matrix | [`reference/m8-native-ui-capability-matrix.md`](./reference/m8-native-ui-capability-matrix.md) |
+| M8 native visual baseline and difference matrix (A-03) | [`reference/m8-native-ui-visual-baseline.md`](./reference/m8-native-ui-visual-baseline.md) |
+| M8 performance baseline (M8-DEBT-01/02) | [`reference/m8-performance-baseline.md`](./reference/m8-performance-baseline.md) |
+| M8 coverage baseline | [`reference/m8-coverage-baseline.md`](./reference/m8-coverage-baseline.md) |
+| M8 coverage scope and methodology | [`reference/m8-coverage-scope-and-methodology.md`](./reference/m8-coverage-scope-and-methodology.md) |
+| M8 test quality audit | [`reference/m8-test-quality-audit.md`](./reference/m8-test-quality-audit.md) |
+| M8 platform and release engineering audit | [`reference/m8-platform-release-audit.md`](./reference/m8-platform-release-audit.md) |
+| **M8-A overall report (consolidated delivery)** | [`reference/m8-a-final-report.md`](./reference/m8-a-final-report.md) |
+| M8-A verification report and evidence index | [`reference/m8-foundation-verification-report.md`](./reference/m8-foundation-verification-report.md) / [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) |
+| M8-A external validation prompt | [`reference/m8-external-validation-prompt.md`](./reference/m8-external-validation-prompt.md) |
 | Documentation migration record | [`plans/completed/2026-11-28-docs-migration.md`](./plans/completed/2026-11-28-docs-migration.md) |
 
 ## Suggested Reading Order

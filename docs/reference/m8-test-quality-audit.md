@@ -1,0 +1,82 @@
+# M8 测试质量审计（Test Quality Audit）
+
+100% 覆盖率只证明代码**被执行过**，不证明测试能**识别错误行为**。本文件是覆盖率闭合前的质量基线。
+
+- 审计对象：`tests/` 下 **78 个 spec 文件**（39 unit、35 native、4 workspace），静态声明用例 **602** 个。
+- 原始数据：`evidence/m8-a/test-quality/inventory.json`、`weak-assertions.md`、`missing-oracles.md`、`mutation-feasibility.md`
+- 历史对照：`docs/reference/cmrr-finding-ledger.md`、`docs/reference/cross-review/chatgpt-independent-findings.md`
+
+## 1. 最重要的 15 项发现（按风险排序）
+
+| # | 发现 | 位置 | 风险 |
+| ---: | --- | --- | --- |
+| 1 | **Client 审批/控制层没有测试 Oracle**：`control.tsx`（464 行）未被任何 spec 导入，只作为 `vi.mock` 目标存在；Approve 门禁、Recovery 观察版本门禁、归档/离线提示只有 E3 证据 | `tests/unit/m7-controls.spec.ts:21`；`packages/client/src/control.tsx:267-272,280-303,205-211` | 高（UX/回归风险；Host 侧 `service.ts:1705` 会二次校验，故非权限绕过） |
+| 2 | **7 个执行准入拒绝中 4 个无断言**：只覆盖了两种 unbound-preset 分支；turn-withdrawn、domain-frozen、execution-teardown、`NO_DECISION` 三个字符串在 `tests/` 中不存在 | `packages/host/src/domain/admission.ts:71-79,102`；`tests/native/cmrr-admission.spec.ts:41-115` | 高（安全谓词） |
+| 3 | **Continuation 读取路径完全未测**：`queryContinuation` 的 scope-tag 授权、`NOT_AUTHORIZED` vs `EVIDENCE_UNAVAILABLE`、revoked 拒绝与预算；`collab_query_continuation` 在测试中**零引用** | `packages/host/src/coordinator.ts:5085-5105` | 高（AC-08/AC-14） |
+| 4 | **v7 审批 occurrence 迁移没有数据 Oracle**：测试用回放迁移构造 v8 并插入已含 `native_request_id`/`request_seq` 的行，`applyV7` 从未对 pre-v7 表运行，也没有断言其索引 | `packages/host/src/infrastructure/persistence/sqlite/migrations.ts:686-704`；`tests/unit/sqlite.spec.ts:84-91,129-148` | 高（历史迁移） |
+| 5 | **effect-executor 四个分支无断言**：`finalize()` 抛错、`invoke()` 在发布前 abort、被吞掉的 `failed()` 记账写入、`failed()` 自身 reject | `packages/host/src/application/effect-executor.ts:140-145,166-171,127-137`；`tests/unit/m3-core.spec.ts:158-243` | 高（原子性） |
+| 6 | **recovery-facts 解析/谓词无单元测试**：`recoveryFactsOfCase` 零直接引用；畸形 JSON / 非数组 / 非字符串三个分支从未进入 | `packages/host/src/domain/recovery-facts.ts:28-34` | 中高（恢复资格） |
+| 7 | **唯一的 DOM 测试硬编码了安全相关 hook**：`useFusionLead`/`useFusionReadiness` 被替换为常量（`canWrite: true`），没有任何测试以 `canWrite: false` 渲染 `controls.tsx` | `tests/unit/m7-controls.spec.ts:9-20` | 中高 |
+| 8 | **稳定错误码被当作消息文本断言**：91 处 `toThrow(...)` 对比 2 个 code 断言辅助；`STALE_EPOCH`、`UNCERTAIN_EFFECT`、`STOPPED`、`STORAGE_UNAVAILABLE`、`NATIVE_UNAVAILABLE` 在测试中零出现 | 抛错点 `domain/execution.ts:92,122`；`coordinator.ts:4931,4934`；`service.ts:3056` | 中 |
+| 9 | **拒绝测试只证明了诊断字符串**：未断言 `approval.setApprovalPolicy(...)` **没有**被调用 | `tests/unit/m6-approval-policy.spec.ts:21`；`service.ts:3923` | 中（副作用 Oracle 缺失） |
+| 10 | **原生统计证据是"存在性"断言**：`turns >= 1`、`cacheReadTokens > 0`、在测试内重算的比率落在 (0,1]；另有一处算术恒真 | `tests/native/m7-stats.spec.ts:79-85,100-101` | 中 |
+| 11 | **`scripts/e2e/browser.mjs` 9 个导出零测试引用**（`verifyDevToolsOwnership`、`acquireBrowser`、`withManagedBrowser`、`readDevToolsActivePort` 等） | `scripts/e2e/browser.mjs:927-1332,2260-2360` | 中（资源治理） |
+| 12 | **测试套件与环境耦合**：S32 在强实例 ID 为 null 时失败；仓库记录了嵌套环境下 18 个此类 fixture 失败 | `tests/unit/e2e-process-ownership.spec.ts:328` | 中（基线稳定性） |
+| 13 | **没有全局断言计数、没有快照**：78 个文件中 0 个 `expect.hasAssertions()`、0 个 snapshot；`m7-archive.spec.ts:73-93` 内无直接 `expect`（依赖 `until()`） | 全仓库 | 中 |
+| 14 | **工具包装器缺少调用覆盖**：`collab_batch_abandon` 只被名称常量断言；`collab_query_continuation` 从未被调用 | `packages/host/src/tools.ts:478-501,447-465` | 中 |
+| 15 | **1,432 行 client 渲染代码不在 vitest 内**：`control.tsx`(464)、`components.tsx`(349)、`settings.tsx`(410)、`handoffs.tsx`(184)、`workbench.tsx`(129)；G7-07 七类 Handoff 渲染与只读 composer 只有 E3 证据 | `packages/client/src/` | 中高 |
+
+## 2. 与覆盖率的交叉结论
+
+第 15 项直接对应[覆盖率基线 §4.1](./m8-coverage-baseline.md#41-完全未加载的生产文件0) 的 10 个 0% 文件。两者是同一事实的两个视角：
+
+- 覆盖率视角：这些文件**不在分母的执行集合里**；
+- 质量视角：它们**没有任何断言 Oracle**。
+
+因此 M8-E 的 E-04 不是"补几行测试"，而是为 Client 渲染层建立第一套真实 Oracle（jsdom + E3 联合）。
+
+## 3. Mutation Testing 可行性
+
+**结论：当前不可直接运行，但需求成立。**
+
+Stryker 未安装，且安装超出本轮授权。已确认 8 项障碍：
+
+1. `tests/client-bundle.spec.ts` 断言的是**构建产物**而不是源码，变异源码不会影响它；
+2. vitest 4.1.12 无 per-test coverage analysis 接口，Stryker 的 test-per-mutant 选择退化为全量运行；
+3. Stryker 与 vitest 4 / TypeScript 6 的 runner 兼容性未验证；
+4. 基线本身有 2 个环境耦合失败，任何 mutation baseline 都不可信；
+5. 静态 mutant（顶层常量）无法按行杀死；
+6. 新增覆盖率配置需要与 mutation runner 协调；
+7. Windows 通道停用；
+8. 大量模块依赖真实 SQLite / 原生 testkit，mutant 运行成本高。
+
+已列出 19 个代表性 mutant 与预期杀手；其中 **M4、M5、M13、M14 在 100% 覆盖率下仍预测存活**，正好对应 §1 的第 2、5、9 项。
+
+M8-E 的目标不是"全仓库 mutation score 100%"，而是：
+
+- 对**高风险安全谓词**（admission、Stop、revocation、recovery eligibility、approval completeness、evidence causality、acceptance qualification、process ownership）建立可重复的变异实验；
+- 每个被明确要求的安全分支至少有一个能杀死其变异的测试；
+- 工具不可用时的替代：受控错误实现 + 独立 Oracle + 反向对照（仓库已有 9/9 反例复现的成功先例）。
+
+## 4. 对 M8-E 的优先级建议
+
+| 优先级 | 内容 |
+| --- | --- |
+| P0 | 执行准入的 4 个未断言拒绝分支；effect-executor 的 4 个原子性分支；Continuation 授权路径 |
+| P0 | v7 迁移的真实 pre-v7 数据 Oracle |
+| P1 | Client 审批/控制/Handoff 的 jsdom Oracle（含 `canWrite:false`） |
+| P1 | 稳定错误码断言辅助（code 而非文本） |
+| P1 | 副作用 Oracle：拒绝路径必须断言"什么都没发生" |
+| P2 | 统计与继承性断言替换为真实值断言 |
+| P2 | `browser.mjs` 资源治理导出的直接测试 |
+| P3 | 全局 `expect.hasAssertions()` 纪律与快照 |
+
+## 5. 判定
+
+| 项 | 状态 |
+| --- | --- |
+| 全仓库测试清单 | **ESTABLISHED**（78 文件 / 602 声明用例） |
+| 弱断言清单 | **ESTABLISHED** |
+| 缺失 Oracle 清单 | **ESTABLISHED**（按高风险模块） |
+| Mutation Testing 可行性 | **ASSESSED — NOT RUNNABLE NOW**（8 项障碍 + 19 个候选 mutant） |
+| 判定 | **PASS（审计完成）**；质量整改本身属 M8-E |

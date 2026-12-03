@@ -15,7 +15,7 @@
 ## 项目状态
 
 - **当前阶段** — 维护者于 2026-12-03 正式签收 M1～M7。G1～G7 与 M7 安全合同按已记录的限制签收。CMRR、CMRR-CC、CMRR-CC-TC 均已关闭，所需外部验证已完成，签收提交的 CI 已通过。[维护者最终签收](../reference/cmrr-verification-report.md#104-维护者最终签收)
-- **就绪与发布状态** — M8 已就绪，待单独授权启动。Release Readiness = **NOT READY**。仓库维持未发布的 `v0.0.0`。
+- **就绪与发布状态** — M8-A（Foundation & Capability Audit）已完成并交付，M8-A Maintainer Acceptance = **PENDING REVIEW**；M8-B～G = **NOT STARTED**，实施待维护者逐阶段授权。Release Readiness = **NOT READY**。仓库维持未发布的 `v0.0.0`。
 - **技术基线**：最低支持版本与开发 Pin 均为 DSH `0.2.2-rc.5`（Node `>=24.9.0`、Cordis `4.1.0`）。M1 已验证的原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module、`node:sqlite`）见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)与[M1 验证报告](../reference/m1-verification-report.md)；未验证项仍按设计目标对待。
 - **首个发布版本号**：待 M1 立项确认时确定；在此之前不预设 `v0.x`。
 
@@ -39,7 +39,8 @@
 | M5 | Global Plan、批次与整体验收 | 已完成（2026-11-29，G5 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M5 验证报告](../reference/m5-verification-report.md)；[证据索引](../reference/m5-evidence-index.md)；[计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | M6 | 用户控制、独立审批与 Runtime 兜底 | 已完成（2026-11-29，G6 = PASS WITH LIMITATIONS） | 未发版（`v0.0.0`） | [M6 验证报告](../reference/m6-verification-report.md)；[证据索引](../reference/m6-evidence-index.md)；[计划](../plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md) |
 | M7 | 客户端集成、角色视图与发布包构建 | 已完成。M7 Maintainer Acceptance = **ACCEPTED**（2026-12-03） | 未发版（`v0.0.0`） | [M7 验证报告](../reference/m7-verification-report.md)；[维护者最终签收](../reference/cmrr-verification-report.md#104-维护者最终签收) |
-| M8 | 集成回归与安全发布验收 | Readiness = **READY**。Implementation = **NOT STARTED**。实施待维护者单独授权 | 未发版（`v0.0.0`） | G8；[AC / S](../requirements/dsh-fusion-mode-acceptance.md) 全量核对 |
+| M8-A | Foundation & Capability Audit | **COMPLETED WITH RECORDED GAPS**；Maintainer Acceptance = PENDING REVIEW | 未发版（`v0.0.0`） | [M8-A 验证报告](../reference/m8-foundation-verification-report.md)；[证据索引](../reference/m8-evidence-index.md) |
+| M8-B～G | Native UI / Runtime / Platform / Coverage / Release / G8 | **NOT STARTED**（M8-B 待维护者授权） | 未发版（`v0.0.0`） | [M8 技术设计](../architecture/m8-technical-design.md)；G8-01～09 |
 | M9 | 真实模型基准与阈值校准（独立授权） | 未开始（待独立授权） | 未发版（`v0.0.0`） | G9 |
 
 ## 版本编号、里程碑与发布纪律
@@ -125,10 +126,28 @@ flowchart TD
 
 - **M7 Final Closeout（2026-12-01，FC-01～07）**：按“不扩大 M7”的授权关闭复审剩余缺陷并治理 E2E 资源。FC-01 Reset 与 `/fusion route` 统一 live-Agent 生效合同（E2 4 项，修复前 3 项失败）；FC-02 显式配置但不可用的默认不再被替代（E2 4 项，修复前 2 项失败）；FC-03 Host 折叠 scope/generation/in-flight 围栏 + wire v2 `statsComplete` + Client 真实覆盖（E2 竞态 + E1 29 项统计测试）；FC-04 连接同步可撤销凭证（E1 27 项 = 19 既有 + 8 新增）；FC-05 归档失败运行时保守撤回与插件 unload held-approval 收敛（E2 2 项；E3 `m7-uninstall` 159/159 + 1 N/A，新增活动长时工具热卸载 `m7-closeout-lifecycle` 54/54）；FC-07 全部真实浏览器 E2E 改为父 Runner 持有 Managed Browser + Driver attach（15 项进程级测试、3 轮真实 Chrome 测量、9 个 Runner 入口；旧基线 10 进程 / 187,572 KB → 0，见 [M7 E2E 浏览器资源管理](../reference/m7-e2e-browser-resource-management.md)）。最终候选 Tarball（当轮工作树 `pnpm pack`）SHA-256 `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00`（439,745 B / 111 members）；最终 packed E3 与 `verify:all` 结果、逐项关闭记录与 G7 复判证据见 [M7 验证报告](../reference/m7-verification-report.md)；2026-12-01 非嵌套 macOS 外部验证在同一最终候选上补齐 G7-12（Sandbox 46/46、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0，Artifact 重建 byte-identical）。**当轮 G7 = PASS**；已按维护者 2026-12-01 授权提交并推送（未 tag/Release/publish）。
 
-### M8 — 集成回归与安全发布验收
-- **进入条件** — G1～G7 已按记录限制签收。启动 M8 仍需维护者单独明确授权。四项 CMRR 延期事项见 [Finding Ledger](../reference/cmrr-finding-ledger.md)。
-- **核心任务**：使用生产构建包在干净环境下运行全套回归（unit / storage / native / host / browser / security），逐条核对 AC-01～18 与安全门槛 S-01～08；完善数据库迁移与卸载策略、脱敏诊断日志、许可证与依赖清单，并发布实测支持的平台/Provider 兼容矩阵。
-- **退出门槛（G8）**：功能、安全、可靠性与打包 Gate 全部通过，提交发布就绪报告（未获真实模型验证前须在报告中明确标注限制）。
+### M8 — 集成交付与安全发布验收（七阶段）
+
+维护者已把 M8 重新划分为七个实施阶段；本路线替代此前的 M8-A～F 六阶段方案。建议主线串行推进，允许独立调查合理并行，但不得让多个 Agent 同时无协调修改共享生产模块。**覆盖率治理贯穿 M8 全程。**
+
+| 阶段 | 名称 | 正式范围 | 状态 |
+| --- | --- | --- | --- |
+| **M8-A** | Foundation & Capability Audit | 能力、基线与设计（已授权） | **COMPLETED WITH RECORDED GAPS**（43 张真实截图已交付；Fusion 暂停/Recovery、历史与设置截图仍缺） |
+| M8-B | Native UI Conformance | B1 Composer 与模型选择；B2 Approval / Recovery / Plan / Statistics；B3 Sidekick / Handoff / 视觉集成 | NOT STARTED |
+| M8-C | Runtime & Resource Optimization | M8-DEBT-01 Evidence Index、M8-DEBT-02 Projection、资源治理 | NOT STARTED |
+| M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
+| M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
+| M8-F | Release Engineering & Supply Chain | 唯一发布 Artifact、部分发布恢复、供应链（M8-DEBT-03/04） | NOT STARTED |
+| M8-G | Integrated Acceptance & G8 | 最终候选冻结与工程集成验收 | NOT STARTED |
+
+- **进入条件** — G1～G7 已按记录限制签收；M8-A 已交付能力矩阵、真实性能与覆盖率基线、平台与发布工程审计、M8-B～G 技术设计。四项 CMRR 延期事项见 [Finding Ledger](../reference/cmrr-finding-ledger.md)。
+- **阶段边界** — 每个 M8 阶段独立可审查提交；**不得**在一个提交中混合两个阶段的正式产品改动。M8-B～F 每个阶段必须以 M1～M7 已接受的 52 条不变量为硬约束。
+- **覆盖率贯穿** — M8-A 建立真实基线与防退化机制；M8-B～D 要求新增可执行代码完整覆盖且存量不得无理由下降；M8-E 完成存量闭合并启用 100% 强制门禁；M8-F 维持；M8-G 对最终候选重新核实。
+- **M8-B 前置** — 动工前必须具备**最小可信的 Changed-code / Diff Coverage 检查**（判定本次改动的可执行行是否被本次测试执行），**不推迟至 M8-E**。该方法与要求见[覆盖率范围与统计方法 §13](../reference/m8-coverage-scope-and-methodology.md#13-diff--changed-code-coverage-前置要求ar-04)。全仓库存量闭合、测试质量审计与四项 100% 强制门禁仍属 M8-E。
+- **退出门槛（G8）** — 内部分组 G8-01～09：功能完整性、安全与执行权威、Native UI Conformance、性能与资源稳定性、平台与执行环境兼容性、持久化与生命周期、100% Test Coverage & Test Quality、发布包与供应链、最终证据与文档一致性。G8-03 需要**维护者视觉签收**；G8-07 需要四项精确计数 100% 且无未批准豁免。
+- **M9 边界** — M9 保持独立 Milestone，需单独授权；M8 结论不得替代 M9 的 Provider / 模型 / 预算 / 阈值验证。
+
+M8-A 的汇总交付：[整体报告](../reference/m8-a-final-report.md)。权威产出：[技术设计](../architecture/m8-technical-design.md)、[原生 UI 能力矩阵](../reference/m8-native-ui-capability-matrix.md)、[原生视觉基线与差异矩阵](../reference/m8-native-ui-visual-baseline.md)、[性能基线](../reference/m8-performance-baseline.md)、[覆盖率基线](../reference/m8-coverage-baseline.md)、[覆盖率范围与统计方法](../reference/m8-coverage-scope-and-methodology.md)、[测试质量审计](../reference/m8-test-quality-audit.md)、[平台与发布工程审计](../reference/m8-platform-release-audit.md)、[验证报告](../reference/m8-foundation-verification-report.md)、[证据索引](../reference/m8-evidence-index.md)、[M8-A 实施计划](../plans/active/2026-12-03-m8-a-foundation-capability-audit.md)。**External Validation Required = YES（范围已收窄）**：视觉基线与 SP-01 真实浏览器证据已交付；仅剩 Fusion 暂停/Recovery/历史/插件设置截图与 Chromium `Profiler.*` 序列，见[外部验证 Prompt](../reference/m8-external-validation-prompt.md)。
 
 ### M9 — 真实模型基准与阈值校准（独立授权）
 - **进入条件**：具备可用的原生 Stop 与独立审批安全边界、隔离测试环境，并获得用户对 Provider、模型、预算与数据边界的明确授权。

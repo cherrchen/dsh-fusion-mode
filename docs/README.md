@@ -6,7 +6,7 @@
 
 </div>
 
-该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。M1～M7 已于 2026-12-03 获维护者正式签收，M7 的产品与安全合同及其适用限制载于签收记录。里程碑和发布状态见[路线图](./roadmap/README.md)。[维护者最终签收](./reference/cmrr-verification-report.md#104-维护者最终签收)
+该目录保存 `dsh-fusion-mode` 的长期文档与工程知识。M1～M7 已于 2026-12-03 获维护者正式签收，M7 的产品与安全合同及其适用限制载于签收记录。M8-A（Foundation & Capability Audit）已完成并交付，M8-B～G 尚未启动。里程碑和发布状态见[路线图](./roadmap/README.md)。[维护者最终签收](./reference/cmrr-verification-report.md#104-维护者最终签收)
 
 ## 文档地图
 
@@ -29,6 +29,7 @@
 | 路线图与进度总账（M1～M9、G1～G9） | [`roadmap/README.md`](./roadmap/README.md) |
 | 需求基线（REQ / BR / NFR / OQ / ASM / RSK / DEP） | [`requirements/dsh-fusion-mode.md`](./requirements/dsh-fusion-mode.md) |
 | 验收标准（AC-01～24、S-01～10、G7 细化） | [`requirements/dsh-fusion-mode-acceptance.md`](./requirements/dsh-fusion-mode-acceptance.md) |
+| M8 原生 UI Conformance 需求（UI-C01～07） | [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) |
 | M7 UI/UX 设计规范（已实现；G7 = PASS） | [`requirements/m7-client-ui-design.md`](./requirements/m7-client-ui-design.md) |
 | 系统架构与接口设计（ADD） | [`architecture/dsh-fusion-mode.md`](./architecture/dsh-fusion-mode.md) |
 | 立项决策基线（DEC-001～048） | [`decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md`](./decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
@@ -45,6 +46,20 @@
 | 需求、决策与里程碑追踪矩阵 | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | 实施与验证工作流 | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | 构建与发布流水线（低内存声明装配） | [`development/build-pipeline.md`](./development/build-pipeline.md) |
+| M8-A 实施计划（Foundation & Capability Audit） | [`plans/active/2026-12-03-m8-a-foundation-capability-audit.md`](./plans/active/2026-12-03-m8-a-foundation-capability-audit.md) |
+| M8 技术设计（M8-B～G、G8-01～09） | [`architecture/m8-technical-design.md`](./architecture/m8-technical-design.md) |
+| M8 Native UI Conformance 需求（UI-C01～07） | [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) |
+| M8 测试覆盖率与质量工程需求 | [`requirements/m8-test-coverage-quality.md`](./requirements/m8-test-coverage-quality.md) |
+| M8 原生 UI 能力矩阵 | [`reference/m8-native-ui-capability-matrix.md`](./reference/m8-native-ui-capability-matrix.md) |
+| M8 原生视觉基线与视觉差异矩阵（A-03） | [`reference/m8-native-ui-visual-baseline.md`](./reference/m8-native-ui-visual-baseline.md) |
+| M8 性能基线（M8-DEBT-01/02） | [`reference/m8-performance-baseline.md`](./reference/m8-performance-baseline.md) |
+| M8 覆盖率基线 | [`reference/m8-coverage-baseline.md`](./reference/m8-coverage-baseline.md) |
+| M8 覆盖率范围与统计方法 | [`reference/m8-coverage-scope-and-methodology.md`](./reference/m8-coverage-scope-and-methodology.md) |
+| M8 测试质量审计 | [`reference/m8-test-quality-audit.md`](./reference/m8-test-quality-audit.md) |
+| M8 平台与发布工程审计 | [`reference/m8-platform-release-audit.md`](./reference/m8-platform-release-audit.md) |
+| **M8-A 整体报告（汇总交付）** | [`reference/m8-a-final-report.md`](./reference/m8-a-final-report.md) |
+| M8-A 验证报告与证据索引 | [`reference/m8-foundation-verification-report.md`](./reference/m8-foundation-verification-report.md) / [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) |
+| M8-A 外部专项验证 Prompt | [`reference/m8-external-validation-prompt.md`](./reference/m8-external-validation-prompt.md) |
 | 文档迁移记录 | [`plans/completed/2026-11-28-docs-migration.md`](./plans/completed/2026-11-28-docs-migration.md) |
 
 ## 建议阅读顺序

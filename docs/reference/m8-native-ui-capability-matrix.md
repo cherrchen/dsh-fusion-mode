@@ -1,0 +1,295 @@
+# M8 原生 UI 能力矩阵与视觉基线（Native UI Capability Matrix）
+
+本文件是 M8-B（Native UI Conformance）的能力权威。能力基线**只**取自实际安装的 DSH `0.2.2-rc.5`，不取自上游 `main`。
+
+- 安装树实测：`node_modules/.pnpm/@deepseek-ai+dsh-client-ui-*@0.2.2-rc.5_*`
+- rc.5 发布的包**同时包含** `lib/types/`（.d.ts）、`lib/*.js`（构建产物）与 `src/`（原始 TypeScript 源码），因此本文件的结论可以在精确源码上复核。
+- 原始清单：`evidence/m8-a/native-ui/inventory.json`、`slots.json`、`factories.json`
+
+## 1. 证据等级与真实能力状态
+
+沿用仓库既有 E0～E3 分层，并对每个能力区分五种状态：
+
+| 状态 | 含义 |
+| --- | --- |
+| 源码存在 | 在 `src/` 中确实实现 |
+| 公开导出 | 出现在包 `exports` 指向的入口 `.d.ts` 中 |
+| 类型可调用 | 类型签名允许调用 |
+| 运行时装配 | 真实插件组合中确实 mounted |
+| 产品合同可满足 | 能支撑 Fusion 的业务合同 |
+
+**四者不等价。** 本轮对关键接缝逐项标注实际达到的状态。
+
+## 2. rc.5 原生 UI 规模
+
+- 安装树中共 **64 个** `@deepseek-ai/dsh-client-ui-*` 包（0.2.2-rc.5；连同 `dsh-client-*` 基础包共 73 个），其中 **55 个** 是 web profile roster 中的 `ui-*` 行。
+- 全部 client-ui 包声明合并出 **116 个 SlotMap 键**。
+- 另有若干 `SlotFactoryMap` 可复用定义（`conversation.content`、`conversation.approval.card` 等）。
+
+### 2.1 与 Fusion 直接相关的 Slot
+
+| Slot | kind | scope | 声明包 | 用途 |
+| --- | --- | --- | --- | --- |
+| `conversation.input.model` | **single** | session | `dsh-client-ui-conversation` | Composer 模型选择器座位（原生 ModelSelect 填充） |
+| `conversation.input.model.options` | **list** | session | `dsh-client-ui-model-selection` | 原生模型菜单**根面板**追加项（在 Model / Effort 行之后） |
+| `conversation.input.model.label` | single（inline） | session | `dsh-client-ui-model-selection` | 非交互模型标签徽章 |
+| `conversation.input.permission` | single | session | `dsh-client-ui-conversation` | 原生权限选择器 |
+| `conversation.input.right` | **list** | session | `dsh-client-ui-conversation` | 工具行右侧扩展（Fusion 当前控件位置） |
+| `conversation.input.left` | list | session | `dsh-client-ui-conversation` | 工具行左侧扩展 |
+| `conversation.input.activity` | single | session | `dsh-client-ui-conversation` | 模型选择器之后的紧凑动作区 |
+| `conversation.input.dock` | list | session | `dsh-client-ui-conversation` | Composer 上方停靠区；**原生 TodoPanel 就是这里的 `id: 'todo'` 条目**（`skeleton/TodoPanel.tsx`，读 `todos` 投影） |
+| `conversation.composer.dock` | list | session | `dsh-client-ui-conversation` | Composer 下方停靠区；原生 `ActivityPill`/`UsagePill` 为 `id: 'activity'|'usage'` 条目，**可按 id 替换或新增单个 pill** |
+| `conversation.input.plan` | single | session | `dsh-client-ui-conversation` | **Plan Mode** 控制（不是 Todo 面板） |
+| `conversation.approval.detail` | single | session | `dsh-client-ui-approval` | 审批关联工具详情 |
+| `conversation.chat.node` | keyed | session | `dsh-client-ui-chat` | 原生 Chat Node（按 key 分派） |
+| `conversation.chat.turnTail` | list | session | `dsh-client-ui-chat` | 每个 Turn 尾部（Action Card 使用） |
+| `sidebar.right.pane.tab` | keyed | session | `dsh-client-ui-sidebar-right` | 右栏标签页 |
+| `plugins.bundle.config` | keyed | root | `dsh-client-ui-plugin-manager` | 原生插件设置页 |
+
+### 2.2 关键 SlotFactory
+
+| Factory | scope | children | 语义 |
+| --- | --- | --- | --- |
+| `conversation.content` | session-maybe | 含 `conversation.session` / `conversation.composer` / `conversation.input.dock` 等 | 可复用的会话内容宿主 |
+| `conversation.approval.card` | session | `conversation.approval.detail` | **"Shared decision card; the caller owns authorization and persistence."** |
+
+## 3. Slot 语义（实测，非推断）
+
+### 3.1 优先级与遮蔽
+
+`SlotCore.register()` 与 `SlotCore.entriesOfSlot()`（`dsh-client-ui-slots/src/index.ts`）的实际语义：
+
+- 每个 entry 有 `priority`，默认 0，**升序**排列，**最低者渲染**。
+- 同一 cell（single 槽整体就是一个 cell）上注册**相同 priority** 的第二个 entry 会**抛错**，错误信息提示用不同 priority 遮蔽。
+- 因此：想在 `single` 槽上接管原生 entry，**必须使用负数 priority**（例如 `-1`）。
+- 被遮蔽的 entry **仍留在 ledger 上**；我们的 entry 被 dispose 后，原生 entry（priority 0）自动恢复渲染。
+- `scope: 'session'` 的槽不提供「仅某些 Session 生效」的注册级谓词；条件渲染只能在组件内部按 `sessionId` 判断。
+
+**结论**：`single` 槽的全局遮蔽在技术上合法且可回滚，但它对**所有 Session** 生效，包括 Standard / PTC / Minimal。除非为它们复刻原生选择器，否则会污染普通模式。
+
+**遮蔽的额外陷阱（重要）**：子槽声明是**排他的**，且只有声明它的 entry 才能渲染它。原生模型席位声明了 `conversation.input.model.label` 与 `conversation.input.model.options` 两个子槽；一旦用另一 entry 遮蔽 `conversation.input.model`，这两个子槽随之失去渲染权——包括上游 Agent Team 已经挂在上面的模型菜单开关。在原生 entry 仍挂载时也不能重新声明同名子槽。这使 SP-01-B 从"可行但产品不可接受"变为**同时破坏其他插件的既有扩展**，因此被明确否决。
+
+### 3.3 树内已有的接管先例
+
+| 先例 | 位置 | 语义 |
+| --- | --- | --- |
+| liveshare 以 `priority: -10` 遮蔽 `conversation.input.model` | `viewer-model.tsx:199-213`、`viewer-seat.tsx:25` | 证明上游自己也在用 single 槽接管 |
+| Fusion 以 `priority: -1` 遮蔽 `conversation.hero.agentPreset` | `packages/client/src/index.ts:246-263` | 现有 Fusion 用法 |
+| Subagent 只读 composer | `conversation.composer` chain entry `priority: -10` | 原生 Sidekick 工作台模式 |
+
+### 3.2 原生模型菜单的实际结构
+
+`dsh-client-ui-model-selection/src/client/ModelSelect.tsx`（669 行，`ModelSelect`）：
+
+- 触发按钮（`css.trigger`）+ 两层菜单：`pane = 'root' | 'model' | 'effort'`。
+- **根面板**依次渲染：`Model` 行（钻入 model pane）、`Effort` 行（钻入 effort pane，仅当模型声明了 reasoning）、然后
+
+  ```tsx
+  renderSlot('conversation.input.model.options', {
+    locked: locked || busy,
+    dismiss: () => { close(); triggerRef.current?.focus() },
+    reportFailure: (message) => { setToast(...) },
+  })
+  ```
+
+- `model` pane：Provider 分组目录 + 搜索（条目 > 4 时出现），选择走 `select(ModelSelection)`。
+- `effort` pane：该模型声明的 reasoning effort 列表。
+- 目录数据来自 `ModelDirectory`（`dsh-client-ui-model-selection` **公开导出** `ModelDirectory` 与 `ModelDirectoryResolver`），与 `/model` 弹窗共用同一个 per-session store。
+- **`ModelSelect` 组件本身未从包入口导出**（`client/index.d.ts` 只导出 `ModelDirectory`、`ModelDirectoryResolver` 与类型）。
+
+### 3.3 既有先例：`conversation.input.model.options` 已被第三方插件使用
+
+`dsh-client-ui-agent-team/src/client/mount.ts:57` 注册了：
+
+```ts
+scope.slots.inject('conversation.input.model.options', () => scope.slots.register({
+  name: 'conversation.input.model.options',
+  id: 'agent-team',
+  locale: NS,
+  inject: (sessionId) => ({ selectTeamMode: ..., requestDisableConfirmation: ... }),
+}, TeamModeToggle))
+```
+
+这证明：**往原生模型菜单根面板追加 Fusion 选项是上游自己就在使用的合法扩展方式**，且 `inject` 能拿到 `sessionId`，可以在组件内按 Session 判断是否渲染。
+
+## 4. SPIKE 结果
+
+### 4.1 SP-01 — Native Model Selector Replacement（强制）
+
+**Hypothesis**：Fusion 可以在不新增独立「模型」按钮、不改原生权限选择器的前提下，通过 `conversation.input.model.options` 把 Lead / Sidekick 的独立模型配置接入原生模型选择器入口。
+
+**Native Capability（实测）**：
+
+| 能力 | 状态 |
+| --- | --- |
+| `conversation.input.model.options` 存在且为 `list` / `session` | 源码存在 + 公开类型 + 运行时装配（agent-team 已在用） |
+| 选项条目获得 `{ locked, dismiss, reportFailure }` | 类型可调用（`slots.d.ts` 的 owner 声明） |
+| `dismiss()` 关闭原生菜单并把焦点还给触发按钮 | 源码存在（`ModelSelect.tsx` 内联实现） |
+| 可复用原生模型目录 | `ModelDirectory` 公开导出 |
+| 可复用原生 `ModelSelect` 组件 | **否**（未从包入口导出） |
+| `conversation.input.model` 可按 Session 条件接管 | **否**（single 槽注册无 Session 谓词；全局遮蔽会污染 Standard/PTC） |
+| 插件 dispose 后原生恢复 | 是（ledger 保留原生 entry） |
+
+**方案评估**：
+
+| 方案 | 可行性 | 结论 |
+| --- | --- | --- |
+| SP-01-A 扩展原生 Model Selector 菜单 | **可行** | 根面板追加 Fusion 条目；条目内用 `dismiss()` 关闭原生菜单后打开 Fusion 自有面板；目录复用 `ModelDirectory`；选择经 Host 路由命令生效 |
+| SP-01-B 合法 single Slot 内替换选择器内容 | 技术可行，**产品不可接受** | 只能全局负 priority 遮蔽；Standard/PTC/Minimal 会失去原生选择器，除非复刻（P3 且仍是全局替换） |
+| SP-01-C 同一入口最小视觉复刻 | 与 A 组合使用 | 角色子面板（Lead / Sidekick → Provider / 搜索 / 模型 / Effort）按原生菜单视觉复刻 |
+| SP-01-D 保留额外 Fusion「模型」按钮 | **不接受** | 维护者已明确拒绝 |
+
+**推荐生产方案（M8-B1）**：SP-01-A + SP-01-C。
+
+```
+Native Model Selector (原生入口，唯一)
+├── Model        → 原生 model pane（当前 Session = Lead 的模型）
+├── Effort       → 原生 effort pane
+├── [Fusion] Lead model…      ← conversation.input.model.options 追加
+├── [Fusion] Sidekick model…  ← conversation.input.model.options 追加
+└── [Fusion] Reset session configuration
+```
+
+- 两个 Fusion 条目**只在 Fusion Session 渲染**（用 `inject` 的 `sessionId` 判断），普通 Session 的根菜单保持不变。
+- 点击 `dismiss()` 后打开 Fusion 自有面板，面板内按原生两层结构复刻 Provider 分组、搜索、模型、Effort。
+- 目录来自 `ModelDirectory`（唯一模型目录），不复制第二份。
+- 选择通过既有 Host 路由命令生效（Session Route Snapshot、per-session override、Reset 复制部署默认）。
+- 删除现有独立「模型」文字按钮（`conversation.input.right` 中的 Fusion 控件）。
+- 原生 `conversation.input.permission` 完全不动。
+- Pause/Resume → Global Stop → Native Send 的位置保持不变。
+
+**单入口 Oracle（M8-B1 必须证明）**：
+
+1. Fusion Session 的 Composer 只有**一个**模型入口（原生选择器触发按钮）；
+2. 页面中不存在 Fusion 自有的「模型」文字按钮；
+3. 原生权限选择器仍显示真实权限配置，且语义未变；
+4. Standard / PTC / Minimal Session 的根菜单没有 Fusion 条目、行为与 rc.5 原生一致；
+5. 卸载插件后原生选择器完全恢复；
+6. 选择任一角色模型后**不产生** Provider 请求，只在下一个合法请求生效；
+7. 不存在第二套模型权威（部署默认仍在 `plugins.bundle.config`）。
+
+**SP-01 判定（三个维度必须分开，不得合并为单一 PASS）**
+
+| 维度 | 判定 | 依据 |
+| --- | --- | --- |
+| **Native Capability** | **VERIFIED** | `conversation.input.model.options` 是真实、公开、且上游 Agent Team 自用的 list/session 扩展接缝；条目获得 `{ locked, dismiss, reportFailure }`；`dismiss()` 关闭原生菜单并回焦触发按钮；`ModelDirectory` 公开可复用；single 槽的负 priority 遮蔽与 dispose 恢复语义在 `SlotCore` 源码中确认；真实 Chromium 中已观察到该接缝被第三方条目占用（`native/nui-03a-model-menu-root.png`、`fusion/fusion-04-native-model-menu.png`） |
+| **Fusion Integration PoC** | **PARTIALLY VERIFIED** | 已证明「原生菜单当前没有 Fusion 角色条目」与「Fusion 角色菜单已存在于自有入口」。**未**在隔离运行中把 Fusion 的 Lead/Sidekick 条目实际注册进 `conversation.input.model.options` 并观察原生菜单渲染、独立选择生效与普通 Session 零污染。因此「Fusion 角色菜单已在原生入口成功运行」**不成立**，不得据此宣称集成完成 |
+| **Final Menu Architecture** | **PENDING MAINTAINER APPROVAL** | 维护者原则上接受 P2+P3 技术方向，但**尚未接受**「原生 Model / Effort 行与 Fusion Lead / Sidekick 行并列」的菜单设计：该布局存在**潜在重复配置权威**——同一 Session 的原生 Model 行与 Fusion 角色行都可能改变模型。该设计在 M8-B1 动工前必须由维护者拍板 |
+
+**后续补证（不提前实施 M8-B 正式产品代码）**：隔离运行的 Fusion Model Selector 扩展 PoC 列入[外部验证 Prompt](./m8-external-validation-prompt.md) 第 6 项；其通过标准即 §4.1「单入口 Oracle」七条中可由 PoC 证明的部分。
+
+**不得**因本轮的源码级与截图级证据把这三项合并成单一 VERIFIED。
+
+### 4.2 SP-02 — Approval & Recovery 原生呈现
+
+**实测能力**：
+
+- `conversation.approval.card` 是 **SlotFactory**：`scope: 'session'`、`props: ApprovalCardInput`、`locale: 'approval'`、children `conversation.approval.detail`。
+- 其文档注释明确写着 **"the caller owns authorization and persistence"** —— 这正是 Fusion 需要的语义：卡片只负责呈现与交互，授权与持久化仍由 Fusion Host 决定。
+- 因此 **P1/P2 可复用**：Fusion 的 held approval 可以用原生卡片工厂渲染，同时保持 Fusion 自己的可信决议、observation token、一次授权、无重放。
+
+**约束**：不得伪造 `PendingApproval` 或原生 Session 身份；若原生卡片与不适用机制耦合（例如自动提供 Always Allow），应复刻视觉外壳（P3）而不复用错误语义。
+
+**SP-02 判定：VERIFIED（能力层面）** —— 接缝存在且语义正确；完整产品实现留 M8-B2。
+
+### 4.3 SP-03 — Plan 与 Statistics 原生集成
+
+**实测能力（更正）**：
+
+- rc.5 **有**原生 `TodoPanel`：它**不是**独立包，而是 `dsh-client-ui-conversation` 内部的 `conversation.input.dock`（list）条目，`id: 'todo'`，读取 `todos` 投影（`skeleton/TodoPanel.tsx:65/106/112`，`apply.ts:603`）。
+- `dsh-client-ui-plan` 是 **Plan Mode（计划评审）**，注册 `conversation.input.plan`、`conversation.plan-review.actions`、`conversation.chat.turnTail` 与右栏标签；它与 `TodoPanel` 不是同一事物，且**自身不声明任何新 Slot**。
+- 因此 Global Plan 有两条合法路径：**(a)** 在 `conversation.input.dock` 注册 Fusion 自己的条目（与原生 `todo` 条目并列），视觉按 `TodoPanel` 精确复刻（P3，依据真实原生源码）；**(b)** 复用原生 `todo` 条目的 slot id 替换其内容——**不可行**，因为 `id` 是 cell 键，同 priority 重复注册会抛错，且原生条目不暴露内容替换接口。推荐 (a)。
+- Statistics：**没有** `StatsPills` 之类的独立 Slot，但原生 `ActivityPill` / `UsagePill` 是 `conversation.composer.dock` 的 list 条目（`id: 'activity'` / `'usage'`），源码注释明确写着"replace or add a single pill by id"。因此 Fusion **可以**用同一 id 替换单个 pill，或新增自己的 pill。
+- `ContextMeter`（`contextPressure`）与每 Turn 用量是硬编码的，不可 slot 扩展。
+- 结论：Fusion 统计应通过 `conversation.composer.dock` 的 pill 机制呈现聚合入口，**不得**把原生单 Session 统计语义改成跨 Session 汇总；必须区分「Lead 单 Session / Fusion 整体 / 分角色 / 全部历史 Sidekick / 不可相加指标 / Unknown」。
+
+**SP-03 判定：VERIFIED** —— 原生 TodoPanel 与原生 pill 机制均存在且可直接依据源码复刻/扩展，P3 理由成立且比先前判断更乐观。
+
+### 4.4 SP-04 — Sidekick Workbench 与内部委派消息
+
+**实测能力**：
+
+- `dsh-client-ui-subagent` 注册 `sidebar.chat`、`sidebar.chat.conversation`、`conversation.session`、`conversation.composer`、`conversation.session.header.actions`、`conversation.session.header.lineage`、`sidebar.right.pane.tab`。
+- `dsh-client-ui-sidebar-right` 提供 `sidebar.right.pane.tab`（keyed）——Fusion 当前正是用它实现右栏工作台。
+- 内部委派消息：`conversation.chat.node`（keyed）与 `conversation.chat.user.before`（chain）可用于按可信身份替换渲染，但**必须**基于真实 Fusion event identity，不得依赖普通字符串前缀猜测。
+
+**SP-04 判定：VERIFIED WITH LIMITATIONS** —— 面板与 Chat Renderer 均有合法接缝；「内部委派默认折叠」需要在 `conversation.chat.node` 上以可信身份分派，具体身份来源须在 M8-B3 用真实事件证明。
+
+### 4.5 SP-05 — Handoff 与运行控制原生样式
+
+**实测能力**：
+
+- `dsh-client-ui-action-cards` **不声明任何 Slot/Factory**：它是 `ctx.actionCards` 注册服务（按 action 注册 `Body`，重复注册抛错）+ 两个 slot 条目（`conversation.chat.turnTail`、`tool.call.toolview` 的 `propose_action`）。且它只被可选 profile 组合，**不在 web 主 roster**。
+- **rc.5 不存在 "File Change Summary" 卡片**：全部 64 个 client-ui 包中 `FileChange|ChangeSummary|filesChanged` 零匹配。因此"参考原生 File Change Summary"这一要求在上游没有对应物——Handoff 卡片只能按原生通用 Action Card / `turnTail` 的视觉惯例复刻，并在差异矩阵中标注为 `Unavoidable Upstream Limitation`。
+- `conversation.chat.node` 的 key 是**封闭的** `ChatNodeKind` 联合；新增节点类型需要 `ChatNodeDataMap` 声明合并 + renderer，否则只能类型逃逸。Fusion 当前正是以 `as never` 注册（`handoffs.tsx:174-178`），属于 M8 必须消除的脆弱点。类型安全的加法式入口是 `conversation.chat.turnTail`（list）。
+- 运行控制（Pause / Resume / Stop）位置保持 `[Pause / Resume] [Global Stop] [Native Send]`，使用原生图标替代 Unicode 文字符号。
+
+**SP-05 判定：VERIFIED WITH LIMITATIONS** —— 接缝与视觉参考都存在；具体图标与交互复刻留 M8-B3。
+
+## 5. UI-C 能力矩阵
+
+| ID | 要求 | 当前 Fusion 实现 | 原生参考 | 包 / 版本 | 导出状态 | 合法入口 | 复用优先级 | 证据 | 可行性 | 真实限制 | M8-B 动作 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UI-C01 | 原生组件、Slot、主题与视觉基准 | `dsh-client-ui-primitives` 部分使用 | `dsh-client-ui-primitives` / `-theme` | 0.2.2-rc.5 | 公开 | 直接 import | P1 | E0 | VERIFIED | 主题 token 可用但布局仍为 Fusion 自有 | 建立原生基准截图与差异矩阵 |
+| UI-C02 | Approval 与 Recovery | Fusion 自有卡片 | `conversation.approval.card` Factory | 0.2.2-rc.5 | Factory 公开 | SlotFactory | P1→P2 | E0 | VERIFIED | 原生卡片不承担授权 | M8-B2 用原生工厂渲染 held approval |
+| UI-C03 | Global Plan 与 Statistics | 简单 HTML 折叠条 + 自有统计 | **原生 `TodoPanel`**（`conversation.input.dock` 的 `id:'todo'` 条目）+ 原生 `ActivityPill`/`UsagePill`（`composer.dock` 的 `id:'activity'/'usage'`） | 0.2.2-rc.5 | 组件不导出，按源码复刻 | `conversation.input.dock` / `conversation.composer.dock` | P3（视觉）+ P2（pill 按 id） | E0 | VERIFIED | TodoPanel 未导出；ContextMeter 硬编码 | M8-B2 依原生源码复刻折叠条，pill 机制接入聚合 |
+| UI-C04 | Native Composer Conformance | 额外「模型」按钮 | `ModelSelect` + `conversation.input.model.options` | 0.2.2-rc.5 | Factory/Slot 公开，组件不导出 | Slot list | P1→P2 (+P3) | E0 | VERIFIED WITH LIMITATIONS | `ModelSelect` 组件未导出 | M8-B1 删除自有按钮，接入 options |
+| UI-C05 | Sidekick Workbench | 右栏 pane（已接受 A2 布局） | `dsh-client-ui-subagent` + `sidebar.right.pane.tab` | 0.2.2-rc.5 | 公开 | keyed slot | P1/P2 | E0 | VERIFIED | 原生面板未导出为可复用组件 | M8-B3 对齐头部/历史/只读底栏 |
+| UI-C06 | 七类 Handoff | 自有卡片（有自定义痕迹），且以 `as never` 注册 `conversation.chat.node` | `conversation.chat.node`（keyed，封闭 union）/ `conversation.chat.turnTail`（list） | 0.2.2-rc.5 | 公开 | keyed / list slot | P3 | E0 | VERIFIED (P3) | **rc.5 无 File Change Summary 卡片** | M8-B3 改用类型安全入口并复刻通用卡片视觉 |
+| UI-C07 | 主题、布局、国际化、视觉验收 | 部分 | 原生 locale + theme | 0.2.2-rc.5 | 公开 | locale 命名空间 | P1 | E0 | VERIFIED | 需真实截图验收 | M8-B3 + G8-03 |
+
+## 6. 视觉基线（A-03）状态
+
+**状态：DELIVERED（PASS WITH RECORDED GAPS）。** 权威文档：[M8 原生视觉基线与视觉差异矩阵](./m8-native-ui-visual-baseline.md)。
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 真实 DSH Web Host | 是（`--profile web`，隔离 `DSH_HOME`） | `evidence/m8-a/native-ui/native/` |
+| 真实 Chrome | 是（158.0.8127.91，CDP，隔离 Profile） | 同上 |
+| 脚本化 Provider（无付费请求） | 是 | 同上 |
+| 原生参考截图 | **24 张**（zh-CN light/dark + en-US） | `manifest.json` |
+| Fusion 对照截图 | **19 张**（packed Artifact `9535513c…`，含 13 张 M7 packed E3 场景，71/71 checks） | 同上 |
+| 视觉差异矩阵 | **D-01～D-11** | 视觉基线文档 §4 |
+| 资源清理 | 全部 `VERIFIED_CLEAN` | 运行日志 |
+
+**A-03 的核心结论（用真实截图冻结）**：
+
+1. Fusion 会话内 **原生模型菜单只有** `模型 / 推理等级 / 启用智能体团队协作`（`fusion-04`），Fusion 的角色菜单在**自有入口**（`fusion-05`）——所需能力已实现，位置错误。
+2. 工具行**同时存在** `模型`（`data-fusion-action="model"`）与原生模型选择器（`fusion-02`、`fusion-06`）。
+3. 权限选择器显示的 `Fusion Probe` 是**原生权限预设**（`fusion-03`），不是模式或模型选择器。
+4. Fusion 状态条与原生统计 pill **重复呈现**同一事实（`fusion-06`、`fusion-m7/05`）。
+5. Held Approval 展示原始 JSON 参数（`fusion-m7/05`），原生卡片是单行摘要 + 两个按钮（`native/nui-04`）。
+6. 原生 `TodoPanel` 折叠条与计数结构已捕获（`native/nui-06-todo-panel`），可作为 Global Plan 的复刻依据。
+
+未捕获：Fusion 暂停/Recovery、Sidekick 历史、插件设置页、原生 Team Board（NUI-08）、原生 Plugin Settings（NUI-10）——已逐条列明，未以任何方式伪造。
+
+## 7. 原生语义纠正（冻结）
+
+维护者对 M7 交付后的纠正，作为 M8-B 的硬约束：
+
+1. 截图中 `Fusion Probe` 是**原生权限选择器**显示的当前测试权限配置——它不是 Fusion Mode 选择器，也不是 Fusion 模型选择器；**不得改变其语义**。
+2. 独立「模型」文字按钮是 Fusion 自有入口，**M8-B 必须删除**；其右侧的原生图标才是 DSH 原生模型选择器。
+3. 控制按钮位置正确：`[Pause / Resume] [Global Stop] [Native Send]`，**不得**移到权限选择器附近。
+4. Pause 与 Resume 共享同一位置，可用性完全由 Host 权威状态决定。
+5. 唯一模型入口是强制产品合同（G8-03 必要条件）。
+6. 部署默认、UI 偏好与 About 仍在 `plugins.bundle.config`，**不得**重新放入模型菜单。
+
+## 8. 结论
+
+| 项 | 判定 |
+| --- | --- |
+| A-02 精确能力矩阵 | **PASS**（116 个 Slot、FactoryMap、导出面、优先级语义、model 接缝全部在安装树上核实） |
+| A-03 原生视觉基线 | **PASS WITH RECORDED GAPS**（43 张真实截图 + D-01～D-11 差异矩阵；5 项场景未捕获，已列明） |
+
+### 8.1 本轮对能力判断的更正
+
+初版判断"rc.5 无原生 Todo 组件、无 Stats 扩展点"经更深核实后**被推翻**：
+
+- 原生 `TodoPanel` 存在于 `dsh-client-ui-conversation`（`conversation.input.dock` 的 `id: 'todo'` 条目）；
+- 原生统计 pill 是 `conversation.composer.dock` 的 `id` 条目，源码注释明确支持按 id 替换/新增。
+
+这两项更正使 UI-C03 从"上游无对应组件，只能复刻"变为"**有真实原生参考可依**"，P3 的复刻依据更可靠。同时新增两项约束：单槽遮蔽会丢失子槽声明；`conversation.chat.node` 的 key 是封闭 union。
+
+槽清单完整性已交叉验证：从 `src` 独立提取的 116 个键与 rc.5 随包发布的 `dsh-cordis-client-runner/src/client/slot-catalog.ts` **键、kind、scope 全部一致（0 diffs）**。
+| A-04 SP-01 | **Native Capability = VERIFIED；Fusion Integration PoC = PARTIALLY VERIFIED；Final Menu Architecture = PENDING MAINTAINER APPROVAL**（三维度不合并） |
+| A-04 SP-02～05 | **VERIFIED WITH LIMITATIONS**（能力核实完成，产品实现留 M8-B） |
