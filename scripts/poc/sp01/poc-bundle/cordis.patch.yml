@@ -1,0 +1,10 @@
+# Isolated SP-01 PoC bundle.
+#
+# One no-op Host row mounted at the bare package name: the web client-module
+# scan reads a package's dsh.client declaration only from a loader row mounted
+# at the bare package name, so this row is what serves lib/client.js to the
+# browser. The PoC adds no Host service and must never be installed in
+# production.
+- insert:
+    - id: dsh-fusion-sp01-poc
+      name: dsh-fusion-sp01-poc
