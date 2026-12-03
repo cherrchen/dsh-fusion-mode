@@ -170,7 +170,7 @@ export function sameTaskContent(current: PlanTaskRecord, next: PlanTaskContent):
  * @param snapshot - immutable batch task snapshot.
  * @returns whether the current content is exactly the frozen content.
  */
-export function taskContentMatchesSnapshot(record: PlanTaskRecord, snapshot: { readonly title: string; readonly description: string; readonly assignee: string; readonly dependsOn: readonly string[]; readonly criteria: readonly unknown[] }): boolean {
+export function taskContentMatchesSnapshot(record: Pick<BatchTaskSnapshot, 'title' | 'description' | 'assignee' | 'dependsOn' | 'criteria'>, snapshot: BatchTaskSnapshot): boolean {
   return record.title === snapshot.title &&
     record.description === snapshot.description &&
     record.assignee === snapshot.assignee &&

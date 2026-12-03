@@ -2181,6 +2181,7 @@ export class FusionCoordinator {
     const record = tx.planTask(plan.planId, taskId)
     if (record === undefined) throw new FusionModeError('INVALID_ARGUMENT', 'task ' + taskId + ' does not belong to the current plan')
     let batchId: BatchId | null = null
+    let generation = record.contentRevision ?? null
     if (binding.role === 'sidekick') {
       if (binding.batchId === null) throw new FusionModeError('NOT_AUTHORIZED', 'this Sidekick has no batch attribution')
       const batch = tx.batch(String(binding.batchId))
@@ -2189,15 +2190,12 @@ export class FusionCoordinator {
       if (batchTaskEntry === undefined) {
         throw new FusionModeError('NOT_AUTHORIZED', 'a Sidekick may only report progress for tasks of its own batch')
       }
-      // Progress on a Sidekick task must describe the content the batch
-      // actually froze. A semantic plan edit after the freeze advances the
-      // content generation past the batch's plan revision — including an
-      // A→B→A reversion, which never resurrects the old snapshot. A legacy
-      // task without a generation can only be checked against the snapshot
-      // content itself.
-      if (!this.taskMatchesBatchContract(record, batchTaskEntry.snapshot, batch)) {
+      // The first legacy Sidekick write uses the same proof as delegation.
+      const frozenGeneration = this.batchContentGeneration(tx, record, batchTaskEntry.snapshot, batch)
+      if (frozenGeneration === undefined) {
         throw new FusionModeError('STALE_REVISION', 'task ' + taskId + ' was revised after batch ' + String(batch.batchId) + ' froze its snapshot; define a new batch for the revised content')
       }
+      generation = frozenGeneration
       if (request.input.expectedBatchRevision !== undefined && request.input.expectedBatchRevision !== batch.revision) {
         throw new FusionModeError('STALE_REVISION', 'the batch is at revision ' + String(batch.revision) + ', not ' + String(request.input.expectedBatchRevision) + '; this progress update is late')
       }
@@ -2205,6 +2203,9 @@ export class FusionCoordinator {
     } else if (binding.batchId !== null) {
       batchId = binding.batchId
     }
+    // A Lead status update cannot establish a generation for legacy Sidekick
+    // work. Lead-owned work still starts its proof at the observed plan head.
+    if (generation === null && binding.role === 'lead' && record.assignee === 'lead') generation = plan.revision
     const status = request.input.status
     // An accepted task whose acceptance cannot prove the current content
     // generation is explicitly restartable by the Lead: `running`/`pending`
@@ -2221,11 +2222,7 @@ export class FusionCoordinator {
     const stamp = this.nowIso()
     const changed = record.status !== status
     const nextRevision = record.revision + (changed ? 1 : 0)
-    const generation = record.contentRevision === null || record.contentRevision === undefined ? plan.revision : record.contentRevision
-    if (record.contentRevision === null || record.contentRevision === undefined) {
-      // A legacy task without a proven generation is bound to the plan
-      // revision its first observed progress write saw — it is never granted
-      // an earlier one.
+    if (record.contentRevision == null && generation !== null) {
       tx.updatePlanTask({ ...record, status, revision: nextRevision, contentRevision: generation, updatedAt: stamp })
     } else if (changed) {
       tx.updatePlanTaskStatus(plan.planId, String(record.planTaskId), status, nextRevision, stamp)
@@ -2381,7 +2378,7 @@ export class FusionCoordinator {
       for (const entry of assigned) {
         const task = defined.planId === null ? undefined : tx.planTask(defined.planId, String(entry.planTaskId))
         if (task === undefined) throw new FusionModeError('INVALID_STATE', 'assigned task ' + String(entry.planTaskId) + ' no longer exists in the plan')
-        if (!this.taskMatchesBatchContract(task, entry.snapshot, defined)) {
+        if (this.batchContentGeneration(tx, task, entry.snapshot, defined) === undefined) {
           throw new FusionModeError('STALE_REVISION', 'assigned task ' + String(entry.planTaskId) + ' was revised after the batch froze its snapshot; revise the batch before delegating')
         }
         if (task.status === 'accepted' || task.status === 'cancelled' || task.status === 'superseded') {
@@ -2570,9 +2567,13 @@ export class FusionCoordinator {
     // A→B→A reversion — can never be accepted by this batch, so the resume
     // is refused before it is staged. Unrelated revisions and same-content
     // rework keep the old snapshot legal.
-    for (const entry of tx.batchTasks(String(batch.batchId))) {
+    const members = tx.batchTasks(String(batch.batchId))
+    if (batch.planId !== null && members.length === 0) {
+      throw new FusionModeError('INVALID_STATE', 'the formal batch has no task snapshot to resume')
+    }
+    for (const entry of members) {
       const member = batch.planId === null ? undefined : tx.planTask(batch.planId, String(entry.planTaskId))
-      if (member === undefined || !this.taskMatchesBatchContract(member, entry.snapshot, batch)) {
+      if (member === undefined || this.batchContentGeneration(tx, member, entry.snapshot, batch) === undefined) {
         throw new FusionModeError('STALE_REVISION', 'task ' + String(entry.planTaskId) + ' was revised after batch ' + String(batch.batchId) + ' froze its snapshot; define a new batch for the revised content instead of resuming the frozen one')
       }
     }
@@ -3522,6 +3523,9 @@ export class FusionCoordinator {
       return { batchId: batch.batchId, status: 'awaiting-review', acceptanceId, verdict: 'fail', failedCriteria: evaluation.failed, unverifiedCriteria: evaluation.unverified }
     }
     const snapshots = batch.planId === null ? [] : tx.batchTasks(String(batch.batchId))
+    if (batch.planId !== null && snapshots.length === 0) {
+      throw new FusionModeError('INVALID_STATE', 'the formal batch has no task snapshot to accept')
+    }
     const taskContent: Array<{ readonly taskId: string; readonly contentRevision: number }> = []
     for (const entry of snapshots) {
       const taskId = String(entry.planTaskId)
@@ -3535,7 +3539,7 @@ export class FusionCoordinator {
       // guard runs before every status or implementation check: the frozen
       // content mismatch is the authoritative refusal regardless of which
       // progress the revised task happens to carry.
-      if (!this.taskMatchesBatchContract(record, entry.snapshot, batch)) {
+      if (this.batchContentGeneration(tx, record, entry.snapshot, batch) === undefined) {
         throw new FusionModeError(
           'INVALID_STATE',
           'task ' + taskId + ' was revised after batch ' + String(batch.batchId) + ' froze its snapshot; this acceptance judged the frozen content and cannot accept the current content. Define a new batch for the revised task.',
@@ -3653,8 +3657,16 @@ export class FusionCoordinator {
    * @param batch - batch being judged.
    * @returns whether the batch may act on this task under its frozen contract.
    */
-  private taskMatchesBatchContract(task: PlanTaskRecord, snapshot: BatchTaskSnapshot, batch: BatchRecord): boolean {
-    return taskContentMatchesSnapshot(task, snapshot) && (task.contentRevision == null || task.contentRevision <= batch.planRevision)
+  private batchContentGeneration(
+    tx: FusionTransaction, task: PlanTaskRecord, snapshot: BatchTaskSnapshot, batch: BatchRecord,
+  ): number | undefined {
+    if (snapshot.taskId !== String(task.planTaskId) || !taskContentMatchesSnapshot(task, snapshot)) return undefined
+    if (task.contentRevision != null) return task.contentRevision <= batch.planRevision ? task.contentRevision : undefined
+    const frozen = tx.batchRevision(String(batch.batchId), batch.revision)
+    if (frozen === undefined || frozen.planRevision !== batch.planRevision) return undefined
+    const member = frozen.tasks.find(entry => entry.taskId === snapshot.taskId)
+    if (member === undefined || !taskContentMatchesSnapshot(snapshot, member)) return undefined
+    return this.legacyBatchContentGeneration(tx, task, frozen, member)
   }
 
   /** Refuse acceptance evidence that cannot support the conclusion it is attached to. */
@@ -5885,7 +5897,7 @@ export class FusionCoordinator {
         // an evidence-optional criterion keeps only its honest explanation.
         if (generation !== null && generation !== undefined) continue
         if (judged.planRevision !== acceptance.planRevision) continue
-        if (!this.legacyBatchContentSurvives(tx, task, judged, snapshot)) continue
+        if (this.legacyBatchContentGeneration(tx, task, judged, snapshot) === undefined) continue
         if (!this.legacyBatchPassValid(tx, batch, judged, acceptance)) continue
         return true
       }
@@ -5894,32 +5906,30 @@ export class FusionCoordinator {
   }
 
   /**
-   * Whether every plan revision from the judged one to the current head kept
-   * the exact content an immutable batch revision froze. Any absent snapshot
-   * or content mismatch means no proof — a reverted content is never
-   * backfilled.
+   * Find the earliest revision in the proven continuous suffix of this
+   * task's content history. The suffix must reach the immutable batch freeze.
+   * A gap or edit inside that interval cannot authorize work on the old batch.
+   * An earlier gap only limits how far back the proof can reach.
    */
-  private legacyBatchContentSurvives(
+  private legacyBatchContentGeneration(
     tx: FusionTransaction,
     task: PlanTaskRecord,
     judged: BatchRevisionRecord,
     snapshot: BatchTaskSnapshot,
-  ): boolean {
+  ): number | undefined {
     const plan = tx.plan(task.planId)
-    if (plan === undefined) return false
-    for (let revision = judged.planRevision; revision <= plan.revision; revision++) {
+    if (plan === undefined || plan.userTaskId !== task.userTaskId || judged.planId !== task.planId ||
+      judged.userTaskId !== task.userTaskId || judged.planRevision < 1 || judged.planRevision > plan.revision ||
+      task.status === 'superseded' || task.status === 'cancelled' || !taskContentMatchesSnapshot(task, snapshot)) return undefined
+    let firstProven: number | undefined
+    for (let revision = plan.revision; revision >= 1; revision--) {
       const record = tx.planRevision(task.planId, revision)
-      const entry = record?.tasks.find(item => item.taskId === String(task.planTaskId))
-      if (entry === undefined) return false
-      const same = entry.title === snapshot.title &&
-        entry.description === snapshot.description &&
-        entry.assignee === snapshot.assignee &&
-        entry.dependsOn.length === snapshot.dependsOn.length &&
-        entry.dependsOn.every((dependency, index) => dependency === snapshot.dependsOn[index]) &&
-        JSON.stringify(entry.criteria) === JSON.stringify(snapshot.criteria)
-      if (!same) return false
+      if (record === undefined || record.userTaskId !== task.userTaskId) break
+      const entry = record.tasks.find(item => item.taskId === snapshot.taskId)
+      if (entry === undefined || !taskContentMatchesSnapshot(entry, snapshot)) break
+      firstProven = revision
     }
-    return taskContentMatchesSnapshot(task, snapshot)
+    return firstProven !== undefined && firstProven <= judged.planRevision ? firstProven : undefined
   }
 
   /**

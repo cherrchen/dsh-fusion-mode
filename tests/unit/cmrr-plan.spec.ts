@@ -13,6 +13,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { brandAs, type OperationKey } from '../../packages/contracts/src/index.ts'
 import type { ToolEvidenceRecord } from '../../packages/contracts/src/domain.ts'
@@ -33,11 +34,10 @@ interface Mounted {
 
 const mounted: Mounted[] = []
 
-function mount(): Mounted {
-  const dir = mkdtempSync(join(tmpdir(), 'fusion-cmrr-plan-'))
+function mount(dir = mkdtempSync(join(tmpdir(), 'fusion-cmrr-plan-'))): Mounted {
   const database = FusionDatabase.open({ path: join(dir, 'state.sqlite') })
   const store = new FusionStore(database)
-  let counter = 0
+  let counter = 100 * mounted.length
   const coordinator = new FusionCoordinator({ store, nextSessionId: () => 'sk-' + String(++counter), generateId: prefix => prefix + '-' + String(++counter) })
   const world = { dir, database, store, coordinator }
   mounted.push(world)
@@ -800,5 +800,249 @@ describe('CMRR CC-GLOBAL-REPLAY — a replayed global acceptance is canonical fr
     expect(after.acceptances.length).toBe(acceptancesBefore)
     expect(after.effects.length).toBe(effectsBefore)
     expect(String(failed.userTaskId)).toBe(userTaskId)
+  })
+})
+
+/** Reopen a production-shaped seed as an actual v11→v12 migration fixture. */
+function migrateV11(world: Mounted): Mounted {
+  world.database.close()
+  const raw = new DatabaseSync(join(world.dir, 'state.sqlite'))
+  try {
+    // Reverse only v12's additive migration to represent a v11 writer.
+    raw.exec(`
+      ALTER TABLE plan_tasks DROP COLUMN content_revision;
+      ALTER TABLE task_progress DROP COLUMN content_revision;
+      ALTER TABLE acceptances DROP COLUMN task_content_json;
+      ALTER TABLE tool_evidence DROP COLUMN causal_verified;
+      ALTER TABLE tool_evidence DROP COLUMN observed_plan_revision;
+      DELETE FROM schema_migrations WHERE version = 12;
+    `)
+  } finally {
+    raw.close()
+  }
+  const migrated = mount(world.dir)
+  expect(migrated.database.appliedMigrations).toEqual([12])
+  return migrated
+}
+
+const batchInspection = [{ criterionId: 'B1', description: 'checked the work', required: true, evidenceRequired: false }]
+
+function passInspectedBatch(world: Mounted, lead: string, seed: string, batchId: string, expectedBatchRevision = 1) {
+  return world.coordinator.acceptBatch({
+    actor: leadActor(world, lead),
+    ...op(seed, lead),
+    input: {
+      batchId, expectedBatchRevision, verdict: 'pass',
+      criteriaResults: [{ criterionId: 'B1', result: 'pass', explanation: 'the expected output was inspected' }],
+    },
+  })
+}
+
+function passInspectedPlan(world: Mounted, lead: string, seed: string, planRevision: number) {
+  return world.coordinator.globalAccept({
+    actor: leadActor(world, lead),
+    ...op(seed, lead),
+    input: {
+      planRevision, verdict: 'pass',
+      criteriaResults: [{ criterionId: 'C1', result: 'pass', explanation: 'the integrated result was inspected' }],
+    },
+  })
+}
+
+describe('CMRR-CC-TC historical frozen batches (E1, SQLite migration)', () => {
+  it.each([false, true])('writes fresh proof and completes a v11 batch (unrelated revision: %s)', async unrelated => {
+    const initial = mount()
+    const lead = 'lead-tc-frozen'
+    const scope = brandAs<'LeadSessionId'>(lead)
+    const userTaskId = openTask(initial, lead)
+    const plan = createPlan(initial, lead, 'plan', definition('A'))
+    const frozen = defineBatch(initial, lead, 1, 'frozen', ['T1'], batchInspection)
+    if (unrelated) {
+      const next = definition('A', { secondTitle: 'Only T2 changed' })
+      createPlanRevision(initial, lead, 'unrelated', {
+        ...next, objective: 'updated plan objective', tasks: [...next.tasks].reverse(),
+      }, 1)
+    }
+    const world = migrateV11(initial)
+    world.coordinator.recover()
+    expect(world.store.transaction(scope, tx => tx.planTask(plan.planId, 'T1')?.contentRevision)).toBeNull()
+
+    const sidekick = await delegate(world, lead, 'start', frozen.batchId)
+    const started = world.coordinator.snapshot(scope)
+    expect(started.activations).toHaveLength(1)
+    expect(started.effects).toEqual([expect.objectContaining({ effectType: 'start-activation', state: 'confirmed' })])
+    progress(world, lead, sidekick.sessionId, 'running', 'T1', 'running', 1)
+    const afterRunning = world.store.transaction(scope, tx => tx.planTask(plan.planId, 'T1')?.contentRevision)
+    console.log(JSON.stringify({ case: 'first legacy progress', frozenPlanRevision: 1, currentPlanRevision: unrelated ? 2 : 1, afterRunning }))
+    progress(world, lead, sidekick.sessionId, 'implemented', 'T1', 'implemented', 1)
+    expect(afterRunning).toBe(1)
+    expect(world.store.transaction(scope, tx => tx.taskProgressOf(plan.planId, 'T1').map(row => row.contentRevision))).toEqual([1, 1])
+
+    await complete(world, lead, sidekick.sessionId, sidekick.activationId, 'done')
+    expect(passInspectedBatch(world, lead, 'accept-frozen', frozen.batchId).verdict).toBe('pass')
+    expect(world.coordinator.qualifiedPlanTasks(scope, plan.planId).find(task => task.planTaskId === 'T1')?.status).toBe('accepted')
+    world.database.close()
+    const reopened = mount(world.dir)
+    expect(reopened.database.appliedMigrations).toEqual([])
+    expect(reopened.store.transaction(scope, tx => tx.planTask(plan.planId, 'T1')?.contentRevision)).toBe(1)
+    expect(reopened.coordinator.qualifiedPlanTasks(scope, plan.planId).find(task => task.planTaskId === 'T1')?.status).toBe('accepted')
+
+    const second = defineBatch(reopened, lead, unrelated ? 2 : 1, 'second', ['T2'], batchInspection)
+    const fresh = await delegate(reopened, lead, 'start-second', second.batchId)
+    progress(reopened, lead, fresh.sessionId, 'implemented-second', 'T2', 'implemented', 1)
+    await complete(reopened, lead, fresh.sessionId, fresh.activationId, 'done-second')
+    expect(passInspectedBatch(reopened, lead, 'accept-second', second.batchId).verdict).toBe('pass')
+    expect(passInspectedPlan(reopened, lead, 'accept-global', unrelated ? 2 : 1).verdict).toBe('pass')
+    expect(reopened.coordinator.completeUserTask({ actor: leadActor(reopened, lead), summary: 'delivered' }).userTaskId).toBe(userTaskId)
+    expect(reopened.coordinator.snapshot(scope).collaboration?.activeUserTaskId).toBeNull()
+  })
+
+  it.each(['changed', 'reverted', 'missing plan revision', 'missing batch revision'])('refuses a legacy freeze with %s before dispatch', async problem => {
+    const initial = mount()
+    const lead = 'lead-tc-stale'
+    const scope = brandAs<'LeadSessionId'>(lead)
+    openTask(initial, lead)
+    const plan = createPlan(initial, lead, 'plan', definition('A'))
+    const frozen = defineBatch(initial, lead, 1, 'frozen', ['T1'], batchInspection)
+    if (problem === 'changed' || problem === 'reverted') {
+      createPlanRevision(initial, lead, 'changed', definition('B'), 1)
+      if (problem === 'reverted') createPlanRevision(initial, lead, 'reverted', definition('A'), 2)
+    } else if (problem === 'missing plan revision') {
+      createPlanRevision(initial, lead, 'only-t2', definition('A', { secondTitle: 'T2 changed' }), 1)
+      initial.database.prepare('DELETE FROM plan_revisions WHERE plan_id = ? AND revision = 1').run(plan.planId)
+    } else {
+      initial.database.prepare('DELETE FROM batch_revisions WHERE batch_id = ?').run(frozen.batchId)
+    }
+    const world = migrateV11(initial)
+    world.coordinator.recover()
+    await expect(delegate(world, lead, 'stale-attempt', frozen.batchId)).rejects.toMatchObject({ code: 'STALE_REVISION' })
+    const refused = world.coordinator.snapshot(scope)
+    expect(refused.activations).toHaveLength(0)
+    expect(refused.effects).toHaveLength(0)
+    expect(refused.batches[0]?.sidekickSessionId).toBeNull()
+    expect(world.store.transaction(scope, tx => tx.planTask(plan.planId, 'T1')?.contentRevision)).toBeNull()
+    if (problem !== 'reverted') return
+
+    const revised = world.coordinator.batchDefine({
+      actor: leadActor(world, lead), ...op('refreeze', lead),
+      input: { planRevision: 3, batchId: frozen.batchId, expectedBatchRevision: 1, taskIds: ['T1'], criteria: batchInspection },
+    })
+    const sidekick = await delegate(world, lead, 'refrozen-start', revised.batchId)
+    progress(world, lead, sidekick.sessionId, 'refrozen-work', 'T1', 'implemented', 2)
+    await complete(world, lead, sidekick.sessionId, sidekick.activationId, 'refrozen-done')
+    expect(passInspectedBatch(world, lead, 'refrozen-pass', revised.batchId, 2).verdict).toBe('pass')
+    expect(world.store.transaction(scope, tx => tx.planTask(plan.planId, 'T1')?.contentRevision)).toBe(3)
+  })
+
+  it.each([false, true])('uses the same frozen contract for retained rework (A→B→A: %s)', async reverted => {
+    const initial = mount()
+    const lead = 'lead-tc-retained'
+    const scope = brandAs<'LeadSessionId'>(lead)
+    openTask(initial, lead)
+    createPlan(initial, lead, 'plan', definition('A'))
+    const frozen = defineBatch(initial, lead, 1, 'frozen', ['T1'], batchInspection)
+    const original = await delegate(initial, lead, 'original', frozen.batchId)
+    progress(initial, lead, original.sessionId, 'old-work', 'T1', 'implemented', 1)
+    await complete(initial, lead, original.sessionId, original.activationId, 'done')
+    createPlanRevision(initial, lead, 'rev2', reverted ? definition('B') : definition('A', { secondTitle: 'T2 changed' }), 1)
+    if (reverted) createPlanRevision(initial, lead, 'rev3', definition('A'), 2)
+    const initialEffects = initial.coordinator.snapshot(scope).effects
+    const world = migrateV11(initial)
+    // Exercise a retained binding at the Coordinator boundary separately from
+    // cold-start recovery, which retires bindings whose native handle is gone.
+    const request = {
+      actor: leadActor(world, lead),
+      input: { kind: 'rework' as const, batchId: frozen.batchId, message: 'verify the retained work again' },
+      route: { provider: 'mock', model: 'mock-sidekick' },
+      context: op('rework', lead),
+    }
+    if (reverted) {
+      await expect(world.coordinator.prepareHandoff(request)).rejects.toMatchObject({ code: 'STALE_REVISION' })
+      expect(() => passInspectedBatch(world, lead, 'stale-pass', frozen.batchId)).toThrow(/revised after batch/)
+      expect(world.coordinator.snapshot(scope).effects).toEqual(initialEffects)
+      const abandoned = world.coordinator.abandonBatch({
+        actor: leadActor(world, lead),
+        input: { batchId: frozen.batchId, reason: 'replace the obsolete contract' },
+      })
+      expect(abandoned.status).toBe('abandoned')
+      return
+    }
+    expect(() => passInspectedBatch(world, lead, 'no-new-progress', frozen.batchId)).toThrow(/no implementation record/)
+    const prepared = await world.coordinator.prepareHandoff(request)
+    const boundary = await world.coordinator.resolveBoundary({ leadSessionId: scope, handoffId: prepared.handoffId, success: true, reason: null })
+    if (boundary.kind !== 'resume-activation') throw new Error('expected the retained activation to resume')
+    const { activationId } = boundary.plan
+    expect(String(prepared.activation?.sessionId)).toBe(original.sessionId)
+    world.coordinator.markStartSentSync(activationId)
+    await world.coordinator.activationStarted({ leadSessionId: scope, activationId, receipt: 'same-session' })
+    progress(world, lead, original.sessionId, 'fresh-implementation', 'T1', 'implemented', 1)
+    await complete(world, lead, original.sessionId, activationId, 'reworked')
+    expect(passInspectedBatch(world, lead, 'accept-rework', frozen.batchId).verdict).toBe('pass')
+    expect(world.coordinator.snapshot(scope).bindings.filter(binding => binding.role === 'sidekick')).toHaveLength(1)
+  })
+})
+
+describe('CMRR-CC-TC historical Global Acceptance exit (E1, SQLite migration)', () => {
+  it.each(['valid', 'invalid', 'completed'])('preserves a historical %s pass and its delivery state', async kind => {
+    const initial = mount()
+    const lead = 'lead-tc-global'
+    const scope = brandAs<'LeadSessionId'>(lead)
+    const userTaskId = openTask(initial, lead)
+    const plan = createPlan(initial, lead, 'plan', definition('A'))
+    const requiresEvidence = kind !== 'valid'
+    const batch = defineBatch(initial, lead, 1, 'batch', ['T1', 'T2'], [{ ...batchInspection[0]!, evidenceRequired: requiresEvidence }])
+    const sidekick = await delegate(initial, lead, 'start', batch.batchId)
+    for (const id of ['T1', 'T2']) progress(initial, lead, sidekick.sessionId, 'implement-' + id, id, 'implemented', 1)
+    const ref = evidence(initial, lead, { sessionId: sidekick.sessionId, batchId: batch.batchId, userTaskId, seed: 'work' })
+    await complete(initial, lead, sidekick.sessionId, sidekick.activationId, 'done')
+    if (requiresEvidence) passBatch(initial, lead, 'accept-batch', batch.batchId, ref)
+    else passInspectedBatch(initial, lead, 'accept-batch', batch.batchId)
+    expect(passInspectedPlan(initial, lead, 'accept-plan', 1).verdict).toBe('pass')
+    if (kind === 'completed') initial.coordinator.completeUserTask({ actor: leadActor(initial, lead), summary: 'delivered before migration' })
+
+    const world = migrateV11(initial)
+    world.coordinator.recover()
+    const before = world.coordinator.snapshot(scope)
+    expect(before.acceptances.map(row => [row.kind, row.verdict])).toEqual([['batch', 'pass'], ['global', 'pass']])
+    expect(before.plans[0]?.status).toBe('accepted')
+    const finish = () => world.coordinator.completeUserTask({ actor: leadActor(world, lead), summary: 'submit final delivery' })
+    if (kind === 'valid') {
+      expect(world.coordinator.qualifiedPlanTasks(scope, plan.planId).map(task => task.status)).toEqual(['accepted', 'accepted'])
+      expect(finish().userTaskId).toBe(userTaskId)
+    } else if (kind === 'completed') {
+      expect(finish).toThrow(/no active user task/)
+      expect(world.coordinator.snapshot(scope).userTasks).toEqual(before.userTasks)
+    } else {
+      expect(before.collaboration?.activeUserTaskId).toBe(userTaskId)
+      expect(finish).toThrow(/plan tasks are not finished/)
+      expect(() => createPlanRevision(world, lead, 'revise', definition('B'), 1)).toThrow(/not open for planning/)
+      expect(() => passInspectedPlan(world, lead, 'retry-global', 1)).toThrow(/already accepted/)
+      expect(() => passInspectedBatch(world, lead, 'retry-batch', batch.batchId)).toThrow(/only a batch awaiting review/)
+      world.database.close()
+      const reopened = mount(world.dir)
+      reopened.coordinator.recover()
+      const observation = { leadSessionId: scope, sessionId: brandAs<'NativeSessionId'>(lead), text: 'Open a fresh task to re-verify the work.' }
+      expect(reopened.coordinator.steerUserInput(observation)).toBeNull()
+      const freshTask = reopened.coordinator.noteUserInput(observation)
+      expect(freshTask).not.toBe(userTaskId)
+      expect(reopened.coordinator.noteUserInput(observation)).toBe(freshTask)
+      const after = reopened.coordinator.snapshot(scope)
+      expect(after.collaboration?.activeUserTaskId).toBe(freshTask)
+      expect(after.userTasks.find(task => task.userTaskId === userTaskId)).toEqual(before.userTasks[0])
+      expect(after.plans).toEqual(before.plans)
+      expect(after.acceptances).toEqual(before.acceptances)
+      expect(after.activations).toEqual(before.activations)
+      expect(after.effects).toEqual(before.effects)
+      expect(after.audit.filter(event => event.eventType === 'user-task.completed')).toHaveLength(0)
+      reopened.coordinator.stop(observation.sessionId, 'permanent Stop')
+      reopened.database.close()
+      const stopped = mount(world.dir)
+      stopped.coordinator.recover()
+      expect(stopped.coordinator.noteUserInput(observation)).toBeNull()
+      expect(stopped.coordinator.snapshot(scope).collaboration?.stopRequested).toBe(true)
+      return
+    }
+    expect(world.coordinator.snapshot(scope).acceptances).toEqual(before.acceptances)
+    expect(world.coordinator.snapshot(scope).collaboration?.activeUserTaskId).toBeNull()
   })
 })

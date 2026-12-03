@@ -154,7 +154,7 @@ CMRR CC 把 Schema 从 v11 提升到 **v12**，仍是单调追加迁移，不改
 
 | 列 | 含义 |
 |---|---|
-| `plan_tasks.content_revision` | 任务内容的语义代际：语义编辑（含 A→B→A 回退）总是产生新代际；无关修订保持不变。历史行保持 NULL |
+| `plan_tasks.content_revision` | 任务内容的语义代际：语义编辑（含 A→B→A 回退）总是产生新代际；无关修订保持不变。迁移留下 NULL，合格旧批次的首个新 Sidekick Progress 可以把有不可变快照证明的世代写入当前任务 |
 | `task_progress.content_revision` | 该次 status transition 所证明的内容代际；只有匹配当前代际的最新 progress 才证明实施 |
 | `acceptances.task_content_json` | v12 起 pass 验收持久化被判定的任务内容快照（exact generation），供验收资格重判；历史行 NULL |
 | `tool_evidence.causal_verified` | 该证据是否有持久化因果证明（call 期归属 + turn 证明配对）。`NOT NULL DEFAULT 0`；迁移绝不把旧行猜测为可信，`origin_known = 1` 本身不是因果证明 |
@@ -163,3 +163,5 @@ CMRR CC 把 Schema 从 v11 提升到 **v12**，仍是单调追加迁移，不改
 验收资格的唯一权威是 `taskAcceptanceQualifies`：`accepted` 行只有在证据 `originKnown && causalVerified`、
 exact generation、exact batch/Lead 归属与依赖递归全部成立时才冻结内容；不再成立的历史验收保持可审计，
 但投影子图读回 `pending`，且不再阻止诚实的语义修订。
+
+CMRR-CC-TC 的旧批次连续性证明和历史全局通过处置复用 v12 的现有列与审计事件，详见[任务与验收资格合同](../architecture/cmrr-cc-plan-acceptance.md#状态与事务)。迁移本身不填充世代，旧 Progress 和 Acceptance 行均保持原样。
