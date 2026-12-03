@@ -1,6 +1,8 @@
-# M8-A 证据索引
+# M8-A 证据索引（统一导航）
 
-本文件索引 M8-A 的全部原始证据。原始证据存放在 gitignored `evidence/m8-a/`，**不提交到仓库**；本文件记录路径、结论与可复核方式。
+> **文档职责**：本文件是 M8-A 的**统一证据导航与身份对账**。它索引初始审计、Foundation Closure 与最终独立验证的证据路径，并区分当前身份与历史测量；综合交付入口见 [m8-a-final-report.md](./m8-a-final-report.md)。其他报告只保留各自范围的摘要并链接回本文件，不另立第三套证据总账。
+
+本文件索引 M8-A 的全部原始证据。原始证据存放在 gitignored `evidence/m8-a/`、`evidence/m8-a-foundation-closure/` 或仓库外的维护者控制归档，**不提交到仓库**；本文件记录路径、结论与可复核方式。
 
 ## 1. 源码与候选身份
 
@@ -87,16 +89,16 @@
 
 | 证据 | 状态 | 说明 |
 | --- | --- | --- |
-| 原生参考截图 NUI-01～10 | **已交付（NUI-01～07 完整；08/09 部分；10 未捕获）** | `evidence/m8-a/native-ui/native*` |
+| 原生参考截图 NUI-01～10 | **初始审计：NUI-01～07 完整；08/09 部分；10 未捕获** → **FC-Final：08 与 10 已补采** | `evidence/m8-a/native-ui/native*`；补采见最终验证证据附件 §6 |
 | Fusion 对照截图 | **已交付（含审批、Sidekick、Handoff、连接状态）** | `fusion/`、`fusion-m7/` |
 | 视觉差异矩阵 | **已交付（D-01～D-11）** | [视觉基线](./m8-native-ui-visual-baseline.md) §4 |
-| Fusion 暂停/Recovery、Sidekick 历史、插件设置页 | **未捕获** | 需 pause/stop 场景与多批次场景 |
-| SP-01 真实 Chromium 单入口证据 | **已交付接缝证据** | `fusion-04`（原生菜单无角色项）+ `fusion-05`（角色菜单在自有入口）+ `native/nui-03a`（`conversation.input.model.options` 真实被 Agent Team 占用） |
-| Chromium 精确覆盖率序列 | **未完成** | WebSocket 命令往返成功，`Page.enable` 前连接被关闭 |
-| Projection `EXPLAIN QUERY PLAN` | **未取证** | 缺代表性历史数据形态 |
-| Mutation Testing 运行结果 | **未运行** | 工具未安装，基线存在环境耦合失败 |
+| Fusion 暂停/Recovery、Sidekick 历史、插件设置页 | **初始审计：未捕获** → **FC-Final：已补采** | 最终验证证据附件 §6；Pause→Resume 另见 M8A-V10-F1 |
+| SP-01 真实 Chromium 单入口证据 | **已交付接缝证据**，并已由 FC-06 隔离 PoC 75/75 补足 | `fusion-04`、`fusion-05`、`native/nui-03a`；[SP-01 报告](./m8-sp01-native-model-selector-poc.md) |
+| Chromium 精确覆盖率序列 | **初始审计：未完成** → **FC-03：15/15 代表性实验通过** | `scripts/coverage/experiments/chromium-coverage.mjs` |
+| Projection `EXPLAIN QUERY PLAN` | **未取证** | 缺代表性历史数据形态；M8-C 第一项 |
+| Mutation Testing 运行结果 | **未运行** | 工具未安装，基线存在环境耦合失败；M8-E 决策项 |
 
-这些缺口构成 **External Validation Required = YES** 的依据，见[外部验证 Prompt](./m8-external-validation-prompt.md)。
+只有仍标记为“未取证 / 未运行”的项构成后续义务。初始审计的 External Validation 缺口已由最终独立验证覆盖；复验合同保留在[外部验证 Prompt](./m8-external-validation-prompt.md)（状态 COMPLETED）。
 
 ## 8. 证据身份治理（2026-12-03）
 
@@ -106,14 +108,16 @@
 
 十项维度：Evidence ID（稳定证据编号）、Candidate Identity（候选源码状态）、Production Source Identity（生产源码指纹）、Test Harness Identity（tests/ 与测试工具指纹）、Coverage Configuration Identity（覆盖配置指纹）、Artifact Identity（Tarball 摘要 / 大小 / 成员）、Measurement Environment（OS / Node / pnpm / vitest / DSH / Chrome / 沙箱）、Run Identity（运行身份：时间 / 命令 / 退出码 / run manifest）、Verification Status（门禁与判定）、Superseded By（被什么取代）。
 
-M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J.1 与 `evidence/m8-a/`，原始记录保留）：
+M8-A 初始审计全局身份（数值保留自 M8-A 初始审计身份记录与 `evidence/m8-a/`，原始记录不删除）：
 
 | 维度 | 值 | 状态 |
 | --- | --- | --- |
 | Candidate Identity | `main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0` + M8-A 工作树（31 项：9 修改 + 22 新增），后提交为 `4d89682` / `4b3e252` / `d0f1852` / `d0ccc47` | CONFIRMED |
-| Production Source Identity | `260d4ba8506aaf84a22fb4365f66524ac0e8519cc49f3d3b2427e36dff63e604`（`packages/*/src`，92 文件） | CONFIRMED WITH LIMITATION（数值见报告；证据目录未保存计算输入） |
-| Test Harness Identity | `3798fc5c9faffb4b31d0d47e931d1c34a70d8179730eb914f9256e9494461252`（`tests/`）；vitest 4.1.12 | PARTIALLY VERIFIED（指纹见报告；测试集合随采集阶段变化，见 §8.3） |
-| Coverage Configuration Identity | `d00733ba5bb63b82693fbfd226378ef6ecb4d446e748fcecc47324f66ca65040`（报告 §J.1）；`report-identity.json` 记录 v8 / 4.1.12 / `vite-ts-instrument` | UNCONFIRMED（无保留工件可复算该指纹） |
+| Production Source Identity | `260d4ba8506aaf84a22fb4365f66524ac0e8519cc49f3d3b2427e36dff63e604`（`packages/*/src`，92 文件） | CONFIRMED WITH LIMITATION（历史记录；证据目录未保存计算输入） |
+| Engineering Source Identity | `ca58e35f0db26fe554c05cf2e23fed7e73f38b6e16cd5a8298d0f4c4f984f072`（`scripts/`，42 文件） | CONFIRMED WITH LIMITATION（历史记录；后续 Engineering 扩为 54 文件） |
+| Test Harness Identity | `3798fc5c9faffb4b31d0d47e931d1c34a70d8179730eb914f9256e9494461252`（`tests/`）；vitest 4.1.12 | PARTIALLY VERIFIED（指纹为历史记录；测试集合随采集阶段变化，见 §8.3） |
+| Coverage Configuration Identity | `d00733ba5bb63b82693fbfd226378ef6ecb4d446e748fcecc47324f66ca65040`（历史记录）；`report-identity.json` 记录 v8 / 4.1.12 / `vite-ts-instrument` | UNCONFIRMED（无保留工件可复算该指纹） |
+| Lockfile Identity | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` | CONFIRMED（与正式 run 相同） |
 | Artifact Identity | `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` / 476,306 B / 114 members（`evidence/m8-a/artifact/`）；不是 M7 接受 Artifact `a55eff9d…` / 476,671 B / 114 members | CONFIRMED（证据目录含 SHA-256 与大小） |
 | Measurement Environment | macOS Darwin arm64；Node v24.18.0；pnpm 11.25.0；vitest 4.1.12；`@vitest/coverage-v8` 4.1.12；DSH 精确 `0.2.2-rc.5`；Chrome 158.0.8127.91；外层 DSH `workspace-write` 嵌套沙箱（`/bin/ps` 与 `sandbox-exec` 被拒） | CONFIRMED |
 | Run Identity | 各证据集只有命令与本地时间，无 runId / run manifest / report digest；FC-01 的 `run-manifest.json` 尚未应用于 M8-A 证据 | NOT ESTABLISHED |
@@ -184,7 +188,7 @@ M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J
 1. `8ccb8ede` 由哪次采集产生、对应哪份报告：UNCONFIRMED（无 run manifest，未保留该次 `report-identity.json`）。
 2. 保存的 `vitest-coverage.log`（15:55）与提交后重测的 `scripts/coverage/baseline.json`（16:23）是否来自同一源码状态：UNCONFIRMED（无报告摘要绑定）。
 3. 测试质量审计的 602 静态声明与普通运行 604 收集用例的 2 项差异：UNCONFIRMED。
-4. 2 项失败是否在非嵌套环境全部转为通过（外部验证期望 79 / 639）：未验证（本轮不执行外部验证）。
+4. 2 项失败是否在非嵌套环境全部转为通过：**已由最终独立验证关闭**——非嵌套宿主 83 文件 / 775 用例 / 774 passed / 1 skipped / 0 failed；历史“期望 79 / 639”随测试集合增长已不再是有效口径，保留为历史记录。
 5. 45 张截图的来源：UNCONFIRMED（仅见混合口径算术，无工件出处）。
 6. Coverage Configuration Identity `d00733ba…` 的生成输入未保留：UNCONFIRMED。
 7. M8-A 证据集没有 runId / digest：Run Identity = NOT ESTABLISHED；不得把 M8-A 证据当作 sealed run 使用。（Foundation Closure 的新运行已有 sealed manifest，见 §9；该事实不改变 M8-A 历史证据的身份。）
@@ -260,7 +264,7 @@ M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J
 ### 9.5 历史与最终证据
 
 - 最终验证报告：[m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md)。
-- 最终验证证据索引：[m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md)。
+- 最终验证证据附件：[m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md)（从属于本文件）。
 - 历史诊断候选：run `3c5ff8ea…`、SHA-256 `e1e1b52e…`、Git blob `752c6dcd…`（`39ffe03…` 及此前）。
 - 正式候选：SHA-256 `792d120b…`、Git blob `0e7940ab…`；未执行 `baseline.mjs accept`。
 - 历史初始测量：`scripts/coverage/baseline.json`、Git blob `f3d44ca3…`（`d0ccc47…`）。

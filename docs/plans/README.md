@@ -43,10 +43,11 @@ completed/
 
 active：
 
-（当前没有进行中的计划。）
+- [2026-12-03-m8-a-foundation-closure.md](./active/2026-12-03-m8-a-foundation-closure.md) — M8-A Foundation Closure（FC-01～09 + FC-Final）：已执行并完成最终独立验证；保持 active，等待维护者最终接受与剩余决策（Coverage Accepted Baseline、SP-01 Final Menu Architecture、视觉参考接受），不自行迁入 completed。
 
 completed：
 
+- [2026-12-03-m8-a-foundation-capability-audit.md](./completed/2026-12-03-m8-a-foundation-capability-audit.md) — M8-A 初始 Foundation & Capability Audit（A-01～09）：能力矩阵、视觉基线、性能基线、覆盖率基础设施、平台/发布审计与技术设计（已完成并归档；后续 Closure 见 active 计划）。
 - [2026-12-02-cmrr-contract-closure.md](./completed/2026-12-02-cmrr-contract-closure.md) — CMRR-CC：跨里程碑合同闭合及提交前定点复核（实施与验证完成；不等于维护者签收或发布）。
 - [2026-11-30-m7-implementation.md](./completed/2026-11-30-m7-implementation.md) — M7 Implementation（M7-B～G）：Implementation Preflight PRE-01～03、正式双角色工作台/历史/生命周期、运行控制与审批/Recovery、Handoff/Plan、模型配置/统计、生产装配与 G7 证据（已完成；M7-G = COMPLETED（2026-11-30 外部验证），G7 = PASS）。
 - [2026-11-30-m7-b-g-candidate.md](./completed/2026-11-30-m7-b-g-candidate.md) — M7 第二轮（M7-B～G）候选实施计划（已由维护者授权并执行，归档）。

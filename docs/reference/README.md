@@ -52,15 +52,44 @@
 - [m7-verification-report.md](./m7-verification-report.md) — M7 Implementation（M7-B～G）验证报告：PRE-01～03、M7-B～F 交付、G7-01～12 矩阵、正式 packed E3（380/380）、安全影响分析、2026-11-30 外部验证（非嵌套 `workspace-write` 46/46、禁用/卸载 52/52）、M7-IRF（§14）与 M7 Final Closeout（§15：FC-01～07、候选 `54542d06…`、E3 820/820 + M6 280/280）与显式限制。
 - [m7-evidence-index.md](./m7-evidence-index.md) — M7 Implementation 可复现命令、逐场景检查数、证据目录、Tarball 身份、外部验证与未执行项。
 
-### M8-A Foundation Closure（2026-12-03 执行）
+## M8-A 文档导航
 
-- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — FC-06 SP-01 原生模型选择器隔离 PoC 与四维度判定（Native Capability / Fusion Integration PoC / Configuration Authority / Final Menu Architecture）；含 rc.5 真实菜单结构与组件层级、SP-01-A/B/C/D 调查、配置权威链与上游最小扩展合同。
-- [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：CI 事实基线、`#releaseHost` listener 枚举失败路径判定、225 次有界重复实验、根因未确立、诊断增强、剩余风险与外部复现方法。
-- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — M8-A Foundation Closure（FC-01～09）执行、最终独立验证与证据集成报告：sealed Coverage Run Identity、对象级防退化与基线生命周期、Merge/多层采集、全仓库 Scope 审计、Changed-code Coverage、SP-01 PoC、H07、证据身份治理、FC-Final-01～07 与最终四门结论；Implementation Review = **ACCEPTED**，Maintainer Acceptance = **PENDING FINAL DECISIONS**。
-- [m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md) — Foundation Closure 的最终独立验证报告：验证源码候选 `21d0272…`、七项内容指纹、正式 run `caa03602…`、V-01～V-12、四门 PASS、正式候选基线、历史对象变化核查、V-10 限制与 `M8A-V10-F1`；External Validation = **PASS WITH LIMITATIONS**。
-- [m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md) — 最终独立验证的证据索引：正式 run 摘要、候选/历史基线身份、Changed-code 快照、逐命令退出码、截图清单、Artifact 与资源清理；原始日志与报告保留在独立验证归档、不入库。
-- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — Foundation Closure 的一次性 Coverage Bootstrap Exception：正式 run 的四项 Changed-code 计数、逐文件/逐对象缺口快照（`scripts/coverage/bootstrap-exception-gaps.json`）、关键拒绝路径 Oracle 矩阵、M8-E E-01 闭合义务与解除条件；不等于 Changed-code Gate PASS。
-- [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — M8A-R01～R11 发现台账：独立核实、根因、修复、正负 Oracle、证据、剩余风险与关闭状态。
+### 综合入口
+
+- [m8-a-final-report.md](./m8-a-final-report.md) — **M8-A 唯一综合交付入口**：目标与边界、初始审计交付、Foundation Closure 整改、最终身份与七项指纹、工程门禁、Coverage 候选/Changed-code/Bootstrap Exception、SP-01 四维度、H07 与 M8A-V10-F1、V-10 视觉状态、M8-B～G 前置与维护者待决清单、文档盘点与职责映射。它不是新的 Requirements、ADR 或 Roadmap 权威。
+
+### 验证报告（按阶段）
+
+- [m8-foundation-verification-report.md](./m8-foundation-verification-report.md) — **初始审计**（A-01～A-09，`4c6e9ea`）的逐项验证与门禁记录；其中未完成项已由 Closure 覆盖，保留为历史。
+- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — **Foundation Closure**（FC-01～09 + FC-Final）的实施、整改与证据记录：Run Identity、对象级防退化、基线生命周期、Merge/多层采集、Scope 审计、Changed-code、SP-01 PoC、H07、证据治理与 FCE-01～18。
+- [m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md) — **最终独立验证**权威摘要：候选 `21d0272…`、正式 run `caa03602…`、V-01～V-12、四门 PASS、正式候选、历史对象变化、V-10 限制与剩余义务。
+
+### 证据与状态
+
+- [m8-evidence-index.md](./m8-evidence-index.md) — **统一证据导航与身份对账**：M8-A 原始证据路径、十维身份、78/79 与 601/637 对账、43/51/8 截图对账、正式 run 与候选基线身份；其他报告不另立证据总账。
+- [m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md) — 最终独立验证的**证据附件**：run 摘要、报告 SHA-256、候选/历史基线身份、命令退出码、截图清单与资源清理；从属于统一证据导航。
+- [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — **Finding 状态权威**：M8A-R01～R11、R01-F1、M8A-V10-F1 的独立核实、根因、修复、正负 Oracle、剩余风险与关闭状态。
+- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — 一次性 Coverage Bootstrap Exception：正式 run 四项 Changed-code 计数、逐文件/逐对象缺口快照、关键拒绝路径 Oracle 与解除条件；不等于 Changed-code Gate PASS。
+
+### 专题权威（保持独立）
+
+- [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — 原生 UI 能力矩阵：116 SlotMap 键、13 Factory、rc.5 关键接缝、四维度判定与 M8-B 复用优先级。
+- [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — 原生视觉基线与 D-01～D-11 差异矩阵；A-03 采集 + FC-Final 补采与限制。
+- [m8-performance-baseline.md](./m8-performance-baseline.md) — Evidence Index（M8-DEBT-01）与 Projection（M8-DEBT-02）性能基线及 M8-C 方案候选；债务仍开放。
+- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Changed-code 与历史迁移。
+- [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility。
+- [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改义务。
+- [m8-platform-release-audit.md](./m8-platform-release-audit.md) — 平台、数据生命周期、发布工程与供应链审计（M8-D/M8-F 输入）。
+- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — SP-01 隔离 PoC 与四维度判定；含 rc.5 菜单结构、SP-01-A/B/C/D 与上游最小扩展合同。
+- [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：失败路径、225 次重复、根因未确立与剩余风险。
+- [m8-external-validation-prompt.md](./m8-external-validation-prompt.md) — 已执行的固定候选复验合同（`CANDIDATE_SHA` + 七项指纹 + 命令合同）。
+
+### 计划与需求
+
+- [初始审计计划](../plans/completed/2026-12-03-m8-a-foundation-capability-audit.md) — 已完成并归档。
+- [Foundation Closure 计划](../plans/active/2026-12-03-m8-a-foundation-closure.md) — 已执行并最终验证；保持 active，等待维护者最终接受。
+- [M8 技术设计](../architecture/m8-technical-design.md) — M8-B～G、G8-01～09 与维护者待决清单。
+- [M8 Native UI Conformance 需求](../requirements/m8-native-ui-conformance.md) / [M8 测试覆盖率与质量需求](../requirements/m8-test-coverage-quality.md) — M8-B 与 M8-E 的验收要求。
 
 ## 推荐命名
 

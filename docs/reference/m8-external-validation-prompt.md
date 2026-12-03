@@ -1,10 +1,10 @@
 # M8-A Foundation Closure 外部专项验证 Prompt
 
-**External Validation Required = COMPLETED（2026-12-03，PASS WITH LIMITATIONS）；本 Prompt 保留为固定候选的复验合同。**
+**执行状态：COMPLETED（2026-12-03，PASS WITH LIMITATIONS）。本文是已完成执行的历史验证程序，不属于当前待办任务；保留为固定候选的复验合同。**
 
 - 验证源码候选：`21d0272fd6a2beeba0c150e9f38083a86e1f9590`。
 - 最终正式 run：`caa03602-b465-453f-a352-ac8f347dba6a`；四门 PASS；正式候选基线已提交。
-- 最终报告：[m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md)；证据索引：[m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md)。
+- 最终报告：[m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md)；证据附件：[m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md)；综合入口：[m8-a-final-report.md](./m8-a-final-report.md)。
 
 本 Prompt 原用于在另一台机器上独立复验；2026-12-03 的最终验证已在**独立 clean checkout** 中完成（同一物理宿主，维护者 Environment Waiver = APPROVED；Separate Physical Machine = NOT USED），本 Prompt 保留为固定候选的复验合同。它不要求访问任何 gitignored 目录，也不依赖主 Agent 机器上的临时文件。
 

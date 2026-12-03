@@ -2,7 +2,7 @@
 
 <div align="right">
 
-**对象**：M8-A Foundation Closure 新增工程工具的一次数次性覆盖率缺口例外
+**对象**：M8-A Foundation Closure 新增工程工具的一次性覆盖率缺口例外
 **授权**：维护者 2026-12-03 有限收尾授权（C-02）与 FC-Final 正式 run 快照更新，**仅限本次 M8-A Foundation Closure**
 **状态**：**ACTIVE — M8-A FOUNDATION CLOSURE ONLY**；正式 run 判定为 **UNCOVERED / exit 1**，不等于 Changed-code Gate PASS
 **关联**：[Foundation Closure 报告](./m8-a-foundation-closure-report.md)、[最终独立验证报告](./m8-a-final-independent-validation-report.md)、[覆盖率方法](./m8-coverage-scope-and-methodology.md)、[覆盖率基线](./m8-coverage-baseline.md)

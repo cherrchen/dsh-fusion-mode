@@ -1,5 +1,7 @@
 # M8-A Foundation Closure — Finding Ledger
 
+> **文档职责**：本文件是 M8-A Finding 状态的**唯一权威**。M8-A 的综合入口是 [m8-a-final-report.md](./m8-a-final-report.md)；证据导航是 [m8-evidence-index.md](./m8-evidence-index.md)。当前状态：R01/R02/R05/R08/R01-F1 = CLOSED；R03/R04/R06/R07/R09/R10 = CLOSED WITH LIMITATIONS；R11 = INVESTIGATION COMPLETE / RISK RETAINED；**M8A-V10-F1 = OPEN / TRACKED（M8-B2 前置）**。所有历史负向证据保留。
+
 **范围**：维护者对 M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）远端源码审查的 R01～R11，以及最终独立验证新增的 M8A-V10-F1。R 编号来自维护者审查意见，仓库内没有第二份 R 文档；本表把每条意见转成可独立核实的事实记录。
 
 **方法**：先读源码/证据并复现问题，再实施修复；每条 Finding 至少有一个正向 Oracle 与一个反向 Oracle。原审查意见不完全成立时，在本表中修正并给出源码或实验依据。

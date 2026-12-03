@@ -1,6 +1,6 @@
 # M8 技术设计（M8 Technical Design）
 
-本文件冻结 M8-B～G 的技术设计、阶段边界与 G8 分组。它是 M8 的实施权威；M8-A 的调查证据见各 reference 文档。
+本文件冻结 M8-B～G 的技术设计、阶段边界与 G8 分组。它是 M8 的实施权威；M8-A 的综合交付入口是 [m8-a-final-report.md](../reference/m8-a-final-report.md)，调查证据与统一导航见 [m8-evidence-index.md](../reference/m8-evidence-index.md)。
 
 ## A. 范围与边界
 

@@ -1,60 +1,51 @@
 <div align="center">
 
-# M8 foundation and capability audit — knowledge note
+# M8 Foundation and Capability Audit Knowledge Note
 
 [中文](./m8-foundation.md) | English
 
 </div>
 
-## Purpose
+## Purpose and authorities
 
-Records the facts and judgements established by M8-A that later milestones rely on, so the work is not re-investigated. Release state lives in the [roadmap](../../docs/roadmap/README.en.md); the capability authority is the [M8 native UI capability matrix](../../docs/reference/m8-native-ui-capability-matrix.md); the coverage authority is [coverage scope and methodology](../../docs/reference/m8-coverage-scope-and-methodology.md); the M8-A evidence-identity and final-validation authority is [evidence index §9](../../docs/reference/m8-evidence-index.md). After the M8-A Review Checkpoint (`d0ccc47`) the **Foundation Closure (FC-01–09 + FC-Final-01–07) has completed final independent validation**: External Validation = **PASS WITH LIMITATIONS**, Implementation Review = **ACCEPTED**, Maintainer Acceptance = **PENDING FINAL DECISIONS**. See the [Foundation Closure plan](../../docs/plans/active/2026-12-03-m8-a-foundation-closure.md), [report](../../docs/reference/m8-a-foundation-closure-report.md) and [final independent validation report](../../docs/reference/m8-a-final-independent-validation-report.md).
+This note records only **technical facts and engineering lessons** established by M8-A that are costly to re-investigate. It does not maintain a second progress ledger or acceptance report.
 
-## rc.5 facts worth remembering
+- Current state and release status: [roadmap](../../docs/roadmap/README.md)
+- M8-A consolidated entry: [m8-a-final-report.md](../../docs/reference/m8-a-final-report.md)
+- Native capability authority: [M8 native UI capability matrix](../../docs/reference/m8-native-ui-capability-matrix.md)
+- Coverage method and numbers: [method and scope](../../docs/reference/m8-coverage-scope-and-methodology.md) / [baseline](../../docs/reference/m8-coverage-baseline.md)
+- Evidence navigation: [m8-evidence-index.md](../../docs/reference/m8-evidence-index.md)
+- Finding status: [m8-a-foundation-closure-finding-ledger.md](../../docs/reference/m8-a-foundation-closure-finding-ledger.md)
 
-1. **rc.5 publishes its original source.** The installed tree contains `src/` under each `node_modules/.pnpm/@deepseek-ai+dsh-client-ui-*@0.2.2-rc.5_*` package, so a capability audit never needs the upstream main branch.
-2. **116 SlotMap keys plus 13 SlotFactories**, cross-checkable against the shipped `dsh-cordis-client-runner/src/client/slot-catalog.ts`.
-3. **`conversation.input.model` is a single slot**: the lowest priority renders; a second registration at the same priority throws; a shadowed entry stays on the ledger and the native entry returns when the shadowing disposer runs.
-4. **Shadowing loses child slots**: the native model seat declares `.label` and `.options`; another occupant cannot render them, which breaks existing extensions such as Agent Team. Do not take over the whole model seat.
-5. **`conversation.input.model.options` (list) is the sanctioned extension point**; upstream `dsh-client-ui-agent-team` already uses it. An entry receives `{locked, dismiss, reportFailure}`, and `dismiss()` closes the native menu and restores trigger focus.
-6. **`ModelSelect` is not exported**; `ModelDirectory` and `ModelDirectoryResolver` are exported and directly reusable. Always judge a native capability on three separate dimensions — source exists / publicly exported / directly reusable — and never treat one as another.
-7. **`conversation.approval.card` is a SlotFactory** documented as "the caller owns authorization and persistence", which matches the Fusion approval authority split.
-8. **A native `TodoPanel` exists**, but inside `dsh-client-ui-conversation` as the `conversation.input.dock` entry with `id: todo`; it is **not publicly exported and has no content-replacement interface, so it is not directly reusable** (the P3 replication reason is "exists but not directly reusable", never "upstream has no component"); `dsh-client-ui-plan` is Plan Mode and declares no slots.
-9. **Native statistics pills** (`ActivityPill` / `UsagePill`) are `conversation.composer.dock` entries keyed by id, and the source comment supports replacing or adding a single pill by id; the components are not exported, so the id-keyed slot entry is a P2 extension point rather than component reuse. `ContextMeter` is hard-wired.
-10. **rc.5 has no File Change Summary card** (UI-C06 classifies it as an `Unavoidable Upstream Limitation`); Handoff cards can only replicate the generic Action Card / `turnTail` visual conventions.
-11. **`conversation.chat.node` is keyed by the closed `ChatNodeKind` union**; Fusion currently registers handoff nodes through an `as never` type escape and must remove it in M8-B3.
+## rc.5 facts to remember
 
-## Engineering facts worth remembering
+1. **The rc.5 release packages ship their original `src/`.** The installed tree `node_modules/.pnpm/@deepseek-ai+dsh-client-ui-*@0.2.2-rc.5_*/…/src/` contains the real TypeScript, so upstream `main` is not required. This is the preferred evidence source for capability audits.
+2. **116 SlotMap keys + 13 SlotFactories**, cross-checkable against the shipped `dsh-cordis-client-runner/src/client/slot-catalog.ts`.
+3. **`conversation.input.model` is a single slot**: the lowest priority renders; duplicate registration at the same priority throws; a shadowed entry stays in the ledger and the native entry returns after dispose.
+4. **Shadowing loses child slots**: the native model seat declares `.label` / `.options`; a replacement renderer loses both child slots and breaks other plugins' extensions (for example Agent Team). **Do not take over the whole model selector slot.**
+5. **`conversation.input.model.options` (list) is the official extension point**, already used upstream by `dsh-client-ui-agent-team`; entries receive `{locked, dismiss, reportFailure}`, and `dismiss()` closes the native menu and refocuses the trigger.
+6. **The `ModelSelect` component is not exported**; `ModelDirectory` / `ModelDirectoryResolver` are public and directly reusable. Always separate three dimensions: source exists / publicly exported / directly reusable. One never substitutes for another.
+7. **`conversation.approval.card` is a SlotFactory** whose contract says "caller owns authorization and persistence" — a natural fit for Fusion's approval authority split.
+8. **A native `TodoPanel` exists**, but it is the `id: 'todo'` entry of `conversation.input.dock` inside `dsh-client-ui-conversation`; it is **not publicly exported and has no content-replacement interface → not directly reusable**. P3 replication is justified by "exists but not reusable", not by "upstream has no component". `dsh-client-ui-plan` is Plan Mode and declares no new slot.
+9. **Native statistics pills** (`ActivityPill` / `UsagePill`) are `id` entries of `conversation.composer.dock`; source comments support replacing or adding a single pill by id. The components are not exported, so the id-based slot entry is a P2 extension point, not component-level reuse. `ContextMeter` is hard-coded and not extendable.
+10. **rc.5 has no "File Change Summary" card** (UI-C06 classifies it as an `Unavoidable Upstream Limitation`); Handoff cards can only follow the generic Action Card / `turnTail` visual convention.
+11. **The `conversation.chat.node` key is a closed `ChatNodeKind` union**; Fusion currently registers its handoff node with `as never`, which M8-B3 must eliminate.
+12. **SP-01's four dimensions must stay separate**: Native Capability = VERIFIED; Fusion Integration PoC = VERIFIED (isolated PoC 75/75); Configuration Authority = **NOT SINGLE AUTHORITY** (the native Model row and the Fusion rows are two writers; a live native model change does not follow the Fusion route snapshot); Final Menu Architecture = **PENDING MAINTAINER APPROVAL**. SP-01-B (replacing the second-level panel) cannot be implemented legally on rc.5 without an upstream popup extension contract.
 
-12. **Tests import workspace source by relative path**, not built artifacts, so coverage measures source.
-13. **The 52 invariants** in `AGENTS.md` remain in force throughout M8; no UI or performance work may weaken authorization, persistence or execution authority.
-14. **Coverage must stay honest**: production files loaded by no test stay in the denominator at 0% (proven with a positive/negative control); 100% may not be reached by shrinking scope or adding unapproved ignores.
-15. **The Engineering domain includes `scripts/e2e/browser.mjs` and the other resource-governance code**; `scripts/e2e/` may not be excluded wholesale.
-16. **Evidence-index design fact**: `PtcEvidenceIndex` has no capacity bound and a per-session read costs O(global entries).
-17. **Projection design fact**: `coordinator.snapshot()` performs 23 full-history reads per publication, including duplicate `listBatches` (4x) and `listPlans` (3x) calls.
-18. **Release engineering facts**: one release run packs seven times, records no SHA-256, cannot recover a partial publish, and pins none of the 17 third-party action refs to a commit SHA.
-19. **M8-A evidence-identity facts**: `vitest-plain.log` (14:50:55) is 78 files / 601 passed; `vitest-coverage.log` (15:55:12) is 79 files / 637 passed, and the difference is the added `tests/engineering/coverage-tooling.spec.ts` (+1 file / +36 tests). They are not the same test set and must never be reported as "same". Screenshots are **43 catalogued + 8 exploration frames = 51 files on disk**; 45 has no artifact source and stays UNCONFIRMED. Full reconciliation and the ten identity dimensions live in [evidence index §8](../../docs/reference/m8-evidence-index.md).
-20. **Coverage identity facts**: the M8-A `report-identity.json` was written during Collection and has no run manifest; the documented `8ccb8ede…` and the machine-readable `5f012b84…` (134 files) are different source states, and the former is not reproducible, so it stays UNCONFIRMED. Foundation Closure FC-01 has moved identity into the capture run: the final formal sealed run `caa03602-b465-453f-a352-ac8f347dba6a` produces the manifest, and `baseline.candidate.json` is a formal candidate (`diagnosticOnly=false`, SHA-256 `792d120b…`); the historical diagnostic run `3c5ff8ea…` remains only in Git history. **Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**; an old report must never be re-assigned a new identity.
+## Engineering facts to remember
 
-## Final independent validation and formal baseline (2026-12-03, FC-Final)
-
-- **Overall**: External Validation = **PASS WITH LIMITATIONS**; M8-A Implementation Review = **ACCEPTED**; Maintainer Acceptance = **PENDING FINAL DECISIONS**; M8-B–G = **NOT STARTED / NOT AUTHORIZED**; G8 = NOT RUN; Release Readiness = NOT READY; Project Version `v0.0.0`.
-- **Candidate and environment**: verified source candidate `21d0272fd6a2beeba0c150e9f38083a86e1f9590`; independent clean checkout; non-nested host VERIFIED; Separate Physical Machine = NOT USED; Maintainer Environment Waiver = APPROVED (this Foundation Closure only, not a substitute for M8-D). Cross-platform GitHub CI = PASS (maintainer-provided CI Run `47101821771`, five jobs SUCCESS, three environments each 83 files / 774 passed / 1 skipped / 0 failed).
-- **Formal coverage**: runId `caa03602-b465-453f-a352-ac8f347dba6a`; all four gates PASS; full test 83 files / 775 tests / 774 passed / 1 skipped / 0 failed. Product 6,993/9,170, 5,265/7,660, 1,308/1,702, 6,264/7,643; Engineering 4,173/8,744, 3,196/6,761, 558/1,144, 3,733/7,480.
-- **Formal candidate baseline**: `scripts/coverage/baseline.candidate.json`, 1,307,754 B, SHA-256 `792d120b…`, `diagnosticOnly=false`; `coverage:check` = PASS-CANDIDATE. `baseline.mjs accept` was not run; **Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**. The historical diagnostic candidate (run `3c5ff8ea…`, `diagnosticOnly=true`, SHA-256 `e1e1b52e…`) remains in Git history.
-- **Changed-code**: formal verdict **UNCOVERED / exit 1** (2,636/3,726 statements, 1,783/2,961 branches, 327/402 functions, 2,335/3,128 lines); new snapshot `ec008496…`, 62,020 B; the one-time exception is M8-A-only, does not extend to M8-B–G, and closes under M8-E E-01.
-- **SP-01**: 75/75, `VERIFIED_CLEAN`, zero real provider requests; Native Capability = VERIFIED; Fusion Integration PoC = VERIFIED (isolated PoC); Configuration Authority = NOT SINGLE AUTHORITY; Final Menu Architecture = PENDING MAINTAINER APPROVAL.
-- **H07**: NON-DETERMINISTIC; failure path ESTABLISHED; root cause NOT ESTABLISHED; contract UNCHANGED; H07 RETAINED.
-- **V-10**: adds **M8A-V10-F1 — Pause-to-Resume Trusted Click Failure** (two reproductions; Resume `disabled=false`; click `inControls=false`; root cause / product defect / harness defect not established; OPEN / M8-B2 prerequisite). Visual-reference acceptance = PENDING MAINTAINER REVIEW.
-- **Artifact**: SHA-256 `9535513c…`, 476,306 B, 114 members, byte-identical to the M8-A reference.
-
-## Independent-validation environment
-
-23. Independent validation ran in a clean checkout on the **same physical host**; it is not a second physical machine. The maintainer accepts this instance as a valid independent re-verification (Environment Waiver) for this Foundation Closure only; it does not replace M8-D.
-24. On that instance `/bin/ps` and `sandbox-exec` are available and the non-nested host is VERIFIED; `pnpm e2e:m6:sandbox` is 46/46; the full test gate is 83 files / 775 tests / 774 passed / 1 skipped / 0 failed. Never claim a second physical machine was used.
+13. **Tests import `packages/*/src` by relative path**, not build output; coverage therefore measures source.
+14. **The 52 invariants** in `AGENTS.md` remain binding throughout M8; M8-B–F must not weaken authorization, persistence or execution authority in the name of UI or performance.
+15. **Coverage must stay honest**: an unloaded production file counts as 0% in the denominator (proven by positive/negative controls). Never reach 100% by shrinking the denominator or adding unapproved ignores.
+16. **The Engineering domain includes `scripts/e2e/browser.mjs` and other resource-governance code**; do not exclude `scripts/e2e/` wholesale.
+17. **Evidence Index design fact**: `PtcEvidenceIndex` has no capacity bound and a single-session read is O(global); M8-DEBT-01 remains open.
+18. **Projection design fact**: `coordinator.snapshot()` performs 23 full-history reads per snapshot, including duplicate `listBatches`×4 and `listPlans`×3; M8-DEBT-02 remains open.
+19. **Release-engineering fact**: one release run packs 7 times, records no SHA-256, cannot recover a partial release, and pins none of the 17 third-party actions; M8-DEBT-03/04 remain open.
+20. **Coverage identity belongs to the measurement run, not to Collection.** Final contract: `run.mjs` start → execute → seal; consumers accept only a verified manifest; object-level comparison; candidate/accepted baseline lifecycle; whole-repository scope audit; four-object changed-code judgement. Formal eligibility requires a selector-free full plan + a real `vitest-results.json` + sealed identity + report digests; partial/filtered/sharded runs are diagnostic only. **Never reattach an old report to a new identity, never run `coverage:baseline:accept`, and never read PASS-CANDIDATE as historical zero regression.**
+21. **The one-time Bootstrap Exception is M8-A-only**: Changed-code Gate = UNCOVERED / exit 1; M8-B–G code must not cite it; closure obligation is M8-E E-01.
+22. **H07 = NON-DETERMINISTIC, root cause NOT ESTABLISHED**: the failure path is established, the contract is unchanged, and 225 repetitions did not reproduce it. Do not claim it is fixed or mask it with retry/sleep. **M8A-V10-F1 (Pause→Resume trusted click) = OPEN**; root cause, product defect and harness defect are all unconfirmed; it is an M8-B2 prerequisite.
+23. **Independent validation is not a second physical machine**: it is an independent clean checkout on the same physical host under the maintainer Environment Waiver = APPROVED; it does not replace M8-D. Evidence identity is bound by seven content fingerprints, never by a movable `origin/main` or a later documentation commit instead of verified candidate `21d0272…`.
 
 ## Open items
 
-See the maintainer decision list in [M8 technical design section H](../../docs/architecture/m8-technical-design.md) and the [Foundation Closure plan](../../docs/plans/active/2026-12-03-m8-a-foundation-closure.md). Still open: SP-01 Final Menu Architecture = PENDING MAINTAINER APPROVAL; the configuration-authority mapping A/B/C/D and the native `agentDefaultModel` global-write conflict need a maintainer decision; Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL; visual-reference acceptance = PENDING MAINTAINER REVIEW; the Python engineering-script coverage contract; Changed-code Gate = UNCOVERED (M8-E E-01); M8A-V10-F1 = OPEN / TRACKED (M8-B2 prerequisite). M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**.
-
-**R01-F1 (2026-12-03 incremental review)**: the formal run eligibility contract is closed. **Test Execution Gate**, **Test Suite Completeness** (selector-free complete plan plus a real `vitest-results.json` with verified digest, parseable content and consistent counts), **Coverage Evidence Integrity** (sealed manifest plus REQUIRED report digests) and **Formal Baseline Eligibility** are reported separately. Partial, filtered, sharded, config-replaced or report-overridden runs remain diagnostic evidence only; `collect --write-baseline` and `baseline accept` refuse them with `not-formal-run`; `merge` records each input's eligibility and is itself permanently `NOT_ELIGIBLE`. The final formal run passes all four gates; a formal batched-run contract is not implemented (M8-E design). Regression: `tests/engineering` 170 passed; final full test 83 files / 775 tests.
+The maintainer decision list (Coverage Accepted Baseline, SP-01 final menu/configuration authority, native `agentDefaultModel` global-write conflict, visual-reference acceptance, M8A-V10-F1, and M8-C–G scope/tooling/platform/retention items) is in [consolidated report §10](../../docs/reference/m8-a-final-report.md#10-维护者待决策清单). M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**; M8-B = **NOT AUTHORIZED**. Never accept a baseline, approve an architecture, close a finding, or start a later stage on your own.

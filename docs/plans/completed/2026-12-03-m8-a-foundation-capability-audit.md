@@ -190,3 +190,7 @@ E4（真实 Provider）本轮不执行。
 5. M8-B～G 设计与 G8-01～09 冻结，追踪矩阵覆盖 AC / S / UI / UI-C / M8-DEBT / Coverage；
 6. 工程门禁结果如实记录，未完成项明确标注为环境阻塞或阶段延后；
 7. 本轮不进入 M8-B，不自行签收 M8-A。
+
+## 执行结果（2026-12-03）
+
+本计划已执行完毕并归档。A-01～A-09 的交付、判定与历史缺口见[初始审计验证报告](../../reference/m8-foundation-verification-report.md)与[M8-A 综合交付报告](../../reference/m8-a-final-report.md)。初始审计之后的 Foundation Closure（FC-01～09 + FC-Final）与最终独立验证由 [Foundation Closure 计划](../active/2026-12-03-m8-a-foundation-closure.md) 及其[报告](../../reference/m8-a-foundation-closure-report.md)负责；SP-01 隔离 PoC、多层采集、V-10 截图等当时缺口已在 Closure 中补齐或如实保留限制。计划归档不等于 M8-A Maintainer Acceptance；后者仍为 **PENDING FINAL DECISIONS**。

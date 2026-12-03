@@ -1,5 +1,7 @@
 # M8 测试质量审计（Test Quality Audit）
 
+> **适用身份**：本文件是 M8-A 初始审计阶段的测试质量基线（78 个 spec 文件 / 602 个静态声明用例），不是最终候选的完整测试清单。Foundation Closure 新增了 Coverage 工程测试并完成最终 83 文件 / 775 用例运行，但未重新执行本审计的 Mutation 或弱断言整改；15 项发现与 M8-E 义务保持有效。综合状态见 [m8-a-final-report.md](./m8-a-final-report.md)。
+
 100% 覆盖率只证明代码**被执行过**，不证明测试能**识别错误行为**。本文件是覆盖率闭合前的质量基线。
 
 - 审计对象：`tests/` 下 **78 个 spec 文件**（39 unit、35 native、4 workspace），静态声明用例 **602** 个。

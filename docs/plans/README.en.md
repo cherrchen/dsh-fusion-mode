@@ -43,10 +43,11 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-(none currently in progress)
+- [2026-12-03-m8-a-foundation-closure.md](./active/2026-12-03-m8-a-foundation-closure.md) — M8-A Foundation Closure (FC-01–09 + FC-Final): executed and finally independently validated; kept active pending maintainer final acceptance and remaining decisions (Coverage Accepted Baseline, SP-01 Final Menu Architecture, visual-reference acceptance). It is not moved to completed on its own.
 
 completed:
 
+- [2026-12-03-m8-a-foundation-capability-audit.md](./completed/2026-12-03-m8-a-foundation-capability-audit.md) — M8-A initial Foundation & Capability Audit (A-01–09): capability matrix, visual baseline, performance baseline, coverage infrastructure, platform/release audit, and technical design (completed and archived; the follow-on Closure is the active plan).
 - [2026-12-02-cmrr-contract-closure.md](./completed/2026-12-02-cmrr-contract-closure.md) — CMRR-CC: cross-milestone contract closure and targeted pre-commit verification (implementation and verification complete; maintainer acceptance and release are separate).
 - [2026-11-28-monorepo-and-dsh-baseline.md](./completed/2026-11-28-monorepo-and-dsh-baseline.md) — project initialization: four-package pnpm workspace, single published `dsh-fusion-mode` bundle, DSH `0.2.2-rc.1`/`0.2.2-rc.5` baseline, and the lifecycle smoke (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).
 - [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — renamed the project: package name, repository URL, patch rows, service keys, environment variable, and channel now use `dsh-fusion-mode`; rewrote the root README and CHANGELOG (completed; milestone and release status live in the [roadmap](../roadmap/README.md)).

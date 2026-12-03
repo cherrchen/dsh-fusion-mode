@@ -1,4 +1,6 @@
-# M8-A Foundation Closure — 最终独立验证证据索引
+# M8-A Foundation Closure — 最终独立验证证据附件
+
+> **文档职责**：本文件是最终独立验证的**证据附件**，记录该次运行的摘要、身份、命令退出码与截图清单。M8-A 的**统一证据导航**是 [m8-evidence-index.md](./m8-evidence-index.md)；综合入口是 [M8-A 综合交付报告](./m8-a-final-report.md)；验证结论是[最终独立验证报告](./m8-a-final-independent-validation-report.md)。本文件不另立第三套证据总账，也不重复维护跨阶段身份对账。
 
 <div align="right">
 
@@ -12,11 +14,7 @@
 
 ## 1. 独立验证归档
 
-```text
-/Volumes/西数2T/Chen/deepseek-harness/external-validation-21d0272/evidence/external-validation-21d0272/
-```
-
-归档内包含：
+原始证据保留在仓库外的维护者控制归档（不进入 Git）。**归档标识**：`external-validation-21d0272`；**归档相对根**：`external-validation-21d0272/evidence/external-validation-21d0272/`（相对于维护者外部验证工作区根目录；绝对根由维护者交接记录持有，文档不固化开发者机器路径）。按此相对根即可定位 `coverage/run-caa03602/`、`screenshots/manifest.json`、失败帧与逐命令日志。归档内相对结构：
 
 | 路径 | 内容 |
 | --- | --- |

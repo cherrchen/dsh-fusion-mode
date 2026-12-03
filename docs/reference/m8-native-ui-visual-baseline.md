@@ -27,7 +27,7 @@
 
 每次运行使用全新的 `$DSH_HOME`、独立的 Chrome Profile，运行结束由父 Runner 持有并回收。全部运行的清理结论为 **`VERIFIED_CLEAN`**（进程、端口、Profile、Lease 全部释放），无残留 Chrome。
 
-> **FC-Final 补采（2026-12-03）**：最终独立验证已补采原生 Agent Team / Team Board（NUI-08 剩余部分）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery 与 Sidekick 历史；原始截图与 manifest 保留在独立验证归档（见[最终验证证据索引](./m8-a-final-independent-validation-evidence-index.md) §6），视觉参考接受 = **PENDING MAINTAINER REVIEW**。本文件 §2 中相应的 PARTIAL / NOT CAPTURED 是历史状态，不再代表当前缺口。原生无插件 Plugins 页面在空 Session 中未离开 composer 的尝试与 Pause→Resume `M8A-V10-F1` 限制见[最终验证报告](./m8-a-final-independent-validation-report.md) §8。
+> **FC-Final 补采（2026-12-03）**：最终独立验证已补采原生 Agent Team / Team Board（NUI-08 剩余部分）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery 与 Sidekick 历史；原始截图与 manifest 保留在独立验证归档（见[最终验证证据附件](./m8-a-final-independent-validation-evidence-index.md) §6），视觉参考接受 = **PENDING MAINTAINER REVIEW**。本文件 §2 中相应的 PARTIAL / NOT CAPTURED 是历史状态，不再代表当前缺口。原生无插件 Plugins 页面在空 Session 中未离开 composer 的尝试与 Pause→Resume `M8A-V10-F1` 限制见[最终验证报告](./m8-a-final-independent-validation-report.md) §8。
 
 ## 2. 场景覆盖
 
@@ -251,12 +251,13 @@
 | 项 | 判定 |
 | --- | --- |
 | 真实原生参考（NUI-01～07） | **CAPTURED**（含 dark 与 en-US 对照） |
-| 真实原生参考（NUI-08/09/10） | **PARTIAL / NOT CAPTURED**（如实记录，未伪造） |
+| 真实原生参考（NUI-08/09/10） | **A-03：PARTIAL / NOT CAPTURED** → **FC-Final：NUI-08 与 NUI-10 已补采**（NUI-09 上游无 File Change Summary，保持不可复用说明） |
 | 真实 Fusion 对照 | **CAPTURED**（含审批、Sidekick、Files、Handoff、连接状态） |
-| Fusion 暂停/Recovery、历史、插件设置 | **NOT CAPTURED** |
+| Fusion 暂停/Recovery、历史、插件设置 | **A-03：NOT CAPTURED** → **FC-Final：已补采 Pause / Recovery / Sidekick 历史 / Fusion 配置页**（Pause→Resume 另见 M8A-V10-F1） |
 | 视觉差异矩阵 | **DELIVERED**（D-01～D-11，含分类与 M8-B 动作） |
 | 复用优先级理由 | **DELIVERED**（§5） |
-| 截图计数 | **43 条编目 + 8 张探索帧 = 磁盘 51 张**（编目与磁盘分别记录，不混用口径） |
+| 截图计数 | **A-03：43 条编目 + 8 张探索帧 = 磁盘 51 张**；FC-Final 补采截图另计，见最终验证证据附件 §6 |
 | 环境与清理 | **VERIFIED_CLEAN** |
+| 视觉参考接受 | **PENDING MAINTAINER REVIEW** |
 
-**A-03 判定：PASS WITH RECORDED GAPS。** 核心对照（模型入口、权限语义、统计重复、审批层级、Sidekick、Handoff、Todo、主题与语言）已用真实截图冻结；未捕获项已逐条列明，不构成对原生能力的虚构。
+**A-03 判定：PASS WITH RECORDED GAPS（历史）。** 核心对照已用真实截图冻结；当时未捕获项已由 FC-Final 补齐或如实保留限制。视觉参考的最终接受仍由维护者决定，不由本文件或 PoC 自行签收。

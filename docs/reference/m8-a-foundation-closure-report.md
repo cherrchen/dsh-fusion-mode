@@ -1,5 +1,7 @@
 # M8-A Foundation Closure 报告
 
+> **文档职责**：本文件是 Foundation Closure（FC-01～09 + FC-Final）的**实施、整改与证据记录**；M8-A 的综合入口是 [M8-A 综合交付报告](./m8-a-final-report.md)，最终独立验证的权威摘要见[最终独立验证报告](./m8-a-final-independent-validation-report.md)，统一证据导航见 [m8-evidence-index.md](./m8-evidence-index.md)。本文件中的早期章节（§3～§20）保留 Closure 执行时的事实与判定；§22 是最终验证后的状态。
+
 <div align="right">
 
 **阶段**：M8-A Foundation Closure（M8-A 内部收尾，不新增 Milestone）
@@ -12,7 +14,7 @@
 
 </div>
 
-本报告是 M8-A Foundation Closure 的汇总性交付。事实权威仍是各专项文档与原始证据（见 §13、§18）；本报告不另立第二套定义。
+本报告是 **Foundation Closure 阶段**的汇总性交付，不是 M8-A 的综合入口（后者为 [m8-a-final-report.md](./m8-a-final-report.md)）。事实权威仍是各专项文档与原始证据（见 §13、§18）；本报告不另立第二套定义。
 
 ## 1. 实际起始基线与候选身份
 
@@ -108,7 +110,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 - 输入为 Git tracked + 未忽略 untracked 文件；每个可执行文件必须落入唯一分类；未分类是硬问题；新增 package 生产源码与根目录可执行配置会同时触发分类与 domain-gap。
 - 当前实跑：**505 文件（291 可执行）、0 unclassified、0 domain scope problems**。分类：Product Source 92、Engineering Source 54、Tests 89、Test Fixtures 10、Scenario Drivers 28、Other-language Engineering 3、Build/Test/Tool Configuration 28、Coverage experiment programs 3（有理由排除）、experiment fixtures 6（有理由排除）、SP-01 PoC 8（有理由排除）、Non-executable Data 184。
-- 原有 92 个 Product 文件范围未缩减；Engineering 由 42 → 54 的变化全部来自新增 Coverage 工具与真实测试执行，逐项解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史初始测量的迁移说明)。
+- 原有 92 个 Product 文件范围未缩减；Engineering 由 42 → 54 的变化全部来自新增 Coverage 工具与真实测试执行，逐项解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史测量的迁移说明)。
 - Ignore 合同：Approved = **0**；扫描器改为注释感知（TypeScript 词法分析），字符串/模板/正则/JSX 文本中的 `v8 ignore` 字样不误报，真实 `v8 ignore` / `istanbul ignore` / `c8 ignore` 指令被检出；本次审计未发现未批准指令。
 
 ## 7. FC-05 — Changed-code Coverage
@@ -116,7 +118,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 - 输入：Base/Candidate 身份、Git diff（worktree / rename / delete / untracked）、经 manifest 验证的 Coverage 报告、对象映射、行覆盖、Source Map。
 - 独立判定 Changed Statements / Changed Branch Locations / Changed Functions / Changed Executable Lines；对象范围与新增行求交（多行表达式/函数不只看起始行）；同一行多个 branch location 逐 location；新增文件全部对象为义务；删除文件记录删除事实；无法映射 → UNVERIFIED 且阻止 clean；无零分母 100%。
 - 输出人可读 + `--json`；退出码 0 clean / 1 uncovered / 2 invalid or unverifiable / 3 diagnostic-only（仅 `--allow-diagnostic`，永不冒充通过）。默认调用在非 formal 运行上返回 INVALID（本轮实测 exit 2）。
-- 对本轮自身 diff 的真实结果（`--base d0ccc47… --allow-diagnostic`）：**DIAGNOSTIC（exit 3）**，statements 2,636/3,725 = **70.77%**、branches 1,784/2,955 = **60.37%**、functions 327/402 = **81.34%**、lines 2,335/3,127 = **74.67%**；16 个被判定文件。未覆盖对象最多的文件：`merge.mjs` 479、`diff-coverage.mjs` 380、`baseline.mjs` 334、`check.mjs` 302、`collect.mjs` 233、`run.mjs` 223。这是**新增工具自身的真实覆盖缺口**（非环境阻塞），列入 M8-E E-01 并在 §6 与[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff) 逐文件报告，不静默豁免。
+- 对本轮自身 diff 的真实结果（`--base d0ccc47… --allow-diagnostic`）：**DIAGNOSTIC（exit 3）**，statements 2,636/3,725 = **70.77%**、branches 1,784/2,955 = **60.37%**、functions 327/402 = **81.34%**、lines 2,335/3,127 = **74.67%**；16 个被判定文件。未覆盖对象最多的文件：`merge.mjs` 479、`diff-coverage.mjs` 380、`baseline.mjs` 334、`check.mjs` 302、`collect.mjs` 233、`run.mjs` 223。这是**新增工具自身的真实覆盖缺口**（非环境阻塞），列入 M8-E E-01 并在 §6 与[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检) 逐文件报告，不静默豁免。
 
 维护者 2026-12-03 的有限收尾授权将本轮新增工具尚未闭合的缺口登记为**一次性 Coverage Bootstrap Exception**（[m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md)）：例外保留上述四项实际计数与逐文件/逐对象清单（`scripts/coverage/bootstrap-exception-gaps.json`），纳入 M8-E E-01，仅适用本次 Foundation Closure，不扩大排除、不新增 Ignore、不降低四项 100% 目标，也**不等于 Changed-code Gate PASS**；关键正确性拒绝路径（Run Identity、报告摘要篡改、post-hoc 身份、基线保护、错误映射、非法合并、原子发布、UNVERIFIED）已核实均由独立测试覆盖。
 
@@ -202,7 +204,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 - Candidate baseline：`scripts/coverage/baseline.candidate.json`（v2、kind candidate、diagnosticOnly true、runId `3c5ff8ea…`、1,307,672 B）。
 - 历史初始测量：`scripts/coverage/baseline.json`（原样保留，不是接受基线）。
-- Product 四项与 M8-A 初始测量完全一致（未改生产源码）；Engineering 变化来自新增工具与真实测试执行，解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史初始测量的迁移说明)。
+- Product 四项与 M8-A 初始测量完全一致（未改生产源码）；Engineering 变化来自新增工具与真实测试执行，解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史测量的迁移说明)。
 - 上表是 run `3c5ff8ea…` 的诊断候选基线计数，本报告 §1 的身份也对应同一次运行。R01-F1 收尾修复 `scripts/coverage/diff-coverage.mjs` 并新增 CLI 回归测试后，修复后固定候选树的 Engineering / Coverage Source 与 Test Harness 指纹已变化（见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)）；该正式 run 已由最终独立验证完成，正式候选与最终计数见 §22。
 
 ## 13. Coverage 门禁与 Test Execution 门禁的独立结论
@@ -218,9 +220,11 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 **Coverage PASS 从不表示测试通过**；本报告不把 DIAGNOSTIC-ONLY 表述为覆盖门禁通过。
 
-## 14. 外部验证的剩余事项
+## 14. 外部验证的剩余事项（历史快照，最终结果见 §22）
 
-| 事项 | 状态 |
+> 本节记录最终独立验证执行前的待办；其中“EXTERNAL REQUIRED”项目已由 §22 的最终验证覆盖。保留原文以保留历史状态，不以当前时态重述。
+
+| 事项 | 状态（当时） |
 | --- | --- |
 | 非嵌套宿主完整测试门禁（核实 `S32`/`T14` 转绿） | **EXTERNAL REQUIRED** |
 | 非嵌套宿主正式 sealed run + formal 候选基线 + `coverage:check` PASS-CANDIDATE | **EXTERNAL REQUIRED** |
@@ -298,8 +302,8 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 | 项 | 结论 |
 | --- | --- |
-| Commit Readiness | **READY FOR MAINTAINER REVIEW**（建议提交边界：① feat(coverage)：`scripts/coverage/**`、`tests/engineering/**`、`tests/fixtures/e2e-chrome/h07-repetition.mjs`、`package.json`；② test(e2e)：`tests/unit/e2e-host-lifecycle.spec.ts`、H07 文档；③ docs(m8-a)：全部文档与笔记；④ feat(poc)：`scripts/poc/sp01/**`。**不得**包含 `evidence/`、`coverage/`、`.work/`） |
-| M8-B Readiness | **READY FOR MAINTAINER DECISION，但未授权**：Changed-code Coverage 前置已建立；仍待维护者决定 SP-01 最终菜单架构、配置权威映射（A/B/C/D）、原生全局默认冲突，以及非嵌套宿主的正式候选基线。M8-B 不得自动启动。 |
+| Commit Readiness（历史） | **已完成**：实现与证据提交后，证据集成提交为 `e06cc4a46c18830445ff630486f9cbf5fe19b288`（只改变文档、候选基线与快照，不改变七项内容指纹）。本行保留提交边界的历史建议；来源不得包含 `evidence/`、`coverage/`、`.work/`。 |
+| M8-B Readiness（最终验证后） | **READY FOR MAINTAINER DECISION，但未授权**：Changed-code 能力已建立；正式 run 四门 PASS，正式候选基线已提交。仍待维护者决定 SP-01 最终菜单架构、配置权威映射 A/B/C/D、原生 `agentDefaultModel` 冲突、Coverage Accepted Baseline 与视觉接受；B2 须前置处理 M8A-V10-F1。M8-B 不得自动启动。 |
 
 ## 20. C-01 有限收尾复核：退出验收口径（提交前历史记录）
 

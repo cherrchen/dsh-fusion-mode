@@ -2,7 +2,7 @@
 
 本文件定义 M8-E（Test Coverage & Quality Engineering）与 G8-07 的正式验收要求。方法与当前基线见[覆盖率范围与统计方法](./../reference/m8-coverage-scope-and-methodology.md)与[覆盖率基线](./../reference/m8-coverage-baseline.md)。
 
-> 状态口径（2026-12-03）：M8-A 已交付采集、范围、基线与缺口分类；M8-A Review Checkpoint 之后的 Foundation Closure（FC-01～05）正在把 Coverage 基础设施升级为 Run Identity、对象级防退化、可审查基线与 Changed-code Coverage。该轮**进行中、未验证**，本文所述门禁与能力不得被读作已通过；`scripts/coverage/baseline.json` 是 M8-A 初始测量，不是维护者已接受的正式基线。见[Foundation Closure 计划](../plans/active/2026-12-03-m8-a-foundation-closure.md)。
+> 状态口径（2026-12-03，最终验证后）：M8-A 已交付采集、范围、基线与缺口分类；Foundation Closure（FC-01～05）已完成并验证 Run Identity、对象级防退化、候选/接受基线生命周期、全仓库 Scope 审计与 Changed-code Coverage。正式 run `caa03602…` 四门全 PASS，正式候选基线 `792d120b…` 已提交；**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**；Changed-code Gate = **UNCOVERED / exit 1**（仅 M8-A 的一次性 Bootstrap Exception，不等于 PASS）。`scripts/coverage/baseline.json` 是 M8-A 初始测量，不是接受基线。本文仍是 M8-E / G8-07 的验收要求，不是已完成的覆盖率结论；M8-B～G = NOT STARTED / NOT AUTHORIZED。综合状态见 [M8-A 综合交付报告](../reference/m8-a-final-report.md)。
 
 ## 1. 最终目标（不可降低）
 
@@ -39,7 +39,7 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 | 阶段 | 要求 |
 | --- | --- |
-| **M8-A** | 建立采集、范围、基线、逐文件结果、缺口分类、防退化机制、闭合计划。存量不足不算失败；缺少可信基线或范围不完整算失败。M8-A 初始交付已完成；当前由 Foundation Closure FC-01～05 升级 Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计与 Changed-code Coverage（进行中，未验证）。 |
+| **M8-A** | 建立采集、范围、基线、逐文件结果、缺口分类、防退化机制、闭合计划。存量不足不算失败；缺少可信基线或范围不完整算失败。M8-A 已完成：初始审计交付采集/范围/基线，Foundation Closure FC-01～05 完成并验证 Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计与 Changed-code Coverage；正式候选已提交，接受与缺口闭合仍是维护者/M8-E 义务。 |
 | **M8-B～D** | 新增可执行代码完整覆盖；修改代码尽量在所属阶段闭合；新增分支具有正负向测试；删除或移动代码不得隐藏缺口；存量覆盖率不得无理由下降；Coverage Baseline 更新需可审查证据。 |
 | **M8-E** | 正式闭合：四项 100% + Engineering 100%；完成测试质量审计；建立 100% 强制门禁。 |
 | **M8-F** | 新增发布/恢复/供应链/工程自动化逻辑完整覆盖；维持 M8-E 水平。 |
@@ -49,7 +49,7 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 全仓库百分比不变不能证明新代码已覆盖。**M8-B 正式开始前**必须具备最小可信的 Changed-code / Diff Coverage 检查（不得整体推迟到 M8-E）；M8-B～D 每个阶段都必须对新增/修改的可执行行给出真实执行证据，并独立判定 Statement / Branch Location / Function / Line 四类对象。
 
-当前实现状态（2026-12-03）：该能力由 Foundation Closure FC-05 在 `scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff` 中**实现中，尚未验证**；方法前置要求见[覆盖率范围与统计方法 §13](./../reference/m8-coverage-scope-and-methodology.md#13-diff--changed-code-coverage-前置要求ar-04)。若因源映射或跨平台条件暂时无法形成完整 diff 覆盖，必须报告实际缺口及后续验证，不得静默放行。
+当前实现状态（2026-12-03）：FC-05 已在 `scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff` 中实现并验证四类对象判定；正式 run 对本轮自身 diff 的判定为 **UNCOVERED / exit 1**，缺口按一次性 [Coverage Bootstrap Exception](../reference/m8-coverage-bootstrap-exception.md) 记录，仅限 M8-A，不等于 Gate PASS。方法前置要求见[覆盖率范围与统计方法 §13～§14](./../reference/m8-coverage-scope-and-methodology.md#13-diff--changed-code-coverage-前置要求ar-04)。若因源映射或跨平台条件暂时无法形成完整 diff 覆盖，必须报告实际缺口及后续验证，不得静默放行。
 
 ## 4. 多层采集与合并
 
@@ -65,7 +65,7 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 滥用 ignore 指令；扩大 exclude；把未测试代码移出统计域或改名为 fixture；只 import 不验证；mock 替换目标实现；删除安全防御逻辑；无意义断言；静默排除未运行平台；四舍五入宣称 100%；合并来源不明报告；取消失败测试；在测试模式关闭安全检查。
 
-机械检查由 `pnpm coverage:check` 执行。M8-A 初始候选上的历史结果是 **PASS**；Foundation Closure 正在改造 Run Identity 与基线生命周期（进行中），改造后的门禁结果由 Lead 的集成验证给出，本文不宣称其已通过。
+机械检查由 `pnpm coverage:check` 执行。M8-A 初始候选上的历史结果是 **PASS**（旧逐文件计数机制）；Foundation Closure 后的正式 run 结果为 **PASS-CANDIDATE（exit 0）**，仅表示新报告与新候选基线一致，不表示相对历史诊断基线零退化，也不表示 Accepted Baseline 已获批准。Changed-code Gate 仍为 **UNCOVERED / exit 1**（一次性 M8-A 例外）。
 
 ### 5.1 Ignore 豁免
 

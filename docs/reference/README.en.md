@@ -45,15 +45,44 @@ Only established, relatively stable factual reference content belongs here.
 - [m6-verification-report.md](./m6-verification-report.md) — the final verification report for M6 user control, independent approvals, and runtime fallback: FC-01–06, the G6-01–15 acceptance matrix, M6/M6-R/M6-S/M6-Final evidence, and limitations; the [evidence index](./m6-evidence-index.md) catalogues reproduction commands and raw assertions.
 - [m6-evidence-index.md](./m6-evidence-index.md) — reproducible commands, run ids, assertion summaries, and evidence boundaries for M6/M6-R/M6-S/M6-Final.
 
-### M8-A Foundation Closure (executed 2026-12-03)
+## M8-A Documentation Navigation
 
-- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — the FC-06 SP-01 isolated PoC and four-dimension verdict (Native Capability / Fusion Integration PoC / Configuration Authority / Final Menu Architecture), including the real rc.5 menu structure and component hierarchy, the SP-01-A/B/C/D investigation, the configuration-authority chain, and the minimal upstream extension contract.
-- [m8-h07-investigation.md](./m8-h07-investigation.md) — the H07 non-deterministic failure investigation: CI fact baseline, the `#releaseHost` listener-enumeration failure path, 225 bounded repetitions, the root cause left unestablished, diagnostic improvements, residual risk, and the external reproduction method.
-- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — the M8-A Foundation Closure (FC-01–09) execution, final independent validation and evidence-integration report: sealed coverage run identity, object-level anti-regression and baseline lifecycle, merge/layered collection, whole-repository scope audit, changed-code coverage, the SP-01 PoC, H07, evidence identity governance, FC-Final-01–07 and the final four-gate conclusion; Implementation Review = **ACCEPTED**, Maintainer Acceptance = **PENDING FINAL DECISIONS**.
-- [m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md) — the final independent validation report: verified source candidate `21d0272…`, the seven content fingerprints, formal run `caa03602…`, V-01–V-12, four PASS gates, the formal candidate baseline, the historical object-change audit, V-10 limitations and `M8A-V10-F1`; External Validation = **PASS WITH LIMITATIONS**.
-- [m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md) — the final independent-validation evidence index: formal run digests, candidate/historical baseline identities, changed-code snapshot, per-command exit codes, screenshot inventory, artifact and cleanup; raw logs and reports stay in the independent validation archive and are not committed.
-- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — the one-time Foundation Closure coverage bootstrap exception: the formal run's changed-code counts, the per-file/per-object gap snapshot (`scripts/coverage/bootstrap-exception-gaps.json`), the independent rejection-path oracle matrix, the M8-E E-01 closure obligation and the revocation conditions; it is not a changed-code gate PASS.
-- [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — the M8A-R01–R11 finding ledger: independent verification, root cause, remediation, positive/negative oracles, evidence, residual risk, and closure status.
+### Consolidated entry
+
+- [m8-a-final-report.md](./m8-a-final-report.md) — the **single consolidated M8-A entry**: goals and boundaries, initial audit delivery, Foundation Closure remediation, final identities and seven fingerprints, engineering gates, coverage candidate/changed-code/bootstrap exception, the four SP-01 dimensions, H07 and M8A-V10-F1, V-10 visual status, M8-B–G prerequisites and maintainer decisions, plus the document inventory and responsibility map. It is not a new Requirements, ADR, or Roadmap authority.
+
+### Verification reports (by stage)
+
+- [m8-foundation-verification-report.md](./m8-foundation-verification-report.md) — the **initial audit** (A-01–A-09, `4c6e9ea`) verification and gate record; items unfinished at that stage were later covered by Closure and remain historical.
+- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — the **Foundation Closure** (FC-01–09 + FC-Final) implementation, remediation and evidence record: run identity, object-level anti-regression, baseline lifecycle, merge/layered collection, scope audit, changed-code coverage, the SP-01 PoC, H07, evidence governance, and FCE-01–18.
+- [m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md) — the authoritative **final independent validation** summary: candidate `21d0272…`, formal run `caa03602…`, V-01–V-12, four PASS gates, formal candidate, historical object changes, V-10 limitations, and remaining obligations.
+
+### Evidence and status
+
+- [m8-evidence-index.md](./m8-evidence-index.md) — the **unified evidence navigation and identity reconciliation**: M8-A raw evidence paths, ten identity dimensions, the 78/79 and 601/637 reconciliations, the 43/51/8 screenshot reconciliation, and the formal run/candidate identities. Other reports do not keep a competing ledger.
+- [m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md) — the final-validation **evidence annex**: run digests, report SHA-256 values, candidate/historical baseline identities, command exit codes, screenshot inventory, and cleanup; subordinate to the unified evidence navigation.
+- [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — the **authoritative finding status**: independent verification, root cause, remediation, positive/negative oracles, residual risk, and closure status for M8A-R01–R11, R01-F1, and M8A-V10-F1.
+- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — the one-time Coverage Bootstrap Exception: formal-run changed-code counts, the per-file/per-object gap snapshot, rejection-path oracles, and revocation conditions; it is not a changed-code gate PASS.
+
+### Thematic authorities (kept independent)
+
+- [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — native UI capability matrix: 116 SlotMap keys, 13 factories, rc.5 seams, the four-dimension verdict, and M8-B reuse priorities.
+- [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — native visual baseline and the D-01–D-11 difference matrix; A-03 capture plus FC-Final additions and limits.
+- [m8-performance-baseline.md](./m8-performance-baseline.md) — Evidence Index (M8-DEBT-01) and Projection (M8-DEBT-02) performance baselines and M8-C candidates; both debts remain open.
+- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, changed-code coverage, and historical migration.
+- [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — coverage method and scope authority; §14 is the final contract and §15 is Formal Run Eligibility.
+- [m8-test-quality-audit.md](./m8-test-quality-audit.md) — test-quality audit (initial snapshot) and M8-E remediation obligations.
+- [m8-platform-release-audit.md](./m8-platform-release-audit.md) — platform, data-lifecycle, release-engineering, and supply-chain audit (input to M8-D/M8-F).
+- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — the SP-01 isolated PoC and four-dimension verdict, including the rc.5 menu structure, SP-01-A/B/C/D, and the minimal upstream extension contract.
+- [m8-h07-investigation.md](./m8-h07-investigation.md) — the H07 non-deterministic failure investigation: failure path, 225 repetitions, unestablished root cause, and residual risk.
+- [m8-external-validation-prompt.md](./m8-external-validation-prompt.md) — the executed fixed-candidate revalidation contract (`CANDIDATE_SHA` + seven fingerprints + command contract).
+
+### Plans and requirements
+
+- [Initial audit plan](../plans/completed/2026-12-03-m8-a-foundation-capability-audit.md) — completed and archived.
+- [Foundation Closure plan](../plans/active/2026-12-03-m8-a-foundation-closure.md) — executed and finally validated; remains active pending maintainer final acceptance.
+- [M8 technical design](../architecture/m8-technical-design.md) — M8-B–G, G8-01–09, and the maintainer decision list.
+- [M8 Native UI Conformance requirements](../requirements/m8-native-ui-conformance.md) / [M8 test coverage and quality requirements](../requirements/m8-test-coverage-quality.md) — acceptance requirements for M8-B and M8-E.
 
 ## Naming Convention
 

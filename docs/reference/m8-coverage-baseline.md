@@ -1,9 +1,11 @@
 # M8 覆盖率基线（Coverage Baseline）
 
-**候选身份**：`main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0` 工作树 + 本轮 M8-A 工程基础设施改动（未提交）。
+> **文档职责**：本文件是覆盖率**数值权威**。§1～§10 是 M8-A 初始审计测量（历史）；§11 是 Foundation Closure 正式 run、正式候选基线、Changed-code 与 Artifact 的最终数值；§12 是状态汇总。当前状态：**Candidate = FORMAL CANDIDATE COMMITTED；Accepted = PENDING MAINTAINER APPROVAL；Changed-code = UNCOVERED / exit 1（一次性 M8-A 例外）**。综合入口见 [m8-a-final-report.md](./m8-a-final-report.md)。
+
+**初始候选身份（历史）**：`main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0` 工作树 + M8-A 初始工程基础设施改动。
 **测量时间**：2026-12-03。**方法权威**：[覆盖率范围与统计方法](./m8-coverage-scope-and-methodology.md)。
 
-机器可读基线：`scripts/coverage/baseline.json`（含逐文件计数）。原始报告：`coverage/`（gitignored）。运行日志：`evidence/m8-a/coverage/`。
+机器可读历史基线：`scripts/coverage/baseline.json`（初始逐文件计数）；当前正式候选：`scripts/coverage/baseline.candidate.json`（对象级、formal candidate）。原始报告：`coverage/`（gitignored）。运行日志：`evidence/m8-a/coverage/` 与 `evidence/m8-a-foundation-closure/`。
 
 ## 1. 测量条件
 
@@ -228,11 +230,11 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 逐文件报告 | **ESTABLISHED（M8-A 初始）**（`coverage/domain-summary.json`） |
 | 未覆盖分类 | **ESTABLISHED（M8-A 初始）**（见 §4 与 M8-E 计划） |
 | 合并方案与 Oracle | **PROVEN（M8-A 初始合同）**（8 项） |
-| 多层采集 | **PARTIAL**——单层已证明，E2P/Chromium 待接入（Foundation Closure FC-03 正在做代表性实验，未验证） |
+| 多层采集 | **初始审计：PARTIAL** → **FC-03 后：Node 子进程 19/19、Chromium 15/15（代表性实验，已验证）**；全量多层合并仍未成为正式基线 |
 | 防退化机制 | **ESTABLISHED（M8-A 初始）**；Foundation Closure FC-02 已升级为对象级比较，最终正式验证见 §11 |
 | 覆盖率目标 | 100%（M8-E 闭合） |
 
-**A-07 判定：PASS WITH RECORDED GAPS。** 低覆盖率本身不是失败原因；本轮不存在「无法获得可信完整基线」的情况。记录在案的缺口是：**多层采集（E2P 子进程、Chromium `Profiler.*`）未接入**，**Mutation Testing 未运行**，**Diff/Changed-code 覆盖率尚未建立**（后者由 AR-04 要求作为 M8-B 前置）。
+**A-07 判定（初始审计，历史）：PASS WITH RECORDED GAPS。** 低覆盖率本身不是失败原因；本轮不存在「无法获得可信完整基线」的情况。当时记录的缺口是：多层采集（E2P 子进程、Chromium `Profiler.*`）未接入、Mutation Testing 未运行、Diff/Changed-code 覆盖率尚未建立。后续 Closure 已补齐多层采集代表性实验与 Changed-code 能力；Mutation 与正式全量多层合并仍属 M8-E。最终状态见 §11～§12。
 
 ## 10. 证据身份与 Foundation Closure 状态（2026-12-03 补记）
 
@@ -266,7 +268,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | Transformation Contract | provider `v8` / `@vitest/coverage-v8` 4.1.12 / `vite-ts-instrument` / sourceMaps + includeUnloadedFiles / `vite-ts-instrument/source-map` |
 | 环境 | macOS Darwin arm64、Node v24.18.0、vitest 4.1.12、Chrome 158.0.8127.91、非嵌套宿主（维护者 Environment Waiver） |
 | 命令 | `node scripts/coverage/run.mjs`（内部执行 `vitest run --coverage --coverage.clean=false --reporter=default --reporter=json`） |
-| 报告摘要 | `coverage-final.json` `63ae78e1…`、`coverage-summary.json` `f1a4d07d…`、`lcov.info` `9496c61a…`、`vitest-results.json` `2705d6ab…`；完整摘要见[最终验证证据索引 §2](./m8-a-final-independent-validation-evidence-index.md#2-正式-run-身份) |
+| 报告摘要 | `coverage-final.json` `63ae78e1…`、`coverage-summary.json` `f1a4d07d…`、`lcov.info` `9496c61a…`、`vitest-results.json` `2705d6ab…`；完整摘要见[最终验证证据附件 §2](./m8-a-final-independent-validation-evidence-index.md#2-正式-run-身份) |
 
 > 历史诊断 run `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d`（旧 Engineering/Coverage/Harness 指纹 `cf2c94bf…` / `0ca7d3db…` / `dd190090…`；Test Execution Gate FAIL；候选 `diagnosticOnly=true`）保留为 Git 历史证据（`39ffe03…` 及此前），不再是当前正式候选身份。
 

@@ -1,5 +1,7 @@
 # M8-A Foundation Closure — 最终独立验证报告
 
+> **文档职责**：本文件是最终独立验证（V-01～V-12）的权威摘要。M8-A 的综合入口是 [M8-A 综合交付报告](./m8-a-final-report.md)；统一证据导航与历史身份对账见 [m8-evidence-index.md](./m8-evidence-index.md)；原始证据附件见[最终验证证据附件](./m8-a-final-independent-validation-evidence-index.md)。本文件不维护第二套状态总账。
+
 <div align="right">
 
 **阶段**：M8-A Foundation Closure 最终独立验证与证据归档（FC-Final）
@@ -179,10 +181,4 @@ Cleanup：M7 lifecycle / settings / recovery / tc-pause、M6 sandbox、SP-01、V
 
 ## 11. 证据归档
 
-原始证据保留在维护者控制的独立验证目录，不进入 Git：
-
-```text
-/Volumes/西数2T/Chen/deepseek-harness/external-validation-21d0272/evidence/external-validation-21d0272/
-```
-
-该目录包含 `REPORT.md`、`EVIDENCE_INDEX.md`、`coverage/run-caa03602/`、基线副本、Changed-code JSON、截图、SP-01/实验证据与逐命令日志。正式文档只记录路径与摘要；不提交原始日志、Coverage 报告、Profile、数据库或浏览器运行目录。
+原始证据保留在维护者控制的**独立验证归档**（仓库外目录，不进入 Git）。**归档标识**：`external-validation-21d0272`；**归档相对根**：`external-validation-21d0272/evidence/external-validation-21d0272/`（相对于维护者外部验证工作区根目录；绝对根由维护者交接记录持有，文档不固化开发者机器路径）。按此相对根可定位 `REPORT.md`、`EVIDENCE_INDEX.md`、`coverage/run-caa03602/`、基线副本、Changed-code JSON、`screenshots/manifest.json`、SP-01/实验证据与逐命令日志。正式文档只记录身份、摘要与归档内相对路径；不提交原始日志、Coverage 报告、Profile、数据库或浏览器运行目录。

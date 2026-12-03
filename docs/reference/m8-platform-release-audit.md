@@ -1,5 +1,7 @@
 # M8 平台、数据生命周期与发布工程审计
 
+> **适用身份**：本文件是 M8-A 初始审计的静态事实记录（源码、CI 配置与已取得的平台证据），不是 M8-D/M8-F 的实施结果。Foundation Closure 未扩大平台范围；Windows/WSL/SSH、数据保留与供应链缺口仍属后续阶段。综合状态见 [m8-a-final-report.md](./m8-a-final-report.md)。
+
 覆盖未来 M8-D（跨平台安全与兼容）、M8-F（发布工程与供应链）。原始材料：`evidence/m8-a/platform-release/`（`platform-matrix.md`、`data-lifecycle.md`、`release-engineering.md`、`supply-chain.md`、`audit.json`）。
 
 ## 1. 平台矩阵

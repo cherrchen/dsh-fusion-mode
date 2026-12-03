@@ -6,7 +6,7 @@
 
 </div>
 
-This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The maintainer accepted M1–M7 on 2026-12-03; the record covers the M7 product and safety contracts and their applicable limits. M8-A (Foundation & Capability Audit) is complete and delivered; the Foundation Closure (FC-01–09 + FC-Final) that followed its Review Checkpoint has completed final independent validation (External Validation = **PASS WITH LIMITATIONS**), Implementation Review = **ACCEPTED**, Maintainer Acceptance = **PENDING FINAL DECISIONS**, and M8-B–G = **NOT STARTED / NOT AUTHORIZED**. The [roadmap](./roadmap/README.en.md) tracks milestone and release status. [Final maintainer acceptance](./reference/cmrr-verification-report.md#104-维护者最终签收)
+This directory holds the long-term documentation and engineering knowledge for `dsh-fusion-mode`. The maintainer accepted M1–M7 on 2026-12-03. M8-A (Foundation & Capability Audit + Foundation Closure) is complete: External Validation = **PASS WITH LIMITATIONS**, Implementation Review = **ACCEPTED**, Maintainer Acceptance = **PENDING FINAL DECISIONS**; the consolidated entry is the [M8-A consolidated report](./reference/m8-a-final-report.md). M8-B–G = **NOT STARTED / NOT AUTHORIZED**. Milestone and release status live only in the [roadmap](./roadmap/README.en.md); [final maintainer acceptance](./reference/cmrr-verification-report.md#104-维护者最终签收) records the M1–M7 acceptance identity.
 
 ## Documentation Map
 
@@ -19,7 +19,7 @@ This directory holds the long-term documentation and engineering knowledge for `
 | [`plans/`](./plans/README.md) | Active and completed single-task implementation plans |
 | [`development/`](./development/README.md) | Development and implementation workflow, verification levels, and engineering practices |
 | [`guide/`](./guide/README.md) | User guide: operational detail and semantics the top-level README omits |
-| [`reference/`](./reference/README.md) | Stable technical reference (currently the compatibility matrix and the requirement/decision/acceptance traceability matrix) |
+| [`reference/`](./reference/README.md) | Stable technical reference, verification reports, evidence navigation, and thematic authorities (including full M8-A navigation) |
 | [`troubleshooting/`](./troubleshooting/README.md) | Known issues, diagnostics, and solutions |
 
 ## Current Documents
@@ -46,25 +46,12 @@ This directory holds the long-term documentation and engineering knowledge for `
 | Requirement, decision, and milestone traceability matrix | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | Implementation and verification workflow | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | Low-memory build and release pipeline | [`development/build-pipeline.md`](./development/build-pipeline.md) |
-| M8-A implementation plan (Foundation & Capability Audit) | [`plans/active/2026-12-03-m8-a-foundation-capability-audit.md`](./plans/active/2026-12-03-m8-a-foundation-capability-audit.md) |
-| M8-A Foundation Closure implementation plan (FC-01–09, executed) | [`plans/active/2026-12-03-m8-a-foundation-closure.md`](./plans/active/2026-12-03-m8-a-foundation-closure.md) |
-| M8-A Foundation Closure report (FC-01–09 execution, final validation and evidence integration) | [`reference/m8-a-foundation-closure-report.md`](./reference/m8-a-foundation-closure-report.md) |
-| M8-A final independent validation report (PASS WITH LIMITATIONS) | [`reference/m8-a-final-independent-validation-report.md`](./reference/m8-a-final-independent-validation-report.md) |
-| M8-A final independent-validation evidence index | [`reference/m8-a-final-independent-validation-evidence-index.md`](./reference/m8-a-final-independent-validation-evidence-index.md) |
-| M8-A Foundation Closure Finding Ledger (M8A-R01–R11 + V10-F1) | [`reference/m8-a-foundation-closure-finding-ledger.md`](./reference/m8-a-foundation-closure-finding-ledger.md) |
-| M8 technical design (M8-B–G, G8-01–09) | [`architecture/m8-technical-design.md`](./architecture/m8-technical-design.md) |
-| M8 Native UI Conformance requirements (UI-C01–07) | [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) |
-| M8 test coverage and quality engineering requirements | [`requirements/m8-test-coverage-quality.md`](./requirements/m8-test-coverage-quality.md) |
-| M8 native UI capability matrix | [`reference/m8-native-ui-capability-matrix.md`](./reference/m8-native-ui-capability-matrix.md) |
-| M8 native visual baseline and difference matrix (A-03) | [`reference/m8-native-ui-visual-baseline.md`](./reference/m8-native-ui-visual-baseline.md) |
-| M8 performance baseline (M8-DEBT-01/02) | [`reference/m8-performance-baseline.md`](./reference/m8-performance-baseline.md) |
-| M8 coverage baseline | [`reference/m8-coverage-baseline.md`](./reference/m8-coverage-baseline.md) |
-| M8 coverage scope and methodology | [`reference/m8-coverage-scope-and-methodology.md`](./reference/m8-coverage-scope-and-methodology.md) |
-| M8 test quality audit | [`reference/m8-test-quality-audit.md`](./reference/m8-test-quality-audit.md) |
-| M8 platform and release engineering audit | [`reference/m8-platform-release-audit.md`](./reference/m8-platform-release-audit.md) |
-| **M8-A overall report (consolidated delivery)** | [`reference/m8-a-final-report.md`](./reference/m8-a-final-report.md) |
-| M8-A verification report and evidence index | [`reference/m8-foundation-verification-report.md`](./reference/m8-foundation-verification-report.md) / [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) |
-| M8-A external validation prompt | [`reference/m8-external-validation-prompt.md`](./reference/m8-external-validation-prompt.md) |
+| **M8-A consolidated entry (audit + Closure + final validation)** | [`reference/m8-a-final-report.md`](./reference/m8-a-final-report.md) |
+| M8-A verification reports (initial audit / Closure / final independent validation) | [`reference/m8-foundation-verification-report.md`](./reference/m8-foundation-verification-report.md) / [`reference/m8-a-foundation-closure-report.md`](./reference/m8-a-foundation-closure-report.md) / [`reference/m8-a-final-independent-validation-report.md`](./reference/m8-a-final-independent-validation-report.md) |
+| M8-A unified evidence navigation and findings | [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) / [`reference/m8-a-foundation-closure-finding-ledger.md`](./reference/m8-a-foundation-closure-finding-ledger.md) |
+| M8 technical design, UI Conformance, and coverage requirements | [`architecture/m8-technical-design.md`](./architecture/m8-technical-design.md) / [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) / [`requirements/m8-test-coverage-quality.md`](./requirements/m8-test-coverage-quality.md) |
+| M8-A thematic authorities (capability/visual/performance/coverage/quality/platform/SP-01/H07) | See the [Reference index](./reference/README.en.md#m8-a-documentation-navigation) |
+| M8-A plans (initial audit archived / Closure remains active) | [`plans/completed/2026-12-03-m8-a-foundation-capability-audit.md`](./plans/completed/2026-12-03-m8-a-foundation-capability-audit.md) / [`plans/active/2026-12-03-m8-a-foundation-closure.md`](./plans/active/2026-12-03-m8-a-foundation-closure.md) |
 | Documentation migration record | [`plans/completed/2026-11-28-docs-migration.md`](./plans/completed/2026-11-28-docs-migration.md) |
 
 ## Suggested Reading Order

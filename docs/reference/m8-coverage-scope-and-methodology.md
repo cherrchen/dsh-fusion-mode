@@ -25,7 +25,7 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 
 ### 2.2 Engineering Coverage
 
-纳入 `scripts/` 中承担独立工程职责的手写可执行逻辑，当前 **42 个文件**：
+纳入 `scripts/` 中承担独立工程职责的手写可执行逻辑。**初始审计为 42 个文件；Foundation Closure 后为 54 个文件**（新增 Coverage 工具与真实测试执行辅助，逐项解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史测量的迁移说明)）。下表保留 42 文件的初始范围作为历史记录，当前范围以 `scripts/coverage/scope.manifest.json` 为准：
 
 | 类别 | 文件 |
 | --- | --- |
@@ -101,13 +101,13 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 
 源码指纹覆盖**范围内每个文件的路径与字节内容**，因此源码一改身份即变；范围清单指纹覆盖清单字节，因此清单变化也会被发现。
 
-> 证据身份治理（2026-12-03）：M8-A 的 `report-identity.json` 由 Collection 阶段按当时工作树写出，且没有 run manifest / report digest，旧报告可能被赋予新源码身份（M8A-R01）；本文记录的是 M8-A 初始机制。Foundation Closure FC-01 正在实现 run 生命周期（start → execute → verify → seal → collect/check/merge/diff 只消费已验证 manifest），**进行中，未验证**；不应把上述机制当作最终合同。M8-A 中 `8ccb8ede…` 与 `5f012b84…` 两个源码指纹的对账见[证据索引 §8](./m8-evidence-index.md)。
+> 证据身份治理（2026-12-03）：M8-A 的 `report-identity.json` 由 Collection 阶段按当时工作树写出，且没有 run manifest / report digest，旧报告可能被赋予新源码身份（M8A-R01）。**本节记录的是 M8-A 初始机制，不是当前合同**；FC-01 已实现并验证 run 生命周期（start → execute → verify → seal → collect/check/merge/diff 只消费已验证 manifest），最终合同见 §14.1。M8-A 中 `8ccb8ede…` 与 `5f012b84…` 两个源码指纹的对账见[证据索引 §8](./m8-evidence-index.md)。
 
 ## 5. 合并合同
 
 实现：`scripts/coverage/merge.mjs`；测试：`tests/engineering/coverage-tooling.spec.ts`。
 
-> 当前状态（2026-12-03）：本节记录 M8-A 已交付的初始合并合同。Foundation Closure FC-03 正在重写 merge 消费者合同（输入必须绑定目标源码身份、transformation/mapping 合同校验、路径归一化、层信息保留、staging 原子发布等），**进行中，未验证**；在 FC-03 完成前不得声称本文合同已覆盖上述缺口。
+> 当前状态（2026-12-03）：本节记录 M8-A 已交付的**初始**合并合同。FC-03 已重写并验证 merge 消费者合同（输入必须绑定目标源码身份、transformation/mapping 合同校验、路径归一化、层信息保留、staging 原子发布等），最终合同见 §14.3；本节保留为历史初始合同。
 
 ### 5.1 强制身份字段
 
@@ -149,8 +149,8 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 | --- | --- | --- | --- |
 | E1 Unit / SQLite / DOM | vitest v8 内置采集 | **已启用** | 主采集通道 |
 | E2 Native Testkit | 同上（测试进程内） | **已启用** | 与 E1 同一份报告 |
-| E2P 独立 Node 进程 | `NODE_V8_COVERAGE` | 机制可用，尚未接入自动合并 | Foundation Closure FC-03 正在做真实 Node 子进程代表性采集实验（进行中，未验证）；接入后仍须按 §5 合并合同证明 |
-| E3 Chromium | CDP `Profiler.startPreciseCoverage` | 未接入；受外层 Sandbox 限制 | Foundation Closure FC-03 正在做真实 Chromium 代表性采集实验（进行中，未验证）；须证明 Source Map 映射 |
+| E2P 独立 Node 进程 | `NODE_V8_COVERAGE` | **初始审计：未接入** → FC-03 已完成真实 Node 子进程代表性采集与合并（19/19） | 仍须按 §14.3 的最终合并合同证明 |
+| E3 Chromium | CDP `Profiler.startPreciseCoverage` | **初始审计：未接入** → FC-03 已完成真实 Chromium 代表性采集（15/15）与 Source Map 回映 | 最终合同见 §14.3 |
 | Packed Artifact | 打包产物的 Source Map | 未验证 | 若无法可靠映射，只保留其 E3 业务验收价值，不并入最终统计 |
 
 多层的目标不是「每层都 100%」，而是「每个分支至少在一层取得真实执行证据，并且所有报告能按 §5 合并」。
@@ -222,7 +222,7 @@ M8 的验收目标是在 M8-E 结束时达到四项 100%（Statement / Branch / 
 
 ### 9.1 变更覆盖率（Diff Coverage）
 
-全仓库百分比不变**不能**证明新代码已覆盖。M8-B～D 需要 diff 覆盖率：新增/修改的可执行行必须被本次改动的测试执行。**M8-B 开始前**必须具备最小可信实现（AR-04，不得整体推迟到 M8-E）；Foundation Closure FC-05 正在实现 `scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`（**进行中，未验证**），判定对象与退出码合同见 §13。
+全仓库百分比不变**不能**证明新代码已覆盖。M8-B～D 需要 diff 覆盖率：新增/修改的可执行行必须被本次改动的测试执行。**M8-B 开始前**必须具备最小可信实现（AR-04，不得整体推迟到 M8-E）；FC-05 已实现并验证 `scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`，判定对象与退出码合同见 §13，最终合同见 §14.5。
 
 ### 9.2 CI 策略
 
@@ -298,9 +298,9 @@ Coverage 数值门禁 = pnpm coverage:check        （范围完整性 / 未测�
 | 局限 | 只覆盖本次 diff；跨平台条件分支若无法在本机执行，必须显式标注为"未验证"而非默认通过 |
 | 与全仓库门禁的关系 | 全仓库存量闭合、测试质量审计、四项 100% 强制门禁仍属 **M8-E** |
 
-实现位置：`scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`；配套测试为 `tests/engineering/coverage-diff.spec.ts`。该实现属 M8-B 的前置工程准备工作，不算 M8-B 的正式产品代码。
+实现位置：`scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`；配套测试为 `tests/engineering/coverage-diff.spec.ts`。该实现属 M8-B 的前置工程准备工作，不算 M8-B 的正式产品代码。上表是**最小可信定义**；最终实现对 Statement / Branch Location / Function / Line 四类对象独立判定，见 §14.5。
 
-**实现状态（2026-12-03）**：Foundation Closure FC-05 正在实现该能力（**进行中，未验证**）；当前仓库没有已验收的 Diff Coverage 结果，`Coverage Accepted Baseline` 仍为 PENDING MAINTAINER APPROVAL。在 FC-05 通过正负例验收前，M8-B 不得启动。
+**实现状态（2026-12-03）**：FC-05 已实现并通过正负例验收；正式 run 对本轮自身 diff 的判定为 **UNCOVERED / exit 1**，缺口按一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md) 记录（仅限 M8-A，不等于 Changed-code Gate PASS）。`Coverage Accepted Baseline` 仍为 **PENDING MAINTAINER APPROVAL**；M8-B 的新增代码不得引用该例外。
 
 ## 14. Foundation Closure 最终合同（2026-12-03）
 
@@ -379,7 +379,7 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 - 独立判定 Changed Statements / Changed Branch Locations / Changed Functions / Changed Executable Lines：对象范围与新增行求交（多行表达式/函数不只看起始行）；同一行多个 branch location 逐 location 判定；新增文件全部对象是义务；删除文件记录删除事实而非未覆盖现存对象。
 - 无法可靠映射 → `UNVERIFIED` 并阻止 clean verdict；不允许零分母 100%。
 - 人可读 + `--json`；退出码 0 clean / 1 uncovered / 2 invalid or unverifiable / 3 diagnostic-only（仅 `--allow-diagnostic`，永不冒充通过）。默认调用在非 formal 运行上返回 INVALID。
-- 本轮对本工作树自检得到 70.77% statements / 60.37% branches / 81.34% functions / 74.67% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff)。
+- 本轮对本工作树自检得到 70.77% statements / 60.37% branches / 81.34% functions / 74.67% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检)。
 
 ### 14.7 当前门禁命令
 
