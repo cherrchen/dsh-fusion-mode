@@ -1,11 +1,8 @@
 # CMRR 验证报告
 
-> 2026-12-02 工作树候选及其新鲜证据见 [§9 CMRR-CC 合同闭合复核](#9-cmrr-cc-合同闭合复核)。§1～8 保留为历史记录。
+> **2026-12-03 正式签收**见 [§10.4 M1～M7 维护者最终签收](#104-维护者最终签收)。§1～10.3 按阶段保留实施方判定、当时的候选与实测结果。
 >
-> 本报告是**实施方推荐判定**，不代表维护者已经签收。历史 M1～M7 报告中的 PASS 与测试数只作为
-> 历史事实引用，不构成本轮新鲜证据。唯一追踪表见 [CMRR Finding Ledger](./cmrr-finding-ledger.md)，
-> 证据位置见 [CMRR 证据索引](./cmrr-evidence-index.md)，跨模块不变量见
-> [CMRR 跨模块不变量矩阵](./cmrr-cross-package-invariants.md)。
+> Finding 的唯一追踪表见 [CMRR Finding Ledger](./cmrr-finding-ledger.md)，原始材料见 [CMRR 证据索引](./cmrr-evidence-index.md)，跨模块不变量见 [CMRR 跨模块不变量矩阵](./cmrr-cross-package-invariants.md)。
 >
 > **2026-12-01 外部专项复验更新**：非嵌套 Sandbox 46/46、E2P 与生命周期专项通过，候选身份
 > 与 Tarball 字节一致；但外部复验发现 **EXTV-01**（仅剩 uncertain Activation 时恢复确认后
@@ -301,7 +298,7 @@ Parent Runner 持有 Browser、RunContext 和 Lease。Profile 参数按 argv 边
 
 ## 10. CMRR-CC-TC 定点合同与最终候选
 
-本节保留各阶段实测及原候选限制。当前结论为三个子项均关闭，验证通过，待维护者最终签收。[最终验收状态](#103-最终外部闭合与签收状态)
+本节保留各阶段实测及原候选限制。三项外部验证结论见 [§10.3](#103-最终外部闭合与签收状态)，维护者最终判定见 [§10.4](#104-维护者最终签收)。
 
 ### A. 结论
 
@@ -396,4 +393,35 @@ TC-E3-01 首轮发出了 Pause。SQLite 确认审批撤销、原生结束及 set
 
 同包证据包括完整非嵌套工程门禁 **78 文件、603 通过、1 跳过**，TC-E3-01 **31/31**，TC-E3-04 同轮通过，TC-E3-03 **28/28**，原生 Sandbox **46/46**，以及补跑的 TC-E3-02 **25/25**。四个正式 Runner 合计 **130/130**，各自完成进程、端口、profile 和 lease 的联合清理证明。旧 Resume 未送达轮次保留供追溯，后续候选已取得实际控件与原生送达的正向证据。
 
-**CMRR-CC-TC Verification = PASS，Commit Readiness = READY FOR MAINTAINER REVIEW，M7 Maintainer Acceptance = PENDING FINAL REVIEW。** 产品与安全合同通过本轮实施方验证，所需外部复验已经闭合。M8 仍以维护者签收和授权为前提，发布状态维持原账本记录。[实施计划归档](../plans/completed/2026-12-02-cmrr-cc-targeted-closure.md) · [原始证据索引](./cmrr-evidence-index.md#cmrr-cc-tc-定点证据)
+**提交前实施方判定为 CMRR-CC-TC Verification = PASS，Commit Readiness = READY FOR MAINTAINER REVIEW。** 所需外部复验在本阶段闭合。[实施计划归档](../plans/completed/2026-12-02-cmrr-cc-targeted-closure.md) · [原始证据索引](./cmrr-evidence-index.md#cmrr-cc-tc-定点证据)
+
+### 10.4 维护者最终签收
+
+维护者于 **2026-12-03** 签收 `cherrchen/dsh-fusion-mode` 的提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f`。该提交的 CI 已完成，结论为 **SUCCESS**。[签收提交](https://github.com/cherrchen/dsh-fusion-mode/commit/4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f) · [GitHub Actions #47045113620](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/47045113620)
+
+| 签收基线 | 记录 |
+| --- | --- |
+| Artifact SHA-256 | `a55eff9dadfe8d66f2313bb370bb4fb93ae5f123400a8beda7f25453af8d7d3d` |
+| Artifact 大小 / 成员数 | 476,671 B / 114 |
+| 版本 / DSH 支持 | `v0.0.0`（未发布）/ 精确 `0.2.2-rc.5` |
+| SQLite Schema / Projection Wire / Handoff Record Schema | v12 / v2 / v1 |
+| 架构 | Native-first、四包 Monorepo、单一可发布 Bundle |
+
+| 维护者验收项 | 判定 |
+| --- | --- |
+| M1–M7 Architecture | **ACCEPTED** |
+| G1–G7 | **ACCEPTED WITH RECORDED LIMITATIONS** |
+| M7 Product Contract | **ACCEPTED** |
+| M7 Safety Contract | **ACCEPTED WITH RECORDED LIMITATIONS** |
+| CMRR / CMRR-CC / CMRR-CC-TC | **CLOSED** |
+| CC-R01 | **CLOSED — VERIFIED** |
+| CC-R02 | **CLOSED — BY CONTRACT** |
+| CC-R03 | **CLOSED — FRESH EVIDENCE** |
+| Original In-scope Findings | **21/21 CLOSED** |
+| M8 Deferred Findings | **4/4 PRESERVED** |
+| External Validation Required | **NO** |
+| Remote CI | **SUCCESS** |
+
+最终生产包的非嵌套外部专项为 **130/130**，四个正式 Runner 均为 `VERIFIED_CLEAN`。原始 25 项 Finding、已记录限制与四项 M8 延期事项继续适用。M7 无需额外整改阶段。[外部证据与口径](#103-最终外部闭合与签收状态) · [Finding Ledger](./cmrr-finding-ledger.md#cmrr-cc-tc-最终复审子项)
+
+**M7 Maintainer Acceptance = ACCEPTED。M8 Readiness = READY。M8 Implementation = NOT STARTED。Release Readiness = NOT READY。** M8 实施须由维护者单独明确授权。版本升级、tag、GitHub Release 和 npm 发布仍须独立授权。[路线图与进度总账](../roadmap/README.md)

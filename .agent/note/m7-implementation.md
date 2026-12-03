@@ -10,9 +10,8 @@
 
 ## 1. 当前状态
 
-- M7-B～F 已交付正式产品面；Implementation Preflight PRE-01～03 以 E1/E2 关闭。
-- **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 = PASS（G7-01～12）；M7 Milestone = READY FOR FINAL MAINTAINER REVIEW；External Validation Required = NO（已完成）。** 以下为 M7-B～G 历史证据：非嵌套 macOS `workspace-write` 46/46、deny/Stop/旧审批 40/40/41、卸载专项（`dsh plugin remove`）52/52；Tarball SHA-256 为 `102ac206…`。M7-IRF 最终候选见下一行。
-- 版本 `v0.0.0`；DSH 精确 `0.2.2-rc.5`；M7-IRF 已完成并取得新鲜证据，最终候选已按维护者 2026-12-01 授权 commit/push；未 tag/Release/publish。M7 Final Closeout（FC-01～07）已执行，最终候选与事实见第 7 节；2026-12-01 非嵌套 macOS 外部验证在同一候选上补齐 G7-12（Sandbox 46/46、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0），G7 = PASS；**G7 Maintainer Acceptance = PENDING FINAL REVIEW**。M7-IRF 历史 Tarball SHA-256 `46291253…`（430,898 B / 111 members）；非嵌套 macOS `e2e:m6:sandbox` 46/46。
+- M7-B～G、M7-IRF 与 Final Closeout 均已完成。CMRR、CMRR-CC、CMRR-CC-TC 闭合后，维护者于 2026-12-03 正式签收 M7。[维护者最终签收](../../docs/reference/cmrr-verification-report.md#104-维护者最终签收)
+- M8 已就绪，实施待单独授权。里程碑与发布状态见[路线图](../../docs/roadmap/README.md)。
 
 ## 2. 必须保持的工程事实
 
@@ -63,10 +62,10 @@ node scripts/e2e/m7-uninstall.mjs                                  # 卸载（pl
 
 ## 7. M7 Final Closeout（2026-12-01）事实
 
-1. **基线与工作树**：基线 `main/3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`；本轮 FC-01～07 改动已于 2026-12-01 按维护者授权提交并推送到 `origin/main`（未 tag/Release/publish）。最终候选 Tarball（当前工作树 `pnpm pack`）SHA-256 `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00`（439,745 B / 111 members）；`types:packed`（34 peers，strict consumer）、`smoke:packed` 32/32、`compat:check`、`docs:check` 通过；最终 packed E3 与 `verify:all` 结果以 [M7 验证报告](../../docs/reference/m7-verification-report.md) 为准。
+1. **基线与工作树**：基线 `main/3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`；本轮 FC-01～07 改动已于 2026-12-01 按维护者授权提交并推送到 `origin/main`（未 tag/Release/publish）。FC-01～07 当轮候选 TarballSHA-256 `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00`（439,745 B / 111 members）；`types:packed`（34 peers，strict consumer）、`smoke:packed` 32/32、`compat:check`、`docs:check` 通过；最终 packed E3 与 `verify:all` 结果以 [M7 验证报告](../../docs/reference/m7-verification-report.md) 为准。
 2. **连接同步凭证（FC-04）**：rc.5 不保证 Binding 替换伴随新 Connection Generation（binding 是本地引用计数 Session 实例，per-Session projection store 跨 binding 存活）。同步凭证 = Connection Generation + `sessions.binding()` 对象身份 + per-Session synchronization epoch；binding 替换/消失/重现、projection read 离开 ready、liveness 失效、generation 变化与迟到结果都会撤销凭证，liveness 恢复只重新同步、不直接恢复写资格。E1 27 项（19 既有 + 8 新增）。
 3. **统计围栏与覆盖（FC-03）**：Host 折叠以折叠开始时的 durable scope signature 为身份，提交前复核当前 scope + fold generation + in-flight；作用域迁移立即让已提交 Aggregate 失效（发布 null），旧折叠/迟到/dispose 结果丢弃。Wire v2 追加 `FusionStatsAggregate.statsComplete`（旧记录归一化 false）。Client 逐指标/逐 Session 计算覆盖，Lead 统计缺失时整体绝不 complete，Cache Ratio/Decode Rate 按匹配覆盖计算。
 4. **模型配置（FC-01/02）**：显式配置但不可用的 Lead 默认原样冻结、不再替换，请求在 provider I/O 前显式失败（零替代请求/零替代 Session），纠正后同一 Session 继续；`/fusion route-reset` 与 `/fusion route` 同一 live-Agent 生效合同（Lead + 当前驻留 Sidekick 的下一次合法请求生效，不中断在途执行）。E2 各 4 项。
 5. **归档与卸载（FC-05）**：rc.5 归档先写、stop 后请求、provider 失败不回滚，故 durable Pause 未持久化时只能运行时保守撤回（撤回 Lead/Activation/Subagent、settle held approvals、清理 staged/nudge、抑制自动 report），不写 Stop latch、不写 durable pause、不伪造 settled。插件 fiber unload 时新增 `fusion-mode.held-approvals` effect（最后注册→最先 dispose）显式 settle 全部 held approvals 为 cancelled，durable 保持 pending 由下次 recovery 处理。E2 2 项；E3 `m7-uninstall` 159/159 + 1 N/A（待决审批 phase 62 项，新增 10 项）、新 `m7-closeout-lifecycle` 54/54。
 6. **E2E 资源治理（FC-07）**：所有真实浏览器 E2E 的 Chrome 由父 Runner 的 Managed Browser 持有、Driver 只 attach；共享 `scripts/e2e/browser.mjs`；唯一 Run ID/Profile、动态 DevTools 端口、归属证明、`Browser.close`→SIGTERM→SIGKILL 有界降级、幂等 dispose、Lease 定点回收。旧正常退出基线残留 10 进程 / 187,572 KB / 端口开放 / Profile 残留 → 新实现 0；15 项进程级测试；3 轮真实 Chrome 测量零残留；9 个 Runner 入口真实运行过。**只属测试基础设施，不改产品合同**；细节见 [M7 E2E 浏览器资源管理](../../docs/reference/m7-e2e-browser-resource-management.md)。
-7. **边界**：FC-06 的全量 packed E3 与 `verify:all` 在最终候选上执行，结果以 [M7 验证报告](../../docs/reference/m7-verification-report.md) 为准；非嵌套 macOS 原生 Sandbox 已于 2026-12-01 在同一最终候选上补齐（Sandbox 46/46、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0、Artifact 重建 byte-identical），G7-12 = PASS、G7 = PASS，G7 Maintainer Acceptance = PENDING FINAL REVIEW；M1/M3 既有 stale console 断言已在提交前修正并真实回归通过（m1-web 33/33、m3-web 52/52）；E4/M8/M9 仍未授权。
+7. **边界**：FC-06 的全量 packed E3 与 `verify:all` 在最终候选上执行，结果以 [M7 验证报告](../../docs/reference/m7-verification-report.md) 为准；非嵌套 macOS 原生 Sandbox 已于 2026-12-01 在同一最终候选上补齐（Sandbox 46/46、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0、Artifact 重建 byte-identical），G7-12 = PASS、G7 = PASS；M1/M3 既有 stale console 断言已在提交前修正并真实回归通过（m1-web 33/33、m3-web 52/52）；E4/M8/M9 仍未授权。

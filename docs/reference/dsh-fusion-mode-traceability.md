@@ -37,6 +37,8 @@
 > **M7-G 外部验证进度说明（2026-11-30）**：非嵌套 macOS 15.8 arm64 环境补齐 M7 Implementation 当轮唯一的环境阻塞。正式 Tarball 重构建与候选字节一致（SHA-256 `102ac206…`，364,594 B / 104 members）；`pnpm e2e:m6:sandbox` 46/46 取得 `workspace-write` 真实 OS 强制与一次 allow-once 精确授权，deny/Stop/旧审批副作用 40/40/41，卸载（`dsh plugin remove`）期间活动 Sidekick 生命周期 52/52（DSH 无独立 disable 操作）。**G7-01～12 = PASS，G7 = PASS；M7 Milestone = READY FOR FINAL MAINTAINER REVIEW**。证据见 [M7 验证报告 §9](./m7-verification-report.md) 与 [M7 证据索引 §5](./m7-evidence-index.md)。
 
 
+> **2026-12-03 最终签收**。G1～G7 与 M7 安全合同按记录限制获得维护者签收。签收基线和后续边界见[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)。
+
 ## 1. 需求追踪矩阵（REQ → 决策 / 开放问题 / 里程碑 / 验收）
 
 | 需求编号 | 需求名称 | 状态 | 关联决策 | 关联开放问题 | 负责里程碑 | 验收标准 |

@@ -524,6 +524,8 @@ Astra 的 3 个隔离 spec / 9 个用例在当前候选上 9/9 复现（复现�
 
 ## CMRR-CC-TC 最终复审子项
 
+2026-12-03 维护者确认 CMRR、CMRR-CC、CMRR-CC-TC 全部关闭，原 21 项已关闭及四项 M8 延期事项保留。[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)
+
 这三个子项沿用原 Finding 和延期事项的计数。复现、候选门禁与专项证据见[验证报告 §10](./cmrr-verification-report.md#10-cmrr-cc-tc-定点合同与最终候选)。
 
 | 子项 | 原 Finding | 判定 | 依据 |

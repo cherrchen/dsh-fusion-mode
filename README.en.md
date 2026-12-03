@@ -17,7 +17,7 @@ Core design principles:
 - **Deterministic runtime fallback.** No third monitoring/summarizing model and no forced pipeline. The runtime only owns role binding, state consistency, permission isolation, reliable handoff, and failure fallback.
 - **Native capability first.** Reuse DSH agents, tools, permissions, Compaction, and persistence; never modify any upstream package.
 
-> **Current status: M1–M6 are complete (`v0.0.0`, unreleased).** M6 delivered user control, independent approvals, Stop/Pause/steering, conservative recovery, and the event-driven runtime fallback; M6-R delivered the low-memory JS-bundling plus modular-declaration build; M6-S produced non-nested macOS native `workspace-write` enforcement evidence; M6-Final narrowed the formal DSH support baseline to exact `0.2.2-rc.5` and passed final acceptance. G6 = PASS WITH LIMITATIONS: formal approval/recovery UI belongs to M7, Windows/Linux/SSH/WSL sandbox coverage to M8, and real-model calibration to M9. See the [roadmap](./docs/roadmap/README.en.md) and the [M6 verification report](./docs/reference/m6-verification-report.md).
+> **M1–M7 received final maintainer acceptance on 2026-12-03.** M7 delivers the dual-role workbench, informed approvals, Recovery, and reconnect handling. The project remains unreleased at `v0.0.0`. [Roadmap and acceptance status](./docs/roadmap/README.en.md)
 
 ## Current Boundaries
 
@@ -159,9 +159,9 @@ Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 
 ## Known Limitations
 
-- **Collaboration productization is not complete**: M6 completed user control, independent approvals, and runtime fallback; formal approval/recovery panels, role views, reconnect UX, and release packaging remain in M7–M8.
+- **Release-level validation** — M8 covers integration regression, cross-platform sandbox coverage, and release acceptance. [Roadmap](./docs/roadmap/README.en.md#m8--integration-regression-and-security-release-acceptance)
 - **E4 (real provider) is unauthorized and unrun**: every M4 and M5 model request is answered by the scripted provider, which proves the retrieval, reference, assembly, compaction, and plan/batch/acceptance mechanisms only; model-autonomous selection of communications, evidence, and plans, model judgment of acceptance, cache benefit, and real cost are unverified. E4 stays blocked until provider, model, budget, and data-boundary authorization is granted.
-- **Limited verification platform**: only macOS arm64 has been verified; Windows/Linux/SSH/WSL, remote/multi-root workspaces, and real models are unverified. M6-S verified the non-nested macOS `workspace-write` enforcement path; cross-session approval UI and the lack of new Remote endpoints for an out-of-tree client remain M7 boundaries.
+- **Limited verification platform** — Native sandbox enforcement has been verified on non-nested macOS arm64. Windows, Linux, SSH, WSL, remote and multi-root workspaces, and real models remain outside the validated scope.
 - **Cross-process recovery evidence level**: `pnpm e2e:m2` verifies recovery and uncertainty freezing of the production persistence core across two real OS processes, but it does not restore the native Agent lifecycle (M2 deliberately never wakes a model during recovery).
 - **Headless Host evidence level**: the shipped `dsh headless` app rejects preset-composed sessions (upstream `assertAdoptable`), so a `fusion` preset cannot run through it directly; M3–M5 therefore produced their UI-less evidence with the real Web-profile Host composition driven through the public `ctx.sessionController`, without upstream changes and without substituting the Native Testkit for a real Host.
 - **Retired RC evidence boundary**: `0.2.2-rc.1` has only historical packed install/load/disable/uninstall and partial engineering records; rc.1–rc.4 are no longer supported releases.

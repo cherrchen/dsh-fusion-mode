@@ -1,10 +1,10 @@
 # CMRR — 非嵌套外部专项复验 Prompt
 
 > 候选版本说明：本 Prompt 用于 2026-12-01 的**首次**外部专项复验（候选 `c190ae7c…`）。该轮发现的
-> EXTV-01 / EXTV-02 已在后续候选修复；**当前**候选身份、Tarball 与结论见
+> EXTV-01 / EXTV-02 已在后续候选修复；该轮后续候选身份、Tarball 与结论见
 > [CMRR 外部专项复验报告](./cmrr-external-validation-report.md) §2.2 与 §8。
 
-> 本文件是可直接复制给外部 Agent 的完整复验 Prompt。所有占位符已替换为真实值。
+> 本文件归档了各轮外部复验指令。所需外部复验已完成，当前结论见[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)。
 
 ---
 

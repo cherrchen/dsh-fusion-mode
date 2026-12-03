@@ -17,7 +17,7 @@
 - **确定性 Runtime 兜底**：不引入第三个监控/摘要模型，也不强加固定流水线；Runtime 只负责角色绑定、状态一致性、权限隔离、可靠交接与异常兜底。
 - **原生能力优先**：复用 DSH 的 Agent、工具、权限、Compaction 与持久化能力，不修改上游任何包。
 
-> **当前状态：M1～M6 已完成（`v0.0.0`，未发布）。** M6 交付用户控制、独立审批、Stop/Pause/Steering、保守恢复与事件驱动 Runtime 兜底；M6-R 交付低内存 JS Bundling + 模块化声明构建；M6-S 取得非嵌套 macOS 原生 `workspace-write` 安全证据；M6-Final 将正式 DSH 支持基线收敛为精确 `0.2.2-rc.5` 并通过最终验收。G6 = PASS WITH LIMITATIONS；正式审批/恢复 UI 属 M7，Windows/Linux/SSH/WSL Sandbox 覆盖属 M8，真实模型校准属 M9。详见[路线图](./docs/roadmap/README.md)与[M6 验证报告](./docs/reference/m6-verification-report.md)。
+> **维护者已于 2026-12-03 正式签收 M1～M7。** M7 交付双角色工作台、知情审批、Recovery 和重连处理。版本维持未发布的 `v0.0.0`。[路线图与签收状态](./docs/roadmap/README.md)
 
 ## 当前边界
 
@@ -159,9 +159,9 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 ## 已知限制
 
-- **协作产品化尚未完成**：M6 已完成用户控制、独立审批与 Runtime 兜底；正式审批/恢复面板、角色视图、 reconnect UX 与发布打包仍属 M7～M8。
+- **发布级验证** — M8 涵盖集成回归、跨平台 Sandbox 覆盖和发布验收。[路线图](./docs/roadmap/README.md#m8--集成回归与安全发布验收)
 - **E4 真实 Provider 未授权未运行**：M4 与 M5 的模型请求全部由脚本化 Provider 响应，只证明检索、引用、装配、压缩与 Plan/Batch/验收机制；模型自主选择通信/证据/计划并判断验收的能力、缓存收益与真实成本尚未验证，在获得 Provider、模型、预算与数据边界授权前保持阻塞。
-- **验证平台有限**：当前只在 macOS arm64 上完成验证；Windows/Linux/SSH/WSL、远端/多根工作区与真实模型尚未验证。macOS 非嵌套 `workspace-write` 强制路径已由 M6-S 验证；跨会话审批 UI 与 out-of-tree 客户端无新增 Remote endpoint 仍是 M7 边界。
+- **验证平台有限** — 原生 Sandbox 强制执行已在非嵌套 macOS arm64 验证。Windows、Linux、SSH、WSL、远端与多根工作区及真实模型仍待验证。
 - **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
 - **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`），`fusion` preset 无法用它直接运行；M3～M5 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
 - **退役 RC 证据边界**：`0.2.2-rc.1` 仅有历史打包产物安装/加载/禁用/卸载与部分工程记录，rc.1～rc.4 均不再是支持版本。

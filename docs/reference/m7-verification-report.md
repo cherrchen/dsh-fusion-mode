@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-VERIFY |
-| 状态 | **M7 Implementation = COMPLETED；M7-G = COMPLETED（2026-11-30 外部验证）；G7 Implementation Verdict = PASS（G7-01～12）；2026-12-01 维护者增量审查 = REQUEST CHANGES，M7-IRF（IRF-01～08）已修复并取得新鲜证据（§14）；M7 Final Closeout（FC-01～07）已完成并取得 2026-12-01 非嵌套 macOS 外部验证（§15.9）；G7 = PASS；G7 Maintainer Acceptance = PENDING FINAL REVIEW（等待维护者最终复判）** |
+| 状态 | **M7 Implementation = COMPLETED；G7 Implementation Verdict = PASS；M7 Maintainer Acceptance = ACCEPTED（2026-12-03）**。[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收) |
 | 基线 | M7-B～G 基线 `47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF 审查基线 `82e499659b069a7965796a40089ec2025564255a`（`main`）；两轮均在同一工作树推进，未 reset/stash |
 | 授权 | 维护者已授权 M7 第二轮：Implementation Preflight（PRE-01～03）+ M7-B～G；随后授权 M7-IRF 增量修复（不进入 M8/M9） |
 | 依据 | [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md)、[G7 验收细化](../requirements/dsh-fusion-mode-acceptance.md) |
@@ -14,6 +14,8 @@
 | 计划 | [2026-11-30-m7-implementation.md](../plans/completed/2026-11-30-m7-implementation.md)、[2026-12-01-m7-irf.md](../plans/completed/2026-12-01-m7-irf.md) |
 
 ## 1. 结论摘要
+
+以下章节按时间记录各实施轮的候选、判定与实测证据。
 
 M7 第二轮把 Foundation 验证原型转为正式产品面。**Implementation Preflight 三项全部关闭**，M7-B～F 交付正式双角色工作台、运行控制、知情审批、持久 Recovery、七类 Handoff 卡片、只读 Global Plan、两层模型菜单与部署默认/Session 覆盖、整体与分角色统计、连接与 liveness 门禁，以及移除临时原型后的正式装配。全部 `pnpm verify:all` 门禁通过；正式 `pnpm pack` Tarball 装入仓库外隔离 `DSH_HOME`，真实 Web Host + Chromium 驱动 9 个场景 **380 项检查全部通过**。
 

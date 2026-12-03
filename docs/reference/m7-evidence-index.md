@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | M7-EVIDENCE |
-| 状态 | M7 Implementation（M7-B～G）、M7-IRF（2026-12-01）与 M7 Final Closeout（FC-01～07，2026-12-01）的可复现命令与原始证据目录；G7 判定见 [M7 验证报告](./m7-verification-report.md)（§14 IRF、§15 Final Closeout） |
+| 状态 | 本索引记录 M7-B～G、M7-IRF 和 M7 Final Closeout 的可复现命令与原始材料。实施轮次见 [M7 验证报告](./m7-verification-report.md)，签收候选见 [CMRR 定点证据索引](./cmrr-evidence-index.md#cmrr-cc-tc-定点证据)与[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)。 |
 | 基线 | M7-B～G：`47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF：`82e499659b069a7965796a40089ec2025564255a`；M7 Final Closeout：`3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`（`main`，未提交工作树）；同一工作树推进，未 reset/stash |
 | 环境 | macOS 15.8 arm64；Node v24.18.0；pnpm 11.25.0；DSH 精确 `0.2.2-rc.5`；真实 headless Chrome；M7 Final Closeout 实施轮为外层 DSH 文件沙箱 workspace-write（嵌套，`sandbox-exec` exit 71），2026-12-01 已在非嵌套 macOS 同一最终候选上完成外部验证（`sandbox-exec` 真实强制，见 §0.7）；2026-11-30 外部验证与 2026-12-01 IRF 最终候选补证为非嵌套环境（`sandbox-exec` exit 0，见 §0.3/§5） |
 

@@ -99,4 +99,6 @@ tracked 树中，但路径与内容可在工作区核实。产品合同与判定
 
 后续候选 `a55eff9d…` 的非嵌套报告与 Runner 汇总位于 `evidence/cmrr-cc-tc/resume-followup/{external-validation-report.md,runner-summary.json}`。同目录的 `tc-*` 和 `native-sandbox/` 保存各项原始证据。审批更正的增量补丁、离线重放、驱动指纹和单场景交接包位于 `approval-oracle-followup/`。[后续验收状态](./cmrr-verification-report.md#102-后续候选外部复验与审批断言修正)
 
-最后的 TC-E3-02 正式复验见 `evidence/cmrr-cc-tc/resume-followup/approval-oracle-report.md`、`approval-oracle-summary.json` 和 `tc-incomplete-approval/`。原 24/25 在 `tc-incomplete-approval.original-24of25/`，浏览器门和最终实测指纹在 `environment/approval-oracle/`。独立对账四个 Runner、包身份、原生审批与清理的摘要在 `final-acceptance-verified.json`。归档后的工作树清单在 `final-candidate-identity.json`。[最终验收状态](./cmrr-verification-report.md#103-最终外部闭合与签收状态)
+最后的 TC-E3-02 正式复验见 `evidence/cmrr-cc-tc/resume-followup/approval-oracle-report.md`、`approval-oracle-summary.json` 和 `tc-incomplete-approval/`。原 24/25 在 `tc-incomplete-approval.original-24of25/`，浏览器门和最终实测指纹在 `environment/approval-oracle/`。独立对账四个 Runner、包身份、原生审批与清理的摘要在 `final-acceptance-verified.json`。归档后的工作树清单在 `final-candidate-identity.json`。[最终外部验证](./cmrr-verification-report.md#103-最终外部闭合与签收状态)
+
+签收提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f` 的远端 CI 为 **SUCCESS**。此前的 `46912458595` 属于基线 `eec0d5e…`。[GitHub Actions #47045113620](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/47045113620) · [维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)

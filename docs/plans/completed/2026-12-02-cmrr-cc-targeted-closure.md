@@ -16,4 +16,4 @@ CC-R01/02 的实施与回归已完成，并由独立 SQLite 与原生证据核�
 
 同日后续候选通过完整非嵌套门禁、实际 Resume/Interrupt、Mixed Plan 和原生 Sandbox。审批场景唯一失败为字段截断断言误用摘要超限文案。修正限于 Runner，随后在同一正式包上完成审批专项复验。[复验状态](../../reference/cmrr-verification-report.md#102-后续候选外部复验与审批断言修正)
 
-**完成并归档于 2026-12-03。** TC-E3-02 修正驱动在同一生产包 `a55eff9d…` 上通过 25/25，退出 0，四个正式 Runner 均验证清理。三项合同验证闭合，提交就绪，待维护者最终签收。[最终验收状态](../../reference/cmrr-verification-report.md#103-最终外部闭合与签收状态)
+**完成并归档于 2026-12-03。** 三项合同已验证闭合，维护者同日正式签收。实施证据与签收基线见[维护者最终签收](../../reference/cmrr-verification-report.md#104-维护者最终签收)。
