@@ -2,7 +2,7 @@
 
 本文件定义 M8-B（Native UI Conformance）的验收要求。原 **UI-01～31** 保留为冻结的业务合同基线（见 [M7 UI/UX 设计规范](./m7-client-ui-design.md)）；本文件新增的 **UI-C01～07** 是 M8 的原生化实施要求，两者同时有效。
 
-> 状态口径（2026-12-03）：本文件是 M8-B 的验收要求，不是已实现能力。M8-A 已交付能力矩阵、视觉基线与技术设计；其后的 Foundation Closure（FC-01～09）已执行并完成集成验证，判定 **EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）**。SP-01 的隔离 PoC 已完成（Fusion Integration PoC = **VERIFIED（隔离 PoC）**），但 Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**，Final Menu Architecture = **PENDING MAINTAINER APPROVAL**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**。见[Foundation Closure 报告](../reference/m8-a-foundation-closure-report.md)与[计划](../plans/active/2026-12-03-m8-a-foundation-closure.md)。
+> 状态口径（2026-12-03 最终验证）：本文件是 M8-B 的验收要求，不是已实现能力。M8-A 已交付能力矩阵、视觉基线与技术设计；Foundation Closure（FC-01～09 + FC-Final）最终独立验证 = **PASS WITH LIMITATIONS**（Implementation Review ACCEPTED；Maintainer Acceptance PENDING FINAL DECISIONS）。SP-01 的隔离 PoC 已完成（Fusion Integration PoC = **VERIFIED（隔离 PoC）**），但 Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**，Final Menu Architecture = **PENDING MAINTAINER APPROVAL**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**；B2 前置必须处理 **M8A-V10-F1**。见[Foundation Closure 报告](../reference/m8-a-foundation-closure-report.md)、[最终独立验证报告](../reference/m8-a-final-independent-validation-report.md)与[计划](../plans/active/2026-12-03-m8-a-foundation-closure.md)。
 
 ## 1. 复用优先级（强制）
 

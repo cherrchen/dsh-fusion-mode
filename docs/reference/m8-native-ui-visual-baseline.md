@@ -27,6 +27,8 @@
 
 每次运行使用全新的 `$DSH_HOME`、独立的 Chrome Profile，运行结束由父 Runner 持有并回收。全部运行的清理结论为 **`VERIFIED_CLEAN`**（进程、端口、Profile、Lease 全部释放），无残留 Chrome。
 
+> **FC-Final 补采（2026-12-03）**：最终独立验证已补采原生 Agent Team / Team Board（NUI-08 剩余部分）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery 与 Sidekick 历史；原始截图与 manifest 保留在独立验证归档（见[最终验证证据索引](./m8-a-final-independent-validation-evidence-index.md) §6），视觉参考接受 = **PENDING MAINTAINER REVIEW**。本文件 §2 中相应的 PARTIAL / NOT CAPTURED 是历史状态，不再代表当前缺口。原生无插件 Plugins 页面在空 Session 中未离开 composer 的尝试与 Pause→Resume `M8A-V10-F1` 限制见[最终验证报告](./m8-a-final-independent-validation-report.md) §8。
+
 ## 2. 场景覆盖
 
 ### 2.1 原生参考场景（NUI-01～10）

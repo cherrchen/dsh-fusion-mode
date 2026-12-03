@@ -229,7 +229,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 未覆盖分类 | **ESTABLISHED（M8-A 初始）**（见 §4 与 M8-E 计划） |
 | 合并方案与 Oracle | **PROVEN（M8-A 初始合同）**（8 项） |
 | 多层采集 | **PARTIAL**——单层已证明，E2P/Chromium 待接入（Foundation Closure FC-03 正在做代表性实验，未验证） |
-| 防退化机制 | **ESTABLISHED（M8-A 初始）**（`pnpm coverage:check` 曾在初始基线上返回 PASS）；Foundation Closure FC-02 正把它升级为对象级比较（进行中，未验证） |
+| 防退化机制 | **ESTABLISHED（M8-A 初始）**；Foundation Closure FC-02 已升级为对象级比较，最终正式验证见 §11 |
 | 覆盖率目标 | 100%（M8-E 闭合） |
 
 **A-07 判定：PASS WITH RECORDED GAPS。** 低覆盖率本身不是失败原因；本轮不存在「无法获得可信完整基线」的情况。记录在案的缺口是：**多层采集（E2P 子进程、Chromium `Profiler.*`）未接入**，**Mutation Testing 未运行**，**Diff/Changed-code 覆盖率尚未建立**（后者由 AR-04 要求作为 M8-B 前置）。
@@ -238,74 +238,80 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 
 本节只补注身份与当前状态，不改写 §1～§9 的历史测量数字。
 
-- **基线性质**：`scripts/coverage/baseline.json` 是 M8-A 初始测量（`note` 与 `measurementContext` 已声明包含 2 项环境阻塞），**不是维护者已接受的正式基线**。Foundation Closure FC-02 正把它改为 candidate / accepted 两阶段生命周期；Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**。
-- **Run Identity**：M8-A 覆盖率运行没有 runId / run manifest / report digest；`coverage/report-identity.json` 只在 Collection 阶段按当时工作树写出（这正是 M8A-R01 的问题）。FC-01 的 `run-manifest.json` 已进入实现（进行中，未验证），完成后身份由真实采集运行产生，事后 Collection 不得重新赋予。
+- **基线性质**：`scripts/coverage/baseline.json` 是 M8-A 初始测量（`note` 与 `measurementContext` 已声明包含 2 项环境阻塞），**不是维护者已接受的正式基线**。Foundation Closure FC-02 已完成 candidate / accepted 两阶段生命周期；正式候选见 §11，Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**。
+- **Run Identity**：M8-A 覆盖率运行没有 runId / run manifest / report digest；`coverage/report-identity.json` 只在 Collection 阶段按当时工作树写出（这正是 M8A-R01 的问题）。FC-01 的 `run-manifest.json` 已完成，最终正式运行见 §11；身份由真实采集运行产生，事后 Collection 不得重新赋予。
 - **源码身份漂移**：本文 §1 的 `8ccb8ede…` 与当前 `coverage/report-identity.json` / `baseline.json` 的 `5f012b84…`（134 文件）不是同一源码状态；前者无保留工件可复算，状态 **UNCONFIRMED（历史值）**。完整对账与十项身份维度见[证据索引 §8](./m8-evidence-index.md)。
 - **测试计数**：79 文件 / 637 passed 属于覆盖率运行；保存的普通运行日志为 78 文件 / 601 passed（差 `tests/engineering/coverage-tooling.spec.ts` 的 1 文件 / 36 用例）。对账见证据索引 §8。
 - **成本数字**：§7 覆盖率列的 30.39 s / 600.7 MB 无法绑定到保存的运行——`vitest-coverage.time.txt` 记录 30.81 s / 727,318,528 B，且其 mtime 早于 `vitest-coverage.log`；该历史值保留，状态 **UNCONFIRMED**（见证据索引 §8.6）。
-- **不宣称 Closure 结果**：Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计、Changed-code Coverage 与测试质量整改均属 Foundation Closure，**进行中、未验证**；本文件其余章节的 M8-A 状态不得被读作 Closure 通过。
+- **最终验证状态（2026-12-03 FC-Final）**：Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计、Changed-code Coverage 与测试质量整改均已完成最终独立验证；正式 run `caa03602…` 四门全 PASS，正式候选基线已提交（`792d120b…`），Accepted Baseline 仍为 **PENDING MAINTAINER APPROVAL**。详见[最终独立验证报告](./m8-a-final-independent-validation-report.md)。
 
-## 11. Foundation Closure 候选基线（2026-12-03 实跑）
+## 11. Foundation Closure 正式候选基线（2026-12-03 最终独立验证）
 
-本节记录 M8A-R01/R02/R04 整改后的**候选基线**。它由一次真实、已 seal 的 Coverage Run 产生，不是 Collection 阶段补写的身份，也不是维护者已接受的正式基线。
+本节记录 M8A-R01/R02/R04 与 FC-Final 之后的**正式候选基线**。它由独立验证实例中的一次真实、已 seal 的 formal Coverage Run 产生，不是 Collection 阶段补写的身份；它是候选，不是维护者已接受的正式基线。
 
 ### 11.1 身份与运行
 
 | 项 | 值 |
 | --- | --- |
-| Run Manifest | `coverage/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
-| Run ID | `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d` |
+| Run Manifest | 独立验证归档 `coverage/run-caa03602/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
+| Run ID | `caa03602-b465-453f-a352-ac8f347dba6a` |
+| Git | `commit=21d0272fd6a2beeba0c150e9f38083a86e1f9590`、`dirty=false`、`statusDigest=e3b0c442…` |
 | Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| Engineering Source Fingerprint | `cf2c94bfaaf78c0cef26c9595fbcb1b9204fd795d80fe0947d4ce96ca0b1b6c0`（54 文件） |
-| Coverage Source Fingerprint | `0ca7d3db0ef4a3a6bc41a9b323386b4790ab7bb561d3ff46952fad4f8ddb5833`（146 文件 = 92 + 54） |
-| Test Harness Fingerprint | `dd190090ead7601049b8fbd07769c4b1973bbf7b63ad33adc839be86ae67f401` |
+| Engineering Source Fingerprint | `cb1c956ab619f4d4386d5968f07e39ac8edfee1ab700f433e177944ab9c76260`（54 文件） |
+| Coverage Source Fingerprint | `57c7b3752ed42e3c3923505b9b00c22f4dddae2792f4e14572fb0b9ba80ac913`（146 文件 = 92 + 54） |
+| Test Harness Fingerprint | `92b286ca30cb108ed6e2487c034064da8487f488907e6e8510d483538150fc7c` |
 | Scope Manifest Fingerprint | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
 | Coverage Configuration Fingerprint | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
 | Transformation Contract | provider `v8` / `@vitest/coverage-v8` 4.1.12 / `vite-ts-instrument` / sourceMaps + includeUnloadedFiles / `vite-ts-instrument/source-map` |
-| 环境 | macOS Darwin arm64、Node v24.18.0、vitest 4.1.12 |
+| 环境 | macOS Darwin arm64、Node v24.18.0、vitest 4.1.12、Chrome 158.0.8127.91、非嵌套宿主（维护者 Environment Waiver） |
 | 命令 | `node scripts/coverage/run.mjs`（内部执行 `vitest run --coverage --coverage.clean=false --reporter=default --reporter=json`） |
-| 报告摘要 | `coverage-final.json`、`coverage-summary.json`、`lcov.info`、`vitest-results.json` 的 SHA-256 均记录在 manifest 中，消费前逐字节校验 |
+| 报告摘要 | `coverage-final.json` `63ae78e1…`、`coverage-summary.json` `f1a4d07d…`、`lcov.info` `9496c61a…`、`vitest-results.json` `2705d6ab…`；完整摘要见[最终验证证据索引 §2](./m8-a-final-independent-validation-evidence-index.md#2-正式-run-身份) |
 
-> R01-F1 收尾修复了 `scripts/coverage/diff-coverage.mjs` 的 DIAGNOSTIC 渲染并新增 CLI 回归测试，因此**修复后的候选树**的 Engineering / Coverage Source 与 Test Harness 指纹已经变化（见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)）。上表仍是 run `3c5ff8ea…` 产生时的原始身份；正式候选基线必须由外部非嵌套正式运行重新生成，本诊断基线不得被当作修复后候选的身份证明。
+> 历史诊断 run `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d`（旧 Engineering/Coverage/Harness 指纹 `cf2c94bf…` / `0ca7d3db…` / `dd190090…`；Test Execution Gate FAIL；候选 `diagnosticOnly=true`）保留为 Git 历史证据（`39ffe03…` 及此前），不再是当前正式候选身份。
 
-### 11.2 两个门禁分别报告
+### 11.2 四道正式资格门
 
-| 门禁 | 结果 |
+| 门 | 结果 |
 | --- | --- |
-| Coverage Evidence Identity | **SEALED**（身份与报告摘要可验证；采集前/后身份一致） |
-| Test Execution Gate | **FAIL**——83 文件 / 774 用例：771 passed、2 failed、1 skipped；两个失败是既有环境阻塞项 `S32`（进程创建时间不可读）与 `T14`（reaper 无法证明创建时间），均为 `/bin/ps: Operation not permitted`，非产品回归 |
+| Test Execution Gate | **PASS**——83 文件 / 775 用例：774 passed、0 failed、1 skipped、`success=true` |
+| Test Suite Completeness | **PASS**——`plan.kind=full-suite`、`forwardedArgs=[]`、真实 `vitest-results.json` 摘要/解析/计数一致 |
+| Coverage Evidence Integrity | **PASS**——sealed manifest、四份 REQUIRED 报告摘要校验通过、`usable=true` |
+| Formal Baseline Eligibility | **PASS**——`formal=true`；`--verify --require-formal` 返回 `usable: true formal: true` |
 
-> Coverage 门禁的 PASS 从不表示测试通过；本环境因外层 Sandbox 无法完成完整测试门禁，因此候选基线被标记为 **diagnostic-only**，且 `baseline.mjs accept` 明确拒绝接受它。
+Coverage Gate 与 Test Execution Gate 分开报告；`coverage:check` 的 PASS-CANDIDATE 不表示测试通过。
 
-### 11.3 候选基线真实计数
+### 11.3 正式候选基线真实计数
 
 | Scope | Statements | Branches | Functions | Lines |
 | --- | ---: | ---: | ---: | ---: |
 | Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
-| Engineering（54 文件） | 4,176 / 8,743（47.76%） | 3,190 / 6,755（47.22%） | 559 / 1,144（48.86%） | 3,733 / 7,479（49.91%） |
+| Engineering（54 文件） | 4,173 / 8,744（47.72%） | 3,196 / 6,761（47.27%） | 558 / 1,144（48.78%） | 3,733 / 7,480（49.91%） |
 
-机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,307,672 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
+机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly **false**、runId `caa03602…`、1,307,754 B、SHA-256 `792d120b4eb5ce8cdc3d87652d7b968ebe8e3c469c5e206cf042b84b8f6ecb37`）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
 
-### 11.4 与历史初始测量的迁移说明
+`pnpm coverage:check` = **PASS-CANDIDATE（exit 0）**：严格配对、0 object regressions / deletions / anomalies。该结论只表示新报告与新候选基线一致，**不表示相对历史诊断基线零退化**。
 
-- `scripts/coverage/baseline.json` 原样保留为 **M8-A 初始测量**（d0ccc47 时代，逐文件计数、无对象身份）；它**不是**接受基线。迁移不是"覆盖旧数据"，而是新增候选基线并保留历史。
-- Product 域四项计数与历史初始测量**完全一致**（6,993/9,170 等）：本轮没有修改 `packages/*/src`，Artifact 也逐字节一致（见 §11.6）。
-- Engineering 域从 42 文件 / 1,656:5,221 statements 变为 54 文件 / 4,176:8,743 statements。变化来源是新增的 Coverage 工具代码（run manifest、对象模型、baseline、diff coverage、layers 等）与其真实测试执行；不是排除项减少，也不是分母造假。新增 code 的覆盖率为 47.76%，其未覆盖分支作为 M8-E E-01 的显式缺口（见 §11.5）。
-- 历史 `baseline.json` 与候选基线的对象模型不可直接逐对象 diff（v1 只有计数）。可审查的迁移对比就是本节 §11.3/§11.4 的聚合对比；正式更新必须由 `baseline.mjs accept --reference <approval> --approved-by <name>` 完成并记录 previous run。
+### 11.4 与历史测量的迁移说明
 
-### 11.5 Changed-code Coverage 自检（FC-05 对本轮 diff）
+- `scripts/coverage/baseline.json` 原样保留为 **M8-A 初始测量**（d0ccc47 时代，逐文件计数、无对象身份）；它不是接受基线，Git blob `f3d44ca3…`。
+- 历史诊断候选（run `3c5ff8ea…`）为 `diagnosticOnly=true`、1,307,672 B、SHA-256 `e1e1b52e…`、Git blob `752c6dcd…`；其 Engineering 计数为 4,176 / 8,743（statements）。该文件已由正式候选取代，历史身份保留在 Git 与本文档。
+- Product 域四项计数与历史初始测量**完全一致**：生产源码未改，Artifact 也逐字节一致（见 §11.6）。
+- Engineering 从历史诊断的 4,176 / 8,743 变为 4,173 / 8,744：本候选修复 `scripts/coverage/diff-coverage.mjs` 的 DIAGNOSTIC 渲染并新增 CLI 回归测试，test harness 与运行分支随之变化。差异不作为统计范围缩减。
+- 新旧基线逐对象 diff 为 **132 lost / 134 gained**：`diff-coverage.mjs` 89/89（源码变化）、`run-manifest.mjs` 1 lost（执行差异）、`e2e/browser.mjs` 42 lost / 45 gained（执行差异）；Product 无变化。完整核查见[最终验证报告 §5–§6](./m8-a-final-independent-validation-report.md#5-正式候选基线与历史对比)。
 
-对本轮 Foundation Closure 工作树相对 `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动，`node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic` 得到：
+### 11.5 Changed-code Coverage 自检
+
+对候选相对 `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动，正式 run 的默认判定为：
 
 | 对象 | 覆盖 |
 | --- | ---: |
-| Statements | 2,636 / 3,725（70.77%） |
-| Branches | 1,784 / 2,955（60.37%） |
+| Statements | 2,636 / 3,726（70.75%） |
+| Branches | 1,783 / 2,961（60.22%） |
 | Functions | 327 / 402（81.34%） |
-| Lines | 2,335 / 3,127（74.67%） |
+| Lines | 2,335 / 3,128（74.65%） |
 
-判定 **DIAGNOSTIC（exit 3）**，因为测试执行门禁为 FAIL；默认（不带 `--allow-diagnostic`）调用返回 **INVALID（exit 2）**，不把诊断证据冒充通过。逐文件未覆盖对象最多的文件：`merge.mjs` 479、`diff-coverage.mjs` 380、`baseline.mjs` 334、`check.mjs` 302、`collect.mjs` 233、`run.mjs` 223。这些是**本轮新增工具自身的新增分支缺口**（不是环境阻塞），必须在 M8-E E-01 逐项闭合；本轮不宣称 Changed-code Coverage 已满足新增代码 100% 的要求。维护者 2026-12-03 授权将这些缺口登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（保留实际计数与逐对象清单，仅限本次 Foundation Closure，不等于 Gate PASS）。
+判定 **UNCOVERED（exit 1）**，不是 PASS；逐对象缺口按一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md) 记录，闭合义务归 M8-E E-01。新快照 `scripts/coverage/bootstrap-exception-gaps.json`（62,020 B，SHA-256 `ec008496…`）来源为正式 run `caa03602…`；旧诊断快照（run `3c5ff8ea…`、DIAGNOSTIC、61,792 B、SHA-256 `e71d3f31…`、blob `0538cd27…`）保留在 Git 历史。
 
 ### 11.6 正式 Artifact 不变量
 
@@ -315,18 +321,12 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 
 | 项 | 状态 |
 | --- | --- |
-| Coverage Infrastructure | **IMPLEMENTED & VERIFIED（对象级基线、run identity、merge/多层、scope audit、diff coverage）**，测试执行门禁受环境阻塞 |
-| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，2026-12-03，runId 3c5ff8ea…）** |
+| Coverage Infrastructure | **IMPLEMENTED & VERIFIED**（对象级基线、run identity、merge/多层、scope audit、diff coverage） |
+| Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED**（runId `caa03602…`，`diagnosticOnly=false`） |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| Changed-code Gate | **UNCOVERED**（一次性 M8-A Bootstrap Exception；不延续至 M8-B～G） |
 | 重新生成正式候选的命令 | 在非嵌套宿主执行 `node scripts/coverage/run.mjs` → `node scripts/coverage/collect.mjs --write-baseline` → `node scripts/coverage/baseline.mjs diff` → 维护者 `accept` |
 
-### 11.8 正式基线资格（M8A-R01-F1 补记，2026-12-03）
+### 11.8 正式基线资格合同（M8A-R01-F1）
 
-候选基线的资格不再只看 Test Execution Gate，而是四道独立门：Test Execution Gate、Test Suite Completeness、Coverage Evidence Integrity、Formal Baseline Eligibility。正式资格必须同时满足：
-
-1. 完整测试计划（无测试文件/名称过滤/shard/project/排除/配置替换等转发选择器）；
-2. 真实 `vitest-results.json` 存在、摘要与 sealed manifest 匹配、可解析、计数与 sealed 计数一致且自洽；
-3. 运行身份、REQUIRED 报告摘要与映射合同合法；
-4. provider exit code = 0 且 failed = 0。
-
-局部、过滤、分片或结果文件缺失/损坏的运行仍然是真实 Coverage，可用于诊断、针对性验证与未来合法的分批采集，但**不能成为完整正式基线**；`collect --write-baseline` 与 `baseline accept` 会以 `not-formal-run` 拒绝。完整分批正式合同未实现前，分批运行明确为非正式证据（M8-E 另行设计）。
+正式资格必须同时满足四道独立门：完整测试计划、真实 `vitest-results.json`、sealed 身份与报告摘要、provider exit 0 且 failed 0。局部/过滤/分片/配置替换/报告覆盖运行只作诊断证据；`collect --write-baseline` 与 `baseline accept` 拒绝非 formal 运行。最终独立验证已按此合同取得四门全 PASS；Accepted Baseline 仍是维护者动作。

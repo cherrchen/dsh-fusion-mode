@@ -6,8 +6,8 @@
 
 | 阶段 | 名称 | 正式范围 | 本轮状态 |
 | --- | --- | --- | --- |
-| M8-A | Foundation & Capability Audit | 能力、基线与设计 | **已交付并有记录缺口（COMPLETED WITH RECORDED GAPS）；M8-A Foundation Closure（FC-01～09）= EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）** |
-| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付但本轮为 DIAGNOSTIC 判定；Final Menu Architecture = PENDING MAINTAINER APPROVAL） |
+| M8-A | Foundation & Capability Audit | 能力、基线与设计 | **已交付并有记录缺口（COMPLETED WITH RECORDED GAPS）；Foundation Closure（FC-01～09 + FC-Final）最终独立验证 = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Maintainer Acceptance = PENDING FINAL DECISIONS** |
+| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付；Changed-code Gate = UNCOVERED / M8-A-only 例外；Final Menu Architecture = PENDING MAINTAINER APPROVAL；B2 须前置处理 M8A-V10-F1） |
 | M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
@@ -18,7 +18,7 @@
 
 **阶段不变量**：M8-B～F 的每个阶段都必须保持 M1～M7 已接受的业务、安全与执行权威合同（见 `AGENTS.md` 的 52 条不变量）。
 
-**Foundation Closure 状态（2026-12-03）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）的维护者源码审查开启 Foundation Closure（FC-01～09）。该轮**已执行并完成集成验证**，判定 **EXECUTED WITH LIMITATIONS（未接受）**；M8-A Implementation Review = **PENDING RE-REVIEW**，M8-A Maintainer Acceptance = **PENDING REVIEW**。已交付：可信 Coverage Run Identity（sealed run manifest，runId `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d`；后置 Collection 不得重新赋予身份）、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（四类对象独立判定；本轮对本 diff 的判定为 **DIAGNOSTIC / exit 3**）、SP-01 真实隔离 PoC（75/75，四维度分开判定）、H07 专项调查（NON-DETERMINISTIC，失败路径 ESTABLISHED，根因 NOT ESTABLISHED，H07 保留）、文档与证据身份治理，以及正式 Artifact 重构建（`9535513c…` / 476,306 B / 114 members，与 M8-A 参考逐字节一致）。仍待：Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**（`baseline.candidate.json` 为 diagnostic-only，`baseline.json` 是历史初始测量、非接受基线）；SP-01 Final Menu Architecture = **PENDING MAINTAINER APPROVAL**，配置权威映射 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突待裁决；Changed-code Coverage 自并发症（新增工具代码的未覆盖分支）列入 M8-E E-01。门禁口径：Test Execution Gate = **FAIL**（2 项环境阻塞失败），Coverage Gate = **DIAGNOSTIC-ONLY**，不得读作完整测试通过或 Coverage PASS。M8-B～G = **NOT STARTED / NOT AUTHORIZED**，G8 = **NOT RUN**，Release Readiness = **NOT READY**，Project Version `v0.0.0`。见[Foundation Closure 报告](../reference/m8-a-foundation-closure-report.md)与[计划](../plans/active/2026-12-03-m8-a-foundation-closure.md)。
+**Foundation Closure 状态（2026-12-03 最终独立验证）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）后的 Foundation Closure（FC-01～09 + FC-Final-01～07）已完成最终独立验证：External Validation = **PASS WITH LIMITATIONS**；M8-A Implementation Review = **ACCEPTED**，Maintainer Acceptance = **PENDING FINAL DECISIONS**。正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 四门全 PASS；正式候选基线 `792d120b…` 已提交（`diagnosticOnly=false`）；Coverage Accepted Baseline 仍为 PENDING MAINTAINER APPROVAL。已交付：可信 Coverage Run Identity、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（正式判定 **UNCOVERED / exit 1**，由仅限 M8-A 的一次性 Bootstrap Exception 记录，M8-E E-01）、SP-01、H07、最终 V-10 视觉参考与 **M8A-V10-F1**（OPEN / M8-B2 前置）。
 
 ## B. M8-B — Native UI Conformance
 
@@ -215,5 +215,5 @@ M9（真实模型基准与阈值校准）保持独立 Milestone，需单独授�
 | 7 | 数据保留与清理策略（OQ-010 / NFR-08） | M8-D 数据生命周期 |
 | 8 | M8-E 是否需要引入 Mutation Testing 工具依赖 | 测试质量治理方式 |
 | 9 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 |
-| 10 | Coverage Accepted Baseline 是否接受（`baseline.candidate.json` 为 diagnostic-only）；FC-01～09 集成验证结论 = **EXECUTED WITH LIMITATIONS**（未接受），M8-A Implementation Review = PENDING RE-REVIEW、Maintainer Acceptance = PENDING REVIEW | M8-B 起点与 M8-E 基线 |
+| 10 | Coverage Accepted Baseline 是否接受（`baseline.candidate.json` 为 formal candidate，SHA-256 `792d120b…`）；最终独立验证 = **PASS WITH LIMITATIONS**，Implementation Review = ACCEPTED、Maintainer Acceptance = PENDING FINAL DECISIONS | M8-B 起点与 M8-E 基线 |
 | 11 | Changed-code Coverage 自身缺口（新增工具代码未覆盖分支）如何在 M8-E E-01 预算内闭合 | M8-E E-01 范围与门禁 |

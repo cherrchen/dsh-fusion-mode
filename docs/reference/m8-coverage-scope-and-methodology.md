@@ -400,9 +400,9 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 | 项 | 状态 |
 | --- | --- |
 | Run Identity / 对象级防退化 / 基线生命周期 / Merge / 多层采集 / Scope 审计 / Changed-code Coverage | **IMPLEMENTED & TESTED**（`tests/engineering` 5 个 spec / 170 用例；真实 Node 与 Chromium 实验通过） |
-| 正式 Coverage 门禁 | 本机测试执行门禁受环境阻塞 → `coverage:check` = DIAGNOSTIC-ONLY；非嵌套宿主应得到 PASS-CANDIDATE |
+| 正式 Coverage 门禁 | 最终独立验证：正式 run `caa03602…` 四门全 PASS；`coverage:check` = **PASS-CANDIDATE（exit 0）**；正式候选基线已提交，Accepted Baseline 仍 PENDING |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
-| 本轮新增工具自身 Changed-code 覆盖缺口 | **OPEN — M8-E E-01**（逐文件见覆盖率基线 §11.5）；按维护者 2026-12-03 授权登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，仅适用本次 Foundation Closure，不等于 Gate PASS |
+| Changed-code Gate | **UNCOVERED / exit 1**（statements 2,636 / 3,726；branches 1,783 / 2,961；functions 327 / 402；lines 2,335 / 3,128）；缺口逐文件见覆盖率基线 §11.5，按维护者授权登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，仅适用本次 Foundation Closure，M8-E E-01；不等于 Gate PASS |
 
 ## 15. Formal Run Eligibility 合同（M8A-R01-F1，2026-12-03）
 

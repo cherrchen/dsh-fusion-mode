@@ -1,6 +1,6 @@
 # M8-A Foundation Closure — Finding Ledger
 
-**范围**：维护者对 M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）远端源码审查的 R01～R11。R 编号来自维护者审查意见，仓库内没有第二份 R 文档；本表把每条意见转成可独立核实的事实记录。
+**范围**：维护者对 M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）远端源码审查的 R01～R11，以及最终独立验证新增的 M8A-V10-F1。R 编号来自维护者审查意见，仓库内没有第二份 R 文档；本表把每条意见转成可独立核实的事实记录。
 
 **方法**：先读源码/证据并复现问题，再实施修复；每条 Finding 至少有一个正向 Oracle 与一个反向 Oracle。原审查意见不完全成立时，在本表中修正并给出源码或实验依据。
 
@@ -214,7 +214,29 @@
 | Closure Status | CLOSED — 四道独立门 + 结果文件证据链 + 9 类反向 Oracle + Collection/Baseline/Merge 全入口约束 |
 | Required Maintainer Decision | 无（若要求分批运行计入正式基线，需另行授权 M8-E 设计）。 |
 
-## Closure Update（2026-12-03，FC-09 集成验证后）
+## M8A-V10-F1 — Pause-to-Resume Trusted Click Failure（2026-12-03 最终独立验证）
+
+| 项 | 内容 |
+| --- | --- |
+| Severity | Medium（用户控制可用性与 E2E 驱动可靠性；未确认产品缺陷） |
+| Finding | Fusion 在持有审批后执行 Pause 可以成功；随后点击 Resume 时，Chromium 未向 `data-fusion-action="resume"` 控件投递可信点击。`tc-pause` 场景连续两次复现。 |
+| Reproduction | `M7_SCENARIO=tc-pause node scripts/e2e/m7-web.mjs`；两次均在 `drive-m7.mjs` 的 `clickRunControl(session, 'resume')` 失败，错误为 `Chromium did not deliver a trusted click to the resume control`。 |
+| Observed Facts | Pause 后 `phase=paused`、`resume.disabled=false`；失败点击的 `pointerdown`/`pointerup`/`click` 均 `trusted=true` 但 `target=null`、`inControls=false`，坐标 `(550,538)`；Pause 点击在 `(552,947)` 且 `inControls=true`。 |
+| Root Cause | **NOT ESTABLISHED**。可能是布局/滚动/覆盖层或驱动坐标问题；未定位到具体生产或 harness 缺陷。 |
+| Product Defect | **NOT CONFIRMED**。 |
+| Harness Defect | **NOT CONFIRMED**。 |
+| Evidence | 独立验证归档 `screenshots/fusion-pause/04-before-pause.png`、`05-paused.png`、`failure.png`、`body-on-failure.txt`、`ui.json`（含 `resumeClick` 事件）与两次 `logs/v10-tc-pause*.log`；不提交原始日志。 |
+| Remediation | 本轮不修复生产 UI，不扩大为新的开发任务。纳入 **M8-B2 前置调查与回归验收**；如果后续确认属于既有生产功能缺陷，另立 Regression Finding。 |
+| Residual Risk | 用户在 Pause 后可能无法通过该控件 Resume；在根因确认前不得宣称该交互已验证。 |
+| Closure Status | **OPEN / TRACKED**（M8-B2） |
+
+另保留两项 V-10 限制：原生无插件 Plugins 页面在空 Session 中点击后未离开 composer（两次尝试，视觉参考使用同一 native Plugins 页面承载已安装 Fusion bundle 的配置）；Team Board 截图中子智能体最终响应为 `scripted: no remaining steps`（脚本队列耗尽，不是产品 verdict）。视觉参考最终接受 = PENDING MAINTAINER REVIEW。
+
+### FC-Final-03 历史对象变化核查（记录，不新增 Finding 编号）
+
+历史诊断基线（run `3c5ff8ea…`）到正式候选（run `caa03602…`）的逐对象差异为 **132 lost / 134 gained**：`diff-coverage.mjs` 89/89（源码与映射变化）、`run-manifest.mjs` 1 lost（`environment.ci` 分支，执行上下文差异）、`e2e/browser.mjs` 42 lost / 45 gained（源码不变，进程身份、权限失败诊断、launch 失败、endpoint 释放回退、lease lineage 等失败/清理路径）。Product 域无变化。源码不变文件的 43 个 lost objects 未导致 Run Identity、拒绝路径、资源所有权、安全清理、Lease、Sandbox 或异常恢复的关键合同失去验证；独立单元 Oracle（S01–S33、T01–T15）在最终完整测试中通过。该差异保留为 **M8-E E-01** 覆盖率闭合义务，不新增本轮测试开发。**PASS-CANDIDATE 不代表历史零退化。**
+
+## Closure Update（2026-12-03，FC-09 集成验证与 FC-Final 最终验证后）
 
 本节是各 Finding 的最终关闭记录；上方逐条表格的 Closure Status 已同步更新。
 
@@ -224,13 +246,14 @@
 | M8A-R01-F1 | High | 成立 | **CLOSED** | 四道资格门；局部/过滤/分片运行仅诊断；结果文件摘要/解析/计数校验；`not-formal-run` 拒绝矩阵 |
 | M8A-R02 | High | 成立 | **CLOSED** | `coverage-objects.mjs`/`baseline.mjs`；对象级比较；`coverage:check` 0 回归 |
 | M8A-R03 | High | 成立 | **CLOSED WITH LIMITATIONS** | merge/layers/原子发布；真实 v8 报告合并；Node-child 19/19、Chromium 15/15 实验 |
-| M8A-R04 | High | 成立 | **CLOSED WITH LIMITATIONS** | candidate/accepted 生命周期；真实候选（diagnostic-only）；Accepted = PENDING MAINTAINER APPROVAL |
+| M8A-R04 | High | 成立 | **CLOSED WITH LIMITATIONS** | candidate/accepted 生命周期；正式候选（`caa03602…`、`diagnosticOnly=false`、SHA-256 `792d120b…`）已提交；Accepted = PENDING MAINTAINER APPROVAL |
 | M8A-R05 | High | 成立 | **CLOSED** | 全仓库审计 505 文件 / 291 可执行 / 0 unclassified；Approved Ignore = 0 |
-| M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；自检 70.77%/60.37%/81.34%/74.67%（DIAGNOSTIC，非正式）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
+| M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；最终正式自检 **UNCOVERED / exit 1**（70.75%/60.22%/81.34%/74.65%）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
 | M8A-R07 | High | 成立 | **CLOSED WITH LIMITATIONS** | SP-01 隔离 PoC 75/75，`VERIFIED_CLEAN`；Configuration Authority = NOT SINGLE AUTHORITY；Final Menu = PENDING MAINTAINER APPROVAL |
 | M8A-R08 | Medium | 成立 | **CLOSED** | `pnpm docs:check` 0 errors / 0 warnings；四维度分离；中英同步 |
 | M8A-R09 | Medium | 部分成立（差异已定位） | **CLOSED WITH LIMITATIONS** | 78/79、601/637 精确对账；43/51/8 截图对账；45 = UNCONFIRMED |
-| M8A-R10 | Medium | 成立 | **CLOSED WITH LIMITATIONS** | 外部验证 Prompt 重写（强制完整 CANDIDATE_SHA）；实验程序入库；实际外部执行待办 |
+| M8A-R10 | Medium | 成立 | **CLOSED WITH LIMITATIONS** | 外部验证 Prompt 重写（固定验证源码候选 + 内容指纹）；实验程序入库；最终独立验证已执行（PASS WITH LIMITATIONS） |
 | M8A-R11 | Medium | 事实成立、根因待定 | **INVESTIGATION COMPLETE — RISK RETAINED** | `m8-h07-investigation.md`；失败路径 ESTABLISHED；225 次重复 0 复现；H07/合同保留 |
+| M8A-V10-F1 | Medium | 连续两次复现 | **OPEN / TRACKED** | Resume `disabled=false`、点击 `inControls=false`；Root Cause / Product Defect / Harness Defect 均未确立；M8-B2 前置 |
 
-**剩余义务**：R03（Windows 路径真实执行）、R04（接受基线）、R07（最终菜单架构与配置权威映射）、R09（45 的来源若维护者掌握可补）、R10（真实外部执行）、R11（若外部复现残余 pid 则需维护者决定联合释放证明口径）。这些都已在报告 FCE 表中如实标记，不作为已关闭项。
+**剩余义务**：R03（Windows 路径真实执行）、R04（接受基线）、R07（最终菜单架构与配置权威映射）、R09（45 的来源若维护者掌握可补）、R11（若外部复现残余 pid 则需维护者决定联合释放证明口径）、M8A-V10-F1（M8-B2 前置）。这些都已在报告 FCE 表与 §22 中如实标记，不作为已关闭项。

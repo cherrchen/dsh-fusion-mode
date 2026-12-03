@@ -8,7 +8,7 @@
 
 ## 本笔记的作用
 
-记录 M8-A 阶段确立、后续会反复使用的**事实与判断**，避免重复调查。当前状态权威在 [路线图](../../docs/roadmap/README.md)；能力矩阵权威在 [M8 原生 UI 能力矩阵](../../docs/reference/m8-native-ui-capability-matrix.md)；覆盖率方法与范围权威在 [覆盖率范围与统计方法](../../docs/reference/m8-coverage-scope-and-methodology.md)；M8-A 证据身份与历史计数对账权威在 [证据索引 §8](../../docs/reference/m8-evidence-index.md)。M8-A Review Checkpoint（`d0ccc47`）之后的 **Foundation Closure（FC-01～09）已执行并完成集成验证**，判定 **EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）**；计划、报告与发现台账见 [Foundation Closure 计划](../../docs/plans/active/2026-12-03-m8-a-foundation-closure.md)、[Foundation Closure 报告](../../docs/reference/m8-a-foundation-closure-report.md) 与 [Finding Ledger](../../docs/reference/m8-a-foundation-closure-finding-ledger.md)。
+记录 M8-A 阶段确立、后续会反复使用的**事实与判断**，避免重复调查。当前状态权威在 [路线图](../../docs/roadmap/README.md)；能力矩阵权威在 [M8 原生 UI 能力矩阵](../../docs/reference/m8-native-ui-capability-matrix.md)；覆盖率方法与范围权威在 [覆盖率范围与统计方法](../../docs/reference/m8-coverage-scope-and-methodology.md)；M8-A 证据身份与最终验证权威在 [证据索引 §9](../../docs/reference/m8-evidence-index.md)。M8-A Review Checkpoint（`d0ccc47`）之后的 **Foundation Closure（FC-01～09 + FC-Final-01～07）已完成最终独立验证**：External Validation = **PASS WITH LIMITATIONS**，Implementation Review = **ACCEPTED**，Maintainer Acceptance = **PENDING FINAL DECISIONS**；计划、报告与发现台账见 [Foundation Closure 计划](../../docs/plans/active/2026-12-03-m8-a-foundation-closure.md)、[报告](../../docs/reference/m8-a-foundation-closure-report.md)与[最终独立验证报告](../../docs/reference/m8-a-final-independent-validation-report.md)。
 
 ## 必须记住的 rc.5 事实
 
@@ -34,24 +34,27 @@
 17. **Projection 的设计事实**：`coordinator.snapshot()` 每次 23 类全历史读取，含 `listBatches`×4、`listPlans`×3 重复调用。
 18. **发布工程事实**：一次发布运行打包 7 次、无 SHA-256 记录、部分发布不可恢复、17 个第三方 action 全部可变 tag。
 19. **M8-A 证据身份事实**：`vitest-plain.log`（14:50:55）为 78 文件 / 601 passed；`vitest-coverage.log`（15:55:12）为 79 文件 / 637 passed，差值 = 新增 `tests/engineering/coverage-tooling.spec.ts`（+1 文件 / +36 用例）。两者不是同一测试集合，不能写"同左"。截图口径为 43 条编目 + 8 张探索帧 = 磁盘 51 张；45 无工件出处，UNCONFIRMED。完整对账与十项身份维度见[证据索引 §8](../../docs/reference/m8-evidence-index.md)。
-20. **Coverage 身份事实**：M8-A 的 `report-identity.json` 由 Collection 阶段写出，无 run manifest；文档中的 `8ccb8ede…` 与机器可读的 `5f012b84…`（134 文件）不是同一源码状态，前者不可复现 → UNCONFIRMED。Foundation Closure FC-01 已把身份改为采集运行时属性：官方 sealed run（runId `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d`）产生 manifest，`baseline.candidate.json` 为 diagnostic-only，**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**；此后不得再把旧报告重新赋予新身份。
+20. **Coverage 身份事实**：M8-A 的 `report-identity.json` 由 Collection 阶段写出，无 run manifest；文档中的 `8ccb8ede…` 与机器可读的 `5f012b84…`（134 文件）不是同一源码状态，前者不可复现 → UNCONFIRMED。Foundation Closure FC-01 已把身份改为采集运行时属性：最终正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 产生 manifest，`baseline.candidate.json` 为 formal candidate（`diagnosticOnly=false`，SHA-256 `792d120b…`）；历史诊断 run `3c5ff8ea…` 只保留为 Git 历史。**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**；此后不得再把旧报告重新赋予新身份。
 
-## Foundation Closure 执行结果（2026-12-03）
+## 最终独立验证与正式基线（2026-12-03，FC-Final）
 
-- **总判定**：FC-01～09 已执行并完成集成验证 = **EXECUTED WITH LIMITATIONS（未接受）**；M8-A Implementation Review = **PENDING RE-REVIEW**，Maintainer Acceptance = **PENDING REVIEW**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**；G8 = NOT RUN；Release Readiness = NOT READY；Project Version `v0.0.0`。报告见 [Foundation Closure 报告](../../docs/reference/m8-a-foundation-closure-report.md)。
-- **SP-01（FC-06）**：真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider，**75/75**、CleanupOutcome `VERIFIED_CLEAN`、零真实 Provider 请求、Fusion 参考 Artifact `9535513c…` 逐字节一致。四维度分开：Native Capability = VERIFIED；Fusion Integration PoC = VERIFIED（隔离 PoC）；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**；Final Menu Architecture = PENDING MAINTAINER APPROVAL。权威报告：[SP-01 隔离 PoC 报告](../../docs/reference/m8-sp01-native-model-selector-poc.md)。
-- **SP-01-B**：rc.5 **无法合法实现**整体替换二级面板——触发按钮与弹层在同一未导出 `ModelSelect` 组件内，单槽遮蔽会丢失 `.label`/`.options` 子槽并破坏其他插件扩展；需要上游弹层内容扩展合同（SP-01 报告 §7）。
-- **H07（FC-08）**：分类 **NON-DETERMINISTIC**；失败路径 **ESTABLISHED**（`#releaseHost` listener 枚举分支）；根因 **NOT ESTABLISHED**（225 次有界重复 0 次再现；CI 工件只保留断言、无 report）；回归 NOT CONFIRMED；合同 UNCHANGED；H07 RETAINED。H02/H03/H07 失败消息现已携带完整 release report；可复现程序 `tests/fixtures/e2e-chrome/h07-repetition.mjs`（`--iterations` / `--concurrency` / `--negative-oracle`）。不得宣称该 flake 已修复或归因于环境。权威记录：[H07 专项调查](../../docs/reference/m8-h07-investigation.md)。
-- **Coverage 基础设施**：官方 sealed run（runId `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d`）；对象级防退化；candidate/accepted 基线；merge 与真实 Node/Chromium 多层采集实验；全仓库 Scope 审计 0 unclassified、Approved Ignore = 0；Changed-code Coverage 本轮自检 **DIAGNOSTIC / exit 3**。**Test Execution Gate = FAIL（2 项环境阻塞）**，**Coverage Gate = DIAGNOSTIC-ONLY**；不得宣称完整测试通过或 Coverage PASS。自并发症计入 M8-E E-01。
-- **Artifact**：重构建 SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`、476,306 B、114 members，与 M8-A 参考逐字节一致。
+- **总判定**：External Validation = **PASS WITH LIMITATIONS**；M8-A Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**；G8 = NOT RUN；Release Readiness = NOT READY；Project Version `v0.0.0`。
+- **候选与环境**：验证源码候选 `21d0272fd6a2beeba0c150e9f38083a86e1f9590`；独立 clean checkout；非嵌套宿主 VERIFIED；Separate Physical Machine = NOT USED；Maintainer Environment Waiver = APPROVED（仅本次 Foundation Closure，不替代 M8-D）。Cross-platform GitHub CI = PASS（维护者提供 CI Run `47101821771`，五 Job SUCCESS，三环境 83 files / 774 passed / 1 skipped / 0 failed）。
+- **正式 Coverage**：runId `caa03602-b465-453f-a352-ac8f347dba6a`；四门全 PASS；完整测试 83 files / 775 tests / 774 passed / 1 skipped / 0 failed。Product 6,993/9,170、5,265/7,660、1,308/1,702、6,264/7,643；Engineering 4,173/8,744、3,196/6,761、558/1,144、3,733/7,480。
+- **正式候选基线**：`scripts/coverage/baseline.candidate.json`、1,307,754 B、SHA-256 `792d120b…`、`diagnosticOnly=false`；`coverage:check` = PASS-CANDIDATE。未执行 `baseline.mjs accept`；**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**。历史诊断候选（run `3c5ff8ea…`、`diagnosticOnly=true`、SHA-256 `e1e1b52e…`）保留在 Git 历史。
+- **Changed-code**：正式判定 **UNCOVERED / exit 1**（2,636/3,726 statements、1,783/2,961 branches、327/402 functions、2,335/3,128 lines）；新快照 `ec008496…`、62,020 B；一次性例外仅限 M8-A，不延续至 M8-B～G，闭合义务 M8-E E-01。
+- **SP-01**：75/75、`VERIFIED_CLEAN`、零真实 Provider 请求；Native Capability = VERIFIED；Fusion Integration PoC = VERIFIED（隔离 PoC）；Configuration Authority = NOT SINGLE AUTHORITY；Final Menu Architecture = PENDING MAINTAINER APPROVAL。
+- **H07**：NON-DETERMINISTIC；失败路径 ESTABLISHED；根因 NOT ESTABLISHED；合同 UNCHANGED；H07 RETAINED。
+- **V-10**：新增 **M8A-V10-F1 — Pause-to-Resume Trusted Click Failure**（两次复现；Resume `disabled=false`；点击 `inControls=false`；Root Cause / Product Defect / Harness Defect 均未确立；OPEN / M8-B2 前置）。视觉参考接受 = PENDING MAINTAINER REVIEW。
+- **Artifact**：SHA-256 `9535513c…`、476,306 B、114 members，与 M8-A 参考逐字节一致。
 
-## 环境限制（本仓库以外）
+## 独立验证环境
 
-21. 当前 Agent 运行在 DSH `workspace-write` 且 enforcement full 的宿主内：`/bin/ps` 与 `sandbox-exec` 返回 `Operation not permitted`。因此 **2 项进程身份测试** 在该环境必然失败，非产品回归。任何 macOS 原生 Sandbox 复验必须在非嵌套宿主进行。
-22. Chrome 158 在本环境可启动，DevTools HTTP 端点与 CDP WebSocket 命令往返可用；但完整的 `Profiler.*` 序列与 Host 驱动场景未在本轮完成。
+23. 独立验证在**同一物理宿主**上的 clean checkout 中执行；不是第二台物理机。维护者接受该实例作为本轮有效独立复验（Environment Waiver），仅限本次 Foundation Closure，不替代 M8-D 平台验证。
+24. 该实例中 `/bin/ps` 与 `sandbox-exec` 可用，非嵌套宿主 VERIFIED；`pnpm e2e:m6:sandbox` 46/46；完整测试门禁 83 files / 775 tests / 774 passed / 1 skipped / 0 failed。不得据此宣称已使用另一台物理机器。
 
 ## 未决事项
 
-见[M8 技术设计 §H 维护者待决策清单](../../docs/architecture/m8-technical-design.md#h-维护者待决策清单m8-a-产出)与 [Foundation Closure 计划](../../docs/plans/active/2026-12-03-m8-a-foundation-closure.md)。当前仍未决：SP-01 Final Menu Architecture = PENDING MAINTAINER APPROVAL；配置权威映射 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突待裁决；Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL；Python 工程脚本覆盖率合同待定；Changed-code Coverage 自并发症列入 M8-E E-01。M8-A Foundation Closure = **EXECUTED WITH LIMITATIONS**（未接受，结果待维护者复评）。
+见[M8 技术设计 §H 维护者待决策清单](../../docs/architecture/m8-technical-design.md#h-维护者待决策清单m8-a-产出)与 [Foundation Closure 计划](../../docs/plans/active/2026-12-03-m8-a-foundation-closure.md)。当前仍未决：SP-01 Final Menu Architecture = PENDING MAINTAINER APPROVAL；配置权威映射 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突待裁决；Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL；视觉参考接受 = PENDING MAINTAINER REVIEW；Python 工程脚本覆盖率合同待定；Changed-code Gate = UNCOVERED（M8-E E-01）；M8A-V10-F1 = OPEN / TRACKED（M8-B2 前置）。M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**。
 
-**R01-F1（2026-12-03 增量复审）**：Formal Run Eligibility 合同已闭合。**Test Execution Gate**（执行成功）、**Test Suite Completeness**（用无选择器的完整计划 + 真实 `vitest-results.json` 摘要/解析/计数一致判定）、**Coverage Evidence Integrity**（sealed manifest + REQUIRED 报告摘要）与 **Formal Baseline Eligibility**（三门同时 PASS）分开报告。局部/过滤/分片/配置替换/报告覆盖运行只作诊断证据；`collect --write-baseline` 与 `baseline accept` 以 `not-formal-run` 拒绝局部运行；`merge` 记录输入资格且自身永久 `NOT_ELIGIBLE`。完整分批正式合同仍未实现（M8-E 另行设计）。回归：`tests/engineering` 170 passed；真实反例见 `evidence/m8-a-foundation-closure/r01-f1/`（gitignored）；本机 Coverage 仍为 diagnostic-only，正式基线待外部非嵌套宿主产生。
+**R01-F1（2026-12-03 增量复审）**：Formal Run Eligibility 合同已闭合。**Test Execution Gate**、**Test Suite Completeness**（无选择器完整计划 + 真实 `vitest-results.json` 摘要/解析/计数一致）、**Coverage Evidence Integrity**（sealed manifest + REQUIRED 报告摘要）与 **Formal Baseline Eligibility** 分开报告。局部/过滤/分片/配置替换/报告覆盖运行只作诊断证据；`collect --write-baseline` 与 `baseline accept` 以 `not-formal-run` 拒绝局部运行；`merge` 记录输入资格且自身永久 `NOT_ELIGIBLE`。最终正式 run 已四门全 PASS；完整分批正式合同仍未实现（M8-E 另行设计）。回归：`tests/engineering` 170 passed；最终完整测试 83 files / 775 tests。

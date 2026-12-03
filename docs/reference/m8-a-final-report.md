@@ -5,14 +5,14 @@
 **阶段**：M8-A（内部实施阶段，非新增正式 Milestone）
 **基线**：`main @ 4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0`（M7 接受提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f` 之后的 1 个纯文档提交）
 **日期**：2026-12-03
-**状态**：**M8-A = COMPLETED WITH RECORDED GAPS**；Maintainer Acceptance = **PENDING REVIEW**；M8-B～G = **NOT STARTED**
+**状态**：**M8-A = COMPLETED WITH RECORDED GAPS**；Foundation Closure 最终独立验证 = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**
 **结论**：先建立可信工程基线，再进入正式实施 —— 本轮 9 个工作包中 8 个 PASS、1 个 PASS WITH RECORDED GAPS
 
 </div>
 
 ---
 
-> **证据身份治理补记（2026-12-03）**：本报告保留 M8-A 交付时的历史计数。其中 **79 文件 / 637 passed** 属于覆盖率运行；保存的普通运行日志为 **78 文件 / 601 passed**（差异 = `tests/engineering/coverage-tooling.spec.ts` 的 1 文件 / 36 用例）。A-03 截图口径为 **43 条编目 + 8 张未编目探索帧 = 磁盘 51 张**；45 无工件出处，保持 UNCONFIRMED。对账与 M8-A 十项证据身份维度见[证据索引 §8](./m8-evidence-index.md)。本报告不宣称 Foundation Closure（FC-01～09，进行中）的任何结果。
+> **证据身份治理补记（2026-12-03）**：本报告保留 M8-A 交付时的历史计数。其中 **79 文件 / 637 passed** 属于覆盖率运行；保存的普通运行日志为 **78 文件 / 601 passed**（差异 = `tests/engineering/coverage-tooling.spec.ts` 的 1 文件 / 36 用例）。A-03 截图口径为 **43 条编目 + 8 张未编目探索帧 = 磁盘 51 张**；45 无工件出处，保持 UNCONFIRMED。对账与 M8-A 十项证据身份维度见[证据索引 §8](./m8-evidence-index.md)。本报告不宣称 Foundation Closure（FC-01～09 + FC-Final）的最终结果；最终独立验证见[最终验证报告](./m8-a-final-independent-validation-report.md)，正式候选基线已提交，Accepted Baseline 仍待维护者。
 
 ## A. 执行摘要
 

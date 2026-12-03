@@ -56,8 +56,10 @@
 
 - [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — FC-06 SP-01 原生模型选择器隔离 PoC 与四维度判定（Native Capability / Fusion Integration PoC / Configuration Authority / Final Menu Architecture）；含 rc.5 真实菜单结构与组件层级、SP-01-A/B/C/D 调查、配置权威链与上游最小扩展合同。
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：CI 事实基线、`#releaseHost` listener 枚举失败路径判定、225 次有界重复实验、根因未确立、诊断增强、剩余风险与外部复现方法。
-- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — M8-A Foundation Closure（FC-01～09）执行与集成验证报告：sealed Coverage Run Identity、对象级防退化与基线生命周期、Merge/多层采集、全仓库 Scope 审计、Changed-code Coverage、SP-01 PoC、H07、证据身份治理与 FCE-01～18 逐项验收；判定 **EXECUTED WITH LIMITATIONS**（未接受，结果待维护者复评）。
-- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — Foundation Closure 的一次性 Coverage Bootstrap Exception：四项实际 Changed-code 计数、逐文件/逐对象缺口快照（`scripts/coverage/bootstrap-exception-gaps.json`）、关键拒绝路径 Oracle 矩阵、M8-E E-01 闭合义务与解除条件；不等于 Changed-code Gate PASS。
+- [m8-a-foundation-closure-report.md](./m8-a-foundation-closure-report.md) — M8-A Foundation Closure（FC-01～09）执行、最终独立验证与证据集成报告：sealed Coverage Run Identity、对象级防退化与基线生命周期、Merge/多层采集、全仓库 Scope 审计、Changed-code Coverage、SP-01 PoC、H07、证据身份治理、FC-Final-01～07 与最终四门结论；Implementation Review = **ACCEPTED**，Maintainer Acceptance = **PENDING FINAL DECISIONS**。
+- [m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md) — Foundation Closure 的最终独立验证报告：验证源码候选 `21d0272…`、七项内容指纹、正式 run `caa03602…`、V-01～V-12、四门 PASS、正式候选基线、历史对象变化核查、V-10 限制与 `M8A-V10-F1`；External Validation = **PASS WITH LIMITATIONS**。
+- [m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md) — 最终独立验证的证据索引：正式 run 摘要、候选/历史基线身份、Changed-code 快照、逐命令退出码、截图清单、Artifact 与资源清理；原始日志与报告保留在独立验证归档、不入库。
+- [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md) — Foundation Closure 的一次性 Coverage Bootstrap Exception：正式 run 的四项 Changed-code 计数、逐文件/逐对象缺口快照（`scripts/coverage/bootstrap-exception-gaps.json`）、关键拒绝路径 Oracle 矩阵、M8-E E-01 闭合义务与解除条件；不等于 Changed-code Gate PASS。
 - [m8-a-foundation-closure-finding-ledger.md](./m8-a-foundation-closure-finding-ledger.md) — M8A-R01～R11 发现台账：独立核实、根因、修复、正负 Oracle、证据、剩余风险与关闭状态。
 
 ## 推荐命名

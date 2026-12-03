@@ -309,7 +309,7 @@ Native Model Selector (原生入口，唯一)
 | A-04 SP-01-B | **rc.5 无法合法实现**（触发按钮与弹层在同一未导出组件；单槽遮蔽破坏 `.label` / `.options` 子槽与其他插件扩展）；需上游弹层扩展合同（SP-01 报告 §7） |
 | A-04 SP-02～05 | **VERIFIED WITH LIMITATIONS**（能力核实完成，产品实现留 M8-B） |
 
-M8-A Foundation Closure（FC-01～09）已执行，判定 **EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）**；FC-06 的 SP-01 隔离 PoC 是本表四维度的证据来源，汇总见[Foundation Closure 报告](./m8-a-foundation-closure-report.md)。
+M8-A Foundation Closure（FC-01～09 + FC-Final）已完成最终独立验证，External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**，Maintainer Acceptance = **PENDING FINAL DECISIONS**；FC-06 的 SP-01 隔离 PoC 是本表四维度的证据来源，汇总见[Foundation Closure 报告](./m8-a-foundation-closure-report.md)与[最终独立验证报告](./m8-a-final-independent-validation-report.md)。
 
 ### 8.1 本轮对能力判断的更正
 

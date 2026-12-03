@@ -3,11 +3,12 @@
 <div align="right">
 
 **阶段**：M8-A Foundation Closure（M8-A 内部收尾，不新增 Milestone）
-**基线**：`main @ d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`（M8-A Review Checkpoint）
+**历史起始基线**：`main @ d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`（M8-A Review Checkpoint）
 **M8-A 原始基线**：`4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0`
+**验证源码候选**：`21d0272fd6a2beeba0c150e9f38083a86e1f9590`
 **日期**：2026-12-03
-**状态**：Foundation Closure = **EXECUTED WITH LIMITATIONS / REVIEW CHECKPOINT（维护者 2026-12-03 授权提交并推送）**；Implementation Review = **PENDING RE-REVIEW**；Maintainer Acceptance = **PENDING REVIEW**
-**结论**：FC-01～09 全部完成；可信 Coverage 基础设施、对象级防退化、基线生命周期、Merge/多层采集、全仓库 Scope 审计与 Changed-code Coverage 已实现并验证；SP-01 完成真实隔离 PoC；H07 完成专项调查（根因未确立，风险如实保留）；正式 Artifact 与 M8-A 参考逐字节一致。
+**状态**：External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS**；Coverage Candidate Baseline = **FORMAL CANDIDATE COMMITTED**；Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**
+**结论**：FC-01～09 全部完成并完成最终独立验证（V-01～V-12）；正式 sealed run `caa03602…` 四门全 PASS，正式候选基线已集成；Changed-code Gate 仍为 **UNCOVERED**（一次性 M8-A Bootstrap Exception）；SP-01 真实隔离 PoC 75/75；H07 根因未确立、风险保留；正式 Artifact 与 M8-A 参考逐字节一致。
 
 </div>
 
@@ -19,12 +20,13 @@
 | --- | --- |
 | 起始 HEAD | `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`（`main`，与 `origin/main` 一致，工作树干净） |
 | M8-A 原始基线 | `4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0` |
-| 候选身份 | **`UNCOMMITTED-WORKTREE`**：`d0ccc47` + 本轮未提交改动（26 个修改 + 新增 Coverage/实验/PoC/文档/测试文件） |
-| 正式 Commit SHA | 尚不存在（未 commit/push）。不得伪造；提交后由维护者把占位身份替换为完整 40 位 SHA（外部验证 Prompt 已定义强制检查合同） |
-| Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件；与 M8-A 相同，`packages/*/src` 未改） |
-| Engineering Source Fingerprint | `cf2c94bfaaf78c0cef26c9595fbcb1b9204fd795d80fe0947d4ce96ca0b1b6c0`（54 文件） |
-| Coverage Source Fingerprint | `0ca7d3db0ef4a3a6bc41a9b323386b4790ab7bb561d3ff46952fad4f8ddb5833`（146 文件） |
-| Test Harness Fingerprint | `dd190090ead7601049b8fbd07769c4b1973bbf7b63ad33adc839be86ae67f401` |
+| 验证源码候选 | `21d0272fd6a2beeba0c150e9f38083a86e1f9590` |
+| 历史起始基线 | `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` |
+| 证据归档提交 | 本轮 FC-Final 证据/文档提交；只改变文档、候选基线、快照与索引，不改变七项内容指纹，也不是新的测量对象（不写自引用 SHA） |
+| Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件；`packages/*/src` 未改） |
+| Engineering Source Fingerprint | `cb1c956ab619f4d4386d5968f07e39ac8edfee1ab700f433e177944ab9c76260`（54 文件） |
+| Coverage Source Fingerprint | `57c7b3752ed42e3c3923505b9b00c22f4dddae2792f4e14572fb0b9ba80ac913`（146 文件） |
+| Test Harness Fingerprint | `92b286ca30cb108ed6e2487c034064da8487f488907e6e8510d483538150fc7c` |
 | Scope Manifest Fingerprint | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
 | Coverage Configuration Fingerprint | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
@@ -33,7 +35,7 @@
 | 正式 Artifact | SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`、476,306 B、114 members —— 与 M8-A 参考**逐字节一致** |
 | Project Version | `v0.0.0` |
 
-工作树身份以内容指纹绑定，不依赖 Git SHA；Git 状态只作为 provenance 记录（`dirty: true`，`statusDigest` 写入 manifest）。
+工作树身份以内容指纹绑定，不依赖 Git SHA。历史诊断 run `3c5ff8ea…` 的旧指纹（`cf2c94bf…` / `0ca7d3db…` / `dd190090…`）保留在 Git 历史；正式 run `caa03602…` 在 `21d0272` 的 clean checkout 上产生，四门全 PASS。
 
 ## 2. 工作包 FC-01～09 交付结果
 
@@ -191,7 +193,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | Changed-code | 不存在 | 四类对象独立判定；默认拒绝非 formal 证据；JSON + 人可读 + 明确退出码 |
 | 门禁关系 | 门禁可能被混读 | 两个门禁显式分离；诊断数据永不冒充完整验证 |
 
-## 12. 新候选基线的真实 covered / total 数据
+## 12. 历史诊断候选基线的 covered / total 数据
 
 | Scope | Statements | Branches | Functions | Lines |
 | --- | ---: | ---: | ---: | ---: |
@@ -201,9 +203,11 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 - Candidate baseline：`scripts/coverage/baseline.candidate.json`（v2、kind candidate、diagnosticOnly true、runId `3c5ff8ea…`、1,307,672 B）。
 - 历史初始测量：`scripts/coverage/baseline.json`（原样保留，不是接受基线）。
 - Product 四项与 M8-A 初始测量完全一致（未改生产源码）；Engineering 变化来自新增工具与真实测试执行，解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史初始测量的迁移说明)。
-- 上表是 run `3c5ff8ea…` 的诊断候选基线计数，本报告 §1 的身份也对应同一次运行。R01-F1 收尾修复 `scripts/coverage/diff-coverage.mjs` 并新增 CLI 回归测试后，修复后固定候选树的 Engineering / Coverage Source 与 Test Harness 指纹已变化（见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)）；正式候选基线必须由外部非嵌套正式运行重新生成，不得沿用本文件作为修复后候选的身份或正式基线。
+- 上表是 run `3c5ff8ea…` 的诊断候选基线计数，本报告 §1 的身份也对应同一次运行。R01-F1 收尾修复 `scripts/coverage/diff-coverage.mjs` 并新增 CLI 回归测试后，修复后固定候选树的 Engineering / Coverage Source 与 Test Harness 指纹已变化（见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)）；该正式 run 已由最终独立验证完成，正式候选与最终计数见 §22。
 
 ## 13. Coverage 门禁与 Test Execution 门禁的独立结论
+
+> 历史记录：本节是外部验证前的嵌套环境结论；最终正式 run、四门 PASS 与正式候选基线见 §22。
 
 | 门禁 | 命令 | 本轮结果 |
 | --- | --- | --- |
@@ -297,7 +301,9 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | Commit Readiness | **READY FOR MAINTAINER REVIEW**（建议提交边界：① feat(coverage)：`scripts/coverage/**`、`tests/engineering/**`、`tests/fixtures/e2e-chrome/h07-repetition.mjs`、`package.json`；② test(e2e)：`tests/unit/e2e-host-lifecycle.spec.ts`、H07 文档；③ docs(m8-a)：全部文档与笔记；④ feat(poc)：`scripts/poc/sp01/**`。**不得**包含 `evidence/`、`coverage/`、`.work/`） |
 | M8-B Readiness | **READY FOR MAINTAINER DECISION，但未授权**：Changed-code Coverage 前置已建立；仍待维护者决定 SP-01 最终菜单架构、配置权威映射（A/B/C/D）、原生全局默认冲突，以及非嵌套宿主的正式候选基线。M8-B 不得自动启动。 |
 
-## 20. C-01 有限收尾复核：退出验收口径（提交前）
+## 20. C-01 有限收尾复核：退出验收口径（提交前历史记录）
+
+> 历史记录：本节描述外部验证前的嵌套环境状态；最终独立验证结果与 Evidence Integration 见 §22。
 
 本节是维护者 2026-12-03 有限收尾授权后对 FCE-01～18 的再次核对。结论按六类分开陈述，**不把 Test Execution Gate FAIL 折叠为整体 PASS**：
 
@@ -312,7 +318,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 FCE 复核结果：**12 项 PASS、6 项 PASS WITH LIMITATIONS**（FCE-03、FCE-08（一次性 Bootstrap Exception）、FCE-11、FCE-12、FCE-13、FCE-14），无 FAILED、无隐瞒阻塞。Bootstrap Exception 的授权、四项实际计数、逐文件/逐对象清单、关键拒绝路径 Oracle 矩阵与解除条件见[m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md)。
 
-## 21. M8A-R01-F1 — Formal Run Eligibility 闭合（2026-12-03 增量复审）
+## 21. M8A-R01-F1 — Formal Run Eligibility 闭合（2026-12-03 增量复审；最终验证见 §22）
 
 ### 21.1 实际反例（修复前）
 
@@ -347,3 +353,67 @@ FCE 复核结果：**12 项 PASS、6 项 PASS WITH LIMITATIONS**（FCE-03、FCE-
 ### 21.4 剩余限制
 
 完整分批（多 shard/project）正式合同未实现，分批结果明确为非正式证据；本机测试执行门禁仍受环境阻塞（2 项 `/bin/ps` 拒绝），故本机 Coverage 仍为 diagnostic-only，正式基线仍待外部非嵌套宿主产生。
+
+
+## 22. FC-Final — 最终独立验证、正式候选集成与证据归档（2026-12-03）
+
+### 22.1 最终验证结论
+
+- 验证源码候选：`21d0272fd6a2beeba0c150e9f38083a86e1f9590`；独立 clean checkout；七项内容指纹与 Prompt §1.2 一致。
+- 正式 sealed run：`caa03602-b465-453f-a352-ac8f347dba6a`；`dirty=false`；四道门全 **PASS**。
+- External Validation = **PASS WITH LIMITATIONS**；Independent Checkout / Non-nested Host = **VERIFIED**；Separate Physical Machine = **NOT USED**；Maintainer Environment Waiver = **APPROVED**。
+- 完整报告与证据索引：[m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md)、[证据索引](./m8-a-final-independent-validation-evidence-index.md)。
+
+### 22.2 四门与最终计数
+
+| 门 | 结果 |
+| --- | --- |
+| Test Execution Gate | PASS——83 文件 / 775 用例：774 passed、0 failed、1 skipped |
+| Test Suite Completeness | PASS——`full-suite`、无转发选择器、`vitest-results.json` 一致 |
+| Coverage Evidence Integrity | PASS——sealed、`usable=true`、四份报告摘要匹配 |
+| Formal Baseline Eligibility | PASS——`formal=true` |
+
+| Scope | Statements | Branches | Functions | Lines |
+| --- | --- | --- | --- | --- |
+| Product（92 文件） | 6,993 / 9,170 | 5,265 / 7,660 | 1,308 / 1,702 | 6,264 / 7,643 |
+| Engineering（54 文件） | 4,173 / 8,744 | 3,196 / 6,761 | 558 / 1,144 | 3,733 / 7,480 |
+
+Product 与历史完全一致；Engineering 变化来自 `diff-coverage.mjs` 修复、CLI 回归测试与运行分支差异。
+
+### 22.3 正式候选与历史差异
+
+- `scripts/coverage/baseline.candidate.json`：formal candidate，`diagnosticOnly=false`，runId `caa03602…`，1,307,754 B，SHA-256 `792d120b4eb5ce8cdc3d87652d7b968ebe8e3c469c5e206cf042b84b8f6ecb37`；`coverage:check` = **PASS-CANDIDATE（exit 0）**。
+- 历史诊断候选（run `3c5ff8ea…`，SHA-256 `e1e1b52e…`，1,307,672 B）保留在 Git 历史（`39ffe03…` 及此前）。
+- 新旧基线对比为 **132 lost / 134 gained**；Product 无变化。源码不变文件的 43 个 lost objects 已逐项核查：`run-manifest.mjs` 1 个 `CI` 分支、`e2e/browser.mjs` 42 个失败/清理诊断与进程身份分支；均属运行上下文差异，关键拒绝路径/资源所有权/Lease/Sandbox/异常恢复仍有独立单元 Oracle（S01–S33、T01–T15），未发现关键安全合同失去验证。缺口纳入 M8-E E-01。
+- **不把 PASS-CANDIDATE 解释为历史零退化。**
+
+### 22.4 Bootstrap Exception 与 Changed-code
+
+- 正式 Changed-code 判定：**UNCOVERED / exit 1**；statements 2,636 / 3,726、branches 1,783 / 2,961、functions 327 / 402、lines 2,335 / 3,128。
+- 正式快照 `scripts/coverage/bootstrap-exception-gaps.json`：62,020 B，SHA-256 `ec008496…`，来源 run `caa03602…`；旧诊断快照（61,792 B、SHA-256 `e71d3f31…`、blob `0538cd27…`）保留在 Git 历史。
+- 例外范围仅限 M8-A Foundation Closure，不延续至 M8-B～G，不降低 M8-E 四项 100% 目标；不把 UNCOVERED 改写为 PASS。
+
+### 22.5 V-10 限制与新增 Finding
+
+- 5 类视觉参考均已取得真实截图；视觉接受 = **PENDING MAINTAINER REVIEW**。
+- 新增 **M8A-V10-F1 — Pause-to-Resume Trusted Click Failure**：连续两次复现；Resume `disabled=false`；事件坐标 `inControls=false`；Root Cause / Product Defect / Harness Defect 均未确立；纳入 M8-B2 前置调查与回归验收。
+- 保留原生无插件 Plugins 页面未离开 composer（两次尝试）与 Team Board 子智能体脚本队列耗尽（`scripted: no remaining steps`）的限制；不作为产品缺陷声明。
+
+### 22.6 最终状态
+
+| 项 | 状态 |
+| --- | --- |
+| External Validation | **PASS WITH LIMITATIONS** |
+| Independent Environment Waiver | **APPROVED**（同一物理宿主，非第二台机器） |
+| Formal Baseline Eligibility | **PASS** |
+| Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED** |
+| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| Coverage Bootstrap Exception | **M8-A ONLY** |
+| Changed-code Gate | **UNCOVERED** |
+| M8A-V10-F1 | **OPEN / TRACKED** |
+| SP-01 Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
+| Visual Reference Acceptance | **PENDING MAINTAINER REVIEW** |
+| M8-A Implementation Review | **ACCEPTED** |
+| M8-A Maintainer Acceptance | **PENDING FINAL DECISIONS** |
+| M8-B Authorization | **NOT AUTHORIZED** |
+| G8 / Release Readiness / Project Version | **NOT RUN / NOT READY / v0.0.0** |

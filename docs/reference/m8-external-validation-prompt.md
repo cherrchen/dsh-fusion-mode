@@ -1,19 +1,23 @@
 # M8-A Foundation Closure 外部专项验证 Prompt
 
-**External Validation Required = YES（范围已收窄且可独立执行）。**
+**External Validation Required = COMPLETED（2026-12-03，PASS WITH LIMITATIONS）；本 Prompt 保留为固定候选的复验合同。**
 
-本 Prompt 用于在**另一台机器**上，仅凭固定的候选仓库与本文列出的材料，独立复验 M8-A Foundation Closure 中当前环境无法完成的事项。它不要求访问任何 gitignored 目录，也不依赖主 Agent 机器上的临时文件。
+- 验证源码候选：`21d0272fd6a2beeba0c150e9f38083a86e1f9590`。
+- 最终正式 run：`caa03602-b465-453f-a352-ac8f347dba6a`；四门 PASS；正式候选基线已提交。
+- 最终报告：[m8-a-final-independent-validation-report.md](./m8-a-final-independent-validation-report.md)；证据索引：[m8-a-final-independent-validation-evidence-index.md](./m8-a-final-independent-validation-evidence-index.md)。
 
-- 主 Agent 已完成：FC-01～09 实现与本地验证、SP-01 隔离 PoC、H07 专项调查、文档/证据治理、工程门禁与 Artifact 核验。
-- 剩余缺口是**环境相关**与**外部独立复验**：非嵌套宿主的完整测试门禁、正式 sealed coverage run 与 formal 候选基线、完整 verify:all、缺失的原生/Fusion 截图。
-- 权威结果见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md) 与 [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md)。
+本 Prompt 原用于在另一台机器上独立复验；2026-12-03 的最终验证已在**独立 clean checkout** 中完成（同一物理宿主，维护者 Environment Waiver = APPROVED；Separate Physical Machine = NOT USED），本 Prompt 保留为固定候选的复验合同。它不要求访问任何 gitignored 目录，也不依赖主 Agent 机器上的临时文件。
+
+- 已完成：FC-01～09、最终独立验证 V-01～V-12、SP-01 隔离 PoC、H07 专项调查、正式 sealed run `caa03602…`、正式候选基线与证据归档。
+- 历史缺口（非嵌套完整测试、正式 run、formal candidate、verify:all、V-10 截图）已由最终验证覆盖；复验时仍须独立产生证据，不得直接继承本次结论。
+- 权威结果见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md)、[最终独立验证报告](./m8-a-final-independent-validation-report.md) 与 [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md)。
 
 ## 1. 固定候选合同（必须先检查，不通过则停止）
 
 ### 1.1 已提交候选（正式形态）
 
 ```bash
-export CANDIDATE_SHA=<完整的 40 位 commit SHA>   # 由维护者在提交后填写，不得使用 origin/main 等可移动引用
+export CANDIDATE_SHA=21d0272fd6a2beeba0c150e9f38083a86e1f9590   # 已验证源码候选；不得用 origin/main 或后续证据归档提交代替
 test -n "$CANDIDATE_SHA" || { echo "CANDIDATE_SHA is required"; exit 1; }
 test "$(printf '%s' "$CANDIDATE_SHA" | wc -c)" -eq 40 || { echo "CANDIDATE_SHA must be a full 40-hex commit"; exit 1; }
 test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA" || { echo "candidate mismatch: $(git rev-parse HEAD) != $CANDIDATE_SHA"; exit 1; }
@@ -22,7 +26,7 @@ test -z "$(git status --porcelain)" || { echo "worktree is not clean; external v
 
 ### 1.2 固定候选的内容身份（与 §1.1 配合使用）
 
-本次 R01-F1 收尾已提交为 §1.1 的固定候选；提交后不再使用 `UNCOMMITTED-WORKTREE` 占位身份。必须在 §1.1 校验通过的干净工作树上执行：
+§1.1 的固定候选是**已验证源码候选** `21d0272…`。后续仅含文档、候选基线、Bootstrap 快照与证据索引的提交不得被当作新的测量对象；它只改变仓库证据材料，不改变七项内容指纹，也不得在文档中制造 Commit SHA 自引用。必须在 §1.1 校验通过的干净工作树上执行：
 
 ```bash
 node scripts/coverage/run-manifest.mjs --print-identity
@@ -82,10 +86,11 @@ node scripts/coverage/run-manifest.mjs --print-identity   # 与 §1.2 指纹表�
 ### V-02 完整测试门禁（非嵌套宿主）
 
 ```bash
+pnpm build
 pnpm test
 ```
 
-期望：**83 文件 / 774 用例，0 failed，1 skipped**。主 Agent 环境只有 2 个环境阻塞失败（`S32`、`T14`，原因是 `/bin/ps: Operation not permitted`）；在非嵌套宿主它们必须转绿。若仍有失败，记录失败用例与 report，不得宣称通过。
+clean checkout 没有 `packages/bundle/lib/` 构建产物；必须先 `pnpm build` 再 `pnpm test`。期望：**83 文件 / 775 用例：774 passed、0 failed、1 skipped**。若仍有失败，记录失败用例与 report，不得宣称通过。
 
 ### V-03 正式 sealed Coverage Run
 
@@ -93,7 +98,7 @@ pnpm test
 node scripts/coverage/run.mjs
 ```
 
-期望：**coverage evidence identity: SEALED**、**test execution gate: PASS**、83 文件 / 0 failed。记录 runId、七个身份指纹与四个报告文件摘要。
+期望：**coverage evidence identity: SEALED**、**test execution gate: PASS**、83 文件 / 775 用例（774 passed、0 failed、1 skipped）。记录 runId、七个身份指纹与四个报告文件摘要。
 
 ### V-04 正式候选基线 + 覆盖门禁
 
@@ -103,16 +108,16 @@ node scripts/coverage/baseline.mjs diff
 pnpm coverage:check
 ```
 
-期望：候选写入 `scripts/coverage/baseline.candidate.json`（formal，`diagnosticOnly: false`）；`coverage:check` = **PASS-CANDIDATE（exit 0）**，严格配对、0 回归。
+期望：候选写入 `scripts/coverage/baseline.candidate.json`（formal，`diagnosticOnly: false`）；`coverage:check` = **PASS-CANDIDATE（exit 0）**，严格配对、0 回归。2026-12-03 最终验证已提交正式候选（SHA-256 `792d120b…`）；复验可重新生成，但 Accepted Baseline 仍只能由维护者 `accept`。
 
 记录真实计数并与期望比较：
 
 | Scope | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
 | Product（92 文件） | 6,993 / 9,170 | 5,265 / 7,660 | 1,308 / 1,702 | 6,264 / 7,643 |
-| Engineering（54 文件） | 4,176 / 8,743 | 3,190 / 6,755 | 559 / 1,144 | 3,733 / 7,479 |
+| Engineering（54 文件） | 4,173 / 8,744 | 3,196 / 6,761 | 558 / 1,144 | 3,733 / 7,480 |
 
-Product 必须完全一致（生产源码未变）；Engineering 允许因平台条件分支产生差异，必须记录差异与原因。**不得**自行执行 `baseline.mjs accept`——接受基线是维护者动作。
+上表是 2026-12-03 最终正式 run 的计数。Product 必须完全一致（生产源码未变）；Engineering 允许因平台条件/运行分支产生差异，必须记录差异与原因。**不得**自行执行 `baseline.mjs accept`——接受基线是维护者动作。
 
 ### V-05 Changed-code Coverage
 
@@ -120,7 +125,7 @@ Product 必须完全一致（生产源码未变）；Engineering 允许因平台
 pnpm coverage:diff --base d0ccc4750a27a80aa724f6faaf31edbfb566ccfc
 ```
 
-期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。主 Agent 在非 formal 环境下得到 DIAGNOSTIC：statements 2,636/3,725、branches 1,784/2,955、functions 327/402、lines 2,335/3,127；正式环境中非环境阻塞的缺口应更小。
+期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。2026-12-03 最终正式判定为 **UNCOVERED / exit 1**：statements 2,636/3,726、branches 1,783/2,961、functions 327/402、lines 2,335/3,128；新快照 SHA-256 `ec008496…`。这是 M8-A-only 一次性 Bootstrap Exception 的清单，不是 Changed-code Gate PASS。
 
 ### V-06 分母完整性对照（可重建程序）
 

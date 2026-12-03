@@ -155,15 +155,30 @@ Fresh Coverage Run
 | --- | --- |
 | FC-01～FC-09 | **全部完成**（FC-02/FC-03/FC-06/FC-08/FC-09 带明示限制） |
 | Coverage Infrastructure | **IMPLEMENTED & VERIFIED**（对象级基线、run identity、merge/多层、scope audit、diff coverage） |
-| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，runId 3c5ff8ea…）** |
+| Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED（runId caa03602…，SHA-256 792d120b…）** |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
 | SP-01 Native Capability / Integration PoC | **VERIFIED / VERIFIED（隔离 PoC 75/75）** |
 | SP-01 Configuration Authority | **NOT SINGLE AUTHORITY（负面发现）** |
 | SP-01 Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
 | H07 | **NON-DETERMINISTIC；失败路径 ESTABLISHED；根因 NOT ESTABLISHED；风险保留** |
-| 工程门禁 | 除 `pnpm test` 的 2 个已知环境阻塞失败外全部通过；`verify:all` 未整体执行 |
+| 工程门禁 | 最终独立验证：83 files / 775 tests / 774 passed / 1 skipped / 0 failed；`CI=true pnpm verify:all` exit 0；M6 sandbox 46/46 |
 | 正式 Artifact | **9535513c… / 476,306 B / 114 members（与 M8-A 参考逐字节一致）** |
-| M8-A Foundation Closure | **EXECUTED WITH LIMITATIONS**；Implementation Review = **PENDING RE-REVIEW**；Maintainer Acceptance = **PENDING REVIEW** |
+| M8-A Foundation Closure | **External Validation = PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS** |
 | M8-B | **NOT AUTHORIZED / NOT STARTED** |
 
 本计划保持 `active/`，直到维护者完成 Foundation Closure 复审与必要的外部验证；届时再迁入 `completed/`。维护者 2026-12-03 授权把本轮作为新的 Review Checkpoint 提交并推送 `main`（有限收尾 C-01～C-05）；不 tag、不 Release、不 publish，不进入 M8-B。提交与推送后本计划不追写自引用 Commit SHA（完整 SHA 由交接报告与外部验证命令参数提供）。
+
+
+## FC-Final 最终独立验证与证据归档（2026-12-03）
+
+| 项 | 状态 |
+| --- | --- |
+| FC-Final-01 环境接受 | **DONE**——Independent Checkout / Non-nested Host = VERIFIED；Separate Physical Machine = NOT USED；Maintainer Environment Waiver = APPROVED |
+| FC-Final-02 正式候选集成 | **DONE**——run `caa03602…`；候选 SHA-256 `792d120b…`、1,307,754 B、`diagnosticOnly=false`；四门全 PASS；未 accept |
+| FC-Final-03 历史对象变化核查 | **DONE**——132 lost / 134 gained；Product 无变化；源码不变文件的 43 个 lost objects 均为运行上下文/失败清理路径，关键 Oracle 保留；纳入 M8-E E-01 |
+| FC-Final-04 正式缺口快照 | **DONE**——Changed-code UNCOVERED / exit 1；新快照 `ec008496…`、62,020 B；例外仅限 M8-A，未扩大 |
+| FC-Final-05 报告归档 | **DONE**——[最终验证报告](../../reference/m8-a-final-independent-validation-report.md)与[证据索引](../../reference/m8-a-final-independent-validation-evidence-index.md) |
+| FC-Final-06 V-10 限制登记 | **DONE**——M8A-V10-F1 = OPEN / TRACKED（M8-B2 前置）；视觉接受待维护者 |
+| FC-Final-07 外部验证合同 | **DONE**——Prompt 已补 build-before-test、775 tests、固定验证源码候选、证据提交区分与不自引用 SHA |
+
+本计划继续保持 `active/`，直到维护者完成最终接受与剩余决策（Coverage Accepted Baseline、SP-01 Final Menu Architecture、视觉参考接受）；不自行迁入 `completed/`，不启动 M8-B。

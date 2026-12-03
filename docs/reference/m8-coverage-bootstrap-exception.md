@@ -3,9 +3,9 @@
 <div align="right">
 
 **对象**：M8-A Foundation Closure 新增工程工具的一次数次性覆盖率缺口例外
-**授权**：维护者 2026-12-03 有限收尾授权（C-02），**仅限本次 M8-A Foundation Closure**
-**状态**：**ACTIVE — M8-A FOUNDATION CLOSURE ONLY**；不等于 Changed-code Gate PASS
-**关联**：[Foundation Closure 报告](./m8-a-foundation-closure-report.md)、[覆盖率方法](./m8-coverage-scope-and-methodology.md)、[覆盖率基线](./m8-coverage-baseline.md)
+**授权**：维护者 2026-12-03 有限收尾授权（C-02）与 FC-Final 正式 run 快照更新，**仅限本次 M8-A Foundation Closure**
+**状态**：**ACTIVE — M8-A FOUNDATION CLOSURE ONLY**；正式 run 判定为 **UNCOVERED / exit 1**，不等于 Changed-code Gate PASS
+**关联**：[Foundation Closure 报告](./m8-a-foundation-closure-report.md)、[最终独立验证报告](./m8-a-final-independent-validation-report.md)、[覆盖率方法](./m8-coverage-scope-and-methodology.md)、[覆盖率基线](./m8-coverage-baseline.md)
 
 </div>
 
@@ -14,53 +14,57 @@
 | 项 | 约束 |
 | --- | --- |
 | 适用对象 | 仅 M8-A Foundation Closure 新增的 Coverage 工程工具（`scripts/coverage/**` 与本轮新增测试） |
-| 有效期 | **一次性**，仅覆盖本次提交的 Review Checkpoint；提交后不再扩大 |
+| 有效期 | **一次性**，仅覆盖 M8-A Foundation Closure；不延续至 M8-B～G |
 | 是否等于 Changed-code Gate PASS | **否**。Changed-code Coverage 仍是独立门禁，只是本轮工具自身未闭合的缺口按维护者授权登记为可追踪例外 |
 | 是否降低 M8-E 四项 100% 目标 | **否**。M8-E 退出仍要求全仓库四项 100% |
 | 是否扩大统计排除 | **否**。Product 92 文件、Engineering 54 文件与既有排除项不变；没有新增 Coverage Ignore（Approved Ignore = 0） |
 | 是否延伸至 M8-B～G | **否**。M8-B～G 的新增代码不得引用本例外 |
 | 缺口闭合义务 | 纳入 **M8-E E-01** 可追踪义务，逐文件/逐对象闭合 |
 
-## 2. 实际四项 Changed-code 计数（保留原始事实）
+## 2. 实际四项 Changed-code 计数（正式 run）
 
-测量对象：Foundation Closure 工作树相对 M8-A Review Checkpoint `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动。
-来源：sealed run `3c5ff8ea-c6d6-437b-96b8-7289632d1f9d` 的 `coverage/coverage-final.json`；命令 `node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic --json`。
+测量对象：验证源码候选 `21d0272fd6a2beeba0c150e9f38083a86e1f9590` 相对 M8-A Review Checkpoint `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动。
+来源：正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 的 `coverage/coverage-final.json`；命令 `node scripts/coverage/diff-coverage.mjs --base d0ccc47… --json`（正式 run，不带 `--allow-diagnostic`）。
 
 | 对象 | 覆盖 | 未覆盖 | 百分比 |
 | --- | ---: | ---: | ---: |
-| Statements | 2,636 / 3,725 | 1,089 | 70.77% |
-| Branches | 1,784 / 2,955 | 1,171 | 60.37% |
+| Statements | 2,636 / 3,726 | 1,090 | 70.75% |
+| Branches | 1,783 / 2,961 | 1,178 | 60.22% |
 | Functions | 327 / 402 | 75 | 81.34% |
-| Lines | 2,335 / 3,127 | 792 | 74.67% |
+| Lines | 2,335 / 3,128 | 793 | 74.65% |
 
-判定为 **DIAGNOSTIC（exit 3）**：该运行位于嵌套 Sandbox，Test Execution Gate = FAIL（2 项环境阻塞失败），Changed-code Coverage 因此只能作为诊断证据；本例外不改变这一判定。
+判定为 **UNCOVERED（exit 1）**：正式 run 已完成，Changed-code Gate 本身不是 PASS；本例外只登记逐对象缺口并纳入 M8-E E-01，不改变 UNCOVERED 判定，也不把例外写成 Changed-code Gate PASS。
+
+历史诊断快照（run `3c5ff8ea…`、DIAGNOSTIC / exit 3、61,792 B、SHA-256 `e71d3f31…`、Git blob `0538cd27…`）已被正式快照取代，历史身份保留在 Git（`39ffe03…` 及此前）与[最终验证报告 §7](./m8-a-final-independent-validation-report.md#7-changed-code-coverage-与-bootstrap-exception)。
 
 ## 3. 逐文件、逐覆盖对象缺口清单
 
-机器可读快照：[scripts/coverage/bootstrap-exception-gaps.json](../../scripts/coverage/bootstrap-exception-gaps.json)（`gapVersion: 1`，含每个文件的四项总计与**未覆盖对象的源码位置 key**；61,792 B）。它由同一次 sealed run 的 diff-coverage 输出机械生成，是本例外的清单权威。
+机器可读快照：[scripts/coverage/bootstrap-exception-gaps.json](../../scripts/coverage/bootstrap-exception-gaps.json)（`gapVersion: 1`，含每个文件的四项总计与**未覆盖对象的源码位置 key**；62,020 B，SHA-256 `ec0084962fb6365b74941369137e8bd700fa5700109b1c184401b5a5dec5d206`）。它由正式 run `caa03602…` 的 diff-coverage 输出机械生成，是本例外的清单权威。
 
 逐文件汇总（未覆盖数为该文件内被判定为义务但未执行的对象数）：
 
 | 文件 | Stmt total | Stmt 未覆盖 | Branch total | Branch 未覆盖 | Fn total | Fn 未覆盖 | Line total | Line 未覆盖 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `scripts/coverage/merge.mjs` | 549 | 172 | 459 | 160 | 48 | 8 | 478 | 139 |
-| `scripts/coverage/diff-coverage.mjs` | 354 | 120 | 271 | 161 | 39 | 6 | 303 | 93 |
 | `scripts/coverage/baseline.mjs` | 396 | 117 | 369 | 142 | 45 | 5 | 330 | 70 |
 | `scripts/coverage/check.mjs` | 377 | 125 | 217 | 83 | 28 | 5 | 311 | 89 |
 | `scripts/coverage/collect.mjs` | 134 | 80 | 147 | 81 | 9 | 3 | 115 | 69 |
-| `scripts/coverage/run.mjs` | 178 | 74 | 181 | 83 | 19 | 8 | 152 | 58 |
-| `scripts/coverage/run-manifest.mjs` | 312 | 64 | 328 | 67 | 28 | 2 | 255 | 44 |
-| `scripts/coverage/layers/v8-node.mjs` | 210 | 57 | 136 | 61 | 20 | 8 | 184 | 43 |
-| `scripts/coverage/layers/chromium-cdp.mjs` | 197 | 46 | 163 | 71 | 24 | 4 | 165 | 29 |
-| `scripts/coverage/layers/ranges.mjs` | 195 | 46 | 148 | 61 | 20 | 3 | 156 | 25 |
 | `scripts/coverage/coverage-objects.mjs` | 128 | 37 | 91 | 44 | 28 | 8 | 110 | 29 |
+| `scripts/coverage/diff-coverage.mjs` | 355 | 121 | 277 | 167 | 39 | 6 | 304 | 94 |
+| `scripts/coverage/layers/chromium-cdp.mjs` | 197 | 46 | 163 | 71 | 24 | 4 | 165 | 29 |
+| `scripts/coverage/layers/contract.mjs` | 36 | 29 | 12 | 12 | 9 | 7 | 35 | 28 |
+| `scripts/coverage/layers/ranges.mjs` | 195 | 46 | 148 | 61 | 20 | 3 | 156 | 25 |
+| `scripts/coverage/layers/script-source.mjs` | 60 | 20 | 43 | 17 | 8 | 2 | 49 | 14 |
 | `scripts/coverage/layers/source-map.mjs` | 162 | 33 | 129 | 46 | 16 | 1 | 141 | 23 |
+| `scripts/coverage/layers/v8-node.mjs` | 210 | 57 | 136 | 61 | 20 | 8 | 184 | 43 |
+| `scripts/coverage/merge.mjs` | 549 | 172 | 459 | 160 | 48 | 8 | 478 | 139 |
+| `scripts/coverage/run-manifest.mjs` | 312 | 64 | 328 | 68 | 28 | 2 | 255 | 44 |
+| `scripts/coverage/run.mjs` | 178 | 74 | 181 | 83 | 19 | 8 | 152 | 58 |
 | `scripts/coverage/scope.mjs` | 312 | 32 | 159 | 45 | 52 | 2 | 243 | 17 |
 | `scripts/coverage/source-diff.mjs` | 125 | 37 | 102 | 37 | 9 | 3 | 100 | 22 |
-| `scripts/coverage/layers/contract.mjs` | 36 | 29 | 12 | 12 | 9 | 7 | 35 | 28 |
-| `scripts/coverage/layers/script-source.mjs` | 60 | 20 | 43 | 17 | 8 | 2 | 49 | 14 |
 
 未执行到的主要缺口类型（M8-E E-01 需逐项闭合）：合并/基线的 CLI 交互与平台条件分支、Chromium/Node 层的错误与降级路径、diff 判定的边界组合、scope 审计的少数分类分支。它们是**被真实测试覆盖过的工具能力之外的分支**，不是环境阻塞，也不隐藏安全关键拒绝路径（见 §4）。
+
+与历史诊断快照相比：`diff-coverage.mjs` statements uncovered +1、branches +6、lines +1；`run-manifest.mjs` branches uncovered +1；其余文件不变。
 
 ## 4. 关键正确性拒绝路径的独立 Oracle（C-02 第 5 项核查）
 
@@ -93,9 +97,9 @@
 ## 6. 复现
 
 ```bash
-# 需要同一候选（sealed run 对应的工作树/提交）
-node scripts/coverage/diff-coverage.mjs --base d0ccc4750a27a80aa724f6faaf31edbfb566ccfc --allow-diagnostic --json
+# 需要同一验证源码候选（或后续仅证据归档提交，内容指纹必须一致）
+node scripts/coverage/diff-coverage.mjs --base d0ccc4750a27a80aa724f6faaf31edbfb566ccfc --json
 # 与 scripts/coverage/bootstrap-exception-gaps.json 对比四项 totals 与每个文件的 uncovered key 集合
 ```
 
-正式（非嵌套）环境下应使用 `--base <提交前基线 SHA>` 且不带 `--allow-diagnostic`，得到正式判定；本例外不替代正式结果。
+正式 run 下默认判定为 **UNCOVERED / exit 1**；不带 `--allow-diagnostic`。本例外不替代 Changed-code Gate PASS。历史诊断命令 `--allow-diagnostic` 只用于复现旧诊断证据，不用于当前正式快照。
