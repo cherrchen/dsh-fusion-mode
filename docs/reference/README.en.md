@@ -49,7 +49,7 @@ Only established, relatively stable factual reference content belongs here.
 
 ### Consolidated entry
 
-- [m8-a-final-report.md](./m8-a-final-report.md) — the **single consolidated M8-A entry**: goals and boundaries, initial audit delivery, Foundation Closure remediation, final identities and seven fingerprints, engineering gates, coverage candidate/changed-code/bootstrap exception, the four SP-01 dimensions, H07 and M8A-V10-F1, V-10 visual status, M8-B–G prerequisites and maintainer decisions, plus the document inventory and responsibility map. It is not a new Requirements, ADR, or Roadmap authority.
+- [m8-a-final-report.md](./m8-a-final-report.md) — the **single consolidated M8-A entry**: goals and boundaries, initial audit delivery, Foundation Closure remediation, final identities and seven fingerprints, engineering gates, coverage candidate/Accepted Baseline/changed-code/bootstrap exception, the four SP-01 dimensions, H07 and M8A-V10-F1, V-10 visual status, M8-B–G prerequisites, the maintainer decision list and the §12 final acceptance record, plus the document inventory and responsibility map. It is not a new Requirements, ADR, or Roadmap authority.
 
 ### Verification reports (by stage)
 
@@ -69,18 +69,19 @@ Only established, relatively stable factual reference content belongs here.
 - [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — native UI capability matrix: 116 SlotMap keys, 13 factories, rc.5 seams, the four-dimension verdict, and M8-B reuse priorities.
 - [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — native visual baseline and the D-01–D-11 difference matrix; A-03 capture plus FC-Final additions and limits.
 - [m8-performance-baseline.md](./m8-performance-baseline.md) — Evidence Index (M8-DEBT-01) and Projection (M8-DEBT-02) performance baselines and M8-C candidates; both debts remain open.
-- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, changed-code coverage, and historical migration.
+- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, Accepted Baseline (MD-01), changed-code coverage, and historical migration.
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — coverage method and scope authority; §14 is the final contract and §15 is Formal Run Eligibility.
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — test-quality audit (initial snapshot) and M8-E remediation obligations.
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — platform, data-lifecycle, release-engineering, and supply-chain audit (input to M8-D/M8-F).
-- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — the SP-01 isolated PoC and four-dimension verdict, including the rc.5 menu structure, SP-01-A/B/C/D, and the minimal upstream extension contract.
+- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — the SP-01 isolated PoC and four-dimension verdict, including the rc.5 menu structure, SP-01-A/B/C/D, the minimal upstream extension contract, and §13 MD-02 successor decision (Composer Selective Native Fork).
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — the H07 non-deterministic failure investigation: failure path, 225 repetitions, unestablished root cause, and residual risk.
 - [m8-external-validation-prompt.md](./m8-external-validation-prompt.md) — the executed fixed-candidate revalidation contract (`CANDIDATE_SHA` + seven fingerprints + command contract).
 
 ### Plans and requirements
 
 - [Initial audit plan](../plans/completed/2026-12-03-m8-a-foundation-capability-audit.md) — completed and archived.
-- [Foundation Closure plan](../plans/active/2026-12-03-m8-a-foundation-closure.md) — executed and finally validated; remains active pending maintainer final acceptance.
+- [Foundation Closure plan](../plans/completed/2026-12-03-m8-a-foundation-closure.md) — executed, finally validated and maintainer-accepted; archived.
+- [ADR-0036 — Fusion Composer selective native fork](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) — M8-B1 target architecture and the B1-PRE questions; feasibility unverified.
 - [M8 technical design](../architecture/m8-technical-design.md) — M8-B–G, G8-01–09, and the maintainer decision list.
 - [M8 Native UI Conformance requirements](../requirements/m8-native-ui-conformance.md) / [M8 test coverage and quality requirements](../requirements/m8-test-coverage-quality.md) — acceptance requirements for M8-B and M8-E.
 

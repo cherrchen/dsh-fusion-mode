@@ -6,8 +6,8 @@
 
 | 阶段 | 名称 | 正式范围 | 本轮状态 |
 | --- | --- | --- | --- |
-| M8-A | Foundation & Capability Audit | 能力、基线与设计 | **已交付并有记录缺口（COMPLETED WITH RECORDED GAPS）；Foundation Closure（FC-01～09 + FC-Final）最终独立验证 = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Maintainer Acceptance = PENDING FINAL DECISIONS** |
-| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付；Changed-code Gate = UNCOVERED / M8-A-only 例外；Final Menu Architecture = PENDING MAINTAINER APPROVAL；B2 须前置处理 M8A-V10-F1） |
+| M8-A | Foundation & Capability Audit | 能力、基线与设计 | **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03）；External Validation = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Coverage Accepted Baseline = **ACCEPTED**；Plan = **ARCHIVED** |
+| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付；Changed-code Gate = UNCOVERED / M8-A-only 例外；Composer 目标架构 = SELECTIVE NATIVE FORK / APPROVED，可行性 = PENDING M8-B1 PREFLIGHT；B2 须前置处理 M8A-V10-F1） |
 | M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
@@ -18,45 +18,87 @@
 
 **阶段不变量**：M8-B～F 的每个阶段都必须保持 M1～M7 已接受的业务、安全与执行权威合同（见 `AGENTS.md` 的 52 条不变量）。
 
-**Foundation Closure 状态（2026-12-03 最终独立验证）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）后的 Foundation Closure（FC-01～09 + FC-Final-01～07）已完成最终独立验证：External Validation = **PASS WITH LIMITATIONS**；M8-A Implementation Review = **ACCEPTED**，Maintainer Acceptance = **PENDING FINAL DECISIONS**。正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 四门全 PASS；正式候选基线 `792d120b…` 已提交（`diagnosticOnly=false`）；Coverage Accepted Baseline 仍为 PENDING MAINTAINER APPROVAL。已交付：可信 Coverage Run Identity、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（正式判定 **UNCOVERED / exit 1**，由仅限 M8-A 的一次性 Bootstrap Exception 记录，M8-E E-01）、SP-01、H07、最终 V-10 视觉参考与 **M8A-V10-F1**（OPEN / M8-B2 前置）。
+**M8-A 最终签收（2026-12-03）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）后的 Foundation Closure（FC-01～09 + FC-Final-01～07）已完成最终独立验证并获维护者最终签收：**MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**。正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 四门全 PASS；正式候选基线 `792d120b…` 已通过真实 CLI 接受为 **Coverage Accepted Baseline**（`scripts/coverage/baseline.accepted.json`）。已交付：可信 Coverage Run Identity、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（正式判定 **UNCOVERED / exit 1**，由仅限 M8-A 的一次性 Bootstrap Exception 记录，M8-E E-01）、SP-01、H07、最终 V-10 视觉参考与 **M8A-V10-F1**，以及 M8-B～G 技术设计与 G8 分组。视觉参考 = **ACCEPTED AS FOUNDATION**；最终 UI 验收 = **DEFERRED TO M8-B**。SP-01 的 Final Menu Architecture 决策已由 **MD-02 Composer Selective Native Fork**（[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)）取代：目标架构 APPROVED，完整可行性 PENDING M8-B1 PREFLIGHT，实现 NOT STARTED；Configuration Authority 负面发现保留，方向已批准、实现待定。M8-A Plan 已归档至 `docs/plans/completed/`。M8-B～G = **NOT STARTED / NOT AUTHORIZED**。
 
 ## B. M8-B — Native UI Conformance
 
 ### B.1 设计原则
 
-复用优先级 P1 Native Reuse → P2 Native Extension → P3 Native Visual Replication → P4 Custom UI；每次 P3/P4 必须记录原因与原生源码引用。不得建立独立 Design System。
+复用优先级 P1 Native Reuse → P2 Native Extension → P3 Native Visual Replication → P4 Custom UI；每次 P3/P4 必须记录原因与原生源码引用。不得建立独立 Design System。**选择性原生 Fork**（ADR-0036）不是新的复用等级：它把原生实现与最小依赖闭包纳入插件、只做定向替换；采用时必须保留上游来源/许可证/文件身份与修改记录，并保持非 Fusion 行为。
 
-### B.2 M8-B1 — Composer 与模型选择
+### B.2 M8-B1 — Native Composer Fork & Fusion Composition
 
-**目标**：唯一模型入口，删除 Fusion 自有「模型」按钮。
+**目标**：Fusion Lead 使用插件内维护的派生 Composer，普通 Session 保留真正的原生 Composer，Fusion Sidekick 保留只读 Composer；模型选择仍只有原生方向的一个入口，并删除 Fusion 自有「模型」按钮。
 
-**原生能力依据**（实测）：
-- `conversation.input.model.options`：list / session，原生模型菜单根面板的合法追加点；上游 `dsh-client-ui-agent-team` 已在用。
-- `ModelDirectory`：公开导出的模型目录（与 `/model` 弹窗共用）。
-- `ModelSelect` 组件本身**未导出** → 角色子面板需要 P3 视觉复刻。
-- **不得**采用整槽遮蔽方案：`conversation.input.model` 被另一 entry 遮蔽后，其子槽 `.label` / `.options` 一并失去渲染权（子槽声明排他），会破坏上游 Agent Team 已挂载的模型菜单开关。
+**目标架构（维护者 MD-02 批准，2026-12-03）**：**Fusion Composer — Selective Native Fork**。以 DSH 精确 `0.2.2-rc.5` 为派生基线，对原生 Composer 及其最小完整相关依赖闭包做选择性 Fork，在插件内部重新组装 Fusion 所需组件。权威决策：[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)。
 
-**判定维度（不得合并）**：Native Capability = **VERIFIED**；Fusion Integration PoC = **VERIFIED（隔离 PoC，75/75、`VERIFIED_CLEAN`、零真实 Provider 请求）**；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现：原生 Model 行与 Fusion Lead 行双写者，原生实时模型变化不跟随 Fusion 路由快照）**；Final Menu Architecture = **PENDING MAINTAINER APPROVAL**。四者不得合并为单一 PASS；隔离 PoC 只证明技术可运行，不证明产品可接受。**SP-01-B（整体替换二级面板）在 rc.5 无法合法实现**：触发按钮与弹层在同一未导出 `ModelSelect` 组件内，单槽遮蔽会丢失 `.label`/`.options` 子槽并破坏其他插件扩展，需要上游弹层内容扩展合同（[SP-01 报告 §7](../reference/m8-sp01-native-model-selector-poc.md#7-sp-01-d上游精确位置与最小扩展合同)）。权威报告：[SP-01 隔离 PoC](../reference/m8-sp01-native-model-selector-poc.md)。
+**接管机制**：使用已存在的公开 `conversation.composer` Chain Slot（现有 Fusion Sidekick `ReadOnlyComposer` 已使用该接缝，证明其按 Session 条件选择能力）：
 
-**实现方案**：
-1. 在 `conversation.input.model.options` 注册 `id: 'fusion-model-roles'`；
-2. 仅当 `sessionId` 属于 Fusion 域时渲染 Lead / Sidekick / Reset 三个条目（普通 Session 完全不渲染）；
-3. 条目点击调用原生 `dismiss()` 关闭原生菜单，再打开 Fusion 自有面板；
-4. 面板按原生两层结构复刻：角色 → Provider 分组 + 搜索 + 模型 + Effort；
-5. 目录复用 `ModelDirectory`；选择经既有 Host 路由命令生效（不新增 RPC）；
-6. 删除 `conversation.input.right` 中的 Fusion 模型按钮；保留原权限选择器与 `[Pause/Resume][Global Stop][Native Send]` 位置。
+| Session | Composer |
+| --- | --- |
+| Standard / PTC / Minimal 等普通 Session | 真正的原生 Composer（零替换、零遮蔽、零行为变化） |
+| Fusion Lead Session | Fusion 派生 Composer |
+| Fusion Sidekick Session | 既有只读 Composer |
 
-**受影响模块**：`packages/client/src/{index,controls,menu,catalog,locales}.ts(x)`；Host 路由命令不变。
+原生 Approval、Ask User Question、Plan Review 等待决交互必须保持合法可达性及既有优先关系。具体 `select` 条件、`priority`、Hero 初次创建 Fusion Session 与生命周期合同留待 **B1-PRE** 验证后冻结。**不得**全局遮蔽普通 Session、DOM 注入、CSS 隐藏、Monkey Patch 或修改用户安装的 DSH。
 
-**前置条件**：A-02 能力矩阵已交付；Foundation Closure FC-05 已交付**最小可信的 Changed-code / Diff Coverage 检查**（AR-04，`scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`，四类对象独立判定、正负例与退出码合同已实现；本轮对 closure diff 的判定为 **DIAGNOSTIC / exit 3**，原因是 Test Execution Gate 受环境阻塞为 FAIL，且新增工具自身未覆盖分支为 M8-E/E-01 已知缺口）。M8-B 仍为 **NOT STARTED / NOT AUTHORIZED**；M8-B1 的菜单布局不得在 Final Menu Architecture 获批前动工，配置权威映射 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突也必须在动工前裁决。
+**架构状态（不得合并）**：
 
-**测试计划**：单入口 Oracle 七项；普通 Session 零污染的负例；disposer 恢复；无 Provider 请求计数。
+| 维度 | 状态 |
+| --- | --- |
+| Composer Chain Capability | **VERIFIED**（现有条件接管先例） |
+| Selective Composer Fork Target Architecture | **APPROVED**（ADR-0036） |
+| Full Composer Fork Feasibility | **PENDING M8-B1 PREFLIGHT** |
+| Native Dependency Closure | **NOT YET VERIFIED** |
+| Native Behavioral Parity | **NOT YET VERIFIED** |
+| Final Composer Integration | **NOT IMPLEMENTED** |
+| Configuration Authority Resolution | **TARGET APPROVED / IMPLEMENTATION PENDING** |
 
-**Coverage 要求**：新增/修改的可执行代码 100%；删除的代码不得留下未覆盖孤儿分支。
+SP-01 的隔离 PoC 75/75 与负面发现保留为真实历史；原「`conversation.input.model.options` 追加 + Fusion 自有二级面板」路线被本架构取代为历史候选。**SP-01-B（整体替换模型选择器二级面板）在 rc.5 仍无法合法实现**，不因 Composer Fork 变为合法：[SP-01 报告 §5 / §7](../reference/m8-sp01-native-model-selector-poc.md#5-sp-01-b整体替换二级面板调查)。
 
-**视觉验收**：与原生模型菜单同 Theme/Locale/Viewport 的对照截图。
+**Fork 原则**：许可证与源码再分发资格确认后，优先复用公开原生组件、Hooks、Services 与 Context；不可公开导入但确有必要者纳入合法最小依赖闭包；保持非 Fusion 相关原生逻辑、行为、结构与样式；只做定向替换与重新组装；不做无关重构/格式化/抽象/功能重设计；保留上游版本、来源、许可证、文件身份与可审计修改记录；不建立第二套模型目录、权限系统、文件上传系统或消息执行系统。
 
-**退出标准**：单入口 Oracle 全部通过 + 真实 Chromium 证据 + 维护者视觉确认。
+**配置权威（维持 M7 冻结合同）**：
+- Deployment Defaults 只通过原生 `plugins.bundle.config` 修改；
+- Session Routing 以 Fusion Host 与 `route_overrides` 为权威；
+- Lead / Sidekick 路由独立；
+- Native Agent Model State 是合法路由的执行状态；Model Directory 复用 DSH 原生目录；
+- Fusion 模型选择不得通过原生 `agentDefaultModel.saveSelection` 意外写入原生全局默认；
+- SP-01 的 **NOT SINGLE AUTHORITY** 负面发现保留，不得宣称双写者已修复。
+
+**工作分解**：
+
+| 工作包 | 内容 | 退出证据 |
+| --- | --- | --- |
+| B1-PRE | 原生 Composer 源码、许可证、依赖闭包与接管可行性；回答 §B.2 前置问题 1～11 | 逐项 VERIFIED / NOT VERIFIED / BLOCKED；许可结论；依赖清单；不复制源码 |
+| B1-A | 原生 Composer 派生与 Fusion Lead 条件接管；普通 Session 零影响 | 真实 Host：Fusion Lead 使用派生 Composer，Standard/PTC/Minimal 仍为原生；卸载恢复 |
+| B1-B | 原生功能等价性验证（编辑器、附件、文件引用、命令补全、草稿、键盘、IME、权限、Git 分支、原生发送语义） | 真实 Chromium 对照证据；差异矩阵与理由 |
+| B1-C | Fusion Model Selector 定向组装（Lead / Sidekick 独立路由，复用原生目录，不写原生全局默认） | 单入口 Oracle；双写者隔离证据 |
+| B1-D | Send / Global Stop / Pause / Resume 与现有 Steering 合同定向组装 | 原生控制合同回归；Host 权威状态驱动可用性 |
+| B1-E | 集成验证与回归验收（普通 Session 零污染、第三方插件兼容、卸载恢复、视觉与可访问性） | 完整 E1/E2/E3；维护者视觉验收；Changed-code Coverage 合同 |
+
+**B1-PRE 必须核实**：
+1. Fork 的最小完整源码依赖闭包。
+2. 源码许可及派生再分发资格。
+3. 原生组件、服务、Context 与私有依赖边界。
+4. 子 Slot 的声明、所有权和第三方插件兼容性。
+5. Hero 初次创建 Fusion Session。
+6. 原生待决交互的选择优先级。
+7. 草稿、附件、编辑器、发送、权限及键盘行为等价性。
+8. 原生与 Fusion 配置权威隔离。
+9. 插件卸载后原生 Composer 恢复。
+10. Fork 源码的 Coverage Scope 与新增代码覆盖合同。
+11. 上游同步与安全修复维护机制。
+
+**定向修改范围**：Fusion Lead / Sidekick 独立 Model Selector；独立 Send 与 Global Stop；Pause / Resume；既有 Steering 合同接入；Fusion Projection 与可信控制命令接入；必要的原生组件布局重组。其他原生能力默认保持原有行为。Global Plan、Statistics、Approval、Recovery 仍属 M8-B2，不因 Composer Fork 提前实施。
+
+**前置条件**：A-02 能力矩阵、FC-05 Changed-code Coverage 能力与 ADR-0036 已交付；Changed-code Gate 的正式判定仍为 **UNCOVERED / M8-A-only 例外**，M8-B1 新增代码不得引用该例外。M8-B 仍为 **NOT STARTED / NOT AUTHORIZED**；B1-PRE 与维护者授权前不得复制原生源码或编写正式产品代码。
+
+**Coverage 要求**：Fork 源码的统计域与新增代码覆盖合同必须在 B1-PRE 冻结；新增/修改的可执行代码 100%；删除的代码不得留下未覆盖孤儿分支；不得用「派生自原生」作为覆盖率豁免。
+
+**视觉验收**：与原生 Composer 同 Theme/Locale/Viewport 的对照截图；最终 UI 验收在 M8-B 完成后由维护者进行（M8-A 视觉参考只作为基础，不是最终 UI 验收）。
+
+**退出标准**：B1-PRE 全部问题有明确结论 + 普通 Session 零影响 + 原生行为等价性证据 + 真实 Chromium 证据 + 维护者视觉确认。
 
 ### B.3 M8-B2 — Approval / Recovery / Plan / Statistics
 
@@ -202,18 +244,29 @@ G8 必须逐项覆盖以下编号体系，缺失任一项不得无条件 PASS：
 
 M9（真实模型基准与阈值校准）保持独立 Milestone，需单独授权。M8 的任何结论都不得替代 M9 的 Provider / 模型 / 预算 / 阈值验证。
 
-## H. 维护者待决策清单（M8-A 产出）
+## H. 维护者决策与剩余待决清单（M8-A → M8-B）
+
+### H.1 已裁决（2026-12-03，M8-A 最终签收）
+
+| 决策 | 结论 | 权威 |
+| --- | --- | --- |
+| MD-01 Coverage Accepted Baseline | **ACCEPTED**：真实 CLI `baseline.mjs accept` 接受 run `caa03602…` 的正式候选（SHA-256 `792d120b…`），生成 `scripts/coverage/baseline.accepted.json` | [覆盖率基线 §12](../reference/m8-coverage-baseline.md#12-accepted-baseline与状态汇总) |
+| MD-02 M8-B1 Composer 架构 | 由「原生模型选择器 options 追加」调整为 **Fusion Composer — Selective Native Fork**；经 `conversation.composer` Chain Slot 仅接管 Fusion Lead；目标架构 APPROVED，可行性 PENDING M8-B1 PREFLIGHT | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) |
+| MD-03 视觉参考验收边界 | Visual Reference Delivery = **ACCEPTED AS FOUNDATION**；Final UI Acceptance = **DEFERRED TO M8-B**；V-10 限制与 M8A-V10-F1 保留 | [M8-A 综合交付报告 §12](../reference/m8-a-final-report.md#12-维护者最终签收记录md-01md-06) |
+| MD-04～06 | ADR 与文档同步、M8-B1 计划调整、M8-A 最终签收与 Plan 归档 | 同上 |
+
+### H.2 仍待维护者裁决
 
 | # | 决策项 | 影响 |
 | ---: | --- | --- |
-| 1 | M8-B1 的角色子面板采用「原生菜单 item + 自定义面板（P2+P3）」是否接受；**Final Menu Architecture 仍为 PENDING MAINTAINER APPROVAL**；需同时裁决配置权威映射 A/B/C/D（SP-01 报告 §6.3）与原生 `agentDefaultModel` 全局写入冲突 | M8-B 主要工作量、配置权威与视觉风险 |
-| 2 | Global Plan 依原生 `TodoPanel` 源码做 P3 复刻（与原生 `id:'todo'` 条目并列）是否接受 | UI-C03 验收口径 |
-| 3 | Fusion 统计经 `conversation.composer.dock` 的 pill 机制呈现聚合入口（不替换原生语义）是否接受 | UI-C03 信息架构 |
-| 4 | Python 工程脚本的覆盖率合同（计入 / 等价验收替代） | Engineering 100% 定义 |
-| 5 | 是否授权在 M8-C 前以 `EXPLAIN QUERY PLAN` 补齐查询计划取证 | M8-C 起点 |
-| 6 | 跨平台支持范围（Windows / WSL / SSH 是否进入 M8-D 正式支持） | 发布声明与发布门禁 |
-| 7 | 数据保留与清理策略（OQ-010 / NFR-08） | M8-D 数据生命周期 |
-| 8 | M8-E 是否需要引入 Mutation Testing 工具依赖 | 测试质量治理方式 |
-| 9 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 |
-| 10 | Coverage Accepted Baseline 是否接受（`baseline.candidate.json` 为 formal candidate，SHA-256 `792d120b…`）；最终独立验证 = **PASS WITH LIMITATIONS**，Implementation Review = ACCEPTED、Maintainer Acceptance = PENDING FINAL DECISIONS | M8-B 起点与 M8-E 基线 |
-| 11 | Changed-code Coverage 自身缺口（新增工具代码未覆盖分支）如何在 M8-E E-01 预算内闭合 | M8-E E-01 范围与门禁 |
+| 1 | Global Plan 依原生 `TodoPanel` 源码做 P3 复刻（与原生 `id:'todo'` 条目并列）是否接受 | UI-C03 验收口径 |
+| 2 | Fusion 统计经 `conversation.composer.dock` 的 pill 机制呈现聚合入口（不替换原生语义）是否接受 | UI-C03 信息架构 |
+| 3 | Python 工程脚本的覆盖率合同（计入 / 等价验收替代） | Engineering 100% 定义 |
+| 4 | 是否授权在 M8-C 前以 `EXPLAIN QUERY PLAN` 补齐查询计划取证 | M8-C 起点 |
+| 5 | 跨平台支持范围（Windows / WSL / SSH 是否进入 M8-D 正式支持） | 发布声明与发布门禁 |
+| 6 | 数据保留与清理策略（OQ-010 / NFR-08） | M8-D 数据生命周期 |
+| 7 | M8-E 是否需要引入 Mutation Testing 工具依赖 | 测试质量治理方式 |
+| 8 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 |
+| 9 | Changed-code Coverage 自身缺口（新增工具代码未覆盖分支）如何在 M8-E E-01 预算内闭合 | M8-E E-01 范围与门禁 |
+
+原 SP-01 的「Final Menu Architecture」与配置权威映射 A/B/C/D 不再作为菜单布局裁决项：布局由 MD-02 的 Composer Fork 替代；配置权威方向已在 ADR-0036 §2.5 冻结，具体实现与原生 `agentDefaultModel` 写入隔离列入 B1-PRE 第 8 项。SP-01 的负面前提与 PoC 历史不变。

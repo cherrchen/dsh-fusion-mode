@@ -1,6 +1,6 @@
 # M8 覆盖率基线（Coverage Baseline）
 
-> **文档职责**：本文件是覆盖率**数值权威**。§1～§10 是 M8-A 初始审计测量（历史）；§11 是 Foundation Closure 正式 run、正式候选基线、Changed-code 与 Artifact 的最终数值；§12 是状态汇总。当前状态：**Candidate = FORMAL CANDIDATE COMMITTED；Accepted = PENDING MAINTAINER APPROVAL；Changed-code = UNCOVERED / exit 1（一次性 M8-A 例外）**。综合入口见 [m8-a-final-report.md](./m8-a-final-report.md)。
+> **文档职责**：本文件是覆盖率**数值权威**。§1～§10 是 M8-A 初始审计测量（历史）；§11 是 Foundation Closure 正式 run、正式候选基线、Changed-code 与 Artifact 的最终数值；§12 是 Accepted Baseline 身份与状态汇总。当前状态：**Candidate = FORMAL CANDIDATE COMMITTED；Accepted = ACCEPTED（2026-12-03，MD-01）；Changed-code = UNCOVERED / exit 1（一次性 M8-A 例外，不延续至 M8-B～G）**。综合入口见 [m8-a-final-report.md](./m8-a-final-report.md)。
 
 **初始候选身份（历史）**：`main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0` 工作树 + M8-A 初始工程基础设施改动。
 **测量时间**：2026-12-03。**方法权威**：[覆盖率范围与统计方法](./m8-coverage-scope-and-methodology.md)。
@@ -240,12 +240,12 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 
 本节只补注身份与当前状态，不改写 §1～§9 的历史测量数字。
 
-- **基线性质**：`scripts/coverage/baseline.json` 是 M8-A 初始测量（`note` 与 `measurementContext` 已声明包含 2 项环境阻塞），**不是维护者已接受的正式基线**。Foundation Closure FC-02 已完成 candidate / accepted 两阶段生命周期；正式候选见 §11，Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**。
+- **基线性质**：`scripts/coverage/baseline.json` 是 M8-A 初始测量（`note` 与 `measurementContext` 已声明包含 2 项环境阻塞），**不是维护者已接受的正式基线**。Foundation Closure FC-02 已完成 candidate / accepted 两阶段生命周期；正式候选见 §11，Accepted 身份见 §12。FC-Final 时点的「PENDING」是历史状态，已由 2026-12-03 MD-01 接受取代。
 - **Run Identity**：M8-A 覆盖率运行没有 runId / run manifest / report digest；`coverage/report-identity.json` 只在 Collection 阶段按当时工作树写出（这正是 M8A-R01 的问题）。FC-01 的 `run-manifest.json` 已完成，最终正式运行见 §11；身份由真实采集运行产生，事后 Collection 不得重新赋予。
 - **源码身份漂移**：本文 §1 的 `8ccb8ede…` 与当前 `coverage/report-identity.json` / `baseline.json` 的 `5f012b84…`（134 文件）不是同一源码状态；前者无保留工件可复算，状态 **UNCONFIRMED（历史值）**。完整对账与十项身份维度见[证据索引 §8](./m8-evidence-index.md)。
 - **测试计数**：79 文件 / 637 passed 属于覆盖率运行；保存的普通运行日志为 78 文件 / 601 passed（差 `tests/engineering/coverage-tooling.spec.ts` 的 1 文件 / 36 用例）。对账见证据索引 §8。
 - **成本数字**：§7 覆盖率列的 30.39 s / 600.7 MB 无法绑定到保存的运行——`vitest-coverage.time.txt` 记录 30.81 s / 727,318,528 B，且其 mtime 早于 `vitest-coverage.log`；该历史值保留，状态 **UNCONFIRMED**（见证据索引 §8.6）。
-- **最终验证状态（2026-12-03 FC-Final）**：Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计、Changed-code Coverage 与测试质量整改均已完成最终独立验证；正式 run `caa03602…` 四门全 PASS，正式候选基线已提交（`792d120b…`），Accepted Baseline 仍为 **PENDING MAINTAINER APPROVAL**。详见[最终独立验证报告](./m8-a-final-independent-validation-report.md)。
+- **最终验证状态（2026-12-03 FC-Final）**：Run Identity、对象级防退化、merge/多层采集、全仓库 Scope 审计、Changed-code Coverage 与测试质量整改均已完成最终独立验证；正式 run `caa03602…` 四门全 PASS，正式候选基线已提交（`792d120b…`）。FC-Final 时点的 Accepted Baseline = PENDING 是历史状态；维护者随后于 2026-12-03 以 MD-01 接受，见 §12。详见[最终独立验证报告](./m8-a-final-independent-validation-report.md)。
 
 ## 11. Foundation Closure 正式候选基线（2026-12-03 最终独立验证）
 
@@ -325,10 +325,52 @@ Coverage Gate 与 Test Execution Gate 分开报告；`coverage:check` 的 PASS-C
 | --- | --- |
 | Coverage Infrastructure | **IMPLEMENTED & VERIFIED**（对象级基线、run identity、merge/多层、scope audit、diff coverage） |
 | Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED**（runId `caa03602…`，`diagnosticOnly=false`） |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| Coverage Accepted Baseline | **ACCEPTED（2026-12-03，MD-01）**；见 §12 |
 | Changed-code Gate | **UNCOVERED**（一次性 M8-A Bootstrap Exception；不延续至 M8-B～G） |
 | 重新生成正式候选的命令 | 在非嵌套宿主执行 `node scripts/coverage/run.mjs` → `node scripts/coverage/collect.mjs --write-baseline` → `node scripts/coverage/baseline.mjs diff` → 维护者 `accept` |
 
 ### 11.8 正式基线资格合同（M8A-R01-F1）
 
-正式资格必须同时满足四道独立门：完整测试计划、真实 `vitest-results.json`、sealed 身份与报告摘要、provider exit 0 且 failed 0。局部/过滤/分片/配置替换/报告覆盖运行只作诊断证据；`collect --write-baseline` 与 `baseline accept` 拒绝非 formal 运行。最终独立验证已按此合同取得四门全 PASS；Accepted Baseline 仍是维护者动作。
+正式资格必须同时满足四道独立门：完整测试计划、真实 `vitest-results.json`、sealed 身份与报告摘要、provider exit 0 且 failed 0。局部/过滤/分片/配置替换/报告覆盖运行只作诊断证据；`collect --write-baseline` 与 `baseline accept` 拒绝非 formal 运行。最终独立验证已按此合同取得四门全 PASS；Accepted Baseline 由维护者在 2026-12-03 以真实 CLI 接受，见 §12。
+
+## 12. Accepted Baseline 与状态汇总
+
+### 12.1 接受操作
+
+维护者 MD-01 于 2026-12-03 批准接受正式候选基线，使用仓库真实 CLI（未手工修改 JSON）：
+
+```bash
+node scripts/coverage/baseline.mjs accept \
+  --reference "M8-A MD-01 maintainer approval 2026-12-03: accept formal coverage baseline run caa03602-b465-453f-a352-ac8f347dba6a (verified source candidate 21d0272fd6a2beeba0c150e9f38083a86e1f9590, candidate SHA-256 792d120b4eb5ce8cdc3d87652d7b968ebe8e3c469c5e206cf042b84b8f6ecb37)" \
+  --approved-by "maintainer"
+```
+
+| 项 | 值 |
+| --- | --- |
+| 输入候选 | `scripts/coverage/baseline.candidate.json`；1,307,754 B；SHA-256 `792d120b4eb5ce8cdc3d87652d7b968ebe8e3c469c5e206cf042b84b8f6ecb37` |
+| 接受产物 | `scripts/coverage/baseline.accepted.json`；1,308,202 B；SHA-256 `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459` |
+| Run ID | `caa03602-b465-453f-a352-ac8f347dba6a` |
+| 批准引用 | 记录在 accepted 文件 `approval.reference`；`approvedBy = maintainer`、`candidateRunId = caa03602…` |
+| 正式资格 | `diagnosticOnly=false`；Test Execution / Test Suite Completeness / Coverage Evidence Integrity / Formal Baseline Eligibility 全 **PASS** |
+
+> 说明：`baseline.mjs accept` 会原样保留候选的 `note` 文本；判定权威是 `kind: "accepted"` 与 `approval` 字段，不是该说明文字。不得手工修改 accepted JSON 来改写 `note`。
+
+### 12.2 完整性验证
+
+- 将 accepted 与 candidate 去掉 `kind` / `approval` 后做规范化 JSON 比较：**COVERAGE-OBJECTS-IDENTICAL**（coverage 对象、统计范围、逐文件计数、sourceSha256、对象映射指纹与测量上下文一致）。
+- `node scripts/coverage/baseline.mjs diff --base scripts/coverage/baseline.accepted.json --candidate scripts/coverage/baseline.candidate.json`：files +0 / -0；objects +0 gained / -0 lost；statements / branches / functions / lines covered 与 total 全部 **+0**。
+- 初始历史基线 `scripts/coverage/baseline.json` **未修改**；历史诊断候选身份保留在 Git 历史；`scripts/coverage/bootstrap-exception-gaps.json` **未修改**。
+- Approved Coverage Ignore = **0**；Changed-code Gate = **UNCOVERED / exit 1**；Bootstrap Exception 仍为 **M8-A ONLY**。
+- 仓库七项源码/测试/配置内容指纹未因接受操作变化（accepted 为 JSON 数据，不进入 Coverage 源码域）。
+
+### 12.3 状态
+
+| 项 | 状态 |
+| --- | --- |
+| Coverage Accepted Baseline | **ACCEPTED**（run `caa03602…`，`diagnosticOnly=false`） |
+| Initial historical baseline | 保留为历史材料，**NOT accepted**，未修改 |
+| Historical diagnostic candidate | 保留在 Git 历史，不重新赋予身份 |
+| Bootstrap Exception | **M8-A ONLY**；不延续至 M8-B～G |
+| Changed-code Gate | **UNCOVERED / exit 1**（不是 PASS） |
+| M8-E E-01 | 继续负责覆盖率缺口闭合与四项精确计数 100% 目标 |
+| M8-B 起点 | 使用 Accepted Baseline；新增代码不得引用 Bootstrap Exception |

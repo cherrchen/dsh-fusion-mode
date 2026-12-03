@@ -120,6 +120,8 @@ Composer 的模型选择器 ⌄
 
 原生 Composer 始终面向 Lead。Stop 放在发送按钮左侧，两个操作独立可达；Pause/Resume 为相邻紧凑控件，不增加大型常驻按钮。必要时通过原生合法扩展或组件二次开发解决 Send/Stop 同位问题。输入可编辑，执行期间发送进入既有 Steering 合同，无需先手动 Pause/Stop；不可绕过 Host 执行资格。Pause 可逆、Stop latch 不可普通 Resume 解锁。关闭面板不等于任何控制命令。
 
+> **M8 继承说明（2026-12-03，MD-02）**：Composer 的接管方式由 [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) 调整为 **Fusion Composer — Selective Native Fork**：普通 Session 保留真正原生 Composer，Fusion Lead 通过公开 `conversation.composer` Chain Slot 使用派生 Composer，Sidekick 保留只读 Composer。本文 UI-01～31 的业务合同、控制位置、权限选择器语义与部署默认权威（`plugins.bundle.config`）不变；该架构是目标，完整可行性待 M8-B1 Preflight，不是已实现能力。
+
 | Host 真实状态 | 交互行为 |
 | --- | --- |
 | 空闲且允许新任务 | 可发送；不虚构活动 Sidekick 或运行控制 |

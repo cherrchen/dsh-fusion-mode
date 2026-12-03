@@ -2,6 +2,8 @@
 
 本文件是 **A-03** 的交付：真实 DSH 原生参考、真实 Fusion 对照、以及逐项视觉差异矩阵。
 
+> **验收边界（2026-12-03，MD-03）**：本文件的截图与差异矩阵 = **Visual Reference Delivery ACCEPTED AS FOUNDATION**。它们用于建立后续 UI 重构的真实参考基线，**不是最终 UI 产品验收**；**Final UI Acceptance = DEFERRED TO M8-B**，在真实 UI 重构完成后由维护者进行。该决定不代表维护者已逐张查看或批准最终截图效果，也不代表任何 UI 功能失败已被接受为正常；G8-03 仍未通过。V-10 的全部已知限制、原生无插件 Plugins 页面导航限制、Team Board scripted 队列耗尽限制与 **M8A-V10-F1** 保留。
+
 - 机器可读索引：`evidence/m8-a/native-ui/manifest.json`（**43 条编目**，0 缺失；磁盘原始 PNG 共 **51 张** = 43 条编目 + 8 张未编目探索帧）
 - 采集脚本：`scripts/e2e/a03-visual-baseline.mjs`（运行器）、`scripts/e2e/drive-a03.mjs`（浏览器驱动）
 - 生成索引：`evidence/m8-a/native-ui/build-manifest.mjs`
@@ -27,7 +29,7 @@
 
 每次运行使用全新的 `$DSH_HOME`、独立的 Chrome Profile，运行结束由父 Runner 持有并回收。全部运行的清理结论为 **`VERIFIED_CLEAN`**（进程、端口、Profile、Lease 全部释放），无残留 Chrome。
 
-> **FC-Final 补采（2026-12-03）**：最终独立验证已补采原生 Agent Team / Team Board（NUI-08 剩余部分）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery 与 Sidekick 历史；原始截图与 manifest 保留在独立验证归档（见[最终验证证据附件](./m8-a-final-independent-validation-evidence-index.md) §6），视觉参考接受 = **PENDING MAINTAINER REVIEW**。本文件 §2 中相应的 PARTIAL / NOT CAPTURED 是历史状态，不再代表当前缺口。原生无插件 Plugins 页面在空 Session 中未离开 composer 的尝试与 Pause→Resume `M8A-V10-F1` 限制见[最终验证报告](./m8-a-final-independent-validation-report.md) §8。
+> **FC-Final 补采（2026-12-03）**：最终独立验证已补采原生 Agent Team / Team Board（NUI-08 剩余部分）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery 与 Sidekick 历史；原始截图与 manifest 保留在独立验证归档（见[最终验证证据附件](./m8-a-final-independent-validation-evidence-index.md) §6）。视觉参考 = **ACCEPTED AS FOUNDATION（MD-03）**；Final UI Acceptance = **DEFERRED TO M8-B**。本文件 §2 中相应的 PARTIAL / NOT CAPTURED 是历史状态，不再代表当前缺口。原生无插件 Plugins 页面在空 Session 中未离开 composer 的尝试与 Pause→Resume `M8A-V10-F1` 限制见[最终验证报告](./m8-a-final-independent-validation-report.md) §8。
 
 ## 2. 场景覆盖
 
@@ -258,6 +260,6 @@
 | 复用优先级理由 | **DELIVERED**（§5） |
 | 截图计数 | **A-03：43 条编目 + 8 张探索帧 = 磁盘 51 张**；FC-Final 补采截图另计，见最终验证证据附件 §6 |
 | 环境与清理 | **VERIFIED_CLEAN** |
-| 视觉参考接受 | **PENDING MAINTAINER REVIEW** |
+| 视觉参考接受 | **ACCEPTED AS FOUNDATION（MD-03）**；Final UI Acceptance = **DEFERRED TO M8-B** |
 
-**A-03 判定：PASS WITH RECORDED GAPS（历史）。** 核心对照已用真实截图冻结；当时未捕获项已由 FC-Final 补齐或如实保留限制。视觉参考的最终接受仍由维护者决定，不由本文件或 PoC 自行签收。
+**A-03 判定：PASS WITH RECORDED GAPS（历史）。** 核心对照已用真实截图冻结；当时未捕获项已由 FC-Final 补齐或如实保留限制。维护者已于 2026-12-03 将视觉参考定为 **ACCEPTED AS FOUNDATION**；最终 UI 验收 = **DEFERRED TO M8-B**，G8-03 仍未通过。

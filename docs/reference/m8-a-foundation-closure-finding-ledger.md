@@ -74,9 +74,9 @@
 | Positive Oracle | 新运行生成 candidate，其测量上下文与真实测试结果一致；check 可针对既有基线执行。 |
 | Negative Oracle | 候选基线不能覆写已接受基线；非 formal run 不能写基线；接受操作缺少审批引用 → 拒绝；静态 context 冒充本次结果 → 不可能（从 manifest 派生）。 |
 | Evidence | `tests/engineering/coverage-identity.spec.ts`；`docs/reference/m8-coverage-baseline.md` 迁移说明。 |
-| Residual Risk | 本轮初始基线仍未获维护者签收 → `Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL`。 |
-| Closure Status | CLOSED WITH LIMITATIONS — candidate/accepted lifecycle implemented and real candidate generated; Accepted Baseline = PENDING MAINTAINER APPROVAL |
-| Required Maintainer Decision | 候选基线是否接受（本轮结束仍为 PENDING）。 |
+| Residual Risk | 本轮初始基线仍未获维护者签收是 FC-Final 时点的历史状态；维护者已于 2026-12-03 以 MD-01 接受正式候选为 **Coverage Accepted Baseline**。 |
+| Closure Status | **CLOSED** — candidate/accepted lifecycle implemented; formal candidate generated and accepted (`scripts/coverage/baseline.accepted.json`, run `caa03602…`, MD-01) |
+| Required Maintainer Decision | **DECIDED（MD-01，2026-12-03）**：接受正式候选基线。 |
 
 ## M8A-R05 — 全仓库 Scope 审计缺失
 
@@ -125,9 +125,9 @@
 | Positive Oracle | 若存在合法的 Session-scoped 扩展/替换机制：真实菜单渲染、Lead/Sidekick 独立配置、唯一配置权威、普通 Session 零污染、其他插件扩展不破坏、Dispose 恢复、无 Provider 请求、资源 VERIFIED_CLEAN。 |
 | Negative Oracle | 全局负 priority 遮蔽、DOM Patch、CSS 隐藏、Monkey Patch 等禁止路线必须被明确排除并给出原因；无法合法实现时必须给出精确上游阻塞点与最小扩展合同。 |
 | Evidence | `docs/reference/m8-sp01-native-model-selector-poc.md`；`scripts/poc/sp01/`；evidence 原始输出。 |
-| Residual Risk | 真实 Host + Chromium 在嵌套 Sandbox 中可能受阻；此时提供可独立运行程序与明确阻塞证据，能力保持未验证状态。Final Menu Architecture 仍待维护者决定。 |
-| Closure Status | CLOSED WITH LIMITATIONS — isolated PoC VERIFIED (75/75, real Host + Chromium, VERIFIED_CLEAN); Configuration Authority = NOT SINGLE AUTHORITY (negative finding); Final Menu Architecture = PENDING MAINTAINER APPROVAL |
-| Required Maintainer Decision | 最终模型菜单架构 = PENDING MAINTAINER APPROVAL。 |
+| Residual Risk | 真实 Host + Chromium 在嵌套 Sandbox 中可能受阻；此时提供可独立运行程序与明确阻塞证据，能力保持未验证状态。Final Menu Architecture 的历史待决状态已由 MD-02 取代；Configuration Authority 负面发现仍保留，实现待 B1-PRE。 |
+| Closure Status | CLOSED WITH LIMITATIONS — isolated PoC VERIFIED (75/75, real Host + Chromium, VERIFIED_CLEAN); Configuration Authority = NOT SINGLE AUTHORITY (negative finding retained); Final Menu Architecture = **SUPERSEDED BY MD-02**（Composer Selective Native Fork；可行性 PENDING B1-PRE） |
+| Required Maintainer Decision | **DECIDED（MD-02，2026-12-03）**：采用 Composer Selective Native Fork；SP-01 四维度历史保留。 |
 
 ## M8A-R08 — M8 文档一致性问题
 
@@ -232,7 +232,7 @@
 | Residual Risk | 用户在 Pause 后可能无法通过该控件 Resume；在根因确认前不得宣称该交互已验证。 |
 | Closure Status | **OPEN / TRACKED**（M8-B2） |
 
-另保留两项 V-10 限制：原生无插件 Plugins 页面在空 Session 中点击后未离开 composer（两次尝试，视觉参考使用同一 native Plugins 页面承载已安装 Fusion bundle 的配置）；Team Board 截图中子智能体最终响应为 `scripted: no remaining steps`（脚本队列耗尽，不是产品 verdict）。视觉参考最终接受 = PENDING MAINTAINER REVIEW。
+另保留两项 V-10 限制：原生无插件 Plugins 页面在空 Session 中点击后未离开 composer（两次尝试，视觉参考使用同一 native Plugins 页面承载已安装 Fusion bundle 的配置）；Team Board 截图中子智能体最终响应为 `scripted: no remaining steps`（脚本队列耗尽，不是产品 verdict）。**视觉参考最终接受 = ACCEPTED AS FOUNDATION（MD-03）；Final UI Acceptance = DEFERRED TO M8-B；G8-03 仍未通过。**
 
 ### FC-Final-03 历史对象变化核查（记录，不新增 Finding 编号）
 
@@ -248,14 +248,24 @@
 | M8A-R01-F1 | High | 成立 | **CLOSED** | 四道资格门；局部/过滤/分片运行仅诊断；结果文件摘要/解析/计数校验；`not-formal-run` 拒绝矩阵 |
 | M8A-R02 | High | 成立 | **CLOSED** | `coverage-objects.mjs`/`baseline.mjs`；对象级比较；`coverage:check` 0 回归 |
 | M8A-R03 | High | 成立 | **CLOSED WITH LIMITATIONS** | merge/layers/原子发布；真实 v8 报告合并；Node-child 19/19、Chromium 15/15 实验 |
-| M8A-R04 | High | 成立 | **CLOSED WITH LIMITATIONS** | candidate/accepted 生命周期；正式候选（`caa03602…`、`diagnosticOnly=false`、SHA-256 `792d120b…`）已提交；Accepted = PENDING MAINTAINER APPROVAL |
+| M8A-R04 | High | 成立 | **CLOSED** | candidate/accepted 生命周期；正式候选（`caa03602…`、`diagnosticOnly=false`、SHA-256 `792d120b…`）已提交并获 MD-01 接受（`baseline.accepted.json`） |
 | M8A-R05 | High | 成立 | **CLOSED** | 全仓库审计 505 文件 / 291 可执行 / 0 unclassified；Approved Ignore = 0 |
 | M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；最终正式自检 **UNCOVERED / exit 1**（70.75%/60.22%/81.34%/74.65%）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
-| M8A-R07 | High | 成立 | **CLOSED WITH LIMITATIONS** | SP-01 隔离 PoC 75/75，`VERIFIED_CLEAN`；Configuration Authority = NOT SINGLE AUTHORITY；Final Menu = PENDING MAINTAINER APPROVAL |
+| M8A-R07 | High | 成立 | **CLOSED WITH LIMITATIONS** | SP-01 隔离 PoC 75/75，`VERIFIED_CLEAN`；Configuration Authority = NOT SINGLE AUTHORITY（保留）；Final Menu = **SUPERSEDED BY MD-02**（Composer Selective Native Fork；可行性 PENDING B1-PRE） |
 | M8A-R08 | Medium | 成立 | **CLOSED** | `pnpm docs:check` 0 errors / 0 warnings；四维度分离；中英同步 |
 | M8A-R09 | Medium | 部分成立（差异已定位） | **CLOSED WITH LIMITATIONS** | 78/79、601/637 精确对账；43/51/8 截图对账；45 = UNCONFIRMED |
 | M8A-R10 | Medium | 成立 | **CLOSED WITH LIMITATIONS** | 外部验证 Prompt 重写（固定验证源码候选 + 内容指纹）；实验程序入库；最终独立验证已执行（PASS WITH LIMITATIONS） |
 | M8A-R11 | Medium | 事实成立、根因待定 | **INVESTIGATION COMPLETE — RISK RETAINED** | `m8-h07-investigation.md`；失败路径 ESTABLISHED；225 次重复 0 复现；H07/合同保留 |
 | M8A-V10-F1 | Medium | 连续两次复现 | **OPEN / TRACKED** | Resume `disabled=false`、点击 `inControls=false`；Root Cause / Product Defect / Harness Defect 均未确立；M8-B2 前置 |
 
-**剩余义务**：R03（Windows 路径真实执行）、R04（接受基线）、R07（最终菜单架构与配置权威映射）、R09（45 的来源若维护者掌握可补）、R11（若外部复现残余 pid 则需维护者决定联合释放证明口径）、M8A-V10-F1（M8-B2 前置）。这些都已在报告 FCE 表与 §22 中如实标记，不作为已关闭项。
+**剩余义务**：R03（Windows 路径真实执行）、R09（45 的来源若维护者掌握可补）、R11（若外部复现残余 pid 则需维护者决定联合释放证明口径）、M8A-V10-F1（M8-B2 前置）。R04 与 R07 已由 MD-01 / MD-02 裁决，其余限制已在报告 FCE 表与 §22 中如实标记，不作为已关闭项。
+
+## Maintainer Decisions（2026-12-03，MD-01～MD-03）
+
+| 决策 | 对 Finding 的影响 |
+| --- | --- |
+| MD-01 Coverage Accepted Baseline = **ACCEPTED** | 关闭 R04 的剩余维护者决定；Accepted Baseline 与正式候选对象/计数/身份一致；历史基线、诊断候选与 Bootstrap 快照不变 |
+| MD-02 Composer Selective Native Fork = **APPROVED（目标）** | 取代 R07 的 Final Menu Architecture 待决状态；Configuration Authority = NOT SINGLE AUTHORITY 保留，实现与 `agentDefaultModel` 隔离待 B1-PRE；可行性未验证 |
+| MD-03 Visual Reference = **ACCEPTED AS FOUNDATION** / Final UI Acceptance = **DEFERRED TO M8-B** | 视觉参考不再阻塞；G8-03 仍未通过；V-10 限制与 **M8A-V10-F1 = OPEN / TRACKED** 保留 |
+
+M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；该签收不等于 G8 通过或 M8 完成。

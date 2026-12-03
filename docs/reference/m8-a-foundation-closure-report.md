@@ -9,7 +9,7 @@
 **M8-A 原始基线**：`4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0`
 **验证源码候选**：`21d0272fd6a2beeba0c150e9f38083a86e1f9590`
 **日期**：2026-12-03
-**状态**：External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS**；Coverage Candidate Baseline = **FORMAL CANDIDATE COMMITTED**；Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**
+**状态**：External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **ACCEPTED WITH RECORDED LIMITATIONS（2026-12-03）**；Coverage Candidate Baseline = **FORMAL CANDIDATE COMMITTED**；Coverage Accepted Baseline = **ACCEPTED（MD-01）**；Plan = **ARCHIVED**
 **结论**：FC-01～09 全部完成并完成最终独立验证（V-01～V-12）；正式 sealed run `caa03602…` 四门全 PASS，正式候选基线已集成；Changed-code Gate 仍为 **UNCOVERED**（一次性 M8-A Bootstrap Exception）；SP-01 真实隔离 PoC 75/75；H07 根因未确立、风险保留；正式 Artifact 与 M8-A 参考逐字节一致。
 
 </div>
@@ -156,7 +156,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | Native Capability | **VERIFIED** |
 | Fusion Integration PoC | **VERIFIED（隔离 PoC，75/75，VERIFIED_CLEAN）** |
 | Configuration Authority | **NOT SINGLE AUTHORITY（负面发现）** |
-| Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
+| Final Menu Architecture | **PENDING MAINTAINER APPROVAL**（历史；后由 MD-02 Composer Selective Native Fork 取代） |
 
 ## 9. FC-07 — 文档、证据与外部验证交接
 
@@ -230,8 +230,8 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | 非嵌套宿主正式 sealed run + formal 候选基线 + `coverage:check` PASS-CANDIDATE | **EXTERNAL REQUIRED** |
 | 完整 `CI=true pnpm verify:all` | **EXTERNAL REQUIRED**（本轮 locker 内已单跑全部门禁，仅测试门禁受环境阻塞） |
 | 原生 Team Board（NUI-08 剩余）、原生 Plugin Settings（NUI-10）、Fusion 暂停/Recovery、Sidekick 历史、插件设置页截图 | **EXTERNAL REQUIRED**（需真实浏览器与非嵌套宿主；见视觉基线） |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL**（需正式候选后由维护者 accept） |
-| SP-01 Final Menu Architecture | **PENDING MAINTAINER APPROVAL**（维护者决策，不是外部验证项） |
+| Coverage Accepted Baseline | 验证时点 **PENDING MAINTAINER APPROVAL**；后续 MD-01 = **ACCEPTED**（`baseline.accepted.json`） |
+| SP-01 Final Menu Architecture | 验证时点 **PENDING MAINTAINER APPROVAL**；后续 MD-02 = **SUPERSEDED BY Composer Selective Native Fork** |
 | Windows/WSL/SSH、EXPLAIN QUERY PLAN、Mutation Testing | M8-D / M8-C / M8-E 后续义务 |
 | 真实模型（E4/M9） | 独立授权，不在本轮范围 |
 
@@ -254,7 +254,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 
 **修改（29）**：`.agent/note/m8-foundation.{md,en.md}`、`AGENTS.md`、`docs/README.{md,en.md}`、`docs/architecture/m8-technical-design.md`、`docs/reference/README.{md,en.md}`、`docs/reference/{m8-a-final-report.md,m8-coverage-baseline.md,m8-coverage-scope-and-methodology.md,m8-evidence-index.md,m8-external-validation-prompt.md,m8-foundation-verification-report.md,m8-native-ui-capability-matrix.md,m8-native-ui-visual-baseline.md,m8-test-quality-audit.md}`、`docs/requirements/{m8-native-ui-conformance.md,m8-test-coverage-quality.md}`、`docs/roadmap/README.{md,en.md}`、`package.json`、`scripts/coverage/{check,collect,merge,scope}.mjs`、`scripts/coverage/scope.manifest.json`、`tests/engineering/coverage-tooling.spec.ts`、`tests/unit/e2e-host-lifecycle.spec.ts`。
 
-**新增（20 个顶层条目）**：`docs/plans/active/2026-12-03-m8-a-foundation-closure.md`、`docs/reference/{m8-a-foundation-closure-report.md,m8-a-foundation-closure-finding-ledger.md,m8-sp01-native-model-selector-poc.md,m8-h07-investigation.md}`、`scripts/coverage/{run.mjs,run-manifest.mjs,baseline.mjs,coverage-objects.mjs,source-diff.mjs,diff-coverage.mjs,baseline.candidate.json}`、`scripts/coverage/layers/`（6 文件）、`scripts/coverage/experiments/`（3 程序 + fixtures）、`scripts/poc/sp01/`（8 文件）、`tests/engineering/{coverage-identity,coverage-merge,coverage-diff,coverage-scope}.spec.ts`、`tests/fixtures/e2e-chrome/h07-repetition.mjs`。
+**新增（20 个顶层条目）**：`docs/plans/completed/2026-12-03-m8-a-foundation-closure.md`（归档后路径；执行时位于 `active/`）、`docs/reference/{m8-a-foundation-closure-report.md,m8-a-foundation-closure-finding-ledger.md,m8-sp01-native-model-selector-poc.md,m8-h07-investigation.md}`、`scripts/coverage/{run.mjs,run-manifest.mjs,baseline.mjs,coverage-objects.mjs,source-diff.mjs,diff-coverage.mjs,baseline.candidate.json}`、`scripts/coverage/layers/`（6 文件）、`scripts/coverage/experiments/`（3 程序 + fixtures）、`scripts/poc/sp01/`（8 文件）、`tests/engineering/{coverage-identity,coverage-merge,coverage-diff,coverage-scope}.spec.ts`、`tests/fixtures/e2e-chrome/h07-repetition.mjs`。
 
 未修改：`packages/*/src`（0）、DSH 依赖、SQLite Schema、Projection Wire、Handoff Contract、`scripts/coverage/baseline.json`（历史材料原样保留）、`evidence/` 与 `coverage/`（gitignored，不提交）。
 
@@ -303,7 +303,7 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | 项 | 结论 |
 | --- | --- |
 | Commit Readiness（历史） | **已完成**：实现与证据提交后，证据集成提交为 `e06cc4a46c18830445ff630486f9cbf5fe19b288`（只改变文档、候选基线与快照，不改变七项内容指纹）。本行保留提交边界的历史建议；来源不得包含 `evidence/`、`coverage/`、`.work/`。 |
-| M8-B Readiness（最终验证后） | **READY FOR MAINTAINER DECISION，但未授权**：Changed-code 能力已建立；正式 run 四门 PASS，正式候选基线已提交。仍待维护者决定 SP-01 最终菜单架构、配置权威映射 A/B/C/D、原生 `agentDefaultModel` 冲突、Coverage Accepted Baseline 与视觉接受；B2 须前置处理 M8A-V10-F1。M8-B 不得自动启动。 |
+| M8-B Readiness（最终验证后，历史） | 该行记录最终验证时点：**READY FOR MAINTAINER DECISION，但未授权**。维护者随后于 2026-12-03 完成 MD-01～03：Coverage Accepted Baseline = ACCEPTED；Composer 目标架构 = SELECTIVE NATIVE FORK / APPROVED（可行性 PENDING B1-PRE）；视觉参考 = ACCEPTED AS FOUNDATION。**M8-B1 Preflight = READY FOR AUTHORIZATION；M8-B Implementation = NOT STARTED；M8-B 仍不得自动启动。** 当前状态以 §22.6 为准。 |
 
 ## 20. C-01 有限收尾复核：退出验收口径（提交前历史记录）
 
@@ -399,7 +399,7 @@ Product 与历史完全一致；Engineering 变化来自 `diff-coverage.mjs` 修
 
 ### 22.5 V-10 限制与新增 Finding
 
-- 5 类视觉参考均已取得真实截图；视觉接受 = **PENDING MAINTAINER REVIEW**。
+- 5 类视觉参考均已取得真实截图；**Visual Reference Acceptance = ACCEPTED AS FOUNDATION（MD-03）**；**Final UI Acceptance = DEFERRED TO M8-B**。该决定不代表逐张截图已被批准，也不代表任何 UI 功能失败已被接受。
 - 新增 **M8A-V10-F1 — Pause-to-Resume Trusted Click Failure**：连续两次复现；Resume `disabled=false`；事件坐标 `inControls=false`；Root Cause / Product Defect / Harness Defect 均未确立；纳入 M8-B2 前置调查与回归验收。
 - 保留原生无插件 Plugins 页面未离开 composer（两次尝试）与 Team Board 子智能体脚本队列耗尽（`scripted: no remaining steps`）的限制；不作为产品缺陷声明。
 
@@ -411,13 +411,15 @@ Product 与历史完全一致；Engineering 变化来自 `diff-coverage.mjs` 修
 | Independent Environment Waiver | **APPROVED**（同一物理宿主，非第二台机器） |
 | Formal Baseline Eligibility | **PASS** |
 | Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED** |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| Coverage Accepted Baseline | **ACCEPTED（2026-12-03，MD-01）** |
 | Coverage Bootstrap Exception | **M8-A ONLY** |
-| Changed-code Gate | **UNCOVERED** |
-| M8A-V10-F1 | **OPEN / TRACKED** |
-| SP-01 Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
-| Visual Reference Acceptance | **PENDING MAINTAINER REVIEW** |
+| Changed-code Gate | **UNCOVERED / exit 1** |
+| M8A-V10-F1 | **OPEN / TRACKED**（M8-B2 前置） |
+| SP-01 Final Menu Architecture | **SUPERSEDED BY MD-02**（Composer Selective Native Fork；目标 APPROVED，可行性 PENDING PREFLIGHT） |
+| Visual Reference Acceptance | **ACCEPTED AS FOUNDATION**；Final UI Acceptance = **DEFERRED TO M8-B** |
 | M8-A Implementation Review | **ACCEPTED** |
-| M8-A Maintainer Acceptance | **PENDING FINAL DECISIONS** |
-| M8-B Authorization | **NOT AUTHORIZED** |
+| M8-A Maintainer Acceptance | **ACCEPTED WITH RECORDED LIMITATIONS** |
+| M8-A Plan | **ARCHIVED** |
+| M8-B1 Preflight Readiness | **READY FOR AUTHORIZATION** |
+| M8-B Authorization / Implementation | **NOT AUTHORIZED / NOT STARTED** |
 | G8 / Release Readiness / Project Version | **NOT RUN / NOT READY / v0.0.0** |

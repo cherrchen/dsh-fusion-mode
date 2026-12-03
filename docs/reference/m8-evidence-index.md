@@ -121,8 +121,8 @@ M8-A 初始审计全局身份（数值保留自 M8-A 初始审计身份记录与
 | Artifact Identity | `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` / 476,306 B / 114 members（`evidence/m8-a/artifact/`）；不是 M7 接受 Artifact `a55eff9d…` / 476,671 B / 114 members | CONFIRMED（证据目录含 SHA-256 与大小） |
 | Measurement Environment | macOS Darwin arm64；Node v24.18.0；pnpm 11.25.0；vitest 4.1.12；`@vitest/coverage-v8` 4.1.12；DSH 精确 `0.2.2-rc.5`；Chrome 158.0.8127.91；外层 DSH `workspace-write` 嵌套沙箱（`/bin/ps` 与 `sandbox-exec` 被拒） | CONFIRMED |
 | Run Identity | 各证据集只有命令与本地时间，无 runId / run manifest / report digest；FC-01 的 `run-manifest.json` 尚未应用于 M8-A 证据 | NOT ESTABLISHED |
-| Verification Status | A-03 = PASS WITH RECORDED GAPS；A-04 = Native Capability VERIFIED / Fusion Integration PoC VERIFIED（隔离 PoC，75/75）/ Configuration Authority NOT SINGLE AUTHORITY / Final Menu Architecture PENDING MAINTAINER APPROVAL；A-07 = PASS WITH RECORDED GAPS；M8-A Foundation Closure = 最终独立验证 PASS WITH LIMITATIONS（Implementation Review ACCEPTED；Maintainer Acceptance PENDING FINAL DECISIONS）；正式 run 四门 PASS、正式候选基线已提交、Accepted Baseline PENDING | VERIFIED（最终验证）；历史测量保留 |
-| Superseded By | Foundation Closure 正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 与 formal candidate baseline `792d120b…` 已产生（见 §9）；accepted baseline 仍为 PENDING MAINTAINER APPROVAL；M8-A 证据保持为历史测量 | SUPERSEDED FOR CURRENT RUN IDENTITY（§9）；历史测量保留 |
+| Verification Status | A-03 = PASS WITH RECORDED GAPS；A-04 = Native Capability VERIFIED / Fusion Integration PoC VERIFIED（隔离 PoC，75/75）/ Configuration Authority NOT SINGLE AUTHORITY / Final Menu Architecture = 历史 PENDING（后由 MD-02 取代）；A-07 = PASS WITH RECORDED GAPS；M8-A Foundation Closure = 最终独立验证 PASS WITH LIMITATIONS；M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；正式 run 四门 PASS、正式候选已提交并被接受 | VERIFIED（最终验证）；历史测量保留 |
+| Superseded By | Foundation Closure 正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 与 formal candidate baseline `792d120b…` 已产生（见 §9）；Accepted Baseline = `scripts/coverage/baseline.accepted.json`（MD-01）；M8-A 证据保持为历史测量 | SUPERSEDED FOR CURRENT RUN IDENTITY（§9）；历史测量保留 |
 
 ### 8.2 证据集清单
 
@@ -197,10 +197,10 @@ M8-A 初始审计全局身份（数值保留自 M8-A 初始审计身份记录与
 ### 8.7 与 Foundation Closure 的关系（最终验证完成）
 
 - **FC-01 / FC-02 / FC-03 / FC-04 / FC-05 已执行并验证**：Run Identity 由真实采集运行产生并 seal（消费者只消费已验证 manifest）；对象级防退化与 candidate / accepted 基线生命周期；merge 与真实 Node 子进程 / Chromium 多层采集；全仓库 Scope 审计（0 unclassified、Approved Ignore = 0）；Changed-code Coverage 四类对象独立判定。新运行的 sealed 身份见 §9；完整 Oracle、逐项计数与证据路径见 [Foundation Closure 报告](./m8-a-foundation-closure-report.md)，本文件不另立第二套定义。
-- **FC-06 SP-01 隔离 PoC 已执行**：真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider，**75/75** 检查通过、`VERIFIED_CLEAN`、零真实 Provider 请求、Fusion 参考 Artifact `9535513c…` 逐字节一致。四维度分开：Native Capability = VERIFIED；Fusion Integration PoC = **VERIFIED（隔离 PoC）**；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**；Final Menu Architecture = **PENDING MAINTAINER APPROVAL**。SP-01-B（整体替换二级面板）在 rc.5 无法合法实现，需要上游弹层内容扩展合同。权威记录：[SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)。
+- **FC-06 SP-01 隔离 PoC 已执行**：真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider，**75/75** 检查通过、`VERIFIED_CLEAN`、零真实 Provider 请求、Fusion 参考 Artifact `9535513c…` 逐字节一致。四维度分开：Native Capability = VERIFIED；Fusion Integration PoC = **VERIFIED（隔离 PoC）**；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**；Final Menu Architecture = **历史 PENDING，后由 MD-02 取代**。SP-01-B（整体替换二级面板）在 rc.5 无法合法实现。MD-02 将 M8-B1 调整为 **Composer Selective Native Fork**：目标 APPROVED，可行性 PENDING PREFLIGHT，实现 NOT STARTED。权威记录：[SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)、[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)。
 - **FC-08 H07 专项调查已执行**：分类 **NON-DETERMINISTIC**；失败路径 **ESTABLISHED**（`#releaseHost` listener 枚举分支）；根因 **NOT ESTABLISHED**（225 次有界重复 0 次再现；CI 工件只保留断言、无 report）；回归 **NOT CONFIRMED**；合同 **UNCHANGED**；H07 **RETAINED**。H02/H03/H07 失败消息现已携带完整 release report，可复现程序为 `tests/fixtures/e2e-chrome/h07-repetition.mjs`（`--iterations` / `--concurrency` / `--negative-oracle`）；不得宣称该 flake 已修复或归因于环境。权威记录：[H07 专项调查](./m8-h07-investigation.md)。
-- **状态**：M8-A Foundation Closure = **PASS WITH LIMITATIONS**（最终独立验证；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS**）；Coverage Candidate Baseline = **FORMAL CANDIDATE COMMITTED**；Coverage Accepted Baseline / SP-01 Final Menu / 视觉参考接受 = **PENDING MAINTAINER**；M8A-V10-F1 = **OPEN / TRACKED**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**；G8 = **NOT RUN**；Release Readiness = **NOT READY**；Project Version `v0.0.0`。
-- 本节的核对方法：任何计数必须能从 `evidence/m8-a/` 或仓库内工件重算；重算不符即标记 UNCONFIRMED，不得四舍五入或选择性引用。见[Foundation Closure 计划](../plans/active/2026-12-03-m8-a-foundation-closure.md) 与 [报告](./m8-a-foundation-closure-report.md)。
+- **状态**：M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03）；External Validation = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Coverage Candidate = FORMAL CANDIDATE COMMITTED；Coverage Accepted Baseline = **ACCEPTED（MD-01）**；Composer Target Architecture = **SELECTIVE NATIVE FORK / APPROVED**（可行性 PENDING M8-B1 PREFLIGHT）；Visual Reference = **ACCEPTED AS FOUNDATION**，Final UI Acceptance = **DEFERRED TO M8-B**；M8A-V10-F1 = **OPEN / TRACKED**；Changed-code Gate = **UNCOVERED**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**；G8 = **NOT RUN**；Release Readiness = **NOT READY**；Project Version `v0.0.0`。
+- 本节的核对方法：任何计数必须能从 `evidence/m8-a/` 或仓库内工件重算；重算不符即标记 UNCONFIRMED，不得四舍五入或选择性引用。见[Foundation Closure 计划](../plans/completed/2026-12-03-m8-a-foundation-closure.md) 与 [报告](./m8-a-foundation-closure-report.md)。
 
 ## 9. Foundation Closure 运行身份、正式基线与最终验证（2026-12-03）
 
@@ -250,12 +250,14 @@ M8-A 初始审计全局身份（数值保留自 M8-A 初始审计身份记录与
 | Independent Checkout / Non-nested Host | **VERIFIED** |
 | Separate Physical Machine | **NOT USED** |
 | M8-A Implementation Review | **ACCEPTED** |
-| M8-A Maintainer Acceptance | **PENDING FINAL DECISIONS** |
+| M8-A Maintainer Acceptance | **ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03） |
 | Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED** |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
-| SP-01 Final Menu Architecture | **PENDING MAINTAINER APPROVAL** |
-| Visual Reference Acceptance | **PENDING MAINTAINER REVIEW** |
+| Coverage Accepted Baseline | **ACCEPTED**：`scripts/coverage/baseline.accepted.json`，SHA-256 `38f2d170…`，run `caa03602…`（MD-01） |
+| Composer Target Architecture | **SELECTIVE NATIVE FORK / APPROVED**；Feasibility = PENDING M8-B1 PREFLIGHT（MD-02） |
+| SP-01 Final Menu Architecture | **SUPERSEDED BY MD-02**（历史状态 PENDING） |
+| Visual Reference Acceptance | **ACCEPTED AS FOUNDATION**；Final UI Acceptance = **DEFERRED TO M8-B**（MD-03） |
 | M8A-V10-F1 | **OPEN / TRACKED**（M8-B2 前置） |
+| Changed-code Gate | **UNCOVERED / exit 1**（M8-A-only Bootstrap Exception） |
 | M8-B～G | **NOT STARTED / NOT AUTHORIZED** |
 | G8 / Release Readiness / Project Version | **NOT RUN / NOT READY / v0.0.0** |
 

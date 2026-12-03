@@ -8,9 +8,11 @@
 **验证源码候选**：`21d0272fd6a2beeba0c150e9f38083a86e1f9590`
 **正式 Coverage Run**：`caa03602-b465-453f-a352-ac8f347dba6a`
 **日期**：2026-12-03
-**结论**：**External Validation = PASS WITH LIMITATIONS**；Formal Baseline Eligibility = **PASS**；Implementation Review = **ACCEPTED**；M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**
+**结论（验证时点）**：**External Validation = PASS WITH LIMITATIONS**；Formal Baseline Eligibility = **PASS**；Implementation Review = **ACCEPTED**；M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**
 
 </div>
+
+> **后续状态（2026-12-03，MD-01～03）**：本报告是最终独立验证时点的历史权威摘要，其验证结果不改写。验证完成后，维护者已接受 Coverage Accepted Baseline（`baseline.mjs accept`，run `caa03602…`）、将 M8-B1 架构调整为 **Composer Selective Native Fork**（[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)），并将视觉参考定为 **ACCEPTED AS FOUNDATION**、最终 UI 验收延后至 M8-B。M8-A 随后获 **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**。当前状态以[路线图](../roadmap/README.md)与[M8-A 综合交付报告 §12](./m8-a-final-report.md#12-维护者最终签收记录md-01md-06)为准。
 
 本报告是本轮独立验证的正式摘要；原始日志、Coverage 报告、浏览器运行目录与临时 Profile 不进入 Git。机器可读证据、逐命令日志与截图索引见[证据索引](./m8-a-final-independent-validation-evidence-index.md)。
 
@@ -101,7 +103,7 @@ Product 与历史期望完全一致。Engineering 与历史诊断计数（4,176 
 | Run ID | `caa03602-b465-453f-a352-ac8f347dba6a` |
 | diagnosticOnly | **false** |
 | formalBaselineEligibility | **PASS** |
-| Accepted Baseline | **不存在；未执行 `baseline.mjs accept`** |
+| Accepted Baseline（验证时点） | **不存在；未执行 `baseline.mjs accept`**（后续 MD-01 已接受，见页首说明） |
 
 `pnpm coverage:check`：**PASS-CANDIDATE（exit 0）**；`regressions=0`、`deletedObjects=0`、`addedObjects=0`、`unverified=0`、`anomalies=0`。
 
@@ -169,15 +171,15 @@ Product 与历史期望完全一致。Engineering 与历史诊断计数（4,176 
 
 Cleanup：M7 lifecycle / settings / recovery / tc-pause、M6 sandbox、SP-01、V-06～V-08 的 Owned browser/host/profile/lease 均为 `VERIFIED_CLEAN`；本次外部验证拥有的临时 home 已删除；未发现残留 Owned 进程；未知/历史临时目录未按名称清理、未发信号。
 
-## 10. 剩余义务
+## 10. 剩余义务（验证时点）
 
-1. Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**（本报告不执行 accept）。
-2. SP-01 Final Menu Architecture = **PENDING MAINTAINER APPROVAL**。
-3. 视觉参考接受 = **PENDING MAINTAINER REVIEW**。
-4. M8A-V10-F1 = **OPEN / TRACKED**（M8-B2 前置）。
-5. Changed-code Gate = **UNCOVERED**；M8-E E-01 闭合义务保留。
-6. M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**；M8-B = **NOT AUTHORIZED**。
-7. G8 = **NOT RUN**；Release Readiness = **NOT READY**；Project Version = `v0.0.0`。
+1. Coverage Accepted Baseline = **PENDING MAINTAINER APPROVAL**（本报告不执行 accept；后续 MD-01 已接受）。
+2. SP-01 Final Menu Architecture = **PENDING MAINTAINER APPROVAL**（后续由 MD-02 Composer Fork 取代）。
+3. 视觉参考接受 = **PENDING MAINTAINER REVIEW**（后续 MD-03 = ACCEPTED AS FOUNDATION；Final UI Acceptance = DEFERRED TO M8-B）。
+4. M8A-V10-F1 = **OPEN / TRACKED**（M8-B2 前置；仍然有效）。
+5. Changed-code Gate = **UNCOVERED**；M8-E E-01 闭合义务保留（仍然有效）。
+6. M8-A Maintainer Acceptance = **PENDING FINAL DECISIONS**（后续已签收）；M8-B = **NOT AUTHORIZED**（仍然有效）。
+7. G8 = **NOT RUN**；Release Readiness = **NOT READY**；Project Version = `v0.0.0`（仍然有效）。
 
 ## 11. 证据归档
 

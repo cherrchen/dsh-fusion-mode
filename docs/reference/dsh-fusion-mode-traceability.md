@@ -5,7 +5,7 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | TRC-DSH-FUSION-MODE |
-| 更新日期 | 2026-11-29（M5 完成后更新） |
+| 更新日期 | 2026-12-03（M8-A 最终签收后更新） |
 | 文档状态 | 追踪基线（随需求、决策与里程碑变更同步） |
 | 需求基线 | [dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
@@ -38,6 +38,8 @@
 
 
 > **2026-12-03 最终签收**。G1～G7 与 M7 安全合同按记录限制获得维护者签收。签收基线和后续边界见[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)。
+>
+> **M8-A 最终签收（2026-12-03）**：M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；Coverage Accepted Baseline = **ACCEPTED**；Plan 已归档。M8-B1 的 Composer 架构由 MD-02 调整为 **Selective Native Fork**（[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)），目标架构 APPROVED，完整可行性 PENDING M8-B1 PREFLIGHT，实现 NOT STARTED；这调整的是 UI-C04 的实施路线，不改变 REQ-001/010/016/019 或 UI-01～31 的业务合同。视觉参考 = ACCEPTED AS FOUNDATION，最终 UI 验收 = DEFERRED TO M8-B。M8-B～G = NOT STARTED / NOT AUTHORIZED；G8 = NOT RUN。
 
 ## 1. 需求追踪矩阵（REQ → 决策 / 开放问题 / 里程碑 / 验收）
 
@@ -214,3 +216,13 @@ OQ 移动：OQ-006、OQ-007、OQ-010 由待验证/待讨论转为部分验证（
 | 13, 30 | REQ-003/012/016/018 | G7-08 |
 | 07, 10 | REQ-016/017 | G7-09 |
 | 01～31 | REQ-010/015/016/019 | G7-11（生命周期与装配） |
+
+## M8 架构决策追踪（2026-12-03）
+
+| 决策 | 调整对象 | 当前状态 | 验收权威 |
+| --- | --- | --- | --- |
+| MD-01 Coverage Accepted Baseline | M8-B 起点、M8-E 基线 | **ACCEPTED**（`baseline.accepted.json`，run `caa03602…`） | [覆盖率基线 §12](./m8-coverage-baseline.md#12-accepted-baseline与状态汇总) |
+| MD-02 Fusion Composer — Selective Native Fork | UI-C04 / M8-B1 实施路线（不改变 UI-01～31 业务合同） | Target Architecture = APPROVED；Feasibility = PENDING M8-B1 PREFLIGHT；Implementation = NOT STARTED | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)；[UI-C04](../requirements/m8-native-ui-conformance.md#ui-c04--native-composer-conformance) |
+| MD-03 Visual reference boundary | G8-03 / 最终视觉验收 | Visual Reference = ACCEPTED AS FOUNDATION；Final UI Acceptance = DEFERRED TO M8-B | [M8-A 综合交付报告 §12](./m8-a-final-report.md#12-维护者最终签收记录md-01md-06) |
+| Changed-code Gate | M8-B 新增代码 | UNCOVERED / exit 1；Bootstrap Exception **M8-A ONLY** | [Bootstrap Exception](./m8-coverage-bootstrap-exception.md) |
+| M8A-V10-F1 | M8-B2 前置 | OPEN / TRACKED | [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md) |

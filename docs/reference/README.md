@@ -56,7 +56,7 @@
 
 ### 综合入口
 
-- [m8-a-final-report.md](./m8-a-final-report.md) — **M8-A 唯一综合交付入口**：目标与边界、初始审计交付、Foundation Closure 整改、最终身份与七项指纹、工程门禁、Coverage 候选/Changed-code/Bootstrap Exception、SP-01 四维度、H07 与 M8A-V10-F1、V-10 视觉状态、M8-B～G 前置与维护者待决清单、文档盘点与职责映射。它不是新的 Requirements、ADR 或 Roadmap 权威。
+- [m8-a-final-report.md](./m8-a-final-report.md) — **M8-A 唯一综合交付入口**：目标与边界、初始审计交付、Foundation Closure 整改、最终身份与七项指纹、工程门禁、Coverage 候选/Accepted Baseline/Changed-code/Bootstrap Exception、SP-01 四维度、H07 与 M8A-V10-F1、V-10 视觉状态、M8-B～G 前置、维护者决策清单与 §12 最终签收记录、文档盘点与职责映射。它不是新的 Requirements、ADR 或 Roadmap 权威。
 
 ### 验证报告（按阶段）
 
@@ -76,18 +76,19 @@
 - [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — 原生 UI 能力矩阵：116 SlotMap 键、13 Factory、rc.5 关键接缝、四维度判定与 M8-B 复用优先级。
 - [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — 原生视觉基线与 D-01～D-11 差异矩阵；A-03 采集 + FC-Final 补采与限制。
 - [m8-performance-baseline.md](./m8-performance-baseline.md) — Evidence Index（M8-DEBT-01）与 Projection（M8-DEBT-02）性能基线及 M8-C 方案候选；债务仍开放。
-- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Changed-code 与历史迁移。
+- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Accepted Baseline（MD-01）、Changed-code 与历史迁移。
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility。
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改义务。
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — 平台、数据生命周期、发布工程与供应链审计（M8-D/M8-F 输入）。
-- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — SP-01 隔离 PoC 与四维度判定；含 rc.5 菜单结构、SP-01-A/B/C/D 与上游最小扩展合同。
+- [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — SP-01 隔离 PoC 与四维度判定；含 rc.5 菜单结构、SP-01-A/B/C/D、上游最小扩展合同与 §13 MD-02 后续架构决策（Composer Selective Native Fork）。
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：失败路径、225 次重复、根因未确立与剩余风险。
 - [m8-external-validation-prompt.md](./m8-external-validation-prompt.md) — 已执行的固定候选复验合同（`CANDIDATE_SHA` + 七项指纹 + 命令合同）。
 
 ### 计划与需求
 
 - [初始审计计划](../plans/completed/2026-12-03-m8-a-foundation-capability-audit.md) — 已完成并归档。
-- [Foundation Closure 计划](../plans/active/2026-12-03-m8-a-foundation-closure.md) — 已执行并最终验证；保持 active，等待维护者最终接受。
+- [Foundation Closure 计划](../plans/completed/2026-12-03-m8-a-foundation-closure.md) — 已执行、最终验证并获维护者最终签收；已归档。
+- [ADR-0036 — Fusion Composer 选择性原生 Fork](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) — M8-B1 目标架构与 B1-PRE 前置问题；可行性未验证。
 - [M8 技术设计](../architecture/m8-technical-design.md) — M8-B～G、G8-01～09 与维护者待决清单。
 - [M8 Native UI Conformance 需求](../requirements/m8-native-ui-conformance.md) / [M8 测试覆盖率与质量需求](../requirements/m8-test-coverage-quality.md) — M8-B 与 M8-E 的验收要求。
 

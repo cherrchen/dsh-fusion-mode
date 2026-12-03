@@ -1,5 +1,7 @@
 # M8-A Foundation Closure — 实施计划
 
+> **归档注记（2026-12-03）**：本计划已执行完成、通过最终独立验证并获维护者最终签收。M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；Coverage Accepted Baseline = **ACCEPTED（MD-01）**；M8-A Plan = **ARCHIVED**。签发与证据见[M8-A 综合交付报告 §12](../../reference/m8-a-final-report.md#12-维护者最终签收记录md-01md-06)与[最终签收状态](../../reference/m8-a-foundation-closure-report.md#226-最终状态)。本文保留执行时的原始计划与合同，不随后续决策改写。
+
 ## 定位
 
 本计划是 M8-A 内部的收尾工作（Foundation Closure），处理维护者对 M8-A Review Checkpoint 的远端源码审查发现（M8A-R01～R11）。它不是新的 Milestone，不改变 M8-A～G 的既有路线，不启动 M8-B～G 的正式产品开发。
@@ -181,4 +183,4 @@ Fresh Coverage Run
 | FC-Final-06 V-10 限制登记 | **DONE**——M8A-V10-F1 = OPEN / TRACKED（M8-B2 前置）；视觉接受待维护者 |
 | FC-Final-07 外部验证合同 | **DONE**——Prompt 已补 build-before-test、775 tests、固定验证源码候选、证据提交区分与不自引用 SHA |
 
-本计划继续保持 `active/`，直到维护者完成最终接受与剩余决策（Coverage Accepted Baseline、SP-01 Final Menu Architecture、视觉参考接受）；不自行迁入 `completed/`，不启动 M8-B。
+本计划原定保持 `active/` 直到维护者完成最终接受与剩余决策。2026-12-03 维护者已完成最终签收（Coverage Accepted Baseline = ACCEPTED；SP-01 Final Menu Architecture 由 MD-02 Composer Selective Native Fork 取代；视觉参考 = ACCEPTED AS FOUNDATION），因此本计划已迁入 `completed/`。M8-B 仍未授权；本计划不启动 M8-B。

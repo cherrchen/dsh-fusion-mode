@@ -300,7 +300,7 @@ Coverage 数值门禁 = pnpm coverage:check        （范围完整性 / 未测�
 
 实现位置：`scripts/coverage/diff-coverage.mjs` + `pnpm coverage:diff`；配套测试为 `tests/engineering/coverage-diff.spec.ts`。该实现属 M8-B 的前置工程准备工作，不算 M8-B 的正式产品代码。上表是**最小可信定义**；最终实现对 Statement / Branch Location / Function / Line 四类对象独立判定，见 §14.5。
 
-**实现状态（2026-12-03）**：FC-05 已实现并通过正负例验收；正式 run 对本轮自身 diff 的判定为 **UNCOVERED / exit 1**，缺口按一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md) 记录（仅限 M8-A，不等于 Changed-code Gate PASS）。`Coverage Accepted Baseline` 仍为 **PENDING MAINTAINER APPROVAL**；M8-B 的新增代码不得引用该例外。
+**实现状态（2026-12-03）**：FC-05 已实现并通过正负例验收；正式 run 对本轮自身 diff 的判定为 **UNCOVERED / exit 1**，缺口按一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md) 记录（仅限 M8-A，不等于 Changed-code Gate PASS）。`Coverage Accepted Baseline` 已由 MD-01 接受（run `caa03602…`）；M8-B 的新增代码不得引用该例外。
 
 ## 14. Foundation Closure 最终合同（2026-12-03）
 
@@ -400,8 +400,8 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 | 项 | 状态 |
 | --- | --- |
 | Run Identity / 对象级防退化 / 基线生命周期 / Merge / 多层采集 / Scope 审计 / Changed-code Coverage | **IMPLEMENTED & TESTED**（`tests/engineering` 5 个 spec / 170 用例；真实 Node 与 Chromium 实验通过） |
-| 正式 Coverage 门禁 | 最终独立验证：正式 run `caa03602…` 四门全 PASS；`coverage:check` = **PASS-CANDIDATE（exit 0）**；正式候选基线已提交，Accepted Baseline 仍 PENDING |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
+| 正式 Coverage 门禁 | 最终独立验证：正式 run `caa03602…` 四门全 PASS；`coverage:check` = **PASS-CANDIDATE（exit 0）**；正式候选基线已提交并由 MD-01 接受 |
+| Coverage Accepted Baseline | **ACCEPTED**：`scripts/coverage/baseline.accepted.json`（run `caa03602…`，与正式候选对象/计数/身份一致） |
 | Changed-code Gate | **UNCOVERED / exit 1**（statements 2,636 / 3,726；branches 1,783 / 2,961；functions 327 / 402；lines 2,335 / 3,128）；缺口逐文件见覆盖率基线 §11.5，按维护者授权登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)，仅适用本次 Foundation Closure，M8-E E-01；不等于 Gate PASS |
 
 ## 15. Formal Run Eligibility 合同（M8A-R01-F1，2026-12-03）

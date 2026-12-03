@@ -57,7 +57,8 @@ Architecture Decision Records（ADR），用于记录重要架构与工程决策
 - [ADR-0033-dsh-rc5-minimum-compatibility-baseline.md](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md) — 正式最低兼容基线提升为精确版本 `0.2.2-rc.5`；rc.1～rc.4 退出正式支持但历史证据保留；严格 allowlist 与升级车道继续 fail-closed（M6 收尾）。
 - [ADR-0034-m7-native-first-client-ui.md](./ADR-0034-m7-native-first-client-ui.md) — M7 原生优先双角色 UI 与可信交互边界（产品决策已确认；技术接缝已由 FND-R 验证）。
 - [ADR-0035-m7-foundation-client-architecture.md](./ADR-0035-m7-foundation-client-architecture.md) — M7 Foundation 客户端投影、命令、右栏 Sidekick pane、审批显示与同 Session 路由架构。
-- M7 客户端 UI/UX 产品设计已由 [ADR-0034](./ADR-0034-m7-native-first-client-ui.md) 与 [UI/UX 设计规范](../requirements/m7-client-ui-design.md) 冻结；FND-R 已用真实浏览器 E3、非嵌套 Sandbox 与同 Session 路由探针验证技术接缝，并由 [ADR-0035](./ADR-0035-m7-foundation-client-architecture.md) 冻结技术架构。正式 UI 仍属 M7-B～G，G7 未判定；计划与编号映射见[路线图](../roadmap/README.md)。
+- [ADR-0036-fusion-composer-selective-native-fork.md](./ADR-0036-fusion-composer-selective-native-fork.md) — M8-B1 Fusion Composer 采用选择性原生 Fork，经 `conversation.composer` Chain Slot 仅接管 Fusion Lead；普通 Session 保留真正原生 Composer；配置权威方向冻结，完整可行性待 M8-B1 Preflight（2026-12-03 维护者批准目标架构）。
+- M7 客户端 UI/UX 产品设计已由 [ADR-0034](./ADR-0034-m7-native-first-client-ui.md) 与 [UI/UX 设计规范](../requirements/m7-client-ui-design.md) 冻结；FND-R 已用真实浏览器 E3、非嵌套 Sandbox 与同 Session 路由探针验证技术接缝，并由 [ADR-0035](./ADR-0035-m7-foundation-client-architecture.md) 冻结技术架构。M7 已于 2026-12-03 获得维护者签收（G7 = PASS）；M8-B1 的 Composer 接管方式由 ADR-0036 调整，原「原生模型选择器 options 追加」不再是主路线。计划与编号映射见[路线图](../roadmap/README.md)。
 
 不要提前创建空的 ADR 文件；仅在做出真实决策时新增。
 

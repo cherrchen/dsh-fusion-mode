@@ -208,3 +208,7 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 | G7-12 | 14, 20, 28, 31（工程前置） | S-01～04/06～10, AC-10/12/18/22 | PF-09～13 针对性复现、修复和回归；Runtime 去重/代际/成功重置/用户优先；实际权限或执行资格变更后非嵌套 macOS workspace-write 正负例及一次授权；verify:all、compat、docs、diff 与受影响历史回归通过 | E1/E2/E2P/E3 + 正式构建/打包门禁 |
 
 所有必要 G7 子门槛必须有相应证据才能关闭，安全失败不能用 PASS WITH LIMITATIONS 掩盖；无合法公开接口时报告 BLOCKED 与最小替代方案。保留 M8 其他平台发布级安全及 M9 真实模型校准边界。真实权限强制执行不得用 `danger-full-access` 代替；M6-S 历史证据只有在安全相关实现未变且可追溯时才可复用。
+
+### M8-B 验收继承与架构调整（2026-12-03）
+
+M8-A 已获维护者最终签收（**MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**），Coverage Accepted Baseline = **ACCEPTED**。M8-B1 的 Composer 接管方式由 [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) 调整为 **Selective Native Fork**：普通 Session 保留真正原生 Composer，Fusion Lead 通过公开 `conversation.composer` Chain Slot 使用派生 Composer，Sidekick 保留只读 Composer。该调整只改变 UI-C04 的实现路线，**不改变** AC-01～24、S-01～10、UI-01～31 的业务与安全合同；G8-03 仍需维护者最终视觉签收（M8-A 视觉参考 = ACCEPTED AS FOUNDATION，Final UI Acceptance = DEFERRED TO M8-B）。M8A-V10-F1 = **OPEN / TRACKED**（M8-B2 前置），H07 根因未确立，Changed-code Gate = **UNCOVERED**（Bootstrap Exception 仅限 M8-A），G8 = **NOT RUN**。

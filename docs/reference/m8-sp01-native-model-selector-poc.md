@@ -11,9 +11,9 @@
 | **Native Capability** | **VERIFIED** | `conversation.input.model.options` 是 rc.5 真实、公开、上游 Agent Team 自用的 `list/session` 扩展接缝；条目获得 `{locked, dismiss, reportFailure}`；`dismiss()` 关闭原生菜单并回焦触发按钮；`ModelDirectory` 公开可复用；单槽 priority 遮蔽与 dispose 恢复语义在 `SlotCore` 源码与真实运行中确认 |
 | **Fusion Integration PoC** | **VERIFIED（隔离 PoC）** | 真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium 中，Fusion 条目注册进原生菜单、普通 Session 零渲染、Lead/Sidekick 独立路由生效、原生标签随 Fusion 路由更新、键盘/关闭/焦点与权限选择器语义不变、其他插件扩展未破坏、live unload 与 reload 后原生菜单完全恢复、零真实 Provider 请求；75/75 检查通过，CleanupOutcome `VERIFIED_CLEAN` |
 | **Configuration Authority** | **NOT SINGLE AUTHORITY（负面发现）** | 原生 Model 行与 Fusion Lead 行是两个写者：二者最终都写原生 `agent.model.select`，但持久权威不同（原生 `model/selection` + 原生默认模型 vs. Fusion `route_overrides` + 投影快照）。PoC 实测「原生实时模型已变、Fusion 路由快照未跟随」 |
-| **Final Menu Architecture** | **PENDING MAINTAINER APPROVAL** | 维护者原则上接受 P2+P3 方向，但尚未接受「原生 Model / Effort 行与 Fusion Lead / Sidekick 行并列」。本 PoC 只证明该布局**技术可运行**，不证明其**产品可接受**；单一配置权威问题必须先由维护者拍板 |
+| **Final Menu Architecture** | **SUPERSEDED BY MD-02**（历史状态：PENDING MAINTAINER APPROVAL） | 维护者已将 M8-B1 路线调整为 **Fusion Composer — Selective Native Fork**，原「原生 Model / Effort 行与 Fusion Lead / Sidekick 行并列」成为历史候选（见 §13）。本 PoC 只证明该历史布局**技术可运行**，不证明其**产品可接受** |
 
-M8-B1 不得把本 PoC 当作正式产品实现；SP-01 的最终菜单架构仍待维护者决定。
+M8-B1 不得把本 PoC 当作正式产品实现；本报告的四维度历史判定与 Configuration Authority 负面发现继续有效，后续架构决策见 §13。
 
 ## 2. 方法与证据等级
 
@@ -252,9 +252,9 @@ Fusion Lead / Sidekick 行（Fusion 自有菜单 / 本 PoC 面板）
 
 - **Native Capability = VERIFIED**：扩展接缝真实存在、公开、上游自用。
 - **Fusion Integration PoC = VERIFIED（隔离运行）**：七条单入口 Oracle 中可由 PoC 证明的部分（渲染、独立选择、零污染、权限语义、无 Provider 请求、disposer 恢复）均实测通过；「唯一模型入口 / 删除自有按钮」属于 M8-B 产品动作，PoC 不能替代。
-- **Configuration Authority = NOT SINGLE AUTHORITY**：双写者事实已由真实运行观测；如何映射到单一权威（§6.3 A/B/C/D）必须由维护者决定。
-- **Final Menu Architecture = PENDING MAINTAINER APPROVAL**：M8-B1 在维护者拍板前不得按本 PoC 的并列布局实施。
-- 建议 M8-B1 的前置决策清单：① 是否接受原生行与 Fusion 行并列；② 单一权威选映射 A 还是 B；③ 若选 B，是否向上游提出 §7 的弹层扩展合同；④ 原生 `agentDefaultModel` 全局写入与「部署默认只在 plugins.bundle.config」冲突如何处理。
+- **Configuration Authority = NOT SINGLE AUTHORITY**：双写者事实已由真实运行观测，负面发现保留；MD-02 已批准配置权威方向（Deployment Defaults 只经 `plugins.bundle.config`；Session Routing 以 Fusion Host / `route_overrides` 为权威），具体隔离实现列入 B1-PRE 第 8 项，未完成前不得宣称冲突已解决。
+- **Final Menu Architecture = SUPERSEDED BY MD-02**（历史状态 PENDING MAINTAINER APPROVAL）：M8-B1 改为 Composer Selective Native Fork（§13），不得再把本 PoC 的并列布局当作当前主路线。
+- M8-B1 的当前前置清单见 [ADR-0036 §6](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)：依赖闭包、许可证、组件/服务/Context 边界、子 Slot、Hero 创建、待决交互优先级、行为等价性、配置权威隔离、卸载恢复、Coverage Scope 与上游同步。
 
 ## 11. 限制与未覆盖
 
@@ -275,3 +275,15 @@ Fusion Lead / Sidekick 行（Fusion 自有菜单 / 本 PoC 面板）
   - `fusion-host.log`、`standard-host.log`、`fusion-profile-package.json`、`fusion-profile-after-remove.json`、`poc-remove.log`、`browser-run.json`、`fusion-artifact.json`、`poc-artifact.json`。
 - 可重复装置：`scripts/poc/sp01/README.md`（含运行前置与限制）。
 - 源码调查基线：本文件 §3–§7 的 rc.5 安装树路径；上游能力口径见 [M8 原生 UI 能力矩阵](./m8-native-ui-capability-matrix.md) §3.2 / §4.1 与 [M8 Native UI Conformance](../requirements/m8-native-ui-conformance.md) UI-C04。
+
+## 13. 后续架构决策（2026-12-03，MD-02）
+
+维护者已完成 M8-B1 架构裁决：**Fusion Composer — Selective Native Fork**。本节只记录该决策与本报告的关系，不改写 §1～§12 的历史事实。
+
+- **本报告的结论继续有效**：Native Capability = VERIFIED；Fusion Integration PoC = VERIFIED（隔离 PoC，75/75）；Configuration Authority = **NOT SINGLE AUTHORITY**（负面发现保留）；SP-01-B 在 rc.5 无法合法实现。
+- **技术路线调整**：原「SP-01-A `conversation.input.model.options` 追加 + Fusion 自有二级面板」不再是 M8-B1 的主路线，保留为历史候选与能力证据。M8-B1 改为对原生 Composer 做选择性 Fork，经公开 `conversation.composer` Chain Slot 仅接管 Fusion Lead；普通 Session 保留真正原生 Composer。
+- **未验证边界不变**：Composer Chain Capability 已被现有 `ReadOnlyComposer` 条件接管证明；Selective Composer Fork Target Architecture = APPROVED；Full Feasibility / Dependency Closure / Behavioral Parity = PENDING M8-B1 PREFLIGHT；Implementation = NOT STARTED。
+- **配置权威**：方向已批准（Deployment Defaults 只经 `plugins.bundle.config`；Session Routing 以 Fusion Host / `route_overrides` 为权威；隔离原生 `agentDefaultModel` 写入），实现仍待 M8-B1 Preflight 第 8 项验证。
+- **最终菜单架构**：`Final Menu Architecture = PENDING MAINTAINER APPROVAL` 的历史状态由 MD-02 取代，不再作为当前待决项；它不代表 SP-01 的 PoC 或负面发现被撤销。
+
+权威决策记录：[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)；实施分解见 [M8 技术设计 §B.2](../architecture/m8-technical-design.md#b2-m8-b1--native-composer-fork--fusion-composition)。

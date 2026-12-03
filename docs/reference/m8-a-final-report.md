@@ -9,7 +9,7 @@
 **证据集成提交**：`e06cc4a46c18830445ff630486f9cbf5fe19b288`
 **正式 Coverage Run**：`caa03602-b465-453f-a352-ac8f347dba6a`
 **日期**：2026-12-03
-**状态**：M8-A = **COMPLETED WITH RECORDED GAPS**；External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Maintainer Acceptance = **PENDING FINAL DECISIONS**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**
+**状态**：M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**；Documentation Consolidation = **ACCEPTED**；Coverage Accepted Baseline = **ACCEPTED**；Plan = **ARCHIVED**；M8-B～G = **NOT STARTED / NOT AUTHORIZED**
 
 </div>
 
@@ -31,7 +31,7 @@ M8-A 的目标是为 M8-B～G 建立**可信、可审计、可复现**的工程�
 - 不修改 `packages/*/src` 生产源码、DSH 依赖、SQLite Schema v12、Projection Wire v2、Handoff Contract v1；
 - 不执行 M8-B～G 正式产品实施；
 - 不发送真实付费模型请求（E4/M9 边界）；
-- 不接受 Coverage Baseline、不批准 SP-01 最终菜单架构、不执行 commit/push/tag/release（由维护者决定）。
+- M8-A 执行阶段不接受 Coverage Baseline、不批准 SP-01 最终菜单架构、不执行 commit/push/tag/release。上述事项已由维护者在 2026-12-03 最终签收中裁决：MD-01 接受正式基线；MD-02 以 **Fusion Composer — Selective Native Fork** 取代原菜单架构路线；MD-03 将视觉参考与最终 UI 验收分离。见 §12。
 
 M8-A 分两段执行：**初始 Foundation & Capability Audit**（A-01～A-09，产出能力、视觉、性能、覆盖率、平台与设计基线）与 **Foundation Closure**（FC-01～09 + FC-Final，处理 Review Checkpoint 的 M8A-R01～R11 并完成最终独立验证）。
 
@@ -69,7 +69,7 @@ Foundation Closure 的完整实施与证据见[Closure 报告](./m8-a-foundation
 | FC-08 H07 专项调查 | DONE（根因未确立） | 分类 NON-DETERMINISTIC；失败路径 ESTABLISHED；225 次有界重复；诊断增强；合同未改 |
 | FC-09 集成验证与退出验收 | DONE WITH LIMITATIONS | FCE-01～18 逐项；工程门禁、Artifact、资源与证据归档 |
 
-M8A-R01～R11 与新增 M8A-V10-F1 的逐条状态见 §10 与 [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md)。
+M8A-R01～R11 与新增 M8A-V10-F1 的逐条状态见 [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md)；最终签收决定见 §12。
 
 ## 4. 最终身份与独立验证
 
@@ -83,6 +83,7 @@ M8A-R01～R11 与新增 M8A-V10-F1 的逐条状态见 §10 与 [Finding Ledger](
 | 证据集成提交 | `e06cc4a46c18830445ff630486f9cbf5fe19b288` | 只新增文档、候选基线与快照，不改变七项内容指纹，不是新的测量对象 |
 | 正式 Coverage Run | `caa03602-b465-453f-a352-ac8f347dba6a` | `status=sealed`、`dirty=false`、四门全 PASS |
 | 正式候选基线 | `scripts/coverage/baseline.candidate.json` | 1,307,754 B；SHA-256 `792d120b4eb5ce8cdc3d87652d7b968ebe8e3c469c5e206cf042b84b8f6ecb37`；`diagnosticOnly=false` |
+| 正式 Accepted Baseline | `scripts/coverage/baseline.accepted.json` | 1,308,202 B；SHA-256 `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`；run `caa03602…`；维护者批准引用记录在 `approval` 字段 |
 | 正式 Artifact | SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` | 476,306 B / 114 members；与 M8-A 参考逐字节一致 |
 
 ### 4.2 七项内容指纹（与验证源码候选一致）
@@ -153,9 +154,10 @@ M8-A 初始审计阶段**未执行** `smoke` / `types:packed` / `smoke:packed`�
 | 项 | 状态 |
 | --- | --- |
 | Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED**（run `caa03602…`；`diagnosticOnly=false`；SHA-256 `792d120b…`） |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL**（未执行 `baseline.mjs accept`） |
+| Coverage Accepted Baseline | **ACCEPTED（2026-12-03，MD-01）**：真实 CLI `node scripts/coverage/baseline.mjs accept` 接受；`scripts/coverage/baseline.accepted.json`、1,308,202 B、SHA-256 `38f2d170…`；与正式候选的 coverage 对象、统计范围、计数与测量身份逐项一致（`baseline.mjs diff` 0 gained / 0 lost、0 计数差） |
 | 历史诊断候选 | run `3c5ff8ea…`、`diagnosticOnly=true`、SHA-256 `e1e1b52e…`；保留在 Git 历史 |
-| 初始历史测量 | `scripts/coverage/baseline.json`；保留为历史材料，不是接受基线 |
+| 初始历史测量 | `scripts/coverage/baseline.json`；保留为历史材料，不是接受基线；**未修改** |
+| Bootstrap Exception 缺口快照 | `scripts/coverage/bootstrap-exception-gaps.json`；**未修改**；Changed-code Gate 仍为 UNCOVERED |
 
 正式候选与历史诊断候选的逐对象差异为 **132 lost / 134 gained**：`diff-coverage.mjs` 89/89（源码与映射变化）、`run-manifest.mjs` 1 lost（执行上下文差异）、`e2e/browser.mjs` 42 lost / 45 gained（失败与清理路径）。Product 域无变化。源码不变的 43 个 lost objects 已逐项核查：未发现 Run Identity、拒绝路径、资源所有权、安全清理、Lease、Sandbox 或异常恢复的关键合同失去独立 Oracle 验证（S01–S33、T01–T15 在最终完整测试中通过）。该差异保留为 **M8-E E-01** 覆盖率闭合义务。**PASS-CANDIDATE 不代表相对历史基线零退化。**
 
@@ -183,9 +185,9 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 | Native Capability | **VERIFIED** | `conversation.input.model.options` 真实、公开、上游 Agent Team 已在用；`ModelDirectory` 公开；`ModelSelect` 未导出；整槽遮蔽会丢失 `.label`/`.options` 并破坏其他插件 |
 | Fusion Integration PoC | **VERIFIED（隔离 PoC）** | 真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider；75/75；`VERIFIED_CLEAN`；三阶段 `capturedRequests=0` |
 | Configuration Authority | **NOT SINGLE AUTHORITY（负面发现）** | 原生 Model 行 → `agent.model.select` + `agentDefaultModel.saveSelection`；Fusion 行 → SQLite `route_overrides` + `applyRouteToLiveAgent`。PoC 实测原生 Model 行改变实时 Lead 模型后 Fusion 路由快照未跟随 |
-| Final Menu Architecture | **PENDING MAINTAINER APPROVAL** | PoC 只证明布局技术可运行，不证明产品可接受；SP-01-B（整体替换二级面板）在 rc.5 无法合法实现，需要上游弹层扩展合同 |
+| Final Menu Architecture | **SUPERSEDED BY MD-02**（历史状态：PENDING MAINTAINER APPROVAL） | MD-02 将 M8-B1 路线调整为 **Fusion Composer — Selective Native Fork**；原「options 追加 + Fusion 二级面板」布局不再是主路线。PoC 只证明该历史布局技术可运行，不证明产品可接受；SP-01-B（整体替换二级面板）在 rc.5 仍无法合法实现 |
 
-权威记录：[SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)；能力与接缝见[原生 UI 能力矩阵](./m8-native-ui-capability-matrix.md) §4。
+权威记录：[SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)；能力与接缝见[原生 UI 能力矩阵](./m8-native-ui-capability-matrix.md) §4；新目标架构见 [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)。Composer Chain Capability = **VERIFIED**；Selective Fork Target = **APPROVED**；Feasibility = **PENDING M8-B1 PREFLIGHT**；Implementation = **NOT STARTED**；Configuration Authority = **TARGET APPROVED / IMPLEMENTATION PENDING**，SP-01 的 **NOT SINGLE AUTHORITY** 负面发现保留。
 
 ## 8. 剩余风险与视觉参考
 
@@ -215,7 +217,7 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 
 ### 8.3 V-10 视觉参考
 
-最终独立验证已取得 5 类真实截图：原生 Agent Team / Team Board（NUI-08）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery、Sidekick 历史。**视觉参考接受 = PENDING MAINTAINER REVIEW**。
+最终独立验证已取得 5 类真实截图：原生 Agent Team / Team Board（NUI-08）、原生 Plugins / Fusion 配置页（NUI-10）、Fusion Pause、Recovery、Sidekick 历史。**Visual Reference Delivery = ACCEPTED AS FOUNDATION（MD-03）；Final UI Acceptance = DEFERRED TO M8-B**。该决定不代表维护者已逐张查看或批准最终截图效果，也不代表任何 UI 功能失败已被接受为正常；G8-03 仍未通过。
 
 保留限制：原生无插件 Plugins 页面在空 Session 中点击后未离开 composer（两次尝试）；Team Board 截图中子智能体最终响应为 `scripted: no remaining steps`（脚本队列耗尽，不是产品 verdict）。截图清单见[最终验证证据附件](./m8-a-final-independent-validation-evidence-index.md) §6。
 
@@ -232,10 +234,10 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 | 项 | 状态 / 义务 |
 | --- | --- |
 | M8-B 授权 | **NOT AUTHORIZED**；不得自动启动 |
-| M8-B1 | 需维护者裁决最终菜单架构、配置权威映射 A/B/C/D、原生 `agentDefaultModel` 全局写入冲突 |
+| M8-B1 | 架构已由 MD-02 批准为 **Selective Native Fork**；B1-PRE 必须先完成许可、依赖闭包、接管与行为等价性调查，且不复制源码 |
 | M8-B2 | 动工前必须调查并回归 **M8A-V10-F1** |
 | Changed-code 前置 | 能力已建立；正式 Gate = UNCOVERED，一次性例外仅限 M8-A；M8-B 新增代码不得引用该例外 |
-| Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL**；M8-B 起点与 M8-E 基线依赖该决定 |
+| Coverage Accepted Baseline | **ACCEPTED（MD-01）**；M8-B 起点与 M8-E 基线使用 `baseline.accepted.json`（run `caa03602…`） |
 | Coverage 闭合 | 132/134 对象差异与 Bootstrap 缺口全部纳入 **M8-E E-01** |
 | M8-C | M8-DEBT-01/02 仍开放；`EXPLAIN QUERY PLAN` 是否提前取证待决定 |
 | M8-D | 平台范围、数据保留、跨平台 Sandbox 与生命周期验证 |
@@ -244,27 +246,32 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 | M8-G | G8-01～09；G8-03 需维护者视觉签收；G8-07 需四项精确计数 100% |
 | G8 / Release / Version | **NOT RUN / NOT READY / `v0.0.0`** |
 
-## 10. 维护者待决策清单
+## 10. 维护者决策清单
 
-本表只整理、去重与建立入口，不代替维护者选择方案。技术设计 §H 的 11 项与本轮新增事项合并如下；最迟决策时间以对应阶段进入条件为准。
+### 10.1 已在最终签收中裁决（MD-01～03）
+
+| # | 决策项 | 结论 | 权威 |
+| ---: | --- | --- | --- |
+| 1 | SP-01 最终菜单架构 | 由 **Fusion Composer — Selective Native Fork** 取代；原 options 追加布局成为历史候选 | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) |
+| 2 | 配置权威映射 A/B/C/D | 方向冻结：Deployment Defaults 只经 `plugins.bundle.config`；Session Routing 以 Fusion Host / `route_overrides` 为权威；实现待 B1-PRE 第 8 项 | ADR-0036 §2.5 |
+| 3 | 原生 `agentDefaultModel` 全局写入冲突 | 必须在 B1-PRE 验证隔离，不得默认忽略；SP-01 负面发现保留 | ADR-0036 §2.5 / §6 |
+| 4 | Coverage Accepted Baseline（`792d120b…`） | **ACCEPTED**；真实 CLI 接受，accepted 文件与候选对象/计数/身份一致 | [覆盖率基线](./m8-coverage-baseline.md) §12 |
+| 6 | 视觉参考是否接受（V-10 五类截图） | **ACCEPTED AS FOUNDATION**；Final UI Acceptance = **DEFERRED TO M8-B** | 本文件 §12 |
+
+### 10.2 仍待维护者裁决
 
 | # | 决策项 | 权威来源 | 最迟决策点 |
 | ---: | --- | --- | --- |
-| 1 | SP-01 最终菜单架构（含是否接受 P2+P3 并列布局） | [SP-01 报告](./m8-sp01-native-model-selector-poc.md) §6～§7；[技术设计](../architecture/m8-technical-design.md) §H-1 | M8-B1 动工前 |
-| 2 | 配置权威映射 A/B/C/D | 同上 | M8-B1 动工前 |
-| 3 | 原生 `agentDefaultModel` 全局写入冲突如何处置 | 同上 | M8-B1 动工前 |
-| 4 | Coverage Accepted Baseline 是否接受（`792d120b…`） | [覆盖率基线](./m8-coverage-baseline.md) §11；[Bootstrap Exception](./m8-coverage-bootstrap-exception.md) | M8-B 启动前 |
 | 5 | Changed-code 自身缺口如何在 M8-E E-01 预算内闭合 | [Bootstrap Exception](./m8-coverage-bootstrap-exception.md) | M8-E 规划前 |
-| 6 | 视觉参考是否接受（V-10 五类截图） | [最终独立验证报告](./m8-a-final-independent-validation-report.md) §8 | M8-B3 / G8-03 前 |
 | 7 | M8A-V10-F1 的调查归属与回归验收 | [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md) | M8-B2 动工前 |
-| 8 | Global Plan 依 `TodoPanel` 做 P3 复刻是否接受 | [技术设计](../architecture/m8-technical-design.md) §H-2 | M8-B2 设计冻结前 |
-| 9 | Fusion 统计改用原生 pill + 聚合入口是否接受 | [技术设计](../architecture/m8-technical-design.md) §H-3 | M8-B2 设计冻结前 |
-| 10 | Python 工程脚本覆盖率合同 | [覆盖率方法](./m8-coverage-scope-and-methodology.md) §7；技术设计 §H-4 | M8-E 规划前 |
-| 11 | 是否提前补 `EXPLAIN QUERY PLAN` | [性能基线](./m8-performance-baseline.md)；技术设计 §H-5 | M8-C 起点 |
-| 12 | Windows / WSL / SSH 是否进入 M8-D 正式支持范围 | [平台与发布审计](./m8-platform-release-audit.md)；技术设计 §H-6 | M8-D 规划前 |
-| 13 | 数据保留与清理策略（OQ-010 / NFR-08） | [平台与发布审计](./m8-platform-release-audit.md) §2；技术设计 §H-7 | M8-D 设计冻结前 |
-| 14 | M8-E 是否引入 Mutation Testing 工具依赖 | [测试质量审计](./m8-test-quality-audit.md) §6；技术设计 §H-8 | M8-E 规划前 |
-| 15 | 是否在 M8-B3 消除 `as never` 类型逃逸 | [技术设计](../architecture/m8-technical-design.md) §H-9 | M8-B3 设计冻结前 |
+| 8 | Global Plan 依 `TodoPanel` 做 P3 复刻是否接受 | [技术设计](../architecture/m8-technical-design.md) §H.2 | M8-B2 设计冻结前 |
+| 9 | Fusion 统计改用原生 pill + 聚合入口是否接受 | [技术设计](../architecture/m8-technical-design.md) §H.2 | M8-B2 设计冻结前 |
+| 10 | Python 工程脚本覆盖率合同 | [覆盖率方法](./m8-coverage-scope-and-methodology.md) §7；技术设计 §H.2 | M8-E 规划前 |
+| 11 | 是否提前补 `EXPLAIN QUERY PLAN` | [性能基线](./m8-performance-baseline.md)；技术设计 §H.2 | M8-C 起点 |
+| 12 | Windows / WSL / SSH 是否进入 M8-D 正式支持范围 | [平台与发布审计](./m8-platform-release-audit.md)；技术设计 §H.2 | M8-D 规划前 |
+| 13 | 数据保留与清理策略（OQ-010 / NFR-08） | [平台与发布审计](./m8-platform-release-audit.md) §2；技术设计 §H.2 | M8-D 设计冻结前 |
+| 14 | M8-E 是否引入 Mutation Testing 工具依赖 | [测试质量审计](./m8-test-quality-audit.md) §6；技术设计 §H.2 | M8-E 规划前 |
+| 15 | 是否在 M8-B3 消除 `as never` 类型逃逸 | [技术设计](../architecture/m8-technical-design.md) §H.2 | M8-B3 设计冻结前 |
 
 ## 11. 文档与证据入口
 
@@ -307,6 +314,27 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 - 最终独立验证原始归档：由维护者控制的独立验证目录（原始日志、Coverage 报告、截图、Profile、数据库不进入 Git）；
 - 可重建程序：`scripts/coverage/experiments/`、`scripts/poc/sp01/`、`tests/fixtures/e2e-chrome/h07-repetition.mjs`。
 
+## 12. 维护者最终签收记录（MD-01～MD-06）
+
+2026-12-03，维护者完成 M8-A 最终签收。本节记录签收决定与可核对依据；状态总账仍在[路线图](../roadmap/README.md)，Coverage 数值权威仍在[覆盖率基线](./m8-coverage-baseline.md)。
+
+| 决策 | 结论 | 依据 / 产物 |
+| --- | --- | --- |
+| MD-01 Coverage Accepted Baseline | **ACCEPTED**：正式候选基线（run `caa03602…`、Candidate SHA-256 `792d120b…`、1,307,754 B、`diagnosticOnly=false`、四门 PASS）由真实 CLI `baseline.mjs accept` 接受；批准引用写入 accepted 文件 | `scripts/coverage/baseline.accepted.json`（1,308,202 B，SHA-256 `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`）；`baseline.mjs diff` = 0 gained / 0 lost / 0 计数差；coverage 对象、统计范围、真实计数与测量身份与正式候选一致 |
+| MD-02 M8-B1 Composer 架构 | **Selective Native Fork**：以精确 rc.5 为派生基线，经 `conversation.composer` Chain Slot 仅接管 Fusion Lead；普通 Session 保留真正原生 Composer；Sidekick 保留只读 Composer；不采用全局遮蔽、DOM/CSS/Monkey Patch 或修改上游 | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)；[技术设计 §B.2](../architecture/m8-technical-design.md#b2-m8-b1--native-composer-fork--fusion-composition) |
+| MD-03 视觉参考验收边界 | **Visual Reference Delivery = ACCEPTED AS FOUNDATION**；**Final UI Acceptance = DEFERRED TO M8-B**；G8-03 仍未通过；V-10 限制与 M8A-V10-F1 保留 | 本文件 §8.3；[视觉基线](./m8-native-ui-visual-baseline.md) |
+| MD-04 文档与 ADR | 新增 ADR-0036，同步 M8 需求、技术设计、M7 继承、追踪矩阵、覆盖率、视觉基线、Roadmap、AGENTS.md 与知识笔记 | 本文件 §11；[Documentation Skill](../../.agent/skills/documentation/SKILL.md) |
+| MD-05 M8-B1 计划 | 技术路线调整为 **Native Composer Fork & Fusion Composition**，分解为 B1-PRE / B1-A～E；本次不执行 | [技术设计 §B.2](../architecture/m8-technical-design.md#b2-m8-b1--native-composer-fork--fusion-composition) |
+| MD-06 M8-A 签收与归档 | M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；Foundation Closure Plan 迁入 `docs/plans/completed/` | [已归档计划](../plans/completed/2026-12-03-m8-a-foundation-closure.md) |
+
+**签收边界**：M8-A 签收不等于 G8 通过，也不等于整个 M8 完成。保留义务：
+
+- H07 根因 **NOT ESTABLISHED**（风险保留）。
+- **M8A-V10-F1 = OPEN / TRACKED**（M8-B2 前置调查与回归验收）。
+- **M8-E E-01** 闭合覆盖率缺口；Changed-code Gate = **UNCOVERED / exit 1**，Bootstrap Exception 仅限 M8-A。
+- **Composer Fork** 完整可行性待 M8-B1 Preflight；实现 **NOT STARTED**。
+- M8-C～G 与 M9 的既有待决事项保持不变；G8 = **NOT RUN**；Release Readiness = **NOT READY**；Project Version = `v0.0.0`。
+
 ## 附录 A：M8-A 文档盘点与职责映射（DOC-01）
 
 操作：KEEP / CONSOLIDATE / REVISE / MOVE / SUPERSEDE / REMOVE-DUPLICATE。历史报告不删除；合并只消除重复维护。
@@ -334,7 +362,7 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 | `m8-technical-design.md` | M8-B～G 设计 | 设计权威 | KEEP | 本文件 | 维护者决策清单更新入口 |
 | `m8-native-ui-conformance.md` / `m8-test-coverage-quality.md` | M8 需求 | 需求权威 | REVISE | 两文件 | 状态口径与最终验证同步 |
 | `2026-12-03-m8-a-foundation-capability-audit.md` | 初始审计计划 | 已完成计划 | MOVE | `plans/completed/` | 原文保留，新增完成注记 |
-| `2026-12-03-m8-a-foundation-closure.md` | Closure 计划 | 待维护者最终签收 | KEEP（active） | 本文件 | 保留执行结果与 FC-Final 记录 |
+| `2026-12-03-m8-a-foundation-closure.md` | Closure 计划 | 已最终签收 | MOVE → `plans/completed/` | 本文件 | 原文保留，新增签收注记 |
 | `AGENTS.md` | 含大量 M8-A 阶段细节 | 约束 / 不变量 / 门禁 / 入口 | REVISE | 本报告 / 路线图 | 细节迁移到 Reference，不删除合同 |
 | `.agent/note/m8-foundation.md` / `.en.md` | 状态 + 技术事实混写 | 可复用 M8 工程知识 | CONSOLIDATE | 本报告 / 专题 | 状态总账迁移到 Roadmap，事实保留 |
 | `docs/README.md` / `.en.md` | 文档首页 | 导航 | REVISE | Reference README | 不重复 M8-A 细节 |

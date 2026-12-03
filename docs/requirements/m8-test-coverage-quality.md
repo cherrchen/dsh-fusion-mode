@@ -2,7 +2,7 @@
 
 本文件定义 M8-E（Test Coverage & Quality Engineering）与 G8-07 的正式验收要求。方法与当前基线见[覆盖率范围与统计方法](./../reference/m8-coverage-scope-and-methodology.md)与[覆盖率基线](./../reference/m8-coverage-baseline.md)。
 
-> 状态口径（2026-12-03，最终验证后）：M8-A 已交付采集、范围、基线与缺口分类；Foundation Closure（FC-01～05）已完成并验证 Run Identity、对象级防退化、候选/接受基线生命周期、全仓库 Scope 审计与 Changed-code Coverage。正式 run `caa03602…` 四门全 PASS，正式候选基线 `792d120b…` 已提交；**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**；Changed-code Gate = **UNCOVERED / exit 1**（仅 M8-A 的一次性 Bootstrap Exception，不等于 PASS）。`scripts/coverage/baseline.json` 是 M8-A 初始测量，不是接受基线。本文仍是 M8-E / G8-07 的验收要求，不是已完成的覆盖率结论；M8-B～G = NOT STARTED / NOT AUTHORIZED。综合状态见 [M8-A 综合交付报告](../reference/m8-a-final-report.md)。
+> 状态口径（2026-12-03，M8-A 最终签收）：M8-A = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；Foundation Closure（FC-01～05）已验证 Run Identity、对象级防退化、候选/接受基线生命周期、全仓库 Scope 审计与 Changed-code Coverage。正式 run `caa03602…` 四门全 PASS，正式候选基线 `792d120b…` 已提交并由维护者以真实 CLI 接受为 **Coverage Accepted Baseline**（`scripts/coverage/baseline.accepted.json`，MD-01）；Changed-code Gate = **UNCOVERED / exit 1**（仅 M8-A 的一次性 Bootstrap Exception，不等于 PASS）。`scripts/coverage/baseline.json` 是 M8-A 初始测量，不是接受基线。本文仍是 M8-E / G8-07 的验收要求，不是已完成的覆盖率结论；M8-B～G = NOT STARTED / NOT AUTHORIZED。综合状态见 [M8-A 综合交付报告](../reference/m8-a-final-report.md)。
 
 ## 1. 最终目标（不可降低）
 
@@ -65,7 +65,7 @@ Engineering Coverage       = 100%（按冻结的语言与工具合同）
 
 滥用 ignore 指令；扩大 exclude；把未测试代码移出统计域或改名为 fixture；只 import 不验证；mock 替换目标实现；删除安全防御逻辑；无意义断言；静默排除未运行平台；四舍五入宣称 100%；合并来源不明报告；取消失败测试；在测试模式关闭安全检查。
 
-机械检查由 `pnpm coverage:check` 执行。M8-A 初始候选上的历史结果是 **PASS**（旧逐文件计数机制）；Foundation Closure 后的正式 run 结果为 **PASS-CANDIDATE（exit 0）**，仅表示新报告与新候选基线一致，不表示相对历史诊断基线零退化，也不表示 Accepted Baseline 已获批准。Changed-code Gate 仍为 **UNCOVERED / exit 1**（一次性 M8-A 例外）。
+机械检查由 `pnpm coverage:check` 执行。M8-A 初始候选上的历史结果是 **PASS**（旧逐文件计数机制）；Foundation Closure 后的正式 run 结果为 **PASS-CANDIDATE（exit 0）**，仅表示新报告与新候选基线一致，不表示相对历史诊断基线零退化。Coverage Accepted Baseline 已由 MD-01 接受（与正式候选对象/计数/身份一致）；Changed-code Gate 仍为 **UNCOVERED / exit 1**（一次性 M8-A 例外，不是 PASS）。
 
 ### 5.1 Ignore 豁免
 

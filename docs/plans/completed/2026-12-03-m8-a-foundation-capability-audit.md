@@ -193,4 +193,4 @@ E4（真实 Provider）本轮不执行。
 
 ## 执行结果（2026-12-03）
 
-本计划已执行完毕并归档。A-01～A-09 的交付、判定与历史缺口见[初始审计验证报告](../../reference/m8-foundation-verification-report.md)与[M8-A 综合交付报告](../../reference/m8-a-final-report.md)。初始审计之后的 Foundation Closure（FC-01～09 + FC-Final）与最终独立验证由 [Foundation Closure 计划](../active/2026-12-03-m8-a-foundation-closure.md) 及其[报告](../../reference/m8-a-foundation-closure-report.md)负责；SP-01 隔离 PoC、多层采集、V-10 截图等当时缺口已在 Closure 中补齐或如实保留限制。计划归档不等于 M8-A Maintainer Acceptance；后者仍为 **PENDING FINAL DECISIONS**。
+本计划已执行完毕并归档。A-01～A-09 的交付、判定与历史缺口见[初始审计验证报告](../../reference/m8-foundation-verification-report.md)与[M8-A 综合交付报告](../../reference/m8-a-final-report.md)。初始审计之后的 Foundation Closure（FC-01～09 + FC-Final）与最终独立验证由 [Foundation Closure 计划](../completed/2026-12-03-m8-a-foundation-closure.md) 及其[报告](../../reference/m8-a-foundation-closure-report.md)负责；SP-01 隔离 PoC、多层采集、V-10 截图等当时缺口已在 Closure 中补齐或如实保留限制。计划归档不等于 M8-A Maintainer Acceptance；后者已于 2026-12-03 以 **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS** 完成，见[综合交付报告 §12](../../reference/m8-a-final-report.md#12-维护者最终签收记录md-01md-06)。
