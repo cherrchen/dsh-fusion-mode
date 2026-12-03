@@ -226,9 +226,9 @@ export function verifyBaselinePairing({ baseline, manifest, repoRoot = REPO_ROOT
   // A baseline derived from a run whose test execution gate did not pass stays
   // usable for a diagnostic comparison, but it can never yield a PASS: the
   // verdict is forced to DIAGNOSTIC-ONLY instead of refusing the comparison.
-  const diagnostic = baseContext.execution?.testExecutionGate !== 'PASS'
+  const diagnostic = baseContext.execution?.formalBaselineEligibility !== 'PASS'
   if (diagnostic) {
-    notes.push({ code: 'baseline-diagnostic', detail: 'the baseline was not derived from a formal run: test gate ' + String(baseContext.execution?.testExecutionGate) + '; a comparison is diagnostic only and can never be PASS' })
+    notes.push({ code: 'baseline-diagnostic', detail: 'the baseline was not derived from a formal-baseline-eligible run: test execution gate ' + String(baseContext.execution?.testExecutionGate) + ', formal baseline eligibility ' + String(baseContext.execution?.formalBaselineEligibility) + '; a comparison is diagnostic only and can never be PASS' })
   }
   if (baseIdentity.scopeManifestFingerprint !== currentIdentity.scopeManifestFingerprint) {
     problems.push({ code: 'scope-manifest-drift', expected: baseIdentity.scopeManifestFingerprint, actual: currentIdentity.scopeManifestFingerprint })
@@ -582,7 +582,7 @@ export function runCheck({
   const selection = selectBaseline({ repoRoot, baselinePath, acceptedBaselinePath, candidateBaselinePath })
   if (selection === null) {
     findings.push({ code: 'baseline-missing', detail: 'no accepted or candidate baseline at scripts/coverage/baseline.accepted.json / baseline.candidate.json; run the identified coverage run and write the candidate baseline' })
-    const verdict = decideVerdict({ identityProblems, findings, formal: sealed.execution?.testExecutionGate === 'PASS', unverifiedCount: 0, accepted: false })
+    const verdict = decideVerdict({ identityProblems, findings, formal: verification.formal === true, unverifiedCount: 0, accepted: false })
     return buildResult({
       verdict,
       baseline: null,
@@ -601,7 +601,7 @@ export function runCheck({
   } catch (error) {
     identityProblems.push({ code: 'baseline-invalid', path: selection.path, detail: error instanceof Error ? error.message : String(error) })
     return buildResult({
-      verdict: decideVerdict({ identityProblems, findings, formal: sealed.execution?.testExecutionGate === 'PASS', unverifiedCount: 0, accepted: selection.accepted === true }),
+      verdict: decideVerdict({ identityProblems, findings, formal: verification.formal === true, unverifiedCount: 0, accepted: selection.accepted === true }),
       baseline: selection,
       identityProblems,
       findings,
@@ -638,7 +638,7 @@ export function runCheck({
       observedApprovedIgnores: ignore.observedApproved,
       baselineRunId: baseline.measurementContext.runId,
       baselineLabel: selection.accepted ? 'ACCEPTED' : selection.label,
-      formal: sealed.execution?.testExecutionGate === 'PASS',
+      formal: verification.formal === true,
     })
   }
   const comparison = compareCoverageObjects({ baseline: plane.comparable, current: currentObjects, changes: plane.changes })
@@ -675,7 +675,7 @@ export function runCheck({
     }
   }
   const unverifiedCount = coverage.unverified.length
-  const formal = sealed.execution?.testExecutionGate === 'PASS' && pairing.diagnostic !== true
+  const formal = verification.formal === true && pairing.diagnostic !== true
   const verdict = decideVerdict({ identityProblems, findings, formal, unverifiedCount, accepted: selection.accepted === true })
   return buildResult({
     verdict,

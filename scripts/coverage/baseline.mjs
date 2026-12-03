@@ -277,8 +277,14 @@ function requireFormalRun(manifest, { allowDiagnostic = false } = {}) {
   if (manifest === null || typeof manifest !== 'object') throw baselineError('run-manifest-missing', 'a baseline requires a sealed run manifest')
   if (manifest.manifestVersion !== 1) throw baselineError('run-manifest-version', 'unsupported run manifest version: ' + String(manifest.manifestVersion))
   if (manifest.status !== 'sealed') throw baselineError('run-not-sealed', 'a baseline requires a sealed run, found ' + String(manifest.status))
-  if (manifest.execution?.testExecutionGate !== 'PASS' && !allowDiagnostic) {
-    throw baselineError('test-gate-failed', 'a baseline requires a formal run: the test execution gate is ' + String(manifest.execution?.testExecutionGate))
+  if (manifest.execution?.formalBaselineEligibility !== 'PASS' && !allowDiagnostic) {
+    throw baselineError(
+      'not-formal-run',
+      'a baseline requires a formal-baseline-eligible run: test execution gate ' + String(manifest.execution?.testExecutionGate)
+        + ', test suite completeness ' + String(manifest.execution?.testSuiteCompleteness)
+        + ', coverage evidence integrity ' + String(manifest.execution?.coverageEvidenceIntegrity)
+        + ', formal baseline eligibility ' + String(manifest.execution?.formalBaselineEligibility),
+    )
   }
   const identity = manifest.identity
   if (identity === null || typeof identity !== 'object' || typeof identity.coverageSourceFingerprint !== 'string') {
@@ -365,7 +371,8 @@ export function buildCandidateBaseline({ manifest, scope, coverage, providerFile
     throw baselineError('invalid-scope-measurement', 'a formal run must measure every in-scope file', domainProblems)
   }
   const identity = manifest.identity
-  const diagnosticOnly = manifest.execution?.testExecutionGate !== 'PASS'
+  const formalBaselineEligibility = manifest.execution?.formalBaselineEligibility ?? 'NOT_RUN'
+  const diagnosticOnly = formalBaselineEligibility !== 'PASS'
   return {
     baselineVersion: BASELINE_VERSION,
     kind: 'candidate',
@@ -374,6 +381,10 @@ export function buildCandidateBaseline({ manifest, scope, coverage, providerFile
       : 'Object-level candidate baseline derived from one sealed formal coverage run. Not maintainer-accepted until acceptCandidateBaseline records an explicit approval reference.',
     diagnosticOnly,
     testExecutionGate: manifest.execution?.testExecutionGate ?? 'NOT_RUN',
+    testSuiteCompleteness: manifest.execution?.testSuiteCompleteness ?? 'NOT_RUN',
+    coverageEvidenceIntegrity: manifest.execution?.coverageEvidenceIntegrity ?? 'NOT_RUN',
+    formalBaselineEligibility,
+    testPlan: manifest.execution?.plan?.kind ?? 'unclassified',
     producedBy: 'scripts/coverage/baseline.mjs',
     generatedAt,
     measurementContext: {
@@ -572,7 +583,13 @@ export function acceptCandidateBaseline({
   const candidate = readBaselineFile(candidatePath, 'candidate baseline')
   if (candidate.kind !== 'candidate') throw baselineError('not-a-candidate', 'only a candidate baseline may be accepted: ' + candidatePath)
   if (candidate.diagnosticOnly === true) {
-    throw baselineError('diagnostic-candidate-not-acceptable', 'a diagnostic candidate (test execution gate ' + String(candidate.testExecutionGate) + ') can never be accepted; regenerate it from a formal sealed run')
+    throw baselineError('diagnostic-candidate-not-acceptable', 'a diagnostic candidate (test execution gate ' + String(candidate.testExecutionGate) + ', formal baseline eligibility ' + String(candidate.formalBaselineEligibility) + ') can never be accepted; regenerate it from a formal sealed run')
+  }
+  if (candidate.formalBaselineEligibility !== 'PASS' || candidate.measurementContext?.execution?.formalBaselineEligibility !== 'PASS') {
+    throw baselineError(
+      'not-formal-candidate',
+      'accepting a baseline requires a formal-baseline-eligible candidate: recorded formal baseline eligibility is ' + String(candidate.formalBaselineEligibility ?? candidate.measurementContext?.execution?.formalBaselineEligibility),
+    )
   }
   let replaced = null
   if (existsSync(acceptedPath)) {

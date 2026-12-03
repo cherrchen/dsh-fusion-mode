@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:f
 import { join, relative, sep, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  REPO_ROOT, describeIdentity, invalidateRun, runManifestPath, sealRun, startRun, verifyRunManifest,
+  REPO_ROOT, classifyTestPlan, describeIdentity, invalidateRun, runManifestPath, sealRun, startRun, verifyRunManifest,
 } from './run-manifest.mjs'
 
 /** Default coverage report directory, matching the scope manifest. */
@@ -116,15 +116,18 @@ export function parseRunArgs(argv) {
  */
 export function buildVitestArgs({ repoRoot = REPO_ROOT, reportDir = DEFAULT_REPORT_DIR, extraArgs = [] } = {}) {
   const absoluteReportDir = join(repoRoot, reportDir)
+  // Forwarded arguments come first so the coverage, reporter and output flags
+  // that make this run verifiable are always the effective ones; a forwarded
+  // selector still changes which tests run and is classified as partial.
   return [
     'run',
+    ...extraArgs,
     '--coverage',
     '--coverage.clean=false',
     '--coverage.reportsDirectory=' + absoluteReportDir,
     '--reporter=default',
     '--reporter=json',
     '--outputFile=' + join(absoluteReportDir, 'vitest-results.json'),
-    ...extraArgs,
   ]
 }
 
@@ -232,12 +235,13 @@ export async function executeRun({
   const validatedReportDir = validateReportDir(reportDir)
   const absoluteReportDir = join(repoRoot, validatedReportDir)
   const args = buildVitestArgs({ repoRoot, reportDir: validatedReportDir, extraArgs })
+  const plan = classifyTestPlan(extraArgs)
   const entry = relative(repoRoot, vitestEntry(repoRoot)).split(sep).join('/')
   const command = 'node ' + entry + ' ' + args.join(' ')
   resetReportDir(absoluteReportDir)
   const startedAt = now()
   const startedMonotonic = Date.now()
-  const started = startRun({ repoRoot, reportDir: validatedReportDir, command, argv: args, startedAt })
+  const started = startRun({ repoRoot, reportDir: validatedReportDir, command, argv: args, plan, startedAt })
   const spawnResult = await spawnVitest({ repoRoot, args, reportDir: absoluteReportDir })
   const durationMs = Date.now() - startedMonotonic
   if (spawnResult.spawnError !== undefined && spawnResult.spawnError !== null) {
@@ -257,7 +261,7 @@ export async function executeRun({
     }
   }
   const { counts, error: countsError } = readTestResultCounts(join(absoluteReportDir, 'vitest-results.json'))
-  const manifest = sealRun({ repoRoot, reportDir: validatedReportDir, exitCode: spawnResult.exitCode, counts, durationMs, finishedAt: now() })
+  const manifest = sealRun({ repoRoot, reportDir: validatedReportDir, exitCode: spawnResult.exitCode, counts, plan, durationMs, finishedAt: now() })
   const verification = verifyRunManifest({ repoRoot, reportDir: validatedReportDir, requireFormal: false })
   return {
     exitCode: spawnResult.exitCode,
@@ -268,6 +272,7 @@ export async function executeRun({
     verification,
     counts,
     countsError,
+    plan,
     durationMs,
     spawnError: null,
   }
@@ -282,13 +287,11 @@ export async function executeRun({
  * @returns the verification, the manifest and the process exit code.
  */
 export function verifyIdentity({ repoRoot = REPO_ROOT, reportDir = DEFAULT_REPORT_DIR, requireFormal = false } = {}) {
-  const verification = verifyRunManifest({ repoRoot, reportDir: validateReportDir(reportDir), requireFormal })
+  const verification = verifyRunManifest({ repoRoot, reportDir: validateReportDir(reportDir) })
   let exitCode = 0
-  if (!verification.ok) {
-    const nonTestProblems = verification.problems.filter(problem => problem.code !== 'test-gate-failed')
-    exitCode = nonTestProblems.length > 0 ? IDENTITY_EXIT_CODE : DIAGNOSTIC_EXIT_CODE
-  }
-  return { verification, manifest: verification.manifest, exitCode }
+  if (!verification.ok) exitCode = IDENTITY_EXIT_CODE
+  else if (!verification.formal) exitCode = DIAGNOSTIC_EXIT_CODE
+  return { verification, manifest: verification.manifest, exitCode, requireFormal }
 }
 
 /** Describe the test counts for human output. */
@@ -322,16 +325,22 @@ export function renderRunSummary(result) {
     const reports = manifest.reports ?? {}
     for (const [file, digest] of Object.entries(reports)) lines.push('  report ' + file + ': ' + String(digest.bytes) + ' B sha256=' + String(digest.sha256))
   }
-  const gate = manifest?.execution?.testExecutionGate ?? 'NOT_RUN'
+  const execution = manifest?.execution ?? {}
+  lines.push('test plan: ' + String(execution.plan?.kind ?? 'unclassified'))
+  for (const reason of execution.plan?.reasons ?? []) lines.push('  plan selector: ' + JSON.stringify(reason))
   lines.push(
-    'test execution gate: ' + gate
-      + ' (exit code ' + String(manifest?.execution?.exitCode) + '; ' + describeCounts(manifest?.execution?.counts) + ')',
+    'test execution gate: ' + String(execution.testExecutionGate ?? 'NOT_RUN')
+      + ' (exit code ' + String(execution.exitCode) + '; ' + describeCounts(execution.counts) + ')',
   )
+  lines.push('test suite completeness: ' + String(execution.testSuiteCompleteness ?? 'NOT_RUN'))
+  lines.push('coverage evidence integrity: ' + String(execution.coverageEvidenceIntegrity ?? 'NOT_RUN'))
+  lines.push('formal baseline eligibility: ' + String(execution.formalBaselineEligibility ?? 'NOT_RUN'))
+  for (const problem of execution.formalEligibilityProblems ?? []) lines.push('  formal eligibility problem: ' + JSON.stringify(problem))
   if (result.countsError !== null && result.countsError !== undefined) lines.push('  WARNING: ' + result.countsError)
-  if (result.verification !== null && result.verification !== undefined && result.verification.problems.length > 0) {
-    for (const problem of result.verification.problems) lines.push('  verification problem: ' + JSON.stringify(problem))
+  if (result.verification !== null && result.verification !== undefined && (result.verification.formalProblems ?? []).length > 0) {
+    for (const problem of result.verification.formalProblems) lines.push('  verification problem: ' + JSON.stringify(problem))
   }
-  lines.push('the coverage evidence identity and the test execution gate are reported separately; neither substitutes for the other')
+  lines.push('test execution success, test suite completeness, coverage evidence integrity and formal baseline eligibility are reported separately; none substitutes for another')
   return lines
 }
 
@@ -354,8 +363,12 @@ export function renderIdentitySummary(result) {
     for (const line of describeIdentity(manifest.identity ?? {})) lines.push('  ' + line)
     lines.push('  sealed reports: ' + Object.keys(manifest.reports ?? {}).join(', '))
   }
-  lines.push('test execution gate: ' + String(verification.testExecutionGate ?? 'NOT_RUN') + ' (separate gate; required formal: ' + String(result.requireFormal ?? false) + ')')
+  lines.push('test execution gate: ' + String(verification.testExecutionGate ?? 'NOT_RUN'))
+  lines.push('test suite completeness: ' + String(verification.testSuiteCompleteness ?? 'NOT_RUN'))
+  lines.push('coverage evidence integrity: ' + String(verification.coverageEvidenceIntegrity ?? 'NOT_RUN'))
+  lines.push('formal baseline eligibility: ' + String(verification.formalBaselineEligibility ?? 'NOT_RUN') + ' (formal: ' + String(verification.formal) + ')')
   for (const problem of verification.problems) lines.push('  problem: ' + JSON.stringify(problem))
+  for (const problem of verification.formalProblems ?? []) lines.push('  formal problem: ' + JSON.stringify(problem))
   return lines
 }
 

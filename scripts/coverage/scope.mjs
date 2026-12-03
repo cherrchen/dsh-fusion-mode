@@ -33,7 +33,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, posix, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -148,11 +148,13 @@ function convert(glob) {
  * @returns the repository-relative file set, or null outside a worktree.
  */
 function repositoryFileSet(repoRoot) {
-  try {
-    return new Set(listRepositoryFiles({ repoRoot }))
-  } catch {
-    return null
-  }
+  // A plain directory (a synthetic fixture) has no worktree to query, so the
+  // scope falls back to walking it directly. A real worktree whose Git query
+  // fails is a different situation: degrading it to a directory walk would
+  // silently include ignored local files or miss tracked content, so the real
+  // failure propagates instead.
+  if (!existsSync(join(repoRoot, '.git'))) return null
+  return new Set(listRepositoryFiles({ repoRoot }))
 }
 
 /**

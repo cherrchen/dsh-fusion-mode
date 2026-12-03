@@ -412,7 +412,18 @@ describe('check verdict', () => {
     mkdirSync(join(tree, 'coverage'), { recursive: true })
     writeFileSync(join(tree, 'coverage/coverage-final.json'), JSON.stringify({ [join(tree, 'src/a.ts')]: entry }))
     writeFileSync(join(tree, 'coverage/coverage-summary.json'), JSON.stringify({ [join(tree, 'src/a.ts')]: verdictSummary(covered) }))
-    return sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts: { testFiles: 1, testSuites: 1, total: 2, passed: 2, failed: 0, skipped: 0, todo: 0, success: true } })
+    const counts = { testFiles: 1, testSuites: 1, total: 2, passed: 2, failed: 0, skipped: 0, todo: 0, success: true }
+    writeFileSync(join(tree, 'coverage/vitest-results.json'), JSON.stringify({
+      numTotalTestSuites: counts.testSuites,
+      numTotalTests: counts.total,
+      numPassedTests: counts.passed,
+      numFailedTests: counts.failed,
+      numPendingTests: counts.skipped,
+      numTodoTests: counts.todo,
+      success: counts.success,
+      testResults: [{ name: 'synthetic.spec.ts', status: 'passed' }],
+    }))
+    return sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts })
   }
 
   /** Build and write the candidate baseline for one sealed run. */

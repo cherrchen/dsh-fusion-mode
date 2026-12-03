@@ -446,7 +446,7 @@ export function renderDiffCoverage(result) {
   for (const entry of result.invalid) lines.push('  INVALID ' + JSON.stringify(entry))
   for (const entry of result.skipped) lines.push('  SKIPPED ' + entry.file + ': ' + entry.reason)
   if (result.verdict === DIFF_VERDICTS.DIAGNOSTIC) {
-    lines.push('diagnostic only: the coverage run is not formal (test execution gate not PASS); this judgement can never be reported as a clean gate')
+    lines.push('diagnostic only: the coverage run is not formal-baseline eligible (test execution gate ' + String(input.manifest?.testExecutionGate ?? 'NOT_RUN') + ', formal baseline eligibility ' + String(input.manifest?.formalBaselineEligibility ?? 'NOT_RUN') + '); this judgement can never be reported as a clean gate')
   }
   lines.push('verdict: ' + result.verdict + ' (exit ' + String(result.exitCode) + ')')
   return lines
@@ -563,7 +563,7 @@ export function runDiffCoverageCli({ argv = process.argv.slice(2), repoRoot = pr
   } else if (verification !== null && verification.formal !== true && options.allowDiagnostic !== true) {
     invalid.push({
       code: 'test-gate-failed',
-      detail: 'the coverage run is not formal (test execution gate ' + String(verification.testExecutionGate) + '); pass --allow-diagnostic to judge it as diagnostic evidence that can never pass',
+      detail: 'the coverage run is not formal-baseline eligible (test execution gate ' + String(verification.testExecutionGate) + ', test suite completeness ' + String(verification.testSuiteCompleteness) + ', formal baseline eligibility ' + String(verification.formalBaselineEligibility) + '); pass --allow-diagnostic to judge it as diagnostic evidence that can never pass',
     })
   }
   if (verification !== null && verification.ok === true && options.candidate !== WORKTREE) {
@@ -608,7 +608,7 @@ export function runDiffCoverageCli({ argv = process.argv.slice(2), repoRoot = pr
     base: changes?.base ?? null,
     candidate: changes?.candidate ?? options.candidate,
     reportDir,
-    manifest: verification === null ? null : { ok: verification.ok, formal: verification.formal, runId: verification.manifest?.runId ?? null, testExecutionGate: verification.testExecutionGate, problems: verification.problems },
+    manifest: verification === null ? null : { ok: verification.ok, formal: verification.formal, runId: verification.manifest?.runId ?? null, testExecutionGate: verification.testExecutionGate, testSuiteCompleteness: verification.testSuiteCompleteness, coverageEvidenceIntegrity: verification.coverageEvidenceIntegrity, formalBaselineEligibility: verification.formalBaselineEligibility, testPlan: verification.plan?.kind ?? 'unclassified', problems: verification.problems, formalProblems: verification.formalProblems ?? [] },
     ...result,
   }
   if (options.json) stdout(JSON.stringify(payload, null, 2))

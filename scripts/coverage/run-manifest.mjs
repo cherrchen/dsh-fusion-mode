@@ -42,6 +42,62 @@ export const REQUIRED_REPORT_FILES = ['coverage-final.json', 'coverage-summary.j
 /** Report files recorded when the provider produced them. */
 export const OPTIONAL_REPORT_FILES = ['lcov.info', 'vitest-results.json']
 
+/** The provider JSON test report: required evidence for a formal run. */
+export const TEST_RESULTS_FILE = 'vitest-results.json'
+
+/** A formal run executes the configured complete test plan without a forwarded selector. */
+export const TEST_PLAN_FULL = 'full-suite'
+
+/** A run that forwarded test selectors; it is real evidence, but only diagnostic. */
+export const TEST_PLAN_PARTIAL = 'partial'
+
+/** A run whose forwarded arguments cannot be classified safely; never formal. */
+export const TEST_PLAN_UNSUPPORTED = 'unsupported'
+
+/**
+ * Classify the forwarded Vitest arguments as a test plan contract.
+ *
+ * The completeness of a formal run is decided by the argument contract, not by
+ * a hard-coded count of test files or cases: an argument that can change which
+ * tests execute makes the run partial, and an argument that can replace the
+ * reporting or harness surface makes it unsupported. Partial and unsupported
+ * runs remain legitimate diagnostic evidence; they can never become a formal
+ * baseline.
+ * @param forwardedArgs - Vitest arguments forwarded after the literal --.
+ * @returns the plan kind, the forwarded arguments and one reason per selector.
+ */
+export function classifyTestPlan(forwardedArgs = []) {
+  const reasons = []
+  for (const argument of forwardedArgs) {
+    if (typeof argument !== 'string' || argument.length === 0) {
+      reasons.push({ code: 'empty-forwarded-argument', argument: String(argument) })
+      continue
+    }
+    if (!argument.startsWith('-')) {
+      reasons.push({ code: 'test-file-selection', argument })
+      continue
+    }
+    const flag = argument.split('=')[0]
+    if (flag === '-t' || flag === '--testNamePattern') reasons.push({ code: 'test-name-filter', argument })
+    else if (flag === '--shard') reasons.push({ code: 'shard-selection', argument })
+    else if (flag === '--project') reasons.push({ code: 'project-selection', argument })
+    else if (flag === '--exclude') reasons.push({ code: 'test-exclusion', argument })
+    else if (flag === '--dir') reasons.push({ code: 'directory-selection', argument })
+    else if (flag === '--changed' || flag === '--related') reasons.push({ code: 'changed-only-selection', argument })
+    else if (flag === '--only') reasons.push({ code: 'only-selection', argument })
+    else if (flag === '--bail') reasons.push({ code: 'early-exit', argument })
+    else if (flag === '-c' || flag === '--config') reasons.push({ code: 'config-replacement', argument })
+    else if (flag === '--reporter' || flag === '--outputFile' || flag.startsWith('--coverage.reportsDirectory') || flag.startsWith('--coverage.include') || flag.startsWith('--coverage.exclude') || flag.startsWith('--coverage.enabled') || flag.startsWith('--coverage.all')) reasons.push({ code: 'report-control-override', argument })
+    else if (flag === '--watch' || flag === '--standalone' || flag === '--ui' || flag === '--update' || flag === '-u') reasons.push({ code: 'watch-or-write-mode', argument })
+    else if (flag.startsWith('--setupFiles') || flag.startsWith('--environment') || flag.startsWith('--pool') || flag.startsWith('--globalSetup')) reasons.push({ code: 'harness-override', argument })
+    else reasons.push({ code: 'unclassified-forwarded-argument', argument })
+  }
+  const unsupported = reasons.some(reason => reason.code === 'report-control-override' || reason.code === 'watch-or-write-mode' || reason.code === 'harness-override' || reason.code === 'unclassified-forwarded-argument' || reason.code === 'empty-forwarded-argument')
+  const kind = reasons.length === 0 ? TEST_PLAN_FULL : unsupported ? TEST_PLAN_UNSUPPORTED : TEST_PLAN_PARTIAL
+  return { kind, forwardedArgs: [...forwardedArgs], reasons }
+}
+
+
 /**
  * Identity fields that must match for a report to describe the current target.
  *
@@ -291,7 +347,7 @@ export function readRunManifest(reportDir) {
  * @param options.startedAt - start timestamp; defaults to now.
  * @returns the started manifest.
  */
-export function startRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', command = 'npx vitest run --coverage', argv = [], startedAt = new Date().toISOString() } = {}) {
+export function startRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', command = 'npx vitest run --coverage', argv = [], plan = undefined, startedAt = new Date().toISOString() } = {}) {
   const absoluteReportDir = join(repoRoot, reportDir)
   const manifest = {
     manifestVersion: MANIFEST_VERSION,
@@ -307,7 +363,13 @@ export function startRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', command
     execution: {
       exitCode: null,
       testExecutionGate: 'NOT_RUN',
+      testSuiteCompleteness: 'NOT_RUN',
+      coverageEvidenceIntegrity: 'NOT_RUN',
+      formalBaselineEligibility: 'NOT_RUN',
+      plan: plan ?? classifyTestPlan([]),
       counts: null,
+      testResults: null,
+      formalEligibilityProblems: [],
       durationMs: null,
     },
     reports: {},
@@ -342,6 +404,88 @@ export function digestReportFiles(reportDir) {
 }
 
 /**
+ * Validate the normalized test counts of one provider report.
+ *
+ * Self-consistency is checked here, not a fixed expected number: the counts
+ * must describe at least one executed test file and one executed test, the
+ * outcome buckets must add up to the total, and the provider success flag must
+ * agree with the failure count.
+ * @param counts - counts parsed from the provider JSON test report.
+ * @returns the problems; an empty array means the counts are self-consistent.
+ */
+export function validateTestCounts(counts) {
+  if (counts === null || counts === undefined) {
+    return [{ code: 'test-counts-unavailable', detail: 'the provider JSON test report is missing or unreadable' }]
+  }
+  const problems = []
+  for (const field of ['testFiles', 'testSuites', 'total', 'passed', 'failed', 'skipped', 'todo']) {
+    const value = counts[field]
+    if (!Number.isInteger(value) || value < 0) problems.push({ code: 'test-counts-inconsistent', field, detail: String(field) + '=' + JSON.stringify(value) })
+  }
+  if (problems.length > 0) return problems
+  if (counts.testFiles <= 0) problems.push({ code: 'test-counts-empty', detail: 'the provider executed no test file' })
+  if (counts.total <= 0) problems.push({ code: 'test-counts-empty', detail: 'the provider executed no test' })
+  const sum = counts.passed + counts.failed + counts.skipped + counts.todo
+  if (sum !== counts.total) problems.push({ code: 'test-counts-inconsistent', detail: 'passed+failed+skipped+todo=' + String(sum) + ' but total=' + String(counts.total) })
+  if (counts.success !== true && counts.success !== false) problems.push({ code: 'test-counts-inconsistent', detail: 'the provider success flag is not boolean' })
+  else if (counts.success === false && counts.failed === 0) problems.push({ code: 'test-counts-inconsistent', detail: 'the provider reported success=false with zero failed tests' })
+  return problems
+}
+
+/**
+ * Read, digest-verify and parse the provider JSON test report.
+ *
+ * The report is the evidence that the sealed run executed a real test plan.
+ * A missing file, a digest that does not match the sealed manifest, malformed
+ * JSON, inconsistent counts or counts that differ from the sealed ones are all
+ * recorded as problems; none of them is ever repaired.
+ * @param options - evaluation inputs.
+ * @param options.reportDir - absolute report directory.
+ * @param options.reports - sealed report digests from the manifest.
+ * @param options.counts - counts recorded on the manifest at seal time.
+ * @returns the verification detail with its problems.
+ */
+export function evaluateTestResults({ reportDir, reports = {}, counts = null } = {}) {
+  const result = { file: TEST_RESULTS_FILE, present: false, sha256: null, parsedCounts: null, problems: [] }
+  const resultsPath = join(reportDir, TEST_RESULTS_FILE)
+  if (!existsSync(resultsPath)) {
+    result.problems.push({ code: 'test-results-missing', detail: 'no ' + TEST_RESULTS_FILE + ' in ' + reportDir })
+    return result
+  }
+  const bytes = readFileSync(resultsPath)
+  result.present = true
+  result.sha256 = sha256(bytes)
+  const recorded = reports[TEST_RESULTS_FILE]
+  if (recorded === undefined) result.problems.push({ code: 'test-results-unsealed', detail: 'the sealed manifest has no digest for ' + TEST_RESULTS_FILE })
+  else if (recorded.sha256 !== result.sha256) result.problems.push({ code: 'test-results-digest-mismatch', file: TEST_RESULTS_FILE, expected: recorded.sha256, actual: result.sha256 })
+  let parsed
+  try {
+    parsed = JSON.parse(bytes.toString('utf8'))
+  } catch (error) {
+    result.problems.push({ code: 'test-results-malformed', detail: 'cannot parse ' + TEST_RESULTS_FILE + ': ' + (error instanceof Error ? error.message : String(error)) })
+    return result
+  }
+  result.parsedCounts = {
+    testFiles: Array.isArray(parsed.testResults) ? parsed.testResults.length : null,
+    testSuites: typeof parsed.numTotalTestSuites === 'number' ? parsed.numTotalTestSuites : null,
+    total: parsed.numTotalTests ?? null,
+    passed: parsed.numPassedTests ?? null,
+    failed: parsed.numFailedTests ?? null,
+    skipped: parsed.numPendingTests ?? null,
+    todo: parsed.numTodoTests ?? null,
+    success: parsed.success,
+  }
+  for (const problem of validateTestCounts(result.parsedCounts)) result.problems.push({ ...problem })
+  if (counts !== null && counts !== undefined) {
+    for (const field of ['testFiles', 'testSuites', 'total', 'passed', 'failed', 'skipped', 'todo']) {
+      if (counts[field] !== result.parsedCounts[field]) result.problems.push({ code: 'test-results-counts-mismatch', field, sealed: counts[field], report: result.parsedCounts[field] })
+    }
+    if (counts.success !== result.parsedCounts.success) result.problems.push({ code: 'test-results-counts-mismatch', field: 'success', sealed: counts.success, report: result.parsedCounts.success })
+  }
+  return result
+}
+
+/**
  * Close one coverage run: verify the target did not move and seal the reports.
  *
  * A moved identity, a missing required report or a failed provider execution is
@@ -358,7 +502,7 @@ export function digestReportFiles(reportDir) {
  * @param options.finishedAt - finish timestamp; defaults to now.
  * @returns the sealed manifest.
  */
-export function sealRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', exitCode = 1, counts = null, durationMs = null, finishedAt = new Date().toISOString() } = {}) {
+export function sealRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', exitCode = 1, counts = null, plan = undefined, durationMs = null, finishedAt = new Date().toISOString() } = {}) {
   const absoluteReportDir = join(repoRoot, reportDir)
   const started = readRunManifest(absoluteReportDir)
   if (started === null) throw new Error('cannot seal a coverage run without its start manifest: ' + runManifestPath(absoluteReportDir))
@@ -366,13 +510,29 @@ export function sealRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', exitCode
   const changes = identityChanges(started.identity, after)
   const reports = digestReportFiles(absoluteReportDir)
   const missingRequired = REQUIRED_REPORT_FILES.filter(file => reports[file] === undefined)
-  const failedTests = counts !== null && typeof counts.failed === 'number' ? counts.failed : null
-  const testExecutionGate = exitCode === 0 && (failedTests === null || failedTests === 0) ? 'PASS' : 'FAIL'
   const invalidatedReason = changes.length > 0
     ? { code: 'identity-drift', changes }
     : missingRequired.length > 0
       ? { code: 'report-missing', files: missingRequired }
       : null
+  const effectivePlan = plan ?? started.execution?.plan ?? classifyTestPlan([])
+  const testResults = evaluateTestResults({ reportDir: absoluteReportDir, reports, counts })
+  const countProblems = validateTestCounts(counts)
+  const failedTests = counts !== null && Number.isInteger(counts.failed) ? counts.failed : null
+  const executionPassed = exitCode === 0 && countProblems.length === 0 && failedTests === 0 && counts.success === true
+  const testExecutionGate = executionPassed ? 'PASS' : 'FAIL'
+  const completenessProblems = []
+  if (effectivePlan.kind !== TEST_PLAN_FULL) {
+    completenessProblems.push({ code: effectivePlan.kind === TEST_PLAN_UNSUPPORTED ? 'test-plan-unsupported' : 'test-plan-partial', plan: effectivePlan })
+  }
+  completenessProblems.push(...testResults.problems)
+  const testSuiteCompleteness = completenessProblems.length === 0 ? 'PASS' : 'FAIL'
+  const coverageEvidenceIntegrity = invalidatedReason === null ? 'PASS' : 'FAIL'
+  const formalEligibilityProblems = []
+  if (testExecutionGate !== 'PASS') formalEligibilityProblems.push({ code: 'test-gate-failed', detail: 'the executed tests did not all pass (exit code ' + String(exitCode) + ')' })
+  formalEligibilityProblems.push(...completenessProblems)
+  if (coverageEvidenceIntegrity !== 'PASS') formalEligibilityProblems.push({ code: 'coverage-evidence-integrity-failed', detail: JSON.stringify(invalidatedReason) })
+  const formalBaselineEligibility = formalEligibilityProblems.length === 0 ? 'PASS' : 'FAIL'
   const manifest = {
     ...started,
     status: invalidatedReason === null ? 'sealed' : 'invalidated',
@@ -381,9 +541,15 @@ export function sealRun({ repoRoot = REPO_ROOT, reportDir = 'coverage', exitCode
     identity: after,
     execution: {
       exitCode,
-      testExecutionGate,
-      counts,
       durationMs,
+      plan: effectivePlan,
+      testExecutionGate,
+      testSuiteCompleteness,
+      coverageEvidenceIntegrity,
+      formalBaselineEligibility,
+      formalEligibilityProblems,
+      counts,
+      testResults,
     },
     reports,
     invalidatedReason,
@@ -459,18 +625,41 @@ export function verifyRunManifest({ repoRoot = REPO_ROOT, reportDir = 'coverage'
     const bytes = readFileSync(path)
     if (sha256(bytes) !== reports[file].sha256) problems.push({ code: 'report-digest-mismatch', file, expected: reports[file].sha256, actual: sha256(bytes) })
   }
-  const formal = problems.length === 0 && parsed.execution?.testExecutionGate === 'PASS'
-  if (requireFormal && parsed.execution?.testExecutionGate !== 'PASS') {
-    problems.push({ code: 'test-gate-failed', detail: 'coverage may be inspected for diagnosis only; the test execution gate is ' + String(parsed.execution?.testExecutionGate) })
+  const testResultsProblems = []
+  const execution = parsed.execution ?? {}
+  const plan = execution.plan ?? classifyTestPlan([])
+  const formalProblems = []
+  if (parsed.status !== 'sealed') formalProblems.push({ code: 'coverage-evidence-integrity-failed', detail: 'the manifest is not sealed' })
+  if (problems.length > 0) {
+    for (const problem of problems) formalProblems.push({ ...problem })
   }
+  if (plan.kind !== TEST_PLAN_FULL) formalProblems.push({ code: plan.kind === TEST_PLAN_UNSUPPORTED ? 'test-plan-unsupported' : 'test-plan-partial', plan })
+  if (execution.testExecutionGate !== 'PASS') formalProblems.push({ code: 'test-gate-failed', detail: 'the test execution gate is ' + String(execution.testExecutionGate ?? 'NOT_RUN') })
+  const testResults = evaluateTestResults({ reportDir: absoluteReportDir, reports, counts: execution.counts ?? null })
+  for (const problem of testResults.problems) testResultsProblems.push(problem)
+  for (const problem of testResultsProblems) formalProblems.push(problem)
+  if (execution.testSuiteCompleteness !== undefined && execution.testSuiteCompleteness !== 'PASS') formalProblems.push({ code: 'test-suite-incomplete', detail: 'the sealed run recorded testSuiteCompleteness=' + String(execution.testSuiteCompleteness) })
+  if (execution.coverageEvidenceIntegrity !== undefined && execution.coverageEvidenceIntegrity !== 'PASS') formalProblems.push({ code: 'coverage-evidence-integrity-failed', detail: 'the sealed run recorded coverageEvidenceIntegrity=' + String(execution.coverageEvidenceIntegrity) })
+  if (execution.formalBaselineEligibility !== undefined && execution.formalBaselineEligibility !== 'PASS') formalProblems.push({ code: 'formal-eligibility-recorded-fail', detail: 'the sealed run recorded formalBaselineEligibility=' + String(execution.formalBaselineEligibility) })
+  const usable = parsed.status === 'sealed' && problems.length === 0
+  const formal = usable && formalProblems.length === 0
+  // Formal consumers may ask for the eligibility problems in the same list;
+  // diagnostic consumers keep them separate so a sealed report stays usable.
+  const reportedProblems = requireFormal && !formal ? [...problems, ...formalProblems] : problems
   return {
-    ok: problems.length === 0,
-    usable: parsed.status === 'sealed' && problems.every(problem => problem.code !== 'report-digest-mismatch' && problem.code !== 'manifest-not-sealed' && problem.code !== 'manifest-invalidated' && problem.code !== 'manifest-missing'),
+    ok: reportedProblems.length === 0,
+    usable,
     formal,
-    problems,
+    problems: reportedProblems,
+    formalProblems,
     manifest: parsed,
     identity: parsed.identity ?? null,
-    testExecutionGate: parsed.execution?.testExecutionGate ?? 'NOT_RUN',
+    testExecutionGate: execution.testExecutionGate ?? 'NOT_RUN',
+    testSuiteCompleteness: execution.testSuiteCompleteness ?? 'NOT_RUN',
+    coverageEvidenceIntegrity: execution.coverageEvidenceIntegrity ?? 'NOT_RUN',
+    formalBaselineEligibility: execution.formalBaselineEligibility ?? 'NOT_RUN',
+    plan: plan,
+    testResults,
   }
 }
 
@@ -491,7 +680,9 @@ function main() {
     if (json) console.log(JSON.stringify(verdict, null, 2))
     else {
       for (const problem of verdict.problems) console.log('problem: ' + JSON.stringify(problem))
-      console.log('usable: ' + String(verdict.usable) + ' formal: ' + String(verdict.formal) + ' testExecutionGate: ' + String(verdict.testExecutionGate))
+      for (const problem of verdict.formalProblems ?? []) console.log('formal problem: ' + JSON.stringify(problem))
+      console.log('usable: ' + String(verdict.usable) + ' formal: ' + String(verdict.formal))
+      console.log('test execution gate: ' + String(verdict.testExecutionGate) + ' / test suite completeness: ' + String(verdict.testSuiteCompleteness) + ' / coverage evidence integrity: ' + String(verdict.coverageEvidenceIntegrity) + ' / formal baseline eligibility: ' + String(verdict.formalBaselineEligibility))
     }
     process.exitCode = verdict.ok ? 0 : 2
     return

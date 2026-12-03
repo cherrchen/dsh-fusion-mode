@@ -5,9 +5,10 @@ import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  buildCoverageSummary, loadReportBundle, mergeReportBundles, normalizePathKey,
+  buildCoverageSummary, buildMergeManifest, loadReportBundle, mergeReportBundles, normalizePathKey,
   normalizeReportForMerge, publishMergedReport, validateCoverageEntry,
 } from '../../scripts/coverage/merge.mjs'
+import { verifyRunManifest } from '../../scripts/coverage/run-manifest.mjs'
 import { loadProviderReport, summarizeDomain } from '../../scripts/coverage/collect.mjs'
 import {
   decodeVlqSegment, offsetToPosition, originalPositionFor, parseSourceMap, requireOriginalPosition,
@@ -795,5 +796,63 @@ describe('chromium cdp precise coverage', () => {
       repoRoot: tree,
     })
     expect(result.errors.map((error: { code: string }) => error.code)).toContain('script-source-unavailable')
+  })
+})
+
+describe('formal baseline eligibility in merged reports', () => {
+  function withRunManifest(directory: string, eligibility: string, planKind: string): void {
+    writeFileSync(join(directory, 'run-manifest.json'), JSON.stringify({
+      manifestVersion: 1,
+      runId: 'run-' + planKind + '-' + eligibility,
+      status: 'sealed',
+      execution: {
+        testExecutionGate: eligibility === 'PASS' ? 'PASS' : 'FAIL',
+        testSuiteCompleteness: eligibility === 'PASS' ? 'PASS' : 'FAIL',
+        coverageEvidenceIntegrity: 'PASS',
+        formalBaselineEligibility: eligibility,
+        plan: { kind: planKind },
+      },
+    }))
+  }
+
+  it('records each input eligibility and never labels the merged report formal', () => {
+    const tree = scratch('merge-eligibility-')
+    const left = bundle(tree, 'left', { 'a.ts': fileEntry(1, [1, 0], 1) }, reportIdentity())
+    const right = bundle(tree, 'right', { 'a.ts': fileEntry(0, [0, 1], 0) }, reportIdentity())
+    withRunManifest(left, 'PASS', 'full-suite')
+    withRunManifest(right, 'FAIL', 'partial')
+    const merged = mergeReportBundles({
+      bundles: [loadReportBundle(left), loadReportBundle(right)],
+      targetIdentity: reportIdentity(),
+      repoRoot: tree,
+      knownFiles: ['a.ts'],
+      scopeFiles: new Set(['a.ts']),
+    })
+    expect(merged.errors).toEqual([])
+    expect(merged.identity.formalBaselineEligibility).toBe('NOT_ELIGIBLE')
+    expect(merged.inputs.map(entry => entry.formalBaselineEligibility)).toEqual(['PASS', 'FAIL'])
+    expect(merged.inputs.map(entry => entry.testPlan)).toEqual(['full-suite', 'partial'])
+    const manifest = buildMergeManifest({ merged, outputDir: join(tree, 'merged') })
+    expect(manifest.formalBaselineEligibility).toBe('NOT_ELIGIBLE')
+    expect(manifest.inputsFormalBaselineEligibility).toHaveLength(2)
+  })
+
+  it('refuses a published merged report as a sealed run', () => {
+    const tree = scratch('merge-not-sealed-')
+    const left = bundle(tree, 'left', { 'a.ts': fileEntry(1, [1, 0], 1) }, reportIdentity())
+    withRunManifest(left, 'PASS', 'full-suite')
+    const merged = mergeReportBundles({
+      bundles: [loadReportBundle(left)],
+      targetIdentity: reportIdentity(),
+      repoRoot: tree,
+      knownFiles: ['a.ts'],
+      scopeFiles: new Set(['a.ts']),
+    })
+    publishMergedReport({ merged, outputDir: join(tree, 'merged') })
+    const verification = verifyRunManifest({ repoRoot: tree, reportDir: 'merged' })
+    expect(verification.ok).toBe(false)
+    expect(verification.usable).toBe(false)
+    expect(verification.problems.map(problem => problem.code)).toContain('manifest-missing')
+    expect(verification.formal).toBe(false)
   })
 })

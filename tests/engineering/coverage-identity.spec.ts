@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { sha256, startRun, sealRun, verifyRunManifest } from '../../scripts/coverage/run-manifest.mjs'
+import { sha256, classifyTestPlan, startRun, sealRun, verifyRunManifest } from '../../scripts/coverage/run-manifest.mjs'
 import { buildVitestArgs, executeRun, parseRunArgs, renderRunSummary, verifyIdentity } from '../../scripts/coverage/run.mjs'
 import { runCollection } from '../../scripts/coverage/collect.mjs'
 import {
@@ -166,15 +166,37 @@ function writeReports(reportDir: string, tree: string, files: Record<string, Ret
 
 const DEFAULT_COUNTS = { testFiles: 1, testSuites: 1, total: 4, passed: 4, failed: 0, skipped: 0, todo: 0, success: true }
 
+/** Write the provider JSON test report a formal run must prove. */
+function writeTestResults(reportDir: string, counts: Record<string, unknown> = DEFAULT_COUNTS): void {
+  mkdirSync(reportDir, { recursive: true })
+  const testFiles = Number(counts.testFiles ?? 0)
+  writeFileSync(join(reportDir, 'vitest-results.json'), JSON.stringify({
+    numTotalTestSuites: counts.testSuites,
+    numTotalTests: counts.total,
+    numPassedTests: counts.passed,
+    numFailedTests: counts.failed,
+    numPendingTests: counts.skipped,
+    numTodoTests: counts.todo,
+    success: counts.success,
+    testResults: Array.from({ length: testFiles }, (_, index) => ({
+      name: 'synthetic-' + String(index) + '.spec.ts',
+      status: Number(counts.failed ?? 0) === 0 ? 'passed' : 'failed',
+    })),
+  }))
+}
+
 /** Open and seal one synthetic run against a scratch tree. */
-function sealTreeRun(tree: string, files: Record<string, ReturnType<typeof fileCoverage>>, options: { exitCode?: number, counts?: Record<string, number>, summaryOverride?: Record<string, unknown> } = {}) {
-  startRun({ repoRoot: tree, reportDir: 'coverage', command: 'synthetic vitest', argv: ['run', '--coverage'] })
+function sealTreeRun(tree: string, files: Record<string, ReturnType<typeof fileCoverage>>, options: { exitCode?: number, counts?: Record<string, number>, summaryOverride?: Record<string, unknown>, plan?: Record<string, unknown>, results?: 'default' | 'missing' | 'corrupt' } = {}) {
+  const plan = options.plan ?? classifyTestPlan([])
+  startRun({ repoRoot: tree, reportDir: 'coverage', command: 'synthetic vitest', argv: ['run', '--coverage'], plan })
   const { final, summary } = reports(tree, files)
   const reportDir = join(tree, 'coverage')
   mkdirSync(reportDir, { recursive: true })
   writeFileSync(join(reportDir, 'coverage-final.json'), JSON.stringify(final))
   writeFileSync(join(reportDir, 'coverage-summary.json'), JSON.stringify(options.summaryOverride ?? summary))
-  return sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: options.exitCode ?? 0, counts: options.counts ?? DEFAULT_COUNTS })
+  if (options.results === 'corrupt') writeFileSync(join(reportDir, 'vitest-results.json'), '{"numTotalTests":')
+  else if (options.results !== 'missing') writeTestResults(reportDir, options.counts ?? DEFAULT_COUNTS)
+  return sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: options.exitCode ?? 0, counts: options.counts ?? DEFAULT_COUNTS, plan })
 }
 
 /** Build and write the candidate baseline for one sealed run. */
@@ -236,6 +258,7 @@ describe('FC-01 run identity lifecycle', () => {
 
     const files = { 'src/a.ts': fileCoverage({ statements: [{ span: span(1), count: 1 }] }) }
     writeReports(join(tree, 'coverage'), tree, files)
+    writeTestResults(join(tree, 'coverage'), DEFAULT_COUNTS)
     const finalDigest = sha256(readFileSync(join(tree, 'coverage/coverage-final.json')))
     const sealed = sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts: DEFAULT_COUNTS })
     expect(sealed.status).toBe('sealed')
@@ -260,6 +283,7 @@ describe('FC-01 run identity lifecycle', () => {
       spawnVitest: async ({ reportDir }) => {
         writeFileSync(join(tree, 'src/a.ts'), 'export const a = 2\n')
         writeReports(reportDir, tree, files)
+        writeTestResults(reportDir, DEFAULT_COUNTS)
         return { exitCode: 0, signal: null }
       },
     })
@@ -359,7 +383,7 @@ describe('FC-01 run identity lifecycle', () => {
       writeBaseline: true,
       candidateBaselinePath: candidatePath(tree),
     }))
-    expect(refused.code).toBe('test-gate-failed')
+    expect(refused.code).toBe('not-formal-run')
     expect(readFileSync(join(tree, 'scripts/coverage/baseline.json'), 'utf8')).toBe('{"historical":true}\n')
     let candidateExists = true
     try {
@@ -694,5 +718,183 @@ describe('baseline object translation', () => {
     expect(translateObjectKey('3:if:0:3:0', 'branches', rewrite)).toEqual({ mapped: true, key: '3:if:0:3:0' })
     expect(translateObjectKey('3:if:0:undefined:undefined', 'branches', rewrite)).toEqual({ mapped: true, key: '3:if:0:undefined:undefined' })
     expect(translateObjectKey('not-a-key', 'lines', rewrite)).toMatchObject({ mapped: false, reason: 'key-unparsable' })
+  })
+})
+
+describe('formal run eligibility', () => {
+  const files = () => ({ 'src/a.ts': fileCoverage({ statements: [{ span: span(1), count: 1 }] }) })
+
+  it('accepts a complete test plan as formal-baseline eligible', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const manifest = sealTreeRun(tree, files())
+    expect(manifest.execution.plan.kind).toBe('full-suite')
+    expect(manifest.execution.testExecutionGate).toBe('PASS')
+    expect(manifest.execution.testSuiteCompleteness).toBe('PASS')
+    expect(manifest.execution.coverageEvidenceIntegrity).toBe('PASS')
+    expect(manifest.execution.formalBaselineEligibility).toBe('PASS')
+    const verified = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
+    expect(verified.usable).toBe(true)
+    expect(verified.formal).toBe(true)
+    expect(verified.formalProblems).toEqual([])
+  })
+
+  it('marks a single-file partial run as diagnostic even when every executed test passes', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const manifest = sealTreeRun(tree, files(), { plan: classifyTestPlan(['tests/unit/a.spec.ts']) })
+    expect(manifest.execution.testExecutionGate).toBe('PASS')
+    expect(manifest.execution.testSuiteCompleteness).toBe('FAIL')
+    expect(manifest.execution.formalBaselineEligibility).toBe('FAIL')
+    const verified = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
+    expect(verified.usable).toBe(true)
+    expect(verified.formal).toBe(false)
+    expect(verified.formalProblems.map(problem => problem.code)).toContain('test-plan-partial')
+  })
+
+  it('marks a test-name filter as diagnostic instead of a complete plan', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const manifest = sealTreeRun(tree, files(), { plan: classifyTestPlan(['tests/unit/a.spec.ts', '-t', 'declares']) })
+    expect(manifest.execution.testExecutionGate).toBe('PASS')
+    expect(manifest.execution.formalBaselineEligibility).toBe('FAIL')
+    const verified = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
+    expect(verified.formal).toBe(false)
+    expect(verified.formalProblems.map(problem => problem.code)).toContain('test-plan-partial')
+  })
+
+  it('classifies every forwarded selector instead of trusting a hard-coded test count', () => {
+    expect(classifyTestPlan([]).kind).toBe('full-suite')
+    for (const args of [['tests/a.spec.ts'], ['-t', 'x'], ['--testNamePattern=x'], ['--shard', '1/2'], ['--project', 'host'], ['--exclude', 'x'], ['--config', 'other.ts'], ['--changed'], ['--dir', 'tests']]) {
+      expect(classifyTestPlan(args).kind).toBe('partial')
+    }
+    for (const args of [['--reporter=dot'], ['--outputFile=/tmp/x'], ['--watch'], ['--coverage.reportsDirectory=/tmp/x'], ['--unknown-flag']]) {
+      expect(classifyTestPlan(args).kind).toBe('unsupported')
+    }
+  })
+
+  it('refuses formal eligibility when a zero exit code leaves no JSON test report', async () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const payload = files()
+    const result = await executeRun({
+      repoRoot: tree,
+      reportDir: 'coverage',
+      spawnVitest: async ({ reportDir }) => {
+        writeReports(reportDir, tree, payload)
+        return { exitCode: 0, signal: null }
+      },
+    })
+    expect(result.exitCode).toBe(0)
+    expect(result.manifest.execution.counts).toBeNull()
+    expect(result.manifest.execution.testExecutionGate).toBe('FAIL')
+    expect(result.manifest.execution.formalBaselineEligibility).toBe('FAIL')
+    expect(result.verification.formal).toBe(false)
+    expect(result.verification.formalProblems.map(problem => problem.code)).toContain('test-results-missing')
+    expect(result.verification.usable).toBe(true)
+  })
+
+  it('refuses formal eligibility when the JSON test report is corrupt', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const manifest = sealTreeRun(tree, files(), { results: 'corrupt' })
+    // The sealed counts say the executed tests passed, so the execution gate is
+    // PASS; the unreadable results file is a completeness failure.
+    expect(manifest.execution.testExecutionGate).toBe('PASS')
+    expect(manifest.execution.testSuiteCompleteness).toBe('FAIL')
+    expect(manifest.execution.formalBaselineEligibility).toBe('FAIL')
+    const verified = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
+    expect(verified.usable).toBe(true)
+    expect(verified.formal).toBe(false)
+    expect(verified.formalProblems.map(problem => problem.code)).toContain('test-results-malformed')
+  })
+
+  it('refuses formal eligibility when the sealed test report digest does not match', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    sealTreeRun(tree, files())
+    writeFileSync(join(tree, 'coverage/vitest-results.json'), JSON.stringify({ numTotalTests: 0 }))
+    const verified = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
+    expect(verified.usable).toBe(true)
+    expect(verified.formal).toBe(false)
+    expect(verified.formalProblems.map(problem => problem.code)).toContain('test-results-digest-mismatch')
+  })
+
+  it('treats a failed execution with valid coverage as diagnostic evidence that can never be accepted', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const counts = { ...DEFAULT_COUNTS, passed: 3, failed: 1, success: false }
+    const manifest = sealTreeRun(tree, files(), { exitCode: 1, counts })
+    expect(manifest.execution.testExecutionGate).toBe('FAIL')
+    expect(manifest.execution.testSuiteCompleteness).toBe('PASS')
+    expect(manifest.execution.formalBaselineEligibility).toBe('FAIL')
+    const scope = resolveScope({ manifest: loadManifest(join(tree, MANIFEST_PATH)), repoRoot: tree })
+    const baseline = buildCandidateBaseline({
+      manifest,
+      scope,
+      coverage: { [join(tree, 'src/a.ts')]: files()['src/a.ts'] },
+      providerFiles: new Map([['src/a.ts', summaryOf(files()['src/a.ts'])]]),
+      repoRoot: tree,
+      generatedAt: '2026-12-03T00:00:00.000Z',
+      allowDiagnostic: true,
+    })
+    expect(baseline.diagnosticOnly).toBe(true)
+    writeCandidateBaseline(baseline, { path: candidatePath(tree) })
+    const refused = expectFailure(() => acceptCandidateBaseline({ candidatePath: candidatePath(tree), acceptedPath: acceptedPath(tree), reference: 'M8A-R01-F1 test' }))
+    expect(refused.code).toBe('diagnostic-candidate-not-acceptable')
+  })
+
+  it('refuses a partial run as a formal baseline through collection and acceptance', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const manifest = sealTreeRun(tree, files(), { plan: classifyTestPlan(['tests/unit/a.spec.ts']) })
+    const scope = resolveScope({ manifest: loadManifest(join(tree, MANIFEST_PATH)), repoRoot: tree })
+    const refusedBuild = expectFailure(() => buildCandidateBaseline({
+      manifest,
+      scope,
+      coverage: { [join(tree, 'src/a.ts')]: files()['src/a.ts'] },
+      providerFiles: new Map([['src/a.ts', summaryOf(files()['src/a.ts'])]]),
+      repoRoot: tree,
+    }))
+    expect(refusedBuild.code).toBe('not-formal-run')
+    const refusedCollection = expectFailure(() => runCollection({
+      repoRoot: tree,
+      reportDir: 'coverage',
+      scopeManifestPath: join(tree, MANIFEST_PATH),
+      writeBaseline: true,
+      candidateBaselinePath: candidatePath(tree),
+    }))
+    expect(refusedCollection.code).toBe('not-formal-run')
+    const diagnostic = buildCandidateBaseline({
+      manifest,
+      scope,
+      coverage: { [join(tree, 'src/a.ts')]: files()['src/a.ts'] },
+      providerFiles: new Map([['src/a.ts', summaryOf(files()['src/a.ts'])]]),
+      repoRoot: tree,
+      generatedAt: '2026-12-03T00:00:00.000Z',
+      allowDiagnostic: true,
+    })
+    expect(diagnostic.diagnosticOnly).toBe(true)
+    writeCandidateBaseline(diagnostic, { path: candidatePath(tree) })
+    const refusedAccept = expectFailure(() => acceptCandidateBaseline({ candidatePath: candidatePath(tree), acceptedPath: acceptedPath(tree), reference: 'M8A-R01-F1 test' }))
+    expect(refusedAccept.code).toBe('diagnostic-candidate-not-acceptable')
+  })
+
+  it('keeps partial diagnostic collection and verification usable', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const manifest = sealTreeRun(tree, files(), { plan: classifyTestPlan(['tests/unit/a.spec.ts']) })
+    const verified = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
+    expect(verified.usable).toBe(true)
+    expect(verified.formal).toBe(false)
+    const collection = runCollection({ repoRoot: tree, reportDir: 'coverage', scopeManifestPath: join(tree, MANIFEST_PATH) })
+    expect(collection.identity.runId).toBe(manifest.runId)
+    const summary = renderRunSummary({
+      exitCode: 0,
+      reportDir: 'coverage',
+      reportManifest: join(tree, 'coverage/run-manifest.json'),
+      started: manifest,
+      manifest,
+      verification: verified,
+      counts: manifest.execution.counts,
+      countsError: null,
+      plan: manifest.execution.plan,
+      durationMs: 1,
+      spawnError: null,
+    }).join('\n')
+    expect(summary).toContain('test plan: partial')
+    expect(summary).toContain('test suite completeness: FAIL')
+    expect(summary).toContain('formal baseline eligibility: FAIL')
   })
 })

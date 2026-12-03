@@ -500,3 +500,57 @@ describe('audit report rendering', () => {
     expect(text).toContain('non-executable-data: 1 files')
   })
 })
+
+describe('declared-root scope repository view', () => {
+  const domainManifest = {
+    domains: [
+      { id: 'product', label: 'Product', roots: ['src'], includes: ['src/**/*.ts'] },
+      { id: 'engineering', label: 'Engineering', roots: ['scripts'], includes: ['scripts/**/*.mjs'] },
+    ],
+    nonSourceContent: [],
+  }
+
+  function git(tree: string, args: string[]): string {
+    return execFileSync('git', args, { cwd: tree, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  }
+
+  function initGitTree(): string {
+    const tree = scratch('scope-git-')
+    git(tree, ['init', '-q', '-b', 'main'])
+    git(tree, ['config', 'user.email', 'scope@example.com'])
+    git(tree, ['config', 'user.name', 'Scope Test'])
+    return tree
+  }
+
+  it('ignores local ignored artefacts so a dirty checkout classifies exactly like a clean one', () => {
+    const tree = initGitTree()
+    write(tree, '.gitignore', 'coverage/\n*.log\n')
+    write(tree, 'src/a.ts', 'export const a = 1\n')
+    write(tree, 'scripts/run.mjs', 'export const run = 1\n')
+    write(tree, 'scripts/evidence/gates.log', 'local only\n')
+    const dirty = resolveScope({ manifest: domainManifest as never, repoRoot: tree })
+    expect(dirty.problems).toEqual([])
+    const engineeringFiles = dirty.domains.find(domain => domain.id === 'engineering')?.included ?? []
+    expect(engineeringFiles).toEqual(['scripts/run.mjs'])
+    rmSync(join(tree, 'scripts/evidence'), { recursive: true, force: true })
+    const clean = resolveScope({ manifest: domainManifest as never, repoRoot: tree })
+    expect(clean.problems).toEqual([])
+    expect(clean.domains.map(domain => domain.included)).toEqual(dirty.domains.map(domain => domain.included))
+  })
+
+  it('propagates a real Git failure instead of silently degrading to a directory walk', () => {
+    const tree = scratch('scope-broken-git-')
+    mkdirSync(join(tree, '.git'), { recursive: true })
+    write(tree, 'src/a.ts', 'export const a = 1\n')
+    expect(() => resolveScope({ manifest: domainManifest as never, repoRoot: tree })).toThrow()
+  })
+
+  it('still walks a plain non-Git fixture tree directly', () => {
+    const tree = scratch('scope-plain-')
+    write(tree, 'src/a.ts', 'export const a = 1\n')
+    write(tree, 'scripts/run.mjs', 'export const run = 1\n')
+    const scope = resolveScope({ manifest: domainManifest as never, repoRoot: tree })
+    expect(scope.problems).toEqual([])
+    expect(scope.domains.find(domain => domain.id === 'product')?.included).toEqual(['src/a.ts'])
+  })
+})

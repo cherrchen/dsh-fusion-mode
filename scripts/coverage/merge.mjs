@@ -746,6 +746,8 @@ export function mergeReportBundles({
       layer: layerName,
       digest: bundle.digest,
       metadata: bundle.metadata ?? null,
+      formalBaselineEligibility: bundle.manifest?.execution?.formalBaselineEligibility ?? 'NOT_RECORDED',
+      testPlan: bundle.manifest?.execution?.plan?.kind ?? 'unclassified',
       identity: {
         form: view.form,
         sourceFingerprint: view.sourceFingerprint,
@@ -793,6 +795,11 @@ export function mergeReportBundles({
     producedBy: 'scripts/coverage/merge.mjs',
     mergedFrom: contributed.length,
     layers: [...layers.keys()],
+    // A merged report is not one sealed run: it may describe legitimate layered
+    // or batched collection, but it can never be treated as a formal baseline.
+    formalBaselineEligibility: 'NOT_ELIGIBLE',
+    formalBaselineEligibilityReason: 'a merged report is not one sealed run; it cannot seed a formal baseline',
+    inputsFormalBaselineEligibility: contributed.map(entry => ({ reportDir: entry.reportDir, formalBaselineEligibility: entry.formalBaselineEligibility, testPlan: entry.testPlan })),
     target: target === null ? null : { kind: target.kind, runId: target.runId },
   }
   return {
@@ -931,12 +938,10 @@ export function loadReportBundle(reportDir, options = {}) {
       identitySource = 'report-identity'
     }
   }
-  if (identity === null) {
-    manifest = readRunManifest(reportDir)
-    if (manifest !== null && manifest.identity !== undefined) {
-      identity = manifest.identity
-      identitySource = 'run-manifest'
-    }
+  if (manifest === null) manifest = readRunManifest(reportDir)
+  if (identity === null && manifest !== null && manifest.identity !== undefined) {
+    identity = manifest.identity
+    identitySource = 'run-manifest'
   }
   if (identity === null) throw new Error('missing report identity sidecar: ' + join(reportDir, 'report-identity.json'))
   const identityLayer = typeof identity.layer === 'string' ? identity.layer : null
@@ -970,6 +975,9 @@ export function buildMergeManifest({ merged, outputDir, reportDigests = {}, merg
     tool: { node: process.version, platform: process.platform, arch: process.arch, script: 'scripts/coverage/merge.mjs' },
     target: merged.target,
     identity: merged.identity,
+    formalBaselineEligibility: 'NOT_ELIGIBLE',
+    formalBaselineEligibilityReason: 'a merged report is not one sealed run; it cannot seed a formal baseline',
+    inputsFormalBaselineEligibility: merged.identity?.inputsFormalBaselineEligibility ?? [],
     inputs: merged.inputs,
     layers: merged.layers,
     duplicates: merged.duplicates,

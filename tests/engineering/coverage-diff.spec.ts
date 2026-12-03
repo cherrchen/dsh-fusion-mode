@@ -356,8 +356,19 @@ describe('diff coverage command line', () => {
     mkdirSync(reportDir, { recursive: true })
     writeFileSync(join(reportDir, 'coverage-final.json'), JSON.stringify(coverage))
     writeFileSync(join(reportDir, 'coverage-summary.json'), JSON.stringify({ total: {} }))
+    const counts = { testFiles: 1, testSuites: 1, total: 2, passed: 2, failed: 0, skipped: 0, todo: 0, success: true }
+    writeFileSync(join(reportDir, 'vitest-results.json'), JSON.stringify({
+      numTotalTestSuites: counts.testSuites,
+      numTotalTests: counts.total,
+      numPassedTests: counts.passed,
+      numFailedTests: counts.failed,
+      numPendingTests: counts.skipped,
+      numTodoTests: counts.todo,
+      success: counts.success,
+      testResults: [{ name: 'synthetic.spec.ts', status: 'passed' }],
+    }))
     startRun({ repoRoot: tree, reportDir: 'coverage', command: 'test', argv: [] })
-    sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts: { failed: 0 } })
+    sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts })
     return reportDir
   }
 

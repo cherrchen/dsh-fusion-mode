@@ -400,6 +400,10 @@ export function collectCoverage({
       startedAt: sealed.startedAt,
       finishedAt: sealed.finishedAt,
       testExecutionGate: sealed.execution?.testExecutionGate ?? 'NOT_RUN',
+      testSuiteCompleteness: sealed.execution?.testSuiteCompleteness ?? 'NOT_RUN',
+      coverageEvidenceIntegrity: sealed.execution?.coverageEvidenceIntegrity ?? 'NOT_RUN',
+      formalBaselineEligibility: sealed.execution?.formalBaselineEligibility ?? 'NOT_RUN',
+      testPlan: sealed.execution?.plan?.kind ?? 'unclassified',
       manifestPath: join(absoluteReportDir, 'run-manifest.json'),
     },
   })
@@ -436,11 +440,23 @@ export function runCollection({
   writeFileSync(identityPath, JSON.stringify(collected.identity, null, 2) + '\n')
   let baseline = null
   if (writeBaseline) {
-    if (collected.verification.testExecutionGate !== 'PASS' && !allowDiagnostic) {
+    if (collected.verification.formal !== true && !allowDiagnostic) {
       throw collectionError(
-        'test-gate-failed',
-        'refusing to write a baseline from a run whose test execution gate is ' + String(collected.verification.testExecutionGate) + ' (pass --allow-diagnostic only for a diagnostic candidate that can never be accepted)',
-        { testExecutionGate: collected.verification.testExecutionGate, counts: collected.manifest.execution?.counts ?? null },
+        'not-formal-run',
+        'refusing to write a baseline from a run that is not formal-baseline eligible: test execution gate ' + String(collected.verification.testExecutionGate)
+          + ', test suite completeness ' + String(collected.verification.testSuiteCompleteness)
+          + ', coverage evidence integrity ' + String(collected.verification.coverageEvidenceIntegrity)
+          + ', formal baseline eligibility ' + String(collected.verification.formalBaselineEligibility)
+          + ' (pass --allow-diagnostic only for a diagnostic candidate that can never be accepted)',
+        {
+          testExecutionGate: collected.verification.testExecutionGate,
+          testSuiteCompleteness: collected.verification.testSuiteCompleteness,
+          coverageEvidenceIntegrity: collected.verification.coverageEvidenceIntegrity,
+          formalBaselineEligibility: collected.verification.formalBaselineEligibility,
+          testPlan: collected.manifest.execution?.plan ?? null,
+          formalProblems: collected.verification.formalProblems ?? [],
+          counts: collected.manifest.execution?.counts ?? null,
+        },
       )
     }
     const { coverage, error } = readCoverageFinal(absoluteReportDir)
@@ -475,9 +491,14 @@ function renderCollectionSummary(result) {
   lines.push('  source fingerprint: ' + String(result.identity.sourceFingerprint))
   lines.push('  manifest: ' + join(result.absoluteReportDir, 'run-manifest.json'))
   lines.push('  report identity: ' + result.identityPath + ' (derived from the run manifest, not recomputed)')
+  lines.push('test plan: ' + String(execution.plan?.kind ?? 'unclassified'))
   lines.push('test execution gate: ' + String(execution.testExecutionGate ?? 'NOT_RUN')
     + ' (exit code ' + String(execution.exitCode) + '; ' + JSON.stringify(execution.counts ?? null) + ')')
-  lines.push('the coverage evidence identity and the test execution gate are reported separately; neither substitutes for the other')
+  lines.push('test suite completeness: ' + String(execution.testSuiteCompleteness ?? 'NOT_RUN'))
+  lines.push('coverage evidence integrity: ' + String(execution.coverageEvidenceIntegrity ?? 'NOT_RUN'))
+  lines.push('formal baseline eligibility: ' + String(execution.formalBaselineEligibility ?? 'NOT_RUN'))
+  for (const problem of execution.formalEligibilityProblems ?? []) lines.push('  formal eligibility problem: ' + JSON.stringify(problem))
+  lines.push('test execution success, test suite completeness, coverage evidence integrity and formal baseline eligibility are reported separately; none substitutes for another')
   if (result.baseline !== null) {
     lines.push('baseline: CANDIDATE written to ' + result.baseline.path)
     lines.push('  BASELINE = CANDIDATE (NOT MAINTAINER-ACCEPTED) runId=' + result.baseline.runId)
