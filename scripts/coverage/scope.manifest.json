@@ -1,6 +1,6 @@
 {
-  "manifestVersion": 2,
-  "description": "Authoritative coverage scope for dsh-fusion-mode. Executable code is partitioned into two statistical domains that are reported separately and never averaged together: Product (hand-written production executable code) and Engineering (hand-written executable engineering tooling that owns build, pack, release, process and resource responsibility). Every executable file under a declared root is either in a domain or excluded here with a reason; anything else is a scope problem and fails the check.",
+  "manifestVersion": 3,
+  "description": "Authoritative coverage scope for dsh-fusion-mode. Executable code is partitioned into two statistical domains that are reported separately and never averaged together: Product (hand-written production executable code) and Engineering (hand-written executable engineering tooling that owns build, pack, release, process and resource responsibility). Every executable file under a declared root is either in a domain or excluded here with a reason; anything else is a scope problem and fails the check. The manifest also declares the whole-repository executable-file audit (wholeRepositoryAudit), which classifies every Git-tracked or untracked-not-ignored executable file in the repository into exactly one category or a reasoned exclusion, so a new package, script directory, executable configuration or file extension cannot leave the declared statistical domains silently.",
   "domains": [
     {
       "id": "product",
@@ -41,7 +41,8 @@
         "scripts/e2e/m6-crash-child.mjs",
         "scripts/e2e/m7-recovery-child.mjs",
         "scripts/e2e/drive-a03.mjs",
-        "scripts/e2e/a03-visual-baseline.mjs"
+        "scripts/e2e/a03-visual-baseline.mjs",
+        "scripts/coverage/layers/*.mjs"
       ],
       "excludes": [
         {
@@ -155,6 +156,18 @@
         {
           "pattern": "scripts/e2e/drive-m7-recovery.mjs",
           "reason": "Browser driving script (M7 recovery)."
+        },
+        {
+          "pattern": "scripts/coverage/experiments/*.mjs",
+          "reason": "Coverage verification/scenario experiment program. Its behaviour is the experiment it performs, not reusable engineering logic; the programs stay committed so results are reproducible, but they are not part of the Engineering statistical denominator."
+        },
+        {
+          "pattern": "scripts/coverage/experiments/fixtures/**",
+          "reason": "Test fixtures consumed by the coverage experiments. They are test material, not engineering source."
+        },
+        {
+          "pattern": "scripts/poc/sp01/**",
+          "reason": "Isolated feasibility verification program for SP-01 (native model-selector PoC). It is a scenario program, not reusable engineering source."
         }
       ]
     }
@@ -184,10 +197,57 @@
     {
       "pattern": "scripts/evidence/**/*.log",
       "reason": "Committed command transcripts under scripts/evidence/; data, not executable source."
+    },
+    {
+      "pattern": "scripts/coverage/experiments/**",
+      "reason": "Documentation, fixture data and experiment output committed beside the coverage experiment programs; data, not executable coverage source."
+    },
+    {
+      "pattern": "scripts/poc/sp01/**",
+      "reason": "Auxiliary non-executable data of the isolated SP-01 feasibility program."
+    },
+    {
+      "pattern": "scripts/coverage/layers/**",
+      "reason": "Auxiliary non-executable data beside the multi-layer coverage collectors, if any; data, not executable coverage source."
+    }
+  ],
+  "plannedScopeDeclarations": [
+    {
+      "kind": "exclude",
+      "pattern": "scripts/coverage/experiments/*.mjs",
+      "reason": "Planned coverage experiment programs; excluded from the Engineering statistical denominator with the reason recorded on the exclusion.",
+      "domain": "engineering"
+    },
+    {
+      "kind": "exclude",
+      "pattern": "scripts/coverage/experiments/fixtures/**",
+      "reason": "Planned coverage experiment fixtures; test material, excluded from the Engineering statistical denominator.",
+      "domain": "engineering"
+    },
+    {
+      "kind": "exclude",
+      "pattern": "scripts/poc/sp01/**",
+      "reason": "Planned isolated SP-01 feasibility program; excluded from the Engineering statistical denominator with the reason recorded on the exclusion.",
+      "domain": "engineering"
+    },
+    {
+      "kind": "non-source",
+      "pattern": "scripts/coverage/experiments/**",
+      "reason": "Planned non-executable content of the coverage experiments directory."
+    },
+    {
+      "kind": "non-source",
+      "pattern": "scripts/poc/sp01/**",
+      "reason": "Planned non-executable content of the isolated SP-01 feasibility program directory."
+    },
+    {
+      "kind": "non-source",
+      "pattern": "scripts/coverage/layers/**",
+      "reason": "Planned non-executable content beside the multi-layer coverage collectors."
     }
   ],
   "ignoreDirectivePolicy": {
-    "description": "Coverage ignore directives are not permitted in in-scope source without an explicit maintainer approval recorded here. Each approved entry lists the exact file, the redirective text, the reason, the attempted alternatives, the substitute verification and the approving decision.",
+    "description": "Coverage ignore directives are not permitted in in-scope source without an explicit maintainer approval recorded here. Each approved entry lists the exact file, the directive text, the reason, the attempted alternatives, the substitute verification and the approving decision. The scanner is comment-aware: it reports a directive only when the start of a comment line (after whitespace and after the decorative star of a block comment) begins with one of directivePatterns, so the same phrase inside a string, template, regular-expression or JSX text literal, or in the middle of a comment line, is not a finding. Current approved count is 0.",
     "approved": [],
     "directivePatterns": [
       "v8 ignore",
@@ -224,6 +284,256 @@
       "testGate": "test execution success is a separate gate (pnpm test / npx vitest run exit status)",
       "warning": "A coverage PASS says nothing about whether the test suite passed. The two gates must be reported separately and never substituted for one another."
     }
+  },
+  "wholeRepositoryAudit": {
+    "version": 1,
+    "description": "Whole-repository executable-file classification audit. The input is the union of git ls-files and git ls-files --others --exclude-standard; .git, node_modules and gitignored artifacts never enter. Exclusions are matched first, then categories in declaration order, and the first matching pattern is the single category of the file. Any executable file without a category is a hard unclassified problem. Planned patterns are declared so that files planned by the M8-A closure workstreams are classified the moment they appear; a planned pattern with zero hits is reported as pending, never as a stale failure.",
+    "executableExtensions": [
+      ".ts",
+      ".tsx",
+      ".mts",
+      ".cts",
+      ".js",
+      ".jsx",
+      ".mjs",
+      ".cjs",
+      ".py",
+      ".sh",
+      ".bash",
+      ".zsh",
+      ".fish",
+      ".ps1",
+      ".bat",
+      ".cmd",
+      ".rb",
+      ".go",
+      ".rs",
+      ".java",
+      ".kt",
+      ".swift",
+      ".php",
+      ".pl",
+      ".lua",
+      ".cs",
+      ".c",
+      ".cc",
+      ".cpp",
+      ".h",
+      ".hpp"
+    ],
+    "exclusions": [
+      {
+        "id": "coverage-experiment-programs",
+        "label": "Coverage verification experiment programs",
+        "kind": "executable",
+        "patterns": [
+          "scripts/coverage/experiments/*.mjs"
+        ],
+        "plannedPatterns": [
+          "scripts/coverage/experiments/*.mjs"
+        ],
+        "statisticalDomain": {
+          "domain": "engineering",
+          "role": "excluded"
+        },
+        "reason": "Verification/scenario programs for multi-layer coverage collection. They are excluded from the Engineering statistical denominator for the same reason as the other scenario drivers: their behaviour is the experiment they perform."
+      },
+      {
+        "id": "coverage-experiment-fixtures",
+        "label": "Coverage experiment fixtures",
+        "kind": "both",
+        "patterns": [
+          "scripts/coverage/experiments/fixtures/**"
+        ],
+        "plannedPatterns": [
+          "scripts/coverage/experiments/fixtures/**"
+        ],
+        "statisticalDomain": {
+          "domain": "engineering",
+          "role": "excluded"
+        },
+        "reason": "Test fixtures consumed by the coverage experiments; test material, excluded from coverage statistics."
+      },
+      {
+        "id": "sp01-poc",
+        "label": "SP-01 isolated feasibility program",
+        "kind": "both",
+        "patterns": [
+          "scripts/poc/sp01/**"
+        ],
+        "plannedPatterns": [
+          "scripts/poc/sp01/**"
+        ],
+        "statisticalDomain": {
+          "domain": "engineering",
+          "role": "excluded"
+        },
+        "reason": "Isolated feasibility verification program for SP-01; a scenario program, excluded from coverage statistics."
+      }
+    ],
+    "categories": [
+      {
+        "id": "product-source",
+        "label": "Product source",
+        "kind": "executable",
+        "patterns": [
+          "packages/*/src/**/*.ts",
+          "packages/*/src/**/*.tsx"
+        ],
+        "statisticalDomain": {
+          "domain": "product",
+          "role": "included"
+        }
+      },
+      {
+        "id": "test-fixtures",
+        "label": "Test fixtures",
+        "kind": "both",
+        "patterns": [
+          "tests/fixtures/**"
+        ]
+      },
+      {
+        "id": "tests",
+        "label": "Tests",
+        "kind": "executable",
+        "patterns": [
+          "tests/**/*.ts",
+          "tests/**/*.tsx"
+        ],
+        "plannedPatterns": [
+          "tests/**/*.tsx"
+        ]
+      },
+      {
+        "id": "scenario-drivers",
+        "label": "Scenario drivers",
+        "kind": "executable",
+        "patterns": [
+          "scripts/e2e/m1-web.mjs",
+          "scripts/e2e/m3-web.mjs",
+          "scripts/e2e/m3-headless.mjs",
+          "scripts/e2e/m4-web.mjs",
+          "scripts/e2e/m4-headless.mjs",
+          "scripts/e2e/m5-web.mjs",
+          "scripts/e2e/m5-headless.mjs",
+          "scripts/e2e/m5-scenario.mjs",
+          "scripts/e2e/m5-analysis.mjs",
+          "scripts/e2e/m6-web.mjs",
+          "scripts/e2e/m6-scenario.mjs",
+          "scripts/e2e/m7-web.mjs",
+          "scripts/e2e/m7-recovery.mjs",
+          "scripts/e2e/m7-recovery-crash.mjs",
+          "scripts/e2e/m7-uninstall.mjs",
+          "scripts/e2e/m7-closeout-lifecycle.mjs",
+          "scripts/e2e/archive-lifecycle.mjs",
+          "scripts/e2e/fc07-acceptance.mjs",
+          "scripts/e2e/cmrr-targeted-scenarios.mjs",
+          "scripts/e2e/m6-crash-recovery.mjs",
+          "scripts/e2e/m6-approval-probe.mjs",
+          "scripts/e2e/drive.mjs",
+          "scripts/e2e/drive-m3.mjs",
+          "scripts/e2e/drive-m6.mjs",
+          "scripts/e2e/drive-m7.mjs",
+          "scripts/e2e/drive-m7-archive.mjs",
+          "scripts/e2e/drive-m7-closeout.mjs",
+          "scripts/e2e/drive-m7-recovery.mjs"
+        ],
+        "statisticalDomain": {
+          "domain": "engineering",
+          "role": "excluded"
+        }
+      },
+      {
+        "id": "engineering-source",
+        "label": "Engineering source",
+        "kind": "executable",
+        "patterns": [
+          "scripts/*.mjs",
+          "scripts/coverage/*.mjs",
+          "scripts/lib/*.mjs",
+          "scripts/e2e/browser.mjs",
+          "scripts/e2e/cdp.mjs",
+          "scripts/e2e/packed.mjs",
+          "scripts/e2e/reap-browsers.mjs",
+          "scripts/e2e/session-log.mjs",
+          "scripts/e2e/m4-host-driver.mjs",
+          "scripts/e2e/m5-host-driver.mjs",
+          "scripts/m2/cross-process.mjs",
+          "scripts/m2/phase.ts",
+          "scripts/m3/lock-process.mjs",
+          "scripts/m3/lock-phase.ts",
+          "scripts/e2e/m6-crash-child.mjs",
+          "scripts/e2e/m7-recovery-child.mjs",
+          "scripts/e2e/drive-a03.mjs",
+          "scripts/e2e/a03-visual-baseline.mjs",
+          "scripts/coverage/layers/*.mjs"
+        ],
+        "statisticalDomain": {
+          "domain": "engineering",
+          "role": "included"
+        }
+      },
+      {
+        "id": "other-language-engineering",
+        "label": "Other-language engineering",
+        "kind": "executable",
+        "patterns": [
+          "scripts/**/*.py",
+          "scripts/**/*.sh"
+        ],
+        "statisticalDomain": {
+          "domain": "engineering",
+          "role": "out-of-language"
+        }
+      },
+      {
+        "id": "build-test-configuration",
+        "label": "Build/test/tool configuration",
+        "kind": "both",
+        "patterns": [
+          "vitest.config.ts",
+          "vitest.bench.config.ts",
+          "packages/*/tsdown.config.ts",
+          "package.json",
+          "packages/*/package.json",
+          "tsconfig*.json",
+          "packages/*/tsconfig*.json",
+          ".oxlintrc.json",
+          "lefthook.yml",
+          "pnpm-workspace.yaml",
+          ".github/**/*.yml",
+          "packages/bundle/cordis.patch.yml"
+        ]
+      },
+      {
+        "id": "generated-artifacts",
+        "label": "Generated artifacts",
+        "kind": "both",
+        "patterns": [
+          "**/dist/**",
+          "**/*.generated.*",
+          "**/*.min.js",
+          "packages/*/lib/**",
+          "coverage/**"
+        ],
+        "plannedPatterns": [
+          "**/dist/**",
+          "**/*.generated.*",
+          "**/*.min.js",
+          "packages/*/lib/**",
+          "coverage/**"
+        ]
+      },
+      {
+        "id": "non-executable-data",
+        "label": "Non-executable data",
+        "kind": "data",
+        "patterns": [
+          "**"
+        ]
+      }
+    ]
   },
   "outOfScopeRoots": [
     {
