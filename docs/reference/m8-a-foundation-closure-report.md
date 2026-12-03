@@ -196,11 +196,12 @@ Manifest v1 记录：runId、命令/argv、开始与结束时间、Git provenanc
 | Scope | Statements | Branches | Functions | Lines |
 | --- | ---: | ---: | ---: | ---: |
 | Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
-| Engineering（54 文件） | 4,037 / 8,581（47.05%） | 3,002 / 6,503（46.16%） | 554 / 1,139（48.64%） | 3,622 / 7,361（49.21%） |
+| Engineering（54 文件） | 4,176 / 8,743（47.76%） | 3,190 / 6,755（47.22%） | 559 / 1,144（48.86%） | 3,733 / 7,479（49.91%） |
 
 - Candidate baseline：`scripts/coverage/baseline.candidate.json`（v2、kind candidate、diagnosticOnly true、runId `3c5ff8ea…`、1,307,672 B）。
 - 历史初始测量：`scripts/coverage/baseline.json`（原样保留，不是接受基线）。
 - Product 四项与 M8-A 初始测量完全一致（未改生产源码）；Engineering 变化来自新增工具与真实测试执行，解释见[覆盖率基线 §11.4](./m8-coverage-baseline.md#114-与历史初始测量的迁移说明)。
+- 上表是 run `3c5ff8ea…` 的诊断候选基线计数，本报告 §1 的身份也对应同一次运行。R01-F1 收尾修复 `scripts/coverage/diff-coverage.mjs` 并新增 CLI 回归测试后，修复后固定候选树的 Engineering / Coverage Source 与 Test Harness 指纹已变化（见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)）；正式候选基线必须由外部非嵌套正式运行重新生成，不得沿用本文件作为修复后候选的身份或正式基线。
 
 ## 13. Coverage 门禁与 Test Execution 门禁的独立结论
 

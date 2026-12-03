@@ -426,6 +426,46 @@ describe('diff coverage command line', () => {
     expect(parseDiffArgs(['--base', 'HEAD', '--allow-diagnostic']).allowDiagnostic).toBe(true)
   })
 
+  it('renders the four diagnostic gates without a ReferenceError and keeps exit 3', () => {
+    const { tree, entryFor } = diffRepository()
+    sealReport(tree, entryFor(1))
+    const failedCounts = { testFiles: 1, testSuites: 1, total: 2, passed: 1, failed: 1, skipped: 0, todo: 0, success: false }
+    writeFileSync(join(tree, 'coverage', 'vitest-results.json'), JSON.stringify({
+      numTotalTestSuites: failedCounts.testSuites,
+      numTotalTests: failedCounts.total,
+      numPassedTests: failedCounts.passed,
+      numFailedTests: failedCounts.failed,
+      numPendingTests: failedCounts.skipped,
+      numTodoTests: failedCounts.todo,
+      success: failedCounts.success,
+      testResults: [{ name: 'synthetic.spec.ts', status: 'failed' }],
+    }))
+    sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 1, counts: failedCounts })
+
+    const human = spawnSync(process.execPath, [DIFF_CLI, '--base', 'HEAD', '--allow-diagnostic'], { cwd: tree, encoding: 'utf8' })
+    expect(human.status).toBe(3)
+    expect(human.stderr).not.toContain('ReferenceError')
+    expect(human.stdout).toContain('diagnostic only: the coverage run is not formal-baseline eligible')
+    expect(human.stdout).toContain('test execution gate FAIL')
+    expect(human.stdout).toContain('test suite completeness PASS')
+    expect(human.stdout).toContain('coverage evidence integrity PASS')
+    expect(human.stdout).toContain('formal baseline eligibility FAIL')
+    expect(human.stdout).toContain('verdict: DIAGNOSTIC (exit 3)')
+
+    const json = runCli(tree, ['--base', 'HEAD', '--allow-diagnostic'])
+    expect(json.status).toBe(3)
+    expect(json.payload).toMatchObject({
+      verdict: 'DIAGNOSTIC',
+      exitCode: 3,
+      manifest: {
+        testExecutionGate: 'FAIL',
+        testSuiteCompleteness: 'PASS',
+        coverageEvidenceIntegrity: 'PASS',
+        formalBaselineEligibility: 'FAIL',
+      },
+    })
+  })
+
   it('renders an invalid judgement as zero obligations instead of a malformed result', () => {
     const result = emptyDiffResult({ invalid: [{ code: 'report-missing' }] })
     expect(result.totals.statements).toEqual({ total: 0, covered: 0, uncovered: 0 })

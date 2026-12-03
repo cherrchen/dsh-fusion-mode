@@ -218,6 +218,8 @@ M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J
 | Candidate Baseline | `scripts/coverage/baseline.candidate.json`（`baselineVersion: 2`、`kind: candidate`、`diagnosticOnly: true`、`testExecutionGate: FAIL`） |
 | Artifact | `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` / 476,306 B / 114 members（与 M8-A 参考逐字节一致） |
 
+> 上表是 sealed run `3c5ff8ea…` 的原始身份。R01-F1 收尾修复 `scripts/coverage/diff-coverage.mjs` 并新增 CLI 回归测试后，修复后候选树的 Engineering / Coverage Source 与 Test Harness 指纹已变化，见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)；正式候选基线仍须由外部非嵌套正式运行重新生成。
+
 工作树身份以内容指纹绑定，不依赖 Git SHA；候选为 `UNCOMMITTED-WORKTREE` 占位身份，提交后由维护者绑定完整 40 位 SHA，不得伪造。M8-A 的历史证据本身仍无 runId（§8），本节只适用于本轮 sealed run。
 
 ### 9.2 门禁（分开报告，不得合并）

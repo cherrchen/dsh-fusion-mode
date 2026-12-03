@@ -267,6 +267,8 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 命令 | `node scripts/coverage/run.mjs`（内部执行 `vitest run --coverage --coverage.clean=false --reporter=default --reporter=json`） |
 | 报告摘要 | `coverage-final.json`、`coverage-summary.json`、`lcov.info`、`vitest-results.json` 的 SHA-256 均记录在 manifest 中，消费前逐字节校验 |
 
+> R01-F1 收尾修复了 `scripts/coverage/diff-coverage.mjs` 的 DIAGNOSTIC 渲染并新增 CLI 回归测试，因此**修复后的候选树**的 Engineering / Coverage Source 与 Test Harness 指纹已经变化（见[外部验证 Prompt §1.2](./m8-external-validation-prompt.md)）。上表仍是 run `3c5ff8ea…` 产生时的原始身份；正式候选基线必须由外部非嵌套正式运行重新生成，本诊断基线不得被当作修复后候选的身份证明。
+
 ### 11.2 两个门禁分别报告
 
 | 门禁 | 结果 |
@@ -281,7 +283,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | Scope | Statements | Branches | Functions | Lines |
 | --- | ---: | ---: | ---: | ---: |
 | Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
-| Engineering（54 文件） | 4,037 / 8,581（47.05%） | 3,002 / 6,503（46.16%） | 554 / 1,139（48.64%） | 3,622 / 7,361（49.21%） |
+| Engineering（54 文件） | 4,176 / 8,743（47.76%） | 3,190 / 6,755（47.22%） | 559 / 1,144（48.86%） | 3,733 / 7,479（49.91%） |
 
 机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,307,672 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
 
@@ -289,7 +291,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 
 - `scripts/coverage/baseline.json` 原样保留为 **M8-A 初始测量**（d0ccc47 时代，逐文件计数、无对象身份）；它**不是**接受基线。迁移不是"覆盖旧数据"，而是新增候选基线并保留历史。
 - Product 域四项计数与历史初始测量**完全一致**（6,993/9,170 等）：本轮没有修改 `packages/*/src`，Artifact 也逐字节一致（见 §11.6）。
-- Engineering 域从 42 文件 / 1,656:5,221 statements 变为 54 文件 / 4,037:8,581 statements。变化来源是新增的 Coverage 工具代码（run manifest、对象模型、baseline、diff coverage、layers 等）与其真实测试执行；不是排除项减少，也不是分母造假。新增 code 的覆盖率为 47.05%，其未覆盖分支作为 M8-E E-01 的显式缺口（见 §11.5）。
+- Engineering 域从 42 文件 / 1,656:5,221 statements 变为 54 文件 / 4,176:8,743 statements。变化来源是新增的 Coverage 工具代码（run manifest、对象模型、baseline、diff coverage、layers 等）与其真实测试执行；不是排除项减少，也不是分母造假。新增 code 的覆盖率为 47.76%，其未覆盖分支作为 M8-E E-01 的显式缺口（见 §11.5）。
 - 历史 `baseline.json` 与候选基线的对象模型不可直接逐对象 diff（v1 只有计数）。可审查的迁移对比就是本节 §11.3/§11.4 的聚合对比；正式更新必须由 `baseline.mjs accept --reference <approval> --approved-by <name>` 完成并记录 previous run。
 
 ### 11.5 Changed-code Coverage 自检（FC-05 对本轮 diff）

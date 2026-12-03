@@ -426,7 +426,15 @@ export function emptyDiffResult({ invalid = [] } = {}) {
   }
 }
 
-/** Render one judgement as human-readable lines. */
+/**
+ * Render one judgement payload as human-readable lines.
+ *
+ * The payload is the same object the JSON contract serialises, so the
+ * diagnostic branch reads the verified manifest from it instead of a second,
+ * possibly stale, source.
+ * @param result - diff coverage payload (judgement fields plus `manifest`).
+ * @returns human-readable lines.
+ */
 export function renderDiffCoverage(result) {
   const lines = []
   lines.push('changed-code coverage')
@@ -446,7 +454,8 @@ export function renderDiffCoverage(result) {
   for (const entry of result.invalid) lines.push('  INVALID ' + JSON.stringify(entry))
   for (const entry of result.skipped) lines.push('  SKIPPED ' + entry.file + ': ' + entry.reason)
   if (result.verdict === DIFF_VERDICTS.DIAGNOSTIC) {
-    lines.push('diagnostic only: the coverage run is not formal-baseline eligible (test execution gate ' + String(input.manifest?.testExecutionGate ?? 'NOT_RUN') + ', formal baseline eligibility ' + String(input.manifest?.formalBaselineEligibility ?? 'NOT_RUN') + '); this judgement can never be reported as a clean gate')
+    const manifest = result.manifest ?? {}
+    lines.push('diagnostic only: the coverage run is not formal-baseline eligible (test execution gate ' + String(manifest.testExecutionGate ?? 'NOT_RUN') + ', test suite completeness ' + String(manifest.testSuiteCompleteness ?? 'NOT_RUN') + ', coverage evidence integrity ' + String(manifest.coverageEvidenceIntegrity ?? 'NOT_RUN') + ', formal baseline eligibility ' + String(manifest.formalBaselineEligibility ?? 'NOT_RUN') + '); this judgement can never be reported as a clean gate')
   }
   lines.push('verdict: ' + result.verdict + ' (exit ' + String(result.exitCode) + ')')
   return lines
@@ -615,7 +624,7 @@ export function runDiffCoverageCli({ argv = process.argv.slice(2), repoRoot = pr
   else {
     stdout('diff coverage base=' + String(payload.base) + ' candidate=' + String(payload.candidate))
     stdout('report: ' + reportDir + ' manifest=' + (verification !== null && verification.ok ? 'verified' : 'UNVERIFIED') + ' testExecutionGate=' + String(verification?.testExecutionGate ?? 'NOT_RUN'))
-    for (const line of renderDiffCoverage(result)) stdout(line)
+    for (const line of renderDiffCoverage(payload)) stdout(line)
   }
   return result.exitCode
 }

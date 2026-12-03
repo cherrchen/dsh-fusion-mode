@@ -20,29 +20,22 @@ test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA" || { echo "candidate mismatch: $
 test -z "$(git status --porcelain)" || { echo "worktree is not clean; external validation requires the committed candidate"; exit 1; }
 ```
 
-### 1.2 未提交工作树占位合同（仅用于提交前审查）
+### 1.2 固定候选的内容身份（与 §1.1 配合使用）
 
-本轮 Foundation Closure 交付时**没有 commit**，因此不存在真实 SHA。不得伪造 SHA，使用以下占位合同：
-
-```text
-CANDIDATE_IDENTITY = UNCOMMITTED-WORKTREE
-Base commit         = d0ccc4750a27a80aa724f6faaf31edbfb566ccfc
-```
+本次 R01-F1 收尾已提交为 §1.1 的固定候选；提交后不再使用 `UNCOMMITTED-WORKTREE` 占位身份。必须在 §1.1 校验通过的干净工作树上执行：
 
 ```bash
-test "$(git rev-parse HEAD)" = "d0ccc4750a27a80aa724f6faaf31edbfb566ccfc" || { echo "unexpected base commit"; exit 1; }
-test -n "$(git status --porcelain)" || { echo "expected the Foundation Closure working tree"; exit 1; }
 node scripts/coverage/run-manifest.mjs --print-identity
 ```
 
-必须把上一条命令输出的七个内容指纹与下表逐字比较；文档、报告、计划的修改不影响这些指纹，只有**阶段范围内源码/测试/配置**的变化才会改变它们。若不一致，说明候选不是本轮被验证的内容，停止并报告。
+必须把该命令输出的七个内容指纹与下表逐字比较；文档、报告、计划的修改不影响这些指纹，只有**阶段范围内源码/测试/配置**的变化才会改变它们。若不一致，说明候选不是本轮被验证的内容，停止并报告。
 
 | 字段 | 期望值 |
 | --- | --- |
 | product source | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| engineering source | `cf2c94bfaaf78c0cef26c9595fbcb1b9204fd795d80fe0947d4ce96ca0b1b6c0`（54 文件） |
-| coverage source | `0ca7d3db0ef4a3a6bc41a9b323386b4790ab7bb561d3ff46952fad4f8ddb5833`（146 文件） |
-| test harness | `dd190090ead7601049b8fbd07769c4b1973bbf7b63ad33adc839be86ae67f401` |
+| engineering source | `cb1c956ab619f4d4386d5968f07e39ac8edfee1ab700f433e177944ab9c76260`（54 文件） |
+| coverage source | `57c7b3752ed42e3c3923505b9b00c22f4dddae2792f4e14572fb0b9ba80ac913`（146 文件） |
+| test harness | `92b286ca30cb108ed6e2487c034064da8487f488907e6e8510d483538150fc7c` |
 | scope manifest | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
 | coverage configuration | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | lockfile | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
@@ -117,7 +110,7 @@ pnpm coverage:check
 | Scope | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
 | Product（92 文件） | 6,993 / 9,170 | 5,265 / 7,660 | 1,308 / 1,702 | 6,264 / 7,643 |
-| Engineering（54 文件） | 4,037 / 8,581 | 3,002 / 6,503 | 554 / 1,139 | 3,622 / 7,361 |
+| Engineering（54 文件） | 4,176 / 8,743 | 3,190 / 6,755 | 559 / 1,144 | 3,733 / 7,479 |
 
 Product 必须完全一致（生产源码未变）；Engineering 允许因平台条件分支产生差异，必须记录差异与原因。**不得**自行执行 `baseline.mjs accept`——接受基线是维护者动作。
 
@@ -260,7 +253,7 @@ CI=true pnpm verify:all
 
 外部验证必须把以下四道门分开记录，任一 FAIL 都不得宣称正式基线：
 
-1. **Test Execution Gate**：真实完整运行 exit 0、failed 0；只有覆盖失败才为 PASS。
+1. **Test Execution Gate**：真实完整运行 exit 0、failed 0、`success: true` 才为 PASS；覆盖率高低不参与该门禁，覆盖失败也不能把失败的测试运行变为 PASS。
 2. **Test Suite Completeness**：运行命令不得带测试文件、`-t`、`--shard`、`--project`、`--exclude`、`--config` 等选择器；`coverage/vitest-results.json` 必须存在。
 3. **Coverage Evidence Integrity**：`node scripts/coverage/run-manifest.mjs --verify` 必须 `usable: true`。
 4. **Formal Baseline Eligibility**：同一命令必须 `formal: true`；否则只能作为诊断证据，且不得执行 `collect --write-baseline`。
