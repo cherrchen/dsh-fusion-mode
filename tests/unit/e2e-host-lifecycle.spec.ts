@@ -151,6 +151,11 @@ async function waitForPidGone(pid: number, timeoutMs = 5000) {
   return !isPidAlive(pid)
 }
 
+/** Render one release report as bounded failure evidence. */
+function reportEvidence(report: any) {
+  return 'release report: ' + JSON.stringify(report)
+}
+
 /** Probe whether one loopback port currently refuses connections. */
 async function portReleased(port: number) {
   const { isPortListening } = await import('../../scripts/e2e/browser.mjs')
@@ -184,7 +189,7 @@ describe('run-owned Host lifecycle', () => {
     const failure = await waitForMarker(child, state, 'HOST-RUNNER-FAILURE')
     const elapsed = Date.now() - started
     expect(failure.message).toContain('did not print a tokenized URL within')
-    expect(failure.outcome).toBe('VERIFIED_CLEAN')
+    expect(failure.outcome, reportEvidence(failure.report)).toBe('VERIFIED_CLEAN')
     expect(failure.report.processExited).toBe(true)
     expect(failure.report.portReleased).toBe(true)
     const shutdown = await waitForMarker(child, state, 'HOST-RUNNER-SHUTDOWN')
@@ -204,7 +209,7 @@ describe('run-owned Host lifecycle', () => {
     const failure = await waitForMarker(child, state, 'HOST-RUNNER-FAILURE')
     expect(failure.message).toContain('exited before printing its tokenized URL')
     expect(failure.message).toContain('code=3')
-    expect(failure.outcome).toBe('VERIFIED_CLEAN')
+    expect(failure.outcome, reportEvidence(failure.report)).toBe('VERIFIED_CLEAN')
     const exit = await waitExit(child)
     expect(exit.code).toBe(1)
     expect(existsSync(failure.tempDir)).toBe(false)
@@ -272,11 +277,11 @@ describe('run-owned Host lifecycle', () => {
     const state = collect(child)
     const failure = await waitForMarker(child, state, 'HOST-RUNNER-FAILURE')
     expect(failure.message).toContain('did not print a tokenized URL within')
-    expect(failure.report.outcome).toBe('VERIFIED_CLEAN')
+    expect(failure.report.outcome, reportEvidence(failure.report)).toBe('VERIFIED_CLEAN')
     const exit = await waitExit(child)
     expect(exit.code).toBe(1)
     expect(state.stdout).not.toContain('HOST-RUNNER-READY')
-    expect(existsSync(failure.tempDir)).toBe(false)
+    expect(existsSync(failure.tempDir), reportEvidence(failure.report)).toBe(false)
   }, 30000)
 
   it('H08 a failure before the browser starts still releases the Host and the temporary state', async () => {
