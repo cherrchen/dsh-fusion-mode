@@ -164,3 +164,87 @@ SHA-256 字节一致（`pnpm --dir packages/bundle pack --pack-destination <dir>
 ---
 
 ## End of External Validation Prompt
+
+## CMRR-CC-TC 最终候选非嵌套验证
+
+你是 `cherrchen/dsh-fusion-mode` 的独立专项验证 Agent。只补齐下述冻结候选仍缺的工程与环境证据。CC-R01/02 的生产修复和历史核实已完成。已通过七文件 95/95、旧生产 v11 种子与真实迁移 Oracle、compat、构建、Compose/Packed smoke、Pack Check、strict Packed Types。CC-R03 新 Mixed Plan 的同一 PTC 脚本也在 Native Testkit 通过。报告与日志在 [定点候选记录](./cmrr-verification-report.md#10-cmrr-cc-tc-定点合同与最终候选)。
+
+| 候选字段 | 固定值 |
+| --- | --- |
+| Repository | `https://github.com/cherrchen/dsh-fusion-mode` |
+| Base / HEAD / origin/main | `eec0d5e9e6a7fd83ed1af47126af98e36a461880` |
+| Branch | `main`，候选含未提交修改 |
+| Production / Harness SHA-256 | `a37394f9075d14c952b3fc8dee1f911f64d85ac61591fc84f5969abbc3af640a` / `1d7a558adb1dc9709ad1797447cbf6807f466b04433b6c7df150e9fdcbdc187d` |
+| Lockfile SHA-256 | `9f3b93f056f2b8d6465f912eae3b2b1c5ca7ffab71433f3834eaed584c30d31f` |
+| Tarball SHA-256 / bytes / members | `d53d899c7b77ca1085145626d5987a0a2d3781c9727a7ff78ef4467f47430a72` / 475,656 / 114 |
+| SQLite / Projection / Handoff | 12 / 2 / 1 |
+| Runtime | Node v24.18.0，pnpm 11.25.0，精确 DSH 0.2.2-rc.5，真实 Chromium |
+
+在固定 SHA 上建立隔离 checkout，将交接包解压到该 checkout 的 `evidence/cmrr-cc-tc/`。从根目录先运行 `git apply --check evidence/cmrr-cc-tc/candidate.patch`，再运行 `git apply evidence/cmrr-cc-tc/candidate.patch`。交接目录包含 `candidate-identity.json` 的工作树清单、`fingerprint.py` 和原 tarball。补丁包含 Host Coordinator、现有语义比较、`cmrr-plan`、M7 跑法及文档，也包含未跟踪的新场景脚本和实施计划。核对生产、驱动、锁文件三条指纹。单独使用旧远端源码会漏掉候选变更。
+
+验证在非嵌套 macOS 上执行。将仓库置于系统临时根和被测工作区外的普通隔离卷。原生 Sandbox 专项使用仓库下的合成路径作为被拒目标。保留 DSH `workspace-write` / `enforcement=full` 和 production `approvalBridge: hold`。使用现有 Parent Runner、RunContext、Lease 和动态 CDP 端口。先运行下面两个最小探针，确认能正常执行空原生 Sandbox profile 和取得现有 Runner 需要的进程实例。外层环境中前者曾退出 71，后者的 `instanceId` 为 null、进程组枚举不可用。仍不可用时保存原始错误并停止浏览器部分。
+
+```bash
+/usr/bin/sandbox-exec -p '(version 1) (allow default)' /usr/bin/true
+node --input-type=module -e 'import {createSystemProcessInspector} from "./scripts/e2e/browser.mjs"; const probe = createSystemProcessInspector(); const info = probe.readIdentity(process.pid); console.log(info); if (!info.instanceId || !info.argv) process.exitCode = 1'
+```
+
+运行冻结门禁并重建正式产物。记录每条命令的退出码。外层 gate 曾有 18 个 Runner 断言失败，原断言与测试环境辨识维持原样。若完整 gate 在非嵌套环境仍失败，保留输出并区分基础设施与产品，不以跳测取代门禁。
+
+```bash
+pnpm install --frozen-lockfile
+CI=true pnpm verify:all
+pnpm compat:check
+pnpm docs:check
+git diff --check
+pack_dir="$(mktemp -d)"
+pnpm --dir packages/bundle pack --pack-destination "$pack_dir"
+python3 evidence/cmrr-cc-tc/fingerprint.py "$pack_dir/dsh-fusion-mode-0.0.0.tgz"
+```
+
+确认打包 SHA、大小和成员数相同后，串行执行以下四个 Runner。为每次执行保留 stdout/stderr、actual Exit Code、`checks.json`、截图、捕获和 `browser-run.json`。重试前先转存上一轮目录。可用 `FUSION_E2E_REGISTRY_ROOT` 和 `FUSION_E2E_CHROME_ROOT` 指向本次独立根。M7 场景分别写入 `evidence/cmrr-cc-tc/tc-*`；用新的 Sandbox 取证目录，避免覆盖历史数据。
+
+```bash
+M7_SCENARIO=tc-pause node scripts/e2e/m7-web.mjs
+M7_SCENARIO=tc-incomplete-approval node scripts/e2e/m7-web.mjs
+M7_SCENARIO=tc-mixed-plan node scripts/e2e/m7-web.mjs
+DSH_FUSION_E2E_EVIDENCE="$PWD/evidence/cmrr-cc-tc/native-sandbox" pnpm e2e:m6:sandbox
+```
+
+- **TC-E3-01** 核实实际按钮点击、durable Pause 及收敛、Resume 送达、暂停期间零新请求、合法恢复仅新增一个同 Session Activation、两份正式验收与交付。
+- **TC-E3-02** 核实实际长 `bash` 触发的不完整审批、无有效 Allow-once、Deny 和 Stop 可用、有效 token 的可信批准命令得到完整性拒绝、Deny 后没有写 marker。对账原生 Call occurrence 和 journal。
+- **TC-E3-03** 核实原生 PTC 的 Lead Task、Sidekick Batch 和 Global 各一份通过；三个结论各引用正确角色所有的因果证据。核实真实文件与 Plan 2/2 投影以及单一 Sidekick。
+- **TC-E3-04** 与 Pause 同跑。对账 delivered Interrupt 的 Handoff ID、单一 Effect 和对应 Session log 序号，以及刷新前后的同一卡片与请求数。展示写入故障由现有 `tests/native/cmrr-client.spec.ts` E2 证实，Packed 负责真实 Client 正常呈现。
+- **Sandbox** 验收原 `workspace-write` 46 项，真实工作区内写入成功，未批准的外部写入被拦，一次授权只批准其对应 native 操作，后续越界仍失败。
+
+每轮核实 Runner 观测范围内的 Chrome/Host/Proxy（如有）、CDP 监听、进程实例和最终清理结果。无法确认归属时不发送信号，无法证明清理时保留原 Lease/Profile。正常同步无需新业务请求。失败时保留反例并交回主 Agent。报告候选身份、命令与退出码、原始证据位置、各项通过/失败和清理情况。不得改变断言、扩大版本支持、提交、推送、打 tag、发布或开始 M8/M9。完成专项报告后停止。
+
+## 2026-12-03 Resume 后续候选专项
+
+交接目录为 `evidence/cmrr-cc-tc/resume-followup/`。将此轮的 `external-validation.zip` 解到相对该路径，从干净隔离 checkout 的 `eec0d5e9e6a7fd83ed1af47126af98e36a461880` 应用目录内的新 `candidate.patch`。新补丁含原 13 项和 Resume 后续差异。先运行 `git apply --check`，应用后核对目录内的 `candidate-identity.json` 和以下身份。
+
+| 字段 | 值 |
+| --- | --- |
+| Production / Harness | `82232a7f7d9147cae809f988e58a6cd8db26ab6573cd205872ec57f4b98a8f6a` / `2b8568d63d3fe92b8d759f387116260cd2615d425b83a1761012d19c2c08478e` |
+| Lockfile | `9f3b93f056f2b8d6465f912eae3b2b1c5ca7ffab71433f3834eaed584c30d31f` |
+| Tarball | `a55eff9dadfe8d66f2313bb370bb4fb93ae5f123400a8beda7f25453af8d7d3d`，476,671 B / 114 members |
+| Node / pnpm / DSH | v24.18.0 / 11.25.0 / exact 0.2.2-rc.5 |
+| SQLite / Projection / Handoff | 12 / 2 / 1 |
+
+按上节运行两项非嵌套进程/Sandbox 探针和完整冻结门禁，并用此目录的 `fingerprint.py` 比对重建包。原 `d53d899c…` 的 600 通过与 7 份 `VERIFIED_CLEAN` 报告已经核对。新包未取得真实 Chromium 或 OS Sandbox 证据。浏览器环境须先能以普通 Chrome 主框架导航完成无害本地 HTTP 页面，并收到真实 HTTP 请求。若该最小探针失败，保留 TCP/HTTP/CDP 证据，停止浏览器阶段。沿用生产 approval bridge 和现有资源治理。
+
+先单独执行 `M7_SCENARIO=tc-pause node scripts/e2e/m7-web.mjs`。核对 `ui.json` 中的 `pauseClick`、`resumeClick`、`resumeCommandError` 与资源报告。出现 Resume 失败时，保留失败目录及其 `sessions.json`、`domain.json`、请求捕获和截图。区分可信 click 未命中、可见命令拒绝、已送达未取得原生结果。需在实际 UI 验证持续成功后，使用同一 Tarball 对账 delivered Interrupt，随后串行运行 `tc-incomplete-approval`、`tc-mixed-plan` 和 `pnpm e2e:m6:sandbox`，各命令和断言见上节。保留每次退出码和资源清理报告。工作树修改、提交、推送与发布须由主任务另行处理。
+
+## TC-E3-02 断言修正后复验
+
+本轮已于 2026-12-03 使用同一生产包完成，25/25，退出 0。以下保留已执行的交接步骤。[最终验收状态](./cmrr-verification-report.md#103-最终外部闭合与签收状态)
+
+在已经复验 `a55eff9d…` 的隔离 checkout 上，先核对原生产指纹 `82232a7f…`、原驱动指纹 `2b8568d6…` 和锁文件 `9f3b93f0…`。将 `approval-oracle-recheck.zip` 解到 `evidence/cmrr-cc-tc/resume-followup/approval-oracle-followup/`。先检查、再应用其中的单文件补丁。目标驱动指纹是 `0eefd3f4901257f75f3505575899447e85762d5ef06dad165c79edc945d13867`。生产、锁文件与 Tarball 保持原 SHA-256。原 24/25 证据先转存。
+
+```bash
+git apply --check evidence/cmrr-cc-tc/resume-followup/approval-oracle-followup/approval-oracle.patch
+git apply evidence/cmrr-cc-tc/resume-followup/approval-oracle-followup/approval-oracle.patch
+M7_SCENARIO=tc-incomplete-approval node scripts/e2e/m7-web.mjs
+```
+
+在已确认 Chromium 主框架 HTTP 可用、进程归属可核验的非嵌套 macOS 执行。只补跑 TC-E3-02，预期 25/25。核对可信 Allow 拒绝、界面 `complete=false`、Deny 落盘、原生调用与截断事实相符、marker 不存在和 `VERIFIED_CLEAN`。记录正式包 SHA、修正后驱动指纹、退出码、`checks.json`、`domain.json`、`sessions.json` 与 `browser-run.json`。原完整门禁、Pause/Resume、Interrupt、Mixed Plan 和 Sandbox 证据均属于同一生产包。

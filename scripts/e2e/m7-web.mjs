@@ -14,23 +14,28 @@
  */
 
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { zstdDecompressSync } from 'node:zlib'
 import { buildScript, buildDenyScript, buildStopScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, ALLOW_MARKER } from './m6-scenario.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
+
+import { TC_SCENARIOS, targetedScenario, verifyTargeted } from './cmrr-targeted-scenarios.mjs'
+import { readSessions } from './session-log.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
 const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual', 'lifecycle', 'lead-approval', 'nonfusion-approval',
   // M7-IRF review-fix scenarios (E3-RF-01/02/04/05).
-  'settings', 'menu', 'stats', 'connection'].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
-const EVIDENCE = join(REPO, 'evidence', 'm7', SCENARIO === 'allow' ? 'e2e-web' : 'e2e-web-' + SCENARIO)
+  'settings', 'menu', 'stats', 'connection', ...TC_SCENARIOS].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
+const targeted = targetedScenario(SCENARIO)
+const EVIDENCE = targeted === null
+  ? join(REPO, 'evidence', 'm7', SCENARIO === 'allow' ? 'e2e-web' : 'e2e-web-' + SCENARIO)
+  : join(REPO, 'evidence', 'cmrr-cc-tc', SCENARIO)
 const HOME = join(tmpdir(), 'fusion-m7-web-' + SCENARIO + '-home-' + String(process.pid))
 const PROFILE = 'fusion-m7-web-' + SCENARIO
 const DOCUMENTS = join(HOME, 'documents')
@@ -113,29 +118,6 @@ function runDsh(args) {
   })
 }
 
-function readFrames(file) {
-  try {
-    return zstdDecompressSync(readFileSync(file)).toString('utf8')
-  } catch {
-    return ''
-  }
-}
-
-function readSessions(home) {
-  const root = join(home, 'sessions')
-  if (!existsSync(root)) return []
-  const sessions = []
-  for (const bucket of readdirSync(root)) {
-    for (const entry of readdirSync(join(root, bucket))) {
-      const file = join(root, bucket, entry, 'session.v4.jsonl.zstd')
-      if (!existsSync(file)) continue
-      const events = readFrames(file).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
-      sessions.push({ id: entry, events })
-    }
-  }
-  return sessions
-}
-
 function readDomain(databasePath) {
   if (!existsSync(databasePath)) return null
   const database = new DatabaseSync(databasePath, { readOnly: true })
@@ -150,6 +132,14 @@ function readDomain(databasePath) {
       acceptances: database.prepare('SELECT * FROM acceptances').all(),
       interventions: database.prepare('SELECT * FROM runtime_interventions').all(),
       routeOverrides: database.prepare('SELECT * FROM route_overrides').all(),
+      ...(targeted === null ? {} : {
+        audit: database.prepare('SELECT * FROM audit_events ORDER BY seq').all(),
+        effects: database.prepare('SELECT * FROM effects').all(),
+        handoffs: database.prepare('SELECT * FROM handoffs').all(),
+        planTasks: database.prepare('SELECT * FROM plan_tasks ORDER BY position').all(),
+        evidence: database.prepare('SELECT * FROM tool_evidence').all(),
+        conclusions: database.prepare('SELECT * FROM acceptances ORDER BY rowid').all(),
+      }),
     }
   } finally {
     database.close()
@@ -334,7 +324,8 @@ rmSync(HOME, { recursive: true, force: true })
 rmSync(EVIDENCE, { recursive: true, force: true })
 mkdirSync(HOME, { recursive: true })
 mkdirSync(EVIDENCE, { recursive: true })
-const marker = prepareWorkspace(HOME, WORKSPACE)
+const approvalMarker = prepareWorkspace(HOME, WORKSPACE)
+const marker = SCENARIO === 'tc-incomplete-approval' ? join(WORKSPACE, 'tc-denied.txt') : approvalMarker
 const scriptPath = join(HOME, 'script.json')
 const capturePath = join(HOME, 'capture.jsonl')
 const overlayPath = join(HOME, 'overlay.yml')
@@ -357,7 +348,7 @@ const nonfusionScript = [
   { tool: { name: 'm6_approval_probe', args: { marker: marker, label: 'Non-Fusion native approval probe' } } },
   { whenContains: 'M7-TASK-NONFUSION', text: FINAL_TEXT_NONFUSION },
 ]
-const script = SCENARIO === 'simple'
+const script = targeted?.script({ marker }) ?? (SCENARIO === 'simple'
   ? [{ whenContains: 'M7-TASK-SIMPLE', text: FINAL_TEXT_SIMPLE }]
   : SCENARIO === 'lead-approval'
     ? leadApprovalScript
@@ -377,7 +368,7 @@ const script = SCENARIO === 'simple'
               ? buildMenuScript()
               : SCENARIO === 'stats'
                 ? buildStatsScript()
-                : buildScript(marker)
+                : buildScript(marker))
 writeFileSync(scriptPath, JSON.stringify(script, null, 2))
 /** Scenario payload handed to the browser driver. */
 const scenarioTasks = SCENARIO === 'settings'
@@ -408,12 +399,13 @@ const scenarioTasks = SCENARIO === 'settings'
   : {}
 writeFileSync(scenarioPath, JSON.stringify({
   scenario: SCENARIO,
-  taskText: SCENARIO === 'simple' ? TASK_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? TASK_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? TASK_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? TASK_TEXT_LIFECYCLE : SCENARIO === 'settings' ? TASK_TEXT_SETTINGS : SCENARIO === 'menu' ? TASK_TEXT_MENU : SCENARIO === 'stats' ? TASK_TEXT_STATS : TASK_TEXT,
+  taskText: targeted?.taskText ?? (SCENARIO === 'simple' ? TASK_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? TASK_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? TASK_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? TASK_TEXT_LIFECYCLE : SCENARIO === 'settings' ? TASK_TEXT_SETTINGS : SCENARIO === 'menu' ? TASK_TEXT_MENU : SCENARIO === 'stats' ? TASK_TEXT_STATS : TASK_TEXT),
   taskProbe: SCENARIO === 'simple' ? 'M7-TASK-SIMPLE' : SCENARIO === 'lead-approval' ? 'M7-TASK-LEAD-APPROVAL' : SCENARIO === 'nonfusion-approval' ? 'M7-TASK-NONFUSION' : SCENARIO === 'lifecycle' ? 'M7-TASK-LIFECYCLE' : SCENARIO === 'settings' ? 'M7-TASK-SETTINGS-SIMPLE' : SCENARIO === 'menu' ? 'M7-TASK-MENU-1' : SCENARIO === 'stats' ? 'M7-TASK-STATS' : SCENARIO === 'dual' ? 'M6-TASK-ALLOW' : 'M6-TASK-ALLOW',
-  finalText: SCENARIO === 'simple' ? FINAL_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? FINAL_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? FINAL_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? FINAL_TEXT_LIFECYCLE : SCENARIO === 'settings' ? FINAL_TEXT_SETTINGS : SCENARIO === 'menu' ? FINAL_TEXT_MENU : SCENARIO === 'stats' ? FINAL_TEXT_STATS : SCENARIO === 'deny' ? FINAL_TEXT_DENY : FINAL_TEXT,
+  finalText: targeted?.finalText ?? (SCENARIO === 'simple' ? FINAL_TEXT_SIMPLE : SCENARIO === 'lead-approval' ? FINAL_TEXT_LEAD_APPROVAL : SCENARIO === 'nonfusion-approval' ? FINAL_TEXT_NONFUSION : SCENARIO === 'lifecycle' ? FINAL_TEXT_LIFECYCLE : SCENARIO === 'settings' ? FINAL_TEXT_SETTINGS : SCENARIO === 'menu' ? FINAL_TEXT_MENU : SCENARIO === 'stats' ? FINAL_TEXT_STATS : SCENARIO === 'deny' ? FINAL_TEXT_DENY : FINAL_TEXT),
   secondTaskText: SCENARIO === 'dual' ? TASK_TEXT_DUAL_B : null,
   secondFinalText: SCENARIO === 'dual' ? FINAL_TEXT_DUAL_B : null,
   markerPath: marker,
+  targeted: targeted !== null,
   tasks: scenarioTasks,
 }, null, 2))
 writeFileSync(overlayPath, [
@@ -438,7 +430,7 @@ writeFileSync(overlayPath, [
   '    documentsDirectory: ' + DOCUMENTS,
   '- id: sandbox-policy',
   '  config:',
-  '    mode: danger-full-access',
+  '    mode: ' + (SCENARIO === 'tc-incomplete-approval' ? 'workspace-write' : 'danger-full-access'),
   '    workspaceRoot: ' + WORKSPACE,
   '- id: approval',
   '  config:',
@@ -457,7 +449,7 @@ writeFileSync(overlayPath, [
   '        sandbox: danger-full-access',
   '        approval: never',
   '      fusion-probe:',
-  '        sandbox: danger-full-access',
+  '        sandbox: ' + (SCENARIO === 'tc-incomplete-approval' ? 'workspace-write' : 'danger-full-access'),
   '        approval: ask',
   // The menu scenario needs distinct deployment defaults for the two roles so
   // the Session menu can prove it renders each role's own configuration. The
@@ -604,7 +596,9 @@ try {
     if (ui2 !== null && ui2.error !== undefined) throw new Error(ui2.error)
   }
 
-  if (SCENARIO === 'simple') {
+  if (targeted !== null) {
+    check(ui.panelFinal?.lead && ui.panelFinal.lead === ui.panelAfterRefresh?.lead, 'the Packed client reopens the same Lead after refresh')
+  } else if (SCENARIO === 'simple') {
     check(ui.panel !== null && ui.panel?.phase === 'lead-active', 'the simple Lead task reaches a legal Fusion phase', JSON.stringify(ui.panel))
     check(ui.paneCount === 0, 'no Sidekick pane is rendered for a task that needed no delegation', String(ui.paneCount))
     check(ui.rows?.length === 1, 'the simple task created exactly one Session row', JSON.stringify(ui.rows?.map(row => row.key)))
@@ -804,7 +798,7 @@ try {
     : []
   check(ui.captureBeforeRefresh === ui.captureAfterRefresh, 'a page refresh issues no model request', String(ui.captureBeforeRefresh) + ' -> ' + String(ui.captureAfterRefresh))
   check(ui.panelAfterRefresh !== null || SCENARIO === 'stop' || SCENARIO === 'nonfusion-approval', 'the projection rebuilds after the refresh', JSON.stringify(ui.panelAfterRefresh))
-  if (SCENARIO !== 'simple' && SCENARIO !== 'lead-approval' && SCENARIO !== 'nonfusion-approval') {
+  if (targeted === null && SCENARIO !== 'simple' && SCENARIO !== 'lead-approval' && SCENARIO !== 'nonfusion-approval') {
     check(ui.reconnect !== undefined, 'the browser recorded a real transport reconnect', JSON.stringify(ui.reconnect?.panel ?? null))
     check(ui.reconnect?.captureAfter === ui.reconnect?.captureBefore, 'a real reconnect issues no model request', String(ui.reconnect?.captureBefore) + ' -> ' + String(ui.reconnect?.captureAfter))
     check(ui.reconnect?.panel?.lead === ui.panelFinal?.lead, 'the reconnected client returns to the same Lead projection', JSON.stringify(ui.reconnect?.panel))
@@ -826,7 +820,9 @@ try {
   } else {
     check(routes.some(route => route.preset === 'fusion' && route.parent === null), 'the user-visible Lead Session runs the Fusion preset', JSON.stringify(routes))
   }
-  if (SCENARIO === 'nonfusion-approval') {
+  if (targeted !== null) {
+    verifyTargeted({ ui, domain, sessions, sidekicks, capture, marker, workspace: WORKSPACE, check, name: SCENARIO })
+  } else if (SCENARIO === 'nonfusion-approval') {
     check(sidekicks.length === 0, 'the ordinary Session created no Sidekick Session', JSON.stringify(sidekicks))
     check(domain === null || domain.approvals?.length === 0, 'the ordinary native approval created no Fusion approval row', String(domain?.approvals?.length))
     check(domain === null || domain.activations?.length === 0, 'the ordinary native approval created no Fusion activation', String(domain?.activations?.length))
@@ -902,6 +898,11 @@ try {
     check(panels.length === 2 && panels[0].lead !== panels[1].lead, 'two independent Fusion Lead Sessions expose independent projections', JSON.stringify(panels))
     check(ui.rowsTwoDomains?.length === 2, 'both Fusion Sessions appear as separate native rows', JSON.stringify(ui.rowsTwoDomains?.map(row => row.key)))
   }
+  if (targeted !== null) {
+    writeFileSync(join(EVIDENCE, 'domain.json'), JSON.stringify(domain, null, 2) + '\n')
+    writeFileSync(join(EVIDENCE, 'sessions.json'), JSON.stringify(sessions, null, 2) + '\n')
+    if (existsSync(capturePath)) cpSync(capturePath, join(EVIDENCE, 'capture.jsonl'))
+  }
   writeFileSync(join(EVIDENCE, 'checks.json'), JSON.stringify({
     url: url.replace(/token=.*/u, 'token=…'),
     checks: checksRun,
@@ -923,6 +924,16 @@ try {
     if (!hostReport.ok) check(false, 'the Web Host process, port and temporary state were released', hostReport.summary)
     hostLog += '\n--- host (final) ---\n' + host.log()
   }
+  if (targeted !== null && !existsSync(join(EVIDENCE, 'checks.json'))) {
+    try {
+      writeFileSync(join(EVIDENCE, 'sessions.json'), JSON.stringify(readSessions(HOME), null, 2) + '\n')
+      const database = findFusionDatabase(HOME, PROFILE)
+      if (database !== null) writeFileSync(join(EVIDENCE, 'domain.json'), JSON.stringify(readDomain(database), null, 2) + '\n')
+    } catch (error) {
+      writeFileSync(join(EVIDENCE, 'evidence-read-error.txt'), String(error) + '\n')
+    }
+  }
+  if (targeted !== null && existsSync(capturePath)) cpSync(capturePath, join(EVIDENCE, 'capture.jsonl'))
   try { writeFileSync(logPath, hostLog) } catch { /* best effort */ }
   const run = await browsers.shutdown()
   if (!run.ok) check(false, 'the browser run released every owned Chrome process and profile', JSON.stringify({ reports: run.reports.map(report => report.summary), reaped: run.reaped.map(entry => ({ status: entry.status, runId: entry.runId })) }))

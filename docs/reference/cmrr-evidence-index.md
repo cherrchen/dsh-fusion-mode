@@ -80,3 +80,23 @@ tracked 树中，但路径与内容可在工作区核实。产品合同与判定
 - 反向对照在 `/tmp` 的独立 baseline worktree 中完成（只读复用仓库 node_modules 链接），
   不反复覆盖主工作树。
 - 历史 M1～M7 报告中的 PASS 与测试数只作为历史实施方事实引用，不构成本轮新鲜证据。
+
+## CMRR-CC-TC 定点证据
+
+原始材料位于被忽略的 `evidence/cmrr-cc-tc/`。验收判定及候选范围见[验证报告 §10](./cmrr-verification-report.md#10-cmrr-cc-tc-定点合同与最终候选)。
+
+| 证据 | 相对该目录的位置 |
+| --- | --- |
+| 独立 v11 种子及复现 | `v11-source/tests/unit/tc-seed.spec.ts`、`v11-databases/`、`v11-seed.log`、`v11-seed-sha256.txt`、`tc-oracle.spec.ts`、`v11-baseline-oracle.log`、`v11-candidate-oracle.log` |
+| 定点正确性回归 | `cc-r01-baseline.log`、`targeted.log`，正式用例集中在 `tests/unit/cmrr-plan.spec.ts` |
+| 旧版真实 PTC 与候选混合计划脚本 | `v11-native-seed.log`、`v11-native-candidate.log`、`tc-mixed-native.log`，独立夹具位于隔离源码镜像下 |
+| 已推送候选的浏览器原始对照 | 上一节最终候选目录的 `m6/e2e-web-pause/`、`m7/e2e-web/`、`m6-s/sandbox-e2e/`，同一旧 tarball 的 `checks.json`、截图、`ui.json` 或请求捕获，摘录见 `historical-e3-audit.json` |
+| 当前环境证明与工程门禁 | `sandbox-preflight.log`、`process-preflight.log`、`baseline-process-identity.log`、`verify-all.log`、`gate-status.csv` 及各独立门禁日志 |
+| 候选和外部交接 | `candidate-identity.json`、`dsh-fusion-mode-0.0.0.tgz`、`candidate.patch`、`rebuild-sha256.txt`、`external-validation.zip`，专项执行见[外部验证任务](./cmrr-external-validation-prompt.md#cmrr-cc-tc-最终候选非嵌套验证) |
+| 已推送基线 CI | `remote-ci.json`，对应 GitHub Actions Run `46912458595` |
+
+2026-12-03 非嵌套专项原始报告为 `evidence/cmrr-cc-tc/external-validation-report.md`，原始门禁在 `environment/gates/`，运行汇总在 `runner-summary.json`。首次真实 Pause/Resume 的原始 Session、UI 与 SQLite 在 `tc-pause.attempt1/`。后续候选及独立核查集中在 `resume-followup/`，其中 `attempt1-session-audit.json` 是用共享多帧解码器读取的 Pause 命令和投影摘要。两个候选的验证边界见[外部复核](./cmrr-verification-report.md#101-外部复核与-resume-后续候选)。
+
+后续候选 `a55eff9d…` 的非嵌套报告与 Runner 汇总位于 `evidence/cmrr-cc-tc/resume-followup/{external-validation-report.md,runner-summary.json}`。同目录的 `tc-*` 和 `native-sandbox/` 保存各项原始证据。审批更正的增量补丁、离线重放、驱动指纹和单场景交接包位于 `approval-oracle-followup/`。[后续验收状态](./cmrr-verification-report.md#102-后续候选外部复验与审批断言修正)
+
+最后的 TC-E3-02 正式复验见 `evidence/cmrr-cc-tc/resume-followup/approval-oracle-report.md`、`approval-oracle-summary.json` 和 `tc-incomplete-approval/`。原 24/25 在 `tc-incomplete-approval.original-24of25/`，浏览器门和最终实测指纹在 `environment/approval-oracle/`。独立对账四个 Runner、包身份、原生审批与清理的摘要在 `final-acceptance-verified.json`。归档后的工作树清单在 `final-candidate-identity.json`。[最终验收状态](./cmrr-verification-report.md#103-最终外部闭合与签收状态)

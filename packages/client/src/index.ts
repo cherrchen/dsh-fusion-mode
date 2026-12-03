@@ -151,8 +151,9 @@ export function apply(ctx: ClientContext): void {
   const executor = (sessionId: string) => async (line: string) => {
     // A command is never queued, replayed or retried: without a confirmed
     // current-generation projection the client refuses and says why.
-    if (!readiness.snapshotFor(sessionId).canWrite) {
-      return { ok: false, text: t('offlineNotice') }
+    const current = readiness.snapshotFor(sessionId)
+    if (!current.canWrite) {
+      return { ok: false, text: t(current.phase === 'synchronizing' ? 'syncingNotice' : 'offlineNotice') }
     }
     const result = await ctx.remote.commands.execute(sessionId as SessionId, line, [])
     if (!result.ok) return { ok: false, text: result.error.message }

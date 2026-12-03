@@ -289,3 +289,5 @@ M7 Final Closeout（FC-01～07）不改变第 2～11 节的数据通道、信任
 归档 stop 的保守撤回：rc.5 先写入归档、随后才请求各 provider 停止运行中工作，不等待收敛，provider 失败只 `warn` 且不回滚归档，因此 Fusion 不能以 stop 失败否决归档；当 durable Pause 未持久化（返回 failure 或抛异常）时，`onLeadArchiveStop` 执行运行时可靠撤回——取消 Lead 与域内 Activation/Subagent、settle 该域 held approvals、清理 staged/resumed 与 nudge，并抑制该归档域自动 fallback report 投递——不写永久 Stop latch、不写 durable pause、不伪造 settled，durable 保持原样由下次启动 recovery 处理。插件 fiber unload 时，最后注册的 `fusion-mode.held-approvals` effect（Cordis disposer 逆注册顺序，最先执行）把全部 held approvals settle 为 `cancelled`（原生 `approval/decided` 可观察），durable 行保持 `pending`、不发布投影、不重放，因此不依赖原生 signal abort 时序。
 
 E2E 浏览器资源治理只属于测试基础设施：所有真实浏览器 E2E 改由父 Runner 持有 Managed Browser、Driver 只 attach，唯一 Run ID/Profile、动态 DevTools 端口、归属证明、`Browser.close`→SIGTERM→SIGKILL 有界降级、幂等 dispose 与 Lease 定点回收都在 `scripts/e2e/`，不进入产品代码、不新增发布依赖，也不构成产品支持承诺；生命周期合同、共享 API、保证边界与测量口径见 [M7 E2E 浏览器资源管理](../reference/m7-e2e-browser-resource-management.md)。
+
+紧凑 Pause、Resume 和 Stop 控件在命令未获准或原生调用失败时显示反馈。同步围栏仍在命令发送前复核。反馈跟随当前 Lead 和最近一次明确操作，新的合法操作由用户触发。

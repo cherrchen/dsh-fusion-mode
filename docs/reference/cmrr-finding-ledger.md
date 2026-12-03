@@ -521,3 +521,17 @@ Astra 的 3 个隔离 spec / 9 个用例在当前候选上 9/9 复现（复现�
 
 四项均未标记为已修复。M8-DEBT-01 与 ISO-01 的普通 Session 缓存污染是不同问题，后者已在本轮
 关闭。
+
+## CMRR-CC-TC 最终复审子项
+
+这三个子项沿用原 Finding 和延期事项的计数。复现、候选门禁与专项证据见[验证报告 §10](./cmrr-verification-report.md#10-cmrr-cc-tc-定点合同与最终候选)。
+
+| 子项 | 原 Finding | 判定 | 依据 |
+| --- | --- | --- | --- |
+| CC-R01 | F4 / PLAN-01 / R02-C | **CLOSED — VERIFIED** | 旧生产版本生成的 v11 文件经真实迁移复现首次进度使合格旧批次失效，以及 A→B→A 错误派发。修复后完成正向业务链，拒绝过期派发、同批续接、进度和通过，允许按当前修订重新冻结。 |
+| CC-R02 | F4 / PLAN-01 | **CLOSED — BY CONTRACT** | v11 可持久化全局通过并保留未结案的活动指针。有效记录可交付。失效记录拒绝交付，真实用户的新核验输入可打开独立 UserTask，并保留原验收、Plan 与已结案任务。 |
+| CC-R03 | F2 / F5 / F7 / F8 对应的代表性证据 | **CLOSED — FRESH EVIDENCE** | 同一生产包 `a55eff9d…` 的 Pause/Resume 31/31（含 Interrupt）、不完整审批 25/25、Mixed Plan 28/28、原生 Sandbox 46/46。四个正式 Runner 均 `VERIFIED_CLEAN`。 |
+
+2026-12-03 的 CC-R03 外部复核在原冻结包上通过完整工程门禁。TC-E3-01 首次到达正式 UI 后只收到 Pause，仍有未解释的 Resume 送达反例。后续轮次及 TC-E3-02～04 / Sandbox 缺少可完成的 Chromium HTTP 导航。针对可独立复现的紧凑控件静默拒绝与 Runner 原生日志漏读另行补证，继续使用 CC-R03 追踪。[外部复核](./cmrr-verification-report.md#101-外部复核与-resume-后续候选)
+
+同日后续候选 `a55eff9d…` 的真实 Resume、Interrupt、Mixed Plan 和原生 Sandbox 全部通过。TC-E3-02 的原 Runner 保留 24/25，修正后的驱动在同一生产包上复验通过 25/25。[最终验收状态](./cmrr-verification-report.md#103-最终外部闭合与签收状态)

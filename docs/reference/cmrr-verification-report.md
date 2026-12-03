@@ -298,3 +298,102 @@ Parent Runner 持有 Browser、RunContext 和 Lease。Profile 参数按 argv 边
 - v11→v12：向迁移日志写入注入错误（五个 ALTER 后），回滚后版本、列与历史任务进度不变；撤除注入后只迁移一次，原任务 revision 7 保留，未补造内容世代。v10 原始历史样本结果见本节 D。
 
 实施方结论：CMRR-CC Implementation = COMPLETED；CMRR-CC Verification = PASS（本轮合同与定点证据范围）；M7 Maintainer Acceptance = PENDING FINAL REVIEW；M8 Readiness = READY AFTER MAINTAINER ACCEPTANCE；Release Readiness = NOT READY。
+
+## 10. CMRR-CC-TC 定点合同与最终候选
+
+本节保留各阶段实测及原候选限制。当前结论为三个子项均关闭，验证通过，待维护者最终签收。[最终验收状态](#103-最终外部闭合与签收状态)
+
+### A. 结论
+
+本地 `main`、`origin/main` 与远端 `refs/heads/main` 的起点均为 `eec0d5e9e6a7fd83ed1af47126af98e36a461880`，起始工作树干净。CC-R01 为 **CLOSED — VERIFIED**，CC-R02 为 **CLOSED — BY CONTRACT**，CC-R03 为 **BLOCKED — ENVIRONMENT**。生产变更限于冻结批次的历史内容资格与新 Progress 世代证明。计划和证据仍链接到[原 Finding Ledger](./cmrr-finding-ledger.md#cmrr-cc-tc-最终复审子项)，保留原 21 项已整改及四项 M8 延期记录。
+
+### B. CC-R01 历史冻结批次
+
+从 `0451b4ea47c9dd6f2682c0711d2abadb9f888721` 隔离源码运行 v11 生产 Coordinator 生成真实 SQLite 数据库。v12 Oracle 使用不覆盖原件的独立副本，首次迁移 `[12]`。固定 `eec0d5e` 和候选各运行同一组八项 Oracle，基线的通过表示观测到预定义反例，原种子的 SHA-256 校验一致。
+
+| 历史状态 | 固定基线观测 | 本地候选观测 |
+| --- | --- | --- |
+| 批次与 Plan 都在 Rev 1 | `NULL → 1`。委派、进度、批次通过和任务资格均成功 | 相同正例通过 |
+| 批次冻结 Rev 1，当前 Rev 2 只改 T2 | 委派写入 Activation 与已确认 Start Effect。T1 首次 `running` 成功，`NULL → 2`，随后 `implemented` 与 Batch Acceptance 因冻结不匹配均被拒 | `NULL → 1`，两次 Progress 均为 1。完成 Handoff，批次通过，T1 投影为 `accepted`。正式回归随后完成 T2 的独立批次、全局通过和最终交付 |
+| 迁移前 A→B | 委派拒绝 | 委派拒绝，零 Activation/Effect |
+| 迁移前 A→B→A | 旧冻结发出 Start。已保留批次的 Rework 另增 Resume Effect。已启动样本的旧进度通过 | 委派、Rework 与 Progress 拒绝。旧批次的通过先在内容关口拒绝。Effect、Activation 和 Progress 事实无额外写入 |
+| 缺失旧 Plan Revision 或 Batch Revision | schema 等价受控夹具可错误派发 | 在派发前拒绝，无新 Activation/Effect 或推测世代 |
+
+验证还覆盖 Rev 3 合法重新冻结后委派及验收、retained 批次在合法内容上复用原 Sidekick 并重新提供实施证明、旧批次显式放弃、重开 SQLite 读回原新世代、v12 的 A→B→A 以及符合条件的历史接受结果。保留态 Oracle 在 Coordinator 上单独验证合同关口，因为原生绑定冷启动退役可先拒绝恢复。实现复用现有历史通过的连续性判断和语义比较。迁移保留原 NULL；合格 Sidekick 第一次提交新 Progress 时记录可连续证明的最早 Plan Revision。旧 Progress 和 Acceptance 保留。
+
+### C. CC-R02 历史 Global Acceptance 出口
+
+真实 v11 Native Testkit 通过原生 PTC、真实工作文件及独立 Oracle 完成两批工作，最后一种 PTC 回执停在既有 `collab_global_accept`。源库含两次 Batch fail、两次 Batch pass 和一次 Global pass，Plan/UserTask 均为 `accepted`，活动指针仍指向该任务，无 `user-task.completed`。v12 重启无不确定恢复项，三个任务因旧原生证据无 v12 因果证明读作 `pending`，Final Delivery 拒绝。真实旧库再次打开后，可信 Lead 用户输入把新核验任务设为活动，三条原任务、五份验收以及原 Plan、Activation、Effect 仍可审计，没有为旧任务新增完成记录。重复输入沿用已打开的新任务。
+
+旧生产 Coordinator 另生成有效、失效和已交付对照。证据可复核的历史通过允许原任务正常交付。失效样本拒绝 Plan Revision、终态 Batch 的重验及放弃和新的 Global Acceptance。正式结案的原任务缺少活动指针，重启后保持原状。无新生产入口。用户明确发起独立核验是现有产品出口。在永久 Stop 下，重启后用户输入仍无法开启新任务。
+
+### D. CC-R03 代表性 Packed E3
+
+| 场景 | 已有证据 | 本轮新鲜证据 | 判定和边界 |
+| --- | --- | --- | --- |
+| TC-E3-01 实际 Pause/Resume | 旧包 M6 Pause 43/43，截图中的按钮可见，`command-log.json` 记载两个 Slash 命令。捕获的对话请求为 Lead 5、Sidekick 2 | 新驱动点击正式 Pause/Resume 按钮，按原生请求、同批次和同 Session 对账 | 浏览器待专项运行 |
+| TC-E3-02 长操作审批 | 旧包 M7 主链 71/71 的短操作批准正例。Native Testkit 验证不完整操作的拒绝路径 | 候选 Native Testkit 重新通过。新驱动配原生长 `bash`、浏览器不完整提示及可信拒绝、随后 Deny 和未写 marker | 真实 Client/OS 待专项运行 |
+| TC-E3-03 Mixed Plan | 旧包有常规计划投影。既有 E1/E2 证明两种依赖及独立 Lead 任务验收 | 新驱动的实际 PTC 程序在 Native Testkit 成功写入两份工作文件，记录 `task`、`batch`、`global` 各一份通过，恰好一个 Sidekick Activation | Native Testkit 通过，Packed 工具装配和浏览器 2/2 投影待专项运行 |
+| TC-E3-04 Handoff | 旧包主链可见 Handoff 卡片。既有 E2 在已交付 Interrupt 上实际注入 append 前失败和成功后异常 | 候选 E2 再验同一 ID/phase 的补写和去重、无追加模型请求与重复 Effect。新 Pause 驱动同时对账同一 Interrupt 的 SQLite、原生记录和刷新前后 DOM | 同候选正常 Packed 卡片待专项运行。使用共享的 `appendMissingHandoffs` / `reconcileHandoffCards` 与正式 Client renderer 作跨层证明，Packed 不注入展示故障 |
+
+### E. 门禁与候选身份
+
+| 项目 | 实测结果 |
+| --- | --- |
+| `CI=true pnpm verify:all` | 退出 1。lint、四包 typecheck、低内存 build 成功。77 文件中 75 通过，582 项通过、18 项失败、1 项既有跳过。失败仅在 `e2e-browser-lifecycle` / `e2e-process-ownership` 两套依赖真实进程可见性的 Runner 夹具，隔离 `eec0d5e` 的 S32 也因强实例 ID 为 null 失败。原断言保留 |
+| 剩余工程步骤单独运行 | `pnpm compat:check`、`pnpm smoke`、`pnpm pack:check`、`pnpm types:packed`、`pnpm smoke:packed` 均退出 0。Compose/Packed smoke 各 32/32，七个公开入口通过 strict packed types |
+| 定点历史、证据、Native Testkit | 七文件 95/95，退出 0。另有旧生产种子与独立 Oracle，结果见 [证据索引](./cmrr-evidence-index.md#cmrr-cc-tc-定点证据) |
+| 环境最小复现 | Darwin arm64 / Node v24.18.0。空操作 `sandbox-exec` 退出 71，`sandbox_apply: Operation not permitted`。现有 inspector 读自己仍无法取得 argv/实例 ID，进程组枚举失败。本轮未启动真实 E3 Chromium/Host/Proxy。失败的进程夹具不报告已验证清理，已有清理结论归其历史运行 |
+| 基线 / 工作 HEAD | `eec0d5e9e6a7fd83ed1af47126af98e36a461880` / 同 SHA，`main` 上未提交候选 |
+| 生产 / 驱动指纹 | `a37394f9075d14c952b3fc8dee1f911f64d85ac61591fc84f5969abbc3af640a`（106 文件） / `1d7a558adb1dc9709ad1797447cbf6807f466b04433b6c7df150e9fdcbdc187d`（158 文件），算法见 §9.H |
+| Lockfile | `9f3b93f056f2b8d6465f912eae3b2b1c5ca7ffab71433f3834eaed584c30d31f` |
+| 正式 Tarball | `d53d899c7b77ca1085145626d5987a0a2d3781c9727a7ff78ef4467f47430a72`，475,656 B / 114 members，DSH exact `0.2.2-rc.5`。再次构建并打包字节一致 |
+| Schema / Wire / Handoff | v12 / v2 / v1。沿用现有迁移数字和发布结构 |
+
+远端 Run `46912458595` 对应 `eec0d5e`。Workflow 已完成，macOS、ubuntu-latest、ubuntu-22.04、releases 和 gate 均为 success。当前未提交候选的门禁见上表。[GitHub Actions](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/46912458595)
+
+### F. 工作树与签收条件
+
+生产限于 Host Coordinator 和现有语义比较函数。本轮扩展 `cmrr-plan` 正式回归、M7 驱动和场景定义，同步六份现有文档及一份定点计划。无新依赖、无新增迁移、无删除文件。建议把生产修复、对应回归与合同文档作为一个提交，把代表性 Packed 驱动及专项取证作为另一个。实际文件及可应用补丁记录在候选证据目录。
+
+实现已完成。完整验证 **BLOCKED — ENVIRONMENT**，提交就绪 **READY WITH CONDITIONS**，M7 签收 **PENDING EXTERNAL VALIDATION**，M8 与发布 **NOT READY**。此前的旧包 macOS workspace-write 46/46 及资源对账仍属旧包记录。取得 [非嵌套专项证据](./cmrr-external-validation-prompt.md#cmrr-cc-tc-最终候选非嵌套验证) 后复核当前候选。
+
+### 10.1 外部复核与 Resume 后续候选
+
+2026-12-03 非嵌套 macOS 上，隔离 checkout 核对了原候选的 13 项工作树差异与三份指纹，重建 `d53d899c…`（475,656 B / 114 members）逐字节一致。完整 `verify:all` 退出 0，77 个文件、600 通过、1 跳过。两项环境预检、compat、文档、diff、pack 均退出 0。本地先前失败的 18 项 Runner 断言在原候选的非嵌套环境全部通过。
+
+TC-E3-01 首轮发出了 Pause。SQLite 确认审批撤销、原生结束及 settled。用多帧解码重读 Lead 的 45 条持久原生事件，命令只有 Pause 的 `command/run` 与 `command/done`。最后两份投影（`stateVersion` 20、21）均允许 Resume，没有版本 22。驱动派发了鼠标事件，原记录缺少实际 DOM 目标和执行返回值，因而无法判定 Resume 是在命中、客户端围栏还是原生 RPC 处被拒。TC-E3-01 的送达反例仍待真实产品复跑。
+
+同一候选后续尝试，以及 TC-E3-02、03 和原生 Sandbox，均在 Chromium 主框架 HTTP `Page.navigate` 超时，未进入各自业务断言。独立本地 HTTP 服务可复现，DSH Host 经 curl 可访问。现有证据未确认具体系统组件是根因。所有实际 Runner 的清理报告及已登记资源均为 `VERIFIED_CLEAN`。真实 Packed Interrupt 呈现和 Sandbox 46 项仍待执行。
+
+后续候选只处理可独立证明的缺陷。紧凑控件以前丢弃执行结果，拒绝和传输异常均无反馈。DOM 回归先复现缺口，再验证处理失败、由用户手动再次操作、保持 Stop 可达和跨操作/跨 Lead 的反馈隔离。现有 readiness 与 Host 准入仍是权威。M7 Runner 改用既有多帧原生日志读取器，旧一帧解压在首轮只读到 Session header。驱动补采点击目标、可信 click 及命令结果。浏览器复跑需要辨识实际首次丢失位置。
+
+原候选的非嵌套门禁属于 `d53d899c…`。后续候选冻结身份、独立门禁和待补内容另存于 `evidence/cmrr-cc-tc/resume-followup/`。原始四项记录见[证据索引](./cmrr-evidence-index.md#cmrr-cc-tc-定点证据)。
+
+后续候选为 `a55eff9dadfe8d66f2313bb370bb4fb93ae5f123400a8beda7f25453af8d7d3d`，476,671 B / 114 members，仍基于 `eec0d5e9e6a7fd83ed1af47126af98e36a461880`。本地 lint、typecheck、build、compat、Compose/Packed smoke、Pack Check、strict Packed Types 均通过。排除当前环境无法证明进程归属的两套 Runner 夹具后，76 个文件、555 通过、1 跳过。两套断言原样保留，完整非嵌套门禁与 Packed E3 继续待复验。[后续专项任务](./cmrr-external-validation-prompt.md#2026-12-03-resume-后续候选专项)
+
+### 10.2 后续候选外部复验与审批断言修正
+
+2026-12-03，非嵌套 macOS 对 `a55eff9d…` 重建字节一致，完整 `verify:all` 退出 0，78 文件、603 通过、1 跳过。Chrome、Edge 本地 HTTP 门与 CDP 导航通过。
+
+| 专项 | 实测结果 |
+| --- | --- |
+| TC-E3-01 Pause / Resume | 31/31。两次按钮点击均可信，Pause 请求数 3→3，Resume 后为 8。同一 Sidekick 仅新增一次 Resume Activation，Batch 与 Global 验收通过。既有首轮未送达反例在此候选未重现。 |
+| TC-E3-04 Interrupt | 同轮验证。唯一 confirmed Effect，原生 committed seq 45、delivered seq 51。刷新前后卡片 ID 相同，请求数 8→8。 |
+| TC-E3-02 不完整审批 | 原驱动 24/25。原生长命令触发 `complete=false`，可信 Allow 被拒，Deny 可用且落盘，未执行 marker。唯一失败为误要求字段截断产生整份摘要超限文案。 |
+| TC-E3-03 Mixed Plan | 28/28。任务、批次、全局三个通过均有对应角色的因果证据，刷新前后 2/2，恰好一个 Sidekick。 |
+| 原生 Sandbox | 46/46。非嵌套 `workspace-write` / full enforcement，两次未授权外部写入被拒，一次授权仅作用于对应操作。 |
+
+四个正式 Runner 的清理报告均为 `VERIFIED_CLEAN`，两次开场导航超时也单独保留。原始资料位于 `evidence/cmrr-cc-tc/resume-followup/`。
+
+审批断言现在把原生长命令的前后段与持久摘要、卡片中的同一截断字段对账，并独立断言审批确为 `denied`、marker 不存在。存档证据离线重放从 6/7 到 7/7，错误字段、Allow 可用和已写 marker 的反向对照均被拒。生产指纹、锁文件及 tarball 保持外部已测身份，驱动指纹更新为 `0eefd3f4901257f75f3505575899447e85762d5ef06dad165c79edc945d13867`。历史 24/25 记录保留。下一轮使用同一包和修正后的驱动单跑 TC-E3-02，结果见 §10.3。其余已通过专项沿用本轮证据。[审批复验指令](./cmrr-external-validation-prompt.md#tc-e3-02-断言修正后复验)
+
+### 10.3 最终外部闭合与签收状态
+
+2026-12-03，TC-E3-02 在非嵌套 macOS 使用修正后的驱动通过 **25/25**，退出 0，报告为 `VERIFIED_CLEAN`。隔离 checkout 应用单文件补丁后指纹一致。生产包 SHA-256 为 `a55eff9dadfe8d66f2313bb370bb4fb93ae5f123400a8beda7f25453af8d7d3d`，476,671 B / 114 members。生产指纹、锁文件与上一轮相同，实际审批驱动指纹为 `0eefd3f4901257f75f3505575899447e85762d5ef06dad165c79edc945d13867`。
+
+原生 `bash` 调用 seq 18 的命令为 4,512 字节，可见卡片与持久摘要含相同的两段截断事实。卡片标示不完整且无有效 Allow，可信 Allow 请求被拒，审批身份与模型请求计数 3→3 保持不变。Deny 持久化为唯一审批决议，marker 未写入。24/25 原始运行保留。补跑中诊断到 Chrome 系统钥匙串提示阻断导航，外部测试以仅用于隔离浏览器的 `--use-mock-keychain` 启动参数排除该阻断，CDP 探针完成真实 HTTP 请求并验证清理。
+
+同包证据包括完整非嵌套工程门禁 **78 文件、603 通过、1 跳过**，TC-E3-01 **31/31**，TC-E3-04 同轮通过，TC-E3-03 **28/28**，原生 Sandbox **46/46**，以及补跑的 TC-E3-02 **25/25**。四个正式 Runner 合计 **130/130**，各自完成进程、端口、profile 和 lease 的联合清理证明。旧 Resume 未送达轮次保留供追溯，后续候选已取得实际控件与原生送达的正向证据。
+
+**CMRR-CC-TC Verification = PASS，Commit Readiness = READY FOR MAINTAINER REVIEW，M7 Maintainer Acceptance = PENDING FINAL REVIEW。** 产品与安全合同通过本轮实施方验证，所需外部复验已经闭合。M8 仍以维护者签收和授权为前提，发布状态维持原账本记录。[实施计划归档](../plans/completed/2026-12-02-cmrr-cc-targeted-closure.md) · [原始证据索引](./cmrr-evidence-index.md#cmrr-cc-tc-定点证据)

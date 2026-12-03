@@ -50,6 +50,113 @@ async function clickAction(session, action) {
   return await clickElement(session, `document.querySelector('[data-fusion-action="${action}"]')`)
 }
 
+/** Check where Chromium actually delivered the input during a run-control click. */
+async function clickRunControl(session, action, observations) {
+  const selector = '[data-fusion-controls] [data-fusion-action="' + action + '"]'
+  const expression = 'document.querySelector(' + JSON.stringify(selector) + ')'
+  const result = { before: null, events: [] }
+  observations[action + 'Click'] = result
+  result.before = await session.evaluate(`(() => {
+    const button = ${expression}
+    if (!button) return null
+    const panel = document.querySelector('[data-fusion-panel]')
+    const state = { events: [], controller: new AbortController() }
+    window.__fusionRunControlClick = state
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      document.addEventListener(type, event => {
+        const target = event.target instanceof Element ? event.target.closest('button') : null
+        state.events.push({
+          type, trusted: event.isTrusted, action: target?.getAttribute('data-fusion-action') ?? null,
+          inControls: target?.closest('[data-fusion-controls]') !== null && target !== null,
+          x: event.clientX, y: event.clientY,
+        })
+      }, { capture: true, signal: state.controller.signal })
+    }
+    return {
+      disabled: button.disabled || button.getAttribute('aria-disabled') === 'true',
+      online: button.closest('[data-fusion-controls]')?.getAttribute('data-fusion-online'),
+      phase: panel?.getAttribute('data-fusion-phase'),
+      stateVersion: panel?.getAttribute('data-fusion-state-version'),
+    }
+  })()`)
+  if (result.before === null) throw new Error('the ' + action + ' control disappeared before the click')
+  try {
+    if (result.before.disabled || !(await clickElement(session, expression))) throw new Error('the ' + action + ' control was unavailable at click time')
+  } finally {
+    result.events = await session.evaluate(`(() => {
+      const state = window.__fusionRunControlClick
+      state.controller.abort()
+      delete window.__fusionRunControlClick
+      return state.events
+    })()`)
+  }
+  if (!result.events.some(event => event.type === 'click' && event.trusted && event.inControls && event.action === action)) {
+    throw new Error('Chromium did not deliver a trusted click to the ' + action + ' control')
+  }
+}
+
+/** Run the representative cases through the shipped composer and control strip. */
+async function exerciseTargeted(session, observations) {
+  const capturePath = process.env.FUSION_CAPTURE_PATH
+  if (capturePath === undefined) throw new Error('the scripted provider capture is required')
+  const enabled = action => `document.querySelector('[data-fusion-action="${action}"]:not([disabled])') !== null`
+  const approval = () => session.evaluate(`(() => {
+    const card = document.querySelector('[data-fusion-approval]')
+    if (!card) return null
+    return {
+      id: card.getAttribute('data-fusion-approval'),
+      token: card.getAttribute('data-fusion-approval-token'),
+      complete: card.getAttribute('data-fusion-approval-complete'),
+      incomplete: card.querySelector('[data-fusion-approval-incomplete]')?.innerText ?? null,
+      operation: card.querySelector('[data-fusion-approval-operation]')?.innerText ?? null,
+      allow: card.querySelector('[data-fusion-action="approve"]:not([disabled])') !== null,
+      deny: card.querySelector('[data-fusion-action="deny"]:not([disabled])') !== null,
+      stop: document.querySelector('[data-fusion-action="stop"]:not([disabled])') !== null,
+    }
+  })()`)
+  if (scenario.scenario === 'tc-pause') {
+    await waitFor(session, enabled('deny') + ' && ' + enabled('pause'), 'a held approval and the active Pause button', 120_000)
+    observations.panelPending = await readPanel(session)
+    observations.captureBeforePause = readLineCount(capturePath)
+    await session.screenshot(`${outDir}/04-before-pause.png`)
+    await clickRunControl(session, 'pause', observations)
+    await waitFor(session, "document.querySelector('[data-fusion-phase=paused]') !== null && " + enabled('resume'), 'durable Pause with legal Resume', 30_000)
+    observations.paused = await readPanel(session)
+    observations.captureBeforeResume = readLineCount(capturePath)
+    await session.screenshot(`${outDir}/05-paused.png`)
+    await clickRunControl(session, 'resume', observations)
+    const resumeOutcome = `document.querySelector('[data-fusion-control-error]') !== null || document.body.innerText.includes('collaboration resumed')`
+    await waitFor(session, resumeOutcome, 'the Resume command outcome', 30_000)
+    observations.resumeCommandError = await session.evaluate(`document.querySelector('[data-fusion-control-error]')?.innerText ?? null`)
+    if (observations.resumeCommandError !== null) throw new Error('Resume was refused: ' + observations.resumeCommandError)
+  } else if (scenario.scenario === 'tc-incomplete-approval') {
+    await waitFor(session, enabled('deny'), 'the long native bash approval', 120_000)
+    observations.nativeApproval = await approval()
+    if (!observations.nativeApproval?.token) throw new Error('the live approval lacked an observation token')
+    await session.screenshot(`${outDir}/04-incomplete-approval.png`)
+    observations.captureBeforeRefusedAllow = readLineCount(capturePath)
+    await clearComposer(session)
+    await session.typeText('/fusion approve ' + observations.nativeApproval.id + ' ' + observations.nativeApproval.token)
+    await sleep(700)
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+    await session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter })
+    await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
+    observations.refusal = await waitForBody(session, body => body.includes('the complete operation is not available; only denial or Stop is permitted'), 'the trusted completeness refusal', 30_000)
+    observations.captureAfterRefusedAllow = readLineCount(capturePath)
+    observations.afterRefusedAllow = await approval()
+    observations.markerAfterRefusedAllow = existsSync(scenario.markerPath)
+    if (!(await clickAction(session, 'deny'))) throw new Error('the Deny control disappeared before the click')
+  }
+  await waitForBody(session, body => body.includes(scenario.finalText), 'the scripted Lead final delivery', 120_000)
+  if (scenario.scenario === 'tc-mixed-plan') {
+    await waitFor(session, `document.querySelector('[data-fusion-plan-accepted="2"][data-fusion-plan-total="2"]') !== null`, 'the accepted mixed plan projection', 30_000)
+  }
+  observations.panelFinal = await readPanel(session)
+  observations.captureAfterAction = readLineCount(capturePath)
+  observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
+  await session.screenshot(`${outDir}/09-final.png`)
+}
+
 /** Click the allow-once button of the shipped native approval card. */
 async function clickNativeApprovalAllow(session) {
   return await clickElement(session, `(() => {
@@ -614,7 +721,9 @@ try {
     await session.screenshot(`${outDir}/03-task-sent.png`)
   }
 
-  if (scenario.scenario === 'nonfusion-approval') {
+  if (scenario.targeted) {
+    await exerciseTargeted(session, observations)
+  } else if (scenario.scenario === 'nonfusion-approval') {
     // An ordinary Session must keep the shipped native approval card and must
     // never create a Fusion panel, Sidekick pane or Fusion approval row.
     await waitFor(session, "document.querySelector('[data-approval-key]') !== null", 'the native non-Fusion approval card', 120_000)
@@ -959,7 +1068,7 @@ try {
   // connection while the Host stays alive, then reconnects to the same Session.
   const capturePath = process.env.FUSION_CAPTURE_PATH
   const captureBeforeReconnect = capturePath === undefined ? 0 : readLineCount(capturePath)
-  if (scenario.scenario !== 'simple' && scenario.scenario !== 'lead-approval' && scenario.scenario !== 'nonfusion-approval') {
+  if (!scenario.targeted && scenario.scenario !== 'simple' && scenario.scenario !== 'lead-approval' && scenario.scenario !== 'nonfusion-approval') {
     await session.send('Network.enable')
     await session.send('Network.emulateNetworkConditions', {
       offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
@@ -986,7 +1095,16 @@ try {
   const bodyBeforeRefresh = await session.evaluate('document.body.innerText')
   await session.send('Page.reload', { ignoreCache: false })
   await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
-  await sleep(3000)
+  if (scenario.targeted) {
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the same Lead transcript after refresh', 30_000)
+    const delivered = observations.handoffCards.find(card => card.kind === 'interrupt' && card.phase === 'delivered')
+    if (delivered !== undefined) {
+      const selector = '[data-fusion-handoff-id="' + delivered.id + '"][data-fusion-handoff-phase="delivered"]'
+      await waitFor(session, 'document.querySelector(' + JSON.stringify(selector) + ') !== null', 'the delivered Interrupt card after refresh', 30_000)
+    }
+  } else {
+    await sleep(3000)
+  }
   const captureAfterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
   observations.captureBeforeRefresh = captureBeforeRefresh
   observations.captureAfterRefresh = captureAfterRefresh
