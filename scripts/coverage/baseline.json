@@ -1,0 +1,2494 @@
+{
+  "baselineVersion": 1,
+  "note": "Machine-readable coverage baseline. Update only with fresh measurements of the same source identity.",
+  "measurementContext": {
+    "capturedAt": "2026-12-03",
+    "candidate": "main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0 working tree (M8-A)",
+    "environment": "macOS Darwin arm64, Node v24.18.0, vitest 4.1.12, @vitest/coverage-v8 4.1.12",
+    "testFiles": 79,
+    "passed": 637,
+    "environmentBlocked": 2,
+    "skipped": 1,
+    "environmentBlockedDetail": "tests/unit/e2e-process-ownership.spec.ts S32 and tests/unit/e2e-browser-lifecycle.spec.ts T14 fail because the outer sandbox denies process creation-time inspection (/bin/ps -> Operation not permitted). Not a product regression; the M7 accepted baseline is 78 files / 603 passed / 1 skipped on a non-nested host.",
+    "note": "This baseline is an initial measurement that already contains these two environment-blocked failures. It is not a clean-environment baseline."
+  },
+  "gateSeparation": {
+    "coverageGate": "pnpm coverage:check measures coverage completeness and anti-regression only",
+    "testGate": "test execution success is a separate gate (pnpm test / npx vitest run exit status)",
+    "warning": "A coverage PASS says nothing about whether the test suite passed. The two gates must be reported separately and never substituted for one another."
+  },
+  "tool": {
+    "vitest": "4.1.12",
+    "coverageProvider": "4.1.12",
+    "provider": "v8",
+    "node": "v24.18.0",
+    "platform": "darwin-arm64"
+  },
+  "sourceFingerprint": "5f012b84747a11efb296fa6e259e9c95885f029b7bce5f4758d061648b431f78",
+  "domains": {
+    "product": {
+      "fileCount": 92,
+      "excludedCount": 0,
+      "statements": {
+        "covered": 6993,
+        "total": 9170,
+        "uncovered": 2177
+      },
+      "branches": {
+        "covered": 5265,
+        "total": 7660,
+        "uncovered": 2395
+      },
+      "functions": {
+        "covered": 1308,
+        "total": 1702,
+        "uncovered": 394
+      },
+      "lines": {
+        "covered": 6264,
+        "total": 7643,
+        "uncovered": 1379
+      },
+      "files": {
+        "packages/bundle/src/client/index.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/bundle/src/collab-tools.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/bundle/src/compat.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/bundle/src/index.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/bundle/src/mode.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/bundle/src/role.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/bundle/src/service.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/client/src/address.ts": {
+          "statements": {
+            "covered": 16,
+            "total": 22
+          },
+          "branches": {
+            "covered": 10,
+            "total": 14
+          },
+          "functions": {
+            "covered": 2,
+            "total": 2
+          },
+          "lines": {
+            "covered": 16,
+            "total": 18
+          }
+        },
+        "packages/client/src/build-info.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 3
+          },
+          "branches": {
+            "covered": 0,
+            "total": 2
+          },
+          "functions": {
+            "covered": 0,
+            "total": 1
+          },
+          "lines": {
+            "covered": 0,
+            "total": 3
+          }
+        },
+        "packages/client/src/catalog.ts": {
+          "statements": {
+            "covered": 6,
+            "total": 16
+          },
+          "branches": {
+            "covered": 12,
+            "total": 18
+          },
+          "functions": {
+            "covered": 3,
+            "total": 10
+          },
+          "lines": {
+            "covered": 4,
+            "total": 8
+          }
+        },
+        "packages/client/src/components.tsx": {
+          "statements": {
+            "covered": 0,
+            "total": 105
+          },
+          "branches": {
+            "covered": 0,
+            "total": 74
+          },
+          "functions": {
+            "covered": 0,
+            "total": 31
+          },
+          "lines": {
+            "covered": 0,
+            "total": 82
+          }
+        },
+        "packages/client/src/connection.ts": {
+          "statements": {
+            "covered": 290,
+            "total": 338
+          },
+          "branches": {
+            "covered": 172,
+            "total": 207
+          },
+          "functions": {
+            "covered": 43,
+            "total": 54
+          },
+          "lines": {
+            "covered": 258,
+            "total": 277
+          }
+        },
+        "packages/client/src/control.tsx": {
+          "statements": {
+            "covered": 0,
+            "total": 131
+          },
+          "branches": {
+            "covered": 0,
+            "total": 202
+          },
+          "functions": {
+            "covered": 0,
+            "total": 39
+          },
+          "lines": {
+            "covered": 0,
+            "total": 107
+          }
+        },
+        "packages/client/src/controller.ts": {
+          "statements": {
+            "covered": 258,
+            "total": 368
+          },
+          "branches": {
+            "covered": 138,
+            "total": 194
+          },
+          "functions": {
+            "covered": 34,
+            "total": 46
+          },
+          "lines": {
+            "covered": 229,
+            "total": 313
+          }
+        },
+        "packages/client/src/controls.tsx": {
+          "statements": {
+            "covered": 24,
+            "total": 26
+          },
+          "branches": {
+            "covered": 24,
+            "total": 33
+          },
+          "functions": {
+            "covered": 7,
+            "total": 8
+          },
+          "lines": {
+            "covered": 21,
+            "total": 22
+          }
+        },
+        "packages/client/src/guards.ts": {
+          "statements": {
+            "covered": 1,
+            "total": 1
+          },
+          "branches": {
+            "covered": 3,
+            "total": 3
+          },
+          "functions": {
+            "covered": 1,
+            "total": 1
+          },
+          "lines": {
+            "covered": 1,
+            "total": 1
+          }
+        },
+        "packages/client/src/handoffs.tsx": {
+          "statements": {
+            "covered": 0,
+            "total": 74
+          },
+          "branches": {
+            "covered": 0,
+            "total": 80
+          },
+          "functions": {
+            "covered": 0,
+            "total": 12
+          },
+          "lines": {
+            "covered": 0,
+            "total": 57
+          }
+        },
+        "packages/client/src/index.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 85
+          },
+          "branches": {
+            "covered": 0,
+            "total": 22
+          },
+          "functions": {
+            "covered": 0,
+            "total": 35
+          },
+          "lines": {
+            "covered": 0,
+            "total": 63
+          }
+        },
+        "packages/client/src/locales.ts": {
+          "statements": {
+            "covered": 3,
+            "total": 3
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 3,
+            "total": 3
+          }
+        },
+        "packages/client/src/menu.ts": {
+          "statements": {
+            "covered": 18,
+            "total": 18
+          },
+          "branches": {
+            "covered": 21,
+            "total": 22
+          },
+          "functions": {
+            "covered": 3,
+            "total": 3
+          },
+          "lines": {
+            "covered": 14,
+            "total": 14
+          }
+        },
+        "packages/client/src/projection.ts": {
+          "statements": {
+            "covered": 58,
+            "total": 83
+          },
+          "branches": {
+            "covered": 20,
+            "total": 34
+          },
+          "functions": {
+            "covered": 10,
+            "total": 20
+          },
+          "lines": {
+            "covered": 53,
+            "total": 65
+          }
+        },
+        "packages/client/src/recovery.ts": {
+          "statements": {
+            "covered": 9,
+            "total": 9
+          },
+          "branches": {
+            "covered": 14,
+            "total": 14
+          },
+          "functions": {
+            "covered": 2,
+            "total": 2
+          },
+          "lines": {
+            "covered": 6,
+            "total": 6
+          }
+        },
+        "packages/client/src/resource.ts": {
+          "statements": {
+            "covered": 12,
+            "total": 12
+          },
+          "branches": {
+            "covered": 18,
+            "total": 19
+          },
+          "functions": {
+            "covered": 2,
+            "total": 2
+          },
+          "lines": {
+            "covered": 11,
+            "total": 11
+          }
+        },
+        "packages/client/src/settings.tsx": {
+          "statements": {
+            "covered": 0,
+            "total": 114
+          },
+          "branches": {
+            "covered": 0,
+            "total": 79
+          },
+          "functions": {
+            "covered": 0,
+            "total": 48
+          },
+          "lines": {
+            "covered": 0,
+            "total": 84
+          }
+        },
+        "packages/client/src/stats.ts": {
+          "statements": {
+            "covered": 249,
+            "total": 264
+          },
+          "branches": {
+            "covered": 239,
+            "total": 253
+          },
+          "functions": {
+            "covered": 49,
+            "total": 55
+          },
+          "lines": {
+            "covered": 197,
+            "total": 203
+          }
+        },
+        "packages/client/src/view.ts": {
+          "statements": {
+            "covered": 17,
+            "total": 39
+          },
+          "branches": {
+            "covered": 23,
+            "total": 53
+          },
+          "functions": {
+            "covered": 1,
+            "total": 3
+          },
+          "lines": {
+            "covered": 12,
+            "total": 21
+          }
+        },
+        "packages/client/src/workbench.tsx": {
+          "statements": {
+            "covered": 0,
+            "total": 32
+          },
+          "branches": {
+            "covered": 0,
+            "total": 36
+          },
+          "functions": {
+            "covered": 0,
+            "total": 11
+          },
+          "lines": {
+            "covered": 0,
+            "total": 24
+          }
+        },
+        "packages/contracts/src/acceptance.ts": {
+          "statements": {
+            "covered": 1,
+            "total": 1
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 1,
+            "total": 1
+          }
+        },
+        "packages/contracts/src/budget.ts": {
+          "statements": {
+            "covered": 21,
+            "total": 25
+          },
+          "branches": {
+            "covered": 15,
+            "total": 19
+          },
+          "functions": {
+            "covered": 2,
+            "total": 2
+          },
+          "lines": {
+            "covered": 18,
+            "total": 19
+          }
+        },
+        "packages/contracts/src/communication.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/contracts/src/context.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/contracts/src/continuation.ts": {
+          "statements": {
+            "covered": 2,
+            "total": 2
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 2,
+            "total": 2
+          }
+        },
+        "packages/contracts/src/control.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/contracts/src/criteria.ts": {
+          "statements": {
+            "covered": 5,
+            "total": 5
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 5,
+            "total": 5
+          }
+        },
+        "packages/contracts/src/domain.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/contracts/src/errors.ts": {
+          "statements": {
+            "covered": 1,
+            "total": 1
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 1,
+            "total": 1
+          }
+        },
+        "packages/contracts/src/evidence.ts": {
+          "statements": {
+            "covered": 3,
+            "total": 3
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 3,
+            "total": 3
+          }
+        },
+        "packages/contracts/src/handoff.ts": {
+          "statements": {
+            "covered": 16,
+            "total": 27
+          },
+          "branches": {
+            "covered": 21,
+            "total": 37
+          },
+          "functions": {
+            "covered": 2,
+            "total": 4
+          },
+          "lines": {
+            "covered": 15,
+            "total": 22
+          }
+        },
+        "packages/contracts/src/ids.ts": {
+          "statements": {
+            "covered": 3,
+            "total": 5
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 1,
+            "total": 3
+          },
+          "lines": {
+            "covered": 3,
+            "total": 3
+          }
+        },
+        "packages/contracts/src/index.ts": {
+          "statements": {
+            "covered": 32,
+            "total": 32
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 32,
+            "total": 32
+          }
+        },
+        "packages/contracts/src/lifecycle.ts": {
+          "statements": {
+            "covered": 20,
+            "total": 23
+          },
+          "branches": {
+            "covered": 6,
+            "total": 12
+          },
+          "functions": {
+            "covered": 6,
+            "total": 9
+          },
+          "lines": {
+            "covered": 20,
+            "total": 23
+          }
+        },
+        "packages/contracts/src/plan.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/contracts/src/projection.ts": {
+          "statements": {
+            "covered": 116,
+            "total": 179
+          },
+          "branches": {
+            "covered": 180,
+            "total": 247
+          },
+          "functions": {
+            "covered": 19,
+            "total": 19
+          },
+          "lines": {
+            "covered": 98,
+            "total": 103
+          }
+        },
+        "packages/contracts/src/references.ts": {
+          "statements": {
+            "covered": 31,
+            "total": 33
+          },
+          "branches": {
+            "covered": 15,
+            "total": 16
+          },
+          "functions": {
+            "covered": 4,
+            "total": 5
+          },
+          "lines": {
+            "covered": 26,
+            "total": 27
+          }
+        },
+        "packages/contracts/src/routing.ts": {
+          "statements": {
+            "covered": 10,
+            "total": 13
+          },
+          "branches": {
+            "covered": 18,
+            "total": 36
+          },
+          "functions": {
+            "covered": 3,
+            "total": 5
+          },
+          "lines": {
+            "covered": 9,
+            "total": 12
+          }
+        },
+        "packages/contracts/src/stats.ts": {
+          "statements": {
+            "covered": 16,
+            "total": 17
+          },
+          "branches": {
+            "covered": 19,
+            "total": 22
+          },
+          "functions": {
+            "covered": 4,
+            "total": 4
+          },
+          "lines": {
+            "covered": 13,
+            "total": 13
+          }
+        },
+        "packages/contracts/src/task-progress.ts": {
+          "statements": {
+            "covered": 1,
+            "total": 1
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 1,
+            "total": 1
+          }
+        },
+        "packages/host/src/application/command-queue.ts": {
+          "statements": {
+            "covered": 7,
+            "total": 9
+          },
+          "branches": {
+            "covered": 2,
+            "total": 2
+          },
+          "functions": {
+            "covered": 3,
+            "total": 5
+          },
+          "lines": {
+            "covered": 5,
+            "total": 7
+          }
+        },
+        "packages/host/src/application/context-assembly.ts": {
+          "statements": {
+            "covered": 33,
+            "total": 33
+          },
+          "branches": {
+            "covered": 16,
+            "total": 16
+          },
+          "functions": {
+            "covered": 8,
+            "total": 8
+          },
+          "lines": {
+            "covered": 29,
+            "total": 29
+          }
+        },
+        "packages/host/src/application/effect-executor.ts": {
+          "statements": {
+            "covered": 41,
+            "total": 45
+          },
+          "branches": {
+            "covered": 16,
+            "total": 18
+          },
+          "functions": {
+            "covered": 5,
+            "total": 5
+          },
+          "lines": {
+            "covered": 38,
+            "total": 42
+          }
+        },
+        "packages/host/src/archive-admission.ts": {
+          "statements": {
+            "covered": 3,
+            "total": 5
+          },
+          "branches": {
+            "covered": 3,
+            "total": 6
+          },
+          "functions": {
+            "covered": 1,
+            "total": 2
+          },
+          "lines": {
+            "covered": 2,
+            "total": 4
+          }
+        },
+        "packages/host/src/collab-tools-row.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 10
+          },
+          "branches": {
+            "covered": 0,
+            "total": 4
+          },
+          "functions": {
+            "covered": 0,
+            "total": 4
+          },
+          "lines": {
+            "covered": 0,
+            "total": 8
+          }
+        },
+        "packages/host/src/compat.ts": {
+          "statements": {
+            "covered": 15,
+            "total": 18
+          },
+          "branches": {
+            "covered": 7,
+            "total": 8
+          },
+          "functions": {
+            "covered": 4,
+            "total": 6
+          },
+          "lines": {
+            "covered": 13,
+            "total": 15
+          }
+        },
+        "packages/host/src/compat/dsh-version.ts": {
+          "statements": {
+            "covered": 59,
+            "total": 78
+          },
+          "branches": {
+            "covered": 38,
+            "total": 55
+          },
+          "functions": {
+            "covered": 14,
+            "total": 14
+          },
+          "lines": {
+            "covered": 55,
+            "total": 70
+          }
+        },
+        "packages/host/src/control-commands.ts": {
+          "statements": {
+            "covered": 2,
+            "total": 17
+          },
+          "branches": {
+            "covered": 0,
+            "total": 12
+          },
+          "functions": {
+            "covered": 0,
+            "total": 3
+          },
+          "lines": {
+            "covered": 2,
+            "total": 14
+          }
+        },
+        "packages/host/src/coordinator-types.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/host/src/coordinator.ts": {
+          "statements": {
+            "covered": 2183,
+            "total": 2743
+          },
+          "branches": {
+            "covered": 1822,
+            "total": 2546
+          },
+          "functions": {
+            "covered": 338,
+            "total": 381
+          },
+          "lines": {
+            "covered": 1987,
+            "total": 2299
+          }
+        },
+        "packages/host/src/domain/acceptance.ts": {
+          "statements": {
+            "covered": 44,
+            "total": 52
+          },
+          "branches": {
+            "covered": 43,
+            "total": 49
+          },
+          "functions": {
+            "covered": 6,
+            "total": 8
+          },
+          "lines": {
+            "covered": 34,
+            "total": 38
+          }
+        },
+        "packages/host/src/domain/admission.ts": {
+          "statements": {
+            "covered": 14,
+            "total": 19
+          },
+          "branches": {
+            "covered": 18,
+            "total": 24
+          },
+          "functions": {
+            "covered": 2,
+            "total": 2
+          },
+          "lines": {
+            "covered": 14,
+            "total": 18
+          }
+        },
+        "packages/host/src/domain/continuation.ts": {
+          "statements": {
+            "covered": 28,
+            "total": 33
+          },
+          "branches": {
+            "covered": 27,
+            "total": 32
+          },
+          "functions": {
+            "covered": 3,
+            "total": 4
+          },
+          "lines": {
+            "covered": 23,
+            "total": 27
+          }
+        },
+        "packages/host/src/domain/cursor.ts": {
+          "statements": {
+            "covered": 24,
+            "total": 32
+          },
+          "branches": {
+            "covered": 21,
+            "total": 27
+          },
+          "functions": {
+            "covered": 4,
+            "total": 4
+          },
+          "lines": {
+            "covered": 22,
+            "total": 24
+          }
+        },
+        "packages/host/src/domain/execution.ts": {
+          "statements": {
+            "covered": 17,
+            "total": 30
+          },
+          "branches": {
+            "covered": 17,
+            "total": 32
+          },
+          "functions": {
+            "covered": 5,
+            "total": 7
+          },
+          "lines": {
+            "covered": 16,
+            "total": 25
+          }
+        },
+        "packages/host/src/domain/handoff.ts": {
+          "statements": {
+            "covered": 7,
+            "total": 15
+          },
+          "branches": {
+            "covered": 6,
+            "total": 14
+          },
+          "functions": {
+            "covered": 4,
+            "total": 6
+          },
+          "lines": {
+            "covered": 7,
+            "total": 15
+          }
+        },
+        "packages/host/src/domain/identity.ts": {
+          "statements": {
+            "covered": 4,
+            "total": 4
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 3,
+            "total": 3
+          },
+          "lines": {
+            "covered": 4,
+            "total": 4
+          }
+        },
+        "packages/host/src/domain/plan.ts": {
+          "statements": {
+            "covered": 73,
+            "total": 84
+          },
+          "branches": {
+            "covered": 48,
+            "total": 68
+          },
+          "functions": {
+            "covered": 13,
+            "total": 15
+          },
+          "lines": {
+            "covered": 63,
+            "total": 67
+          }
+        },
+        "packages/host/src/domain/recovery-facts.ts": {
+          "statements": {
+            "covered": 15,
+            "total": 16
+          },
+          "branches": {
+            "covered": 13,
+            "total": 14
+          },
+          "functions": {
+            "covered": 9,
+            "total": 9
+          },
+          "lines": {
+            "covered": 10,
+            "total": 11
+          }
+        },
+        "packages/host/src/domain/references.ts": {
+          "statements": {
+            "covered": 14,
+            "total": 16
+          },
+          "branches": {
+            "covered": 10,
+            "total": 12
+          },
+          "functions": {
+            "covered": 7,
+            "total": 7
+          },
+          "lines": {
+            "covered": 12,
+            "total": 13
+          }
+        },
+        "packages/host/src/domain/reverification.ts": {
+          "statements": {
+            "covered": 33,
+            "total": 37
+          },
+          "branches": {
+            "covered": 33,
+            "total": 38
+          },
+          "functions": {
+            "covered": 5,
+            "total": 5
+          },
+          "lines": {
+            "covered": 25,
+            "total": 25
+          }
+        },
+        "packages/host/src/errors.ts": {
+          "statements": {
+            "covered": 3,
+            "total": 3
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 1,
+            "total": 1
+          },
+          "lines": {
+            "covered": 3,
+            "total": 3
+          }
+        },
+        "packages/host/src/evidence.ts": {
+          "statements": {
+            "covered": 18,
+            "total": 18
+          },
+          "branches": {
+            "covered": 14,
+            "total": 19
+          },
+          "functions": {
+            "covered": 5,
+            "total": 5
+          },
+          "lines": {
+            "covered": 17,
+            "total": 17
+          }
+        },
+        "packages/host/src/evidence/index.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/host/src/evidence/occurrence.ts": {
+          "statements": {
+            "covered": 219,
+            "total": 229
+          },
+          "branches": {
+            "covered": 188,
+            "total": 198
+          },
+          "functions": {
+            "covered": 33,
+            "total": 33
+          },
+          "lines": {
+            "covered": 178,
+            "total": 180
+          }
+        },
+        "packages/host/src/fallback/index.ts": {
+          "statements": {
+            "covered": 110,
+            "total": 129
+          },
+          "branches": {
+            "covered": 81,
+            "total": 89
+          },
+          "functions": {
+            "covered": 15,
+            "total": 16
+          },
+          "lines": {
+            "covered": 89,
+            "total": 103
+          }
+        },
+        "packages/host/src/index.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 1
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 1
+          },
+          "lines": {
+            "covered": 0,
+            "total": 1
+          }
+        },
+        "packages/host/src/infrastructure/artifacts/artifact-store.ts": {
+          "statements": {
+            "covered": 102,
+            "total": 118
+          },
+          "branches": {
+            "covered": 41,
+            "total": 54
+          },
+          "functions": {
+            "covered": 14,
+            "total": 15
+          },
+          "lines": {
+            "covered": 91,
+            "total": 102
+          }
+        },
+        "packages/host/src/infrastructure/artifacts/index.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 0
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 0
+          }
+        },
+        "packages/host/src/infrastructure/dsh/activation/handle-registry.ts": {
+          "statements": {
+            "covered": 58,
+            "total": 60
+          },
+          "branches": {
+            "covered": 22,
+            "total": 26
+          },
+          "functions": {
+            "covered": 17,
+            "total": 17
+          },
+          "lines": {
+            "covered": 48,
+            "total": 49
+          }
+        },
+        "packages/host/src/infrastructure/persistence/sqlite/database.ts": {
+          "statements": {
+            "covered": 194,
+            "total": 234
+          },
+          "branches": {
+            "covered": 84,
+            "total": 117
+          },
+          "functions": {
+            "covered": 29,
+            "total": 31
+          },
+          "lines": {
+            "covered": 179,
+            "total": 209
+          }
+        },
+        "packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts": {
+          "statements": {
+            "covered": 344,
+            "total": 399
+          },
+          "branches": {
+            "covered": 199,
+            "total": 266
+          },
+          "functions": {
+            "covered": 195,
+            "total": 220
+          },
+          "lines": {
+            "covered": 324,
+            "total": 367
+          }
+        },
+        "packages/host/src/infrastructure/persistence/sqlite/migrations.ts": {
+          "statements": {
+            "covered": 37,
+            "total": 38
+          },
+          "branches": {
+            "covered": 6,
+            "total": 7
+          },
+          "functions": {
+            "covered": 15,
+            "total": 16
+          },
+          "lines": {
+            "covered": 34,
+            "total": 35
+          }
+        },
+        "packages/host/src/infrastructure/persistence/sqlite/recovery.ts": {
+          "statements": {
+            "covered": 108,
+            "total": 126
+          },
+          "branches": {
+            "covered": 81,
+            "total": 106
+          },
+          "functions": {
+            "covered": 3,
+            "total": 3
+          },
+          "lines": {
+            "covered": 103,
+            "total": 120
+          }
+        },
+        "packages/host/src/mode.ts": {
+          "statements": {
+            "covered": 17,
+            "total": 18
+          },
+          "branches": {
+            "covered": 10,
+            "total": 13
+          },
+          "functions": {
+            "covered": 4,
+            "total": 4
+          },
+          "lines": {
+            "covered": 14,
+            "total": 15
+          }
+        },
+        "packages/host/src/presets.ts": {
+          "statements": {
+            "covered": 5,
+            "total": 5
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 2,
+            "total": 2
+          },
+          "lines": {
+            "covered": 5,
+            "total": 5
+          }
+        },
+        "packages/host/src/projection.ts": {
+          "statements": {
+            "covered": 23,
+            "total": 25
+          },
+          "branches": {
+            "covered": 12,
+            "total": 12
+          },
+          "functions": {
+            "covered": 7,
+            "total": 9
+          },
+          "lines": {
+            "covered": 18,
+            "total": 19
+          }
+        },
+        "packages/host/src/role-row.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 8
+          },
+          "branches": {
+            "covered": 0,
+            "total": 4
+          },
+          "functions": {
+            "covered": 0,
+            "total": 3
+          },
+          "lines": {
+            "covered": 0,
+            "total": 7
+          }
+        },
+        "packages/host/src/roles.ts": {
+          "statements": {
+            "covered": 11,
+            "total": 11
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 4,
+            "total": 4
+          },
+          "lines": {
+            "covered": 10,
+            "total": 10
+          }
+        },
+        "packages/host/src/route-config.ts": {
+          "statements": {
+            "covered": 23,
+            "total": 23
+          },
+          "branches": {
+            "covered": 27,
+            "total": 27
+          },
+          "functions": {
+            "covered": 6,
+            "total": 6
+          },
+          "lines": {
+            "covered": 20,
+            "total": 20
+          }
+        },
+        "packages/host/src/service.ts": {
+          "statements": {
+            "covered": 1675,
+            "total": 2078
+          },
+          "branches": {
+            "covered": 1237,
+            "total": 1753
+          },
+          "functions": {
+            "covered": 261,
+            "total": 309
+          },
+          "lines": {
+            "covered": 1514,
+            "total": 1749
+          }
+        },
+        "packages/host/src/storage-path.ts": {
+          "statements": {
+            "covered": 5,
+            "total": 22
+          },
+          "branches": {
+            "covered": 4,
+            "total": 24
+          },
+          "functions": {
+            "covered": 1,
+            "total": 4
+          },
+          "lines": {
+            "covered": 5,
+            "total": 18
+          }
+        },
+        "packages/host/src/tool-args.ts": {
+          "statements": {
+            "covered": 27,
+            "total": 35
+          },
+          "branches": {
+            "covered": 30,
+            "total": 40
+          },
+          "functions": {
+            "covered": 11,
+            "total": 11
+          },
+          "lines": {
+            "covered": 22,
+            "total": 29
+          }
+        },
+        "packages/host/src/tools-plan.ts": {
+          "statements": {
+            "covered": 58,
+            "total": 59
+          },
+          "branches": {
+            "covered": 25,
+            "total": 46
+          },
+          "functions": {
+            "covered": 26,
+            "total": 27
+          },
+          "lines": {
+            "covered": 58,
+            "total": 59
+          }
+        },
+        "packages/host/src/tools.ts": {
+          "statements": {
+            "covered": 101,
+            "total": 125
+          },
+          "branches": {
+            "covered": 96,
+            "total": 134
+          },
+          "functions": {
+            "covered": 27,
+            "total": 33
+          },
+          "lines": {
+            "covered": 99,
+            "total": 122
+          }
+        }
+      }
+    },
+    "engineering": {
+      "fileCount": 42,
+      "excludedCount": 28,
+      "statements": {
+        "covered": 1656,
+        "total": 5220,
+        "uncovered": 3564
+      },
+      "branches": {
+        "covered": 1282,
+        "total": 3672,
+        "uncovered": 2390
+      },
+      "functions": {
+        "covered": 246,
+        "total": 767,
+        "uncovered": 521
+      },
+      "lines": {
+        "covered": 1470,
+        "total": 4494,
+        "uncovered": 3024
+      },
+      "files": {
+        "scripts/assemble-declarations.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 115
+          },
+          "branches": {
+            "covered": 0,
+            "total": 74
+          },
+          "functions": {
+            "covered": 0,
+            "total": 11
+          },
+          "lines": {
+            "covered": 0,
+            "total": 100
+          }
+        },
+        "scripts/build-bundle.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 17
+          },
+          "branches": {
+            "covered": 0,
+            "total": 9
+          },
+          "functions": {
+            "covered": 0,
+            "total": 1
+          },
+          "lines": {
+            "covered": 0,
+            "total": 17
+          }
+        },
+        "scripts/bump-version.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 100
+          },
+          "branches": {
+            "covered": 0,
+            "total": 71
+          },
+          "functions": {
+            "covered": 0,
+            "total": 9
+          },
+          "lines": {
+            "covered": 0,
+            "total": 82
+          }
+        },
+        "scripts/check-docs.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 234
+          },
+          "branches": {
+            "covered": 0,
+            "total": 110
+          },
+          "functions": {
+            "covered": 0,
+            "total": 30
+          },
+          "lines": {
+            "covered": 0,
+            "total": 218
+          }
+        },
+        "scripts/check-dsh-compat.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 96
+          },
+          "branches": {
+            "covered": 0,
+            "total": 52
+          },
+          "functions": {
+            "covered": 0,
+            "total": 5
+          },
+          "lines": {
+            "covered": 0,
+            "total": 76
+          }
+        },
+        "scripts/check-pack.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 199
+          },
+          "branches": {
+            "covered": 0,
+            "total": 156
+          },
+          "functions": {
+            "covered": 0,
+            "total": 18
+          },
+          "lines": {
+            "covered": 0,
+            "total": 158
+          }
+        },
+        "scripts/check-packed-types.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 113
+          },
+          "branches": {
+            "covered": 0,
+            "total": 87
+          },
+          "functions": {
+            "covered": 0,
+            "total": 7
+          },
+          "lines": {
+            "covered": 0,
+            "total": 103
+          }
+        },
+        "scripts/clean-artifacts.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 5
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 5
+          }
+        },
+        "scripts/clean-bundle-lib.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 3
+          },
+          "branches": {
+            "covered": 0,
+            "total": 0
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 3
+          }
+        },
+        "scripts/clean-lib.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 10
+          },
+          "branches": {
+            "covered": 0,
+            "total": 6
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 9
+          }
+        },
+        "scripts/coverage/check.mjs": {
+          "statements": {
+            "covered": 68,
+            "total": 95
+          },
+          "branches": {
+            "covered": 44,
+            "total": 66
+          },
+          "functions": {
+            "covered": 8,
+            "total": 11
+          },
+          "lines": {
+            "covered": 57,
+            "total": 80
+          }
+        },
+        "scripts/coverage/collect.mjs": {
+          "statements": {
+            "covered": 80,
+            "total": 130
+          },
+          "branches": {
+            "covered": 25,
+            "total": 46
+          },
+          "functions": {
+            "covered": 15,
+            "total": 21
+          },
+          "lines": {
+            "covered": 73,
+            "total": 118
+          }
+        },
+        "scripts/coverage/merge.mjs": {
+          "statements": {
+            "covered": 84,
+            "total": 116
+          },
+          "branches": {
+            "covered": 53,
+            "total": 75
+          },
+          "functions": {
+            "covered": 11,
+            "total": 15
+          },
+          "lines": {
+            "covered": 79,
+            "total": 101
+          }
+        },
+        "scripts/coverage/scope.mjs": {
+          "statements": {
+            "covered": 117,
+            "total": 130
+          },
+          "branches": {
+            "covered": 50,
+            "total": 64
+          },
+          "functions": {
+            "covered": 29,
+            "total": 30
+          },
+          "lines": {
+            "covered": 97,
+            "total": 104
+          }
+        },
+        "scripts/coverage/vitest-coverage-options.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 7
+          },
+          "branches": {
+            "covered": 0,
+            "total": 2
+          },
+          "functions": {
+            "covered": 0,
+            "total": 4
+          },
+          "lines": {
+            "covered": 0,
+            "total": 4
+          }
+        },
+        "scripts/e2e/a03-visual-baseline.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 84
+          },
+          "branches": {
+            "covered": 0,
+            "total": 42
+          },
+          "functions": {
+            "covered": 0,
+            "total": 7
+          },
+          "lines": {
+            "covered": 0,
+            "total": 77
+          }
+        },
+        "scripts/e2e/browser.mjs": {
+          "statements": {
+            "covered": 1207,
+            "total": 1617
+          },
+          "branches": {
+            "covered": 1078,
+            "total": 1612
+          },
+          "functions": {
+            "covered": 165,
+            "total": 223
+          },
+          "lines": {
+            "covered": 1080,
+            "total": 1374
+          }
+        },
+        "scripts/e2e/cdp.mjs": {
+          "statements": {
+            "covered": 100,
+            "total": 179
+          },
+          "branches": {
+            "covered": 32,
+            "total": 87
+          },
+          "functions": {
+            "covered": 18,
+            "total": 33
+          },
+          "lines": {
+            "covered": 84,
+            "total": 140
+          }
+        },
+        "scripts/e2e/drive-a03.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 104
+          },
+          "branches": {
+            "covered": 0,
+            "total": 95
+          },
+          "functions": {
+            "covered": 0,
+            "total": 7
+          },
+          "lines": {
+            "covered": 0,
+            "total": 98
+          }
+        },
+        "scripts/e2e/m4-host-driver.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 122
+          },
+          "branches": {
+            "covered": 0,
+            "total": 58
+          },
+          "functions": {
+            "covered": 0,
+            "total": 33
+          },
+          "lines": {
+            "covered": 0,
+            "total": 102
+          }
+        },
+        "scripts/e2e/m5-host-driver.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 90
+          },
+          "branches": {
+            "covered": 0,
+            "total": 49
+          },
+          "functions": {
+            "covered": 0,
+            "total": 42
+          },
+          "lines": {
+            "covered": 0,
+            "total": 70
+          }
+        },
+        "scripts/e2e/m6-crash-child.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 34
+          },
+          "branches": {
+            "covered": 0,
+            "total": 19
+          },
+          "functions": {
+            "covered": 0,
+            "total": 2
+          },
+          "lines": {
+            "covered": 0,
+            "total": 30
+          }
+        },
+        "scripts/e2e/m7-recovery-child.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 65
+          },
+          "branches": {
+            "covered": 0,
+            "total": 56
+          },
+          "functions": {
+            "covered": 0,
+            "total": 8
+          },
+          "lines": {
+            "covered": 0,
+            "total": 57
+          }
+        },
+        "scripts/e2e/packed.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 24
+          },
+          "branches": {
+            "covered": 0,
+            "total": 10
+          },
+          "functions": {
+            "covered": 0,
+            "total": 5
+          },
+          "lines": {
+            "covered": 0,
+            "total": 20
+          }
+        },
+        "scripts/e2e/reap-browsers.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 23
+          },
+          "branches": {
+            "covered": 0,
+            "total": 12
+          },
+          "functions": {
+            "covered": 0,
+            "total": 0
+          },
+          "lines": {
+            "covered": 0,
+            "total": 21
+          }
+        },
+        "scripts/e2e/session-log.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 79
+          },
+          "branches": {
+            "covered": 0,
+            "total": 67
+          },
+          "functions": {
+            "covered": 0,
+            "total": 23
+          },
+          "lines": {
+            "covered": 0,
+            "total": 65
+          }
+        },
+        "scripts/install-lefthook.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 402
+          },
+          "branches": {
+            "covered": 0,
+            "total": 311
+          },
+          "functions": {
+            "covered": 0,
+            "total": 62
+          },
+          "lines": {
+            "covered": 0,
+            "total": 351
+          }
+        },
+        "scripts/lib/check.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 28
+          },
+          "branches": {
+            "covered": 0,
+            "total": 16
+          },
+          "functions": {
+            "covered": 0,
+            "total": 7
+          },
+          "lines": {
+            "covered": 0,
+            "total": 26
+          }
+        },
+        "scripts/lib/cordis-pin.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 4
+          },
+          "branches": {
+            "covered": 0,
+            "total": 4
+          },
+          "functions": {
+            "covered": 0,
+            "total": 1
+          },
+          "lines": {
+            "covered": 0,
+            "total": 3
+          }
+        },
+        "scripts/lib/dsh-runtime.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 150
+          },
+          "branches": {
+            "covered": 0,
+            "total": 91
+          },
+          "functions": {
+            "covered": 0,
+            "total": 25
+          },
+          "lines": {
+            "covered": 0,
+            "total": 133
+          }
+        },
+        "scripts/lib/npm-cli.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 6
+          },
+          "branches": {
+            "covered": 0,
+            "total": 4
+          },
+          "functions": {
+            "covered": 0,
+            "total": 2
+          },
+          "lines": {
+            "covered": 0,
+            "total": 5
+          }
+        },
+        "scripts/lib/smoke-cleanup.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 12
+          },
+          "branches": {
+            "covered": 0,
+            "total": 7
+          },
+          "functions": {
+            "covered": 0,
+            "total": 2
+          },
+          "lines": {
+            "covered": 0,
+            "total": 11
+          }
+        },
+        "scripts/list-dsh-releases.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 10
+          },
+          "branches": {
+            "covered": 0,
+            "total": 7
+          },
+          "functions": {
+            "covered": 0,
+            "total": 2
+          },
+          "lines": {
+            "covered": 0,
+            "total": 8
+          }
+        },
+        "scripts/m2/cross-process.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 108
+          },
+          "branches": {
+            "covered": 0,
+            "total": 28
+          },
+          "functions": {
+            "covered": 0,
+            "total": 17
+          },
+          "lines": {
+            "covered": 0,
+            "total": 99
+          }
+        },
+        "scripts/m2/phase.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 197
+          },
+          "branches": {
+            "covered": 0,
+            "total": 82
+          },
+          "functions": {
+            "covered": 0,
+            "total": 27
+          },
+          "lines": {
+            "covered": 0,
+            "total": 165
+          }
+        },
+        "scripts/m3/lock-phase.ts": {
+          "statements": {
+            "covered": 0,
+            "total": 52
+          },
+          "branches": {
+            "covered": 0,
+            "total": 23
+          },
+          "functions": {
+            "covered": 0,
+            "total": 7
+          },
+          "lines": {
+            "covered": 0,
+            "total": 49
+          }
+        },
+        "scripts/m3/lock-process.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 185
+          },
+          "branches": {
+            "covered": 0,
+            "total": 73
+          },
+          "functions": {
+            "covered": 0,
+            "total": 30
+          },
+          "lines": {
+            "covered": 0,
+            "total": 166
+          }
+        },
+        "scripts/release-notes.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 63
+          },
+          "branches": {
+            "covered": 0,
+            "total": 40
+          },
+          "functions": {
+            "covered": 0,
+            "total": 12
+          },
+          "lines": {
+            "covered": 0,
+            "total": 52
+          }
+        },
+        "scripts/smoke-compose.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 86
+          },
+          "branches": {
+            "covered": 0,
+            "total": 23
+          },
+          "functions": {
+            "covered": 0,
+            "total": 15
+          },
+          "lines": {
+            "covered": 0,
+            "total": 75
+          }
+        },
+        "scripts/smoke-packed.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 25
+          },
+          "branches": {
+            "covered": 0,
+            "total": 8
+          },
+          "functions": {
+            "covered": 0,
+            "total": 2
+          },
+          "lines": {
+            "covered": 0,
+            "total": 24
+          }
+        },
+        "scripts/sync-bundle-metadata.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 14
+          },
+          "branches": {
+            "covered": 0,
+            "total": 4
+          },
+          "functions": {
+            "covered": 0,
+            "total": 1
+          },
+          "lines": {
+            "covered": 0,
+            "total": 13
+          }
+        },
+        "scripts/upgrade-dsh.mjs": {
+          "statements": {
+            "covered": 0,
+            "total": 87
+          },
+          "branches": {
+            "covered": 0,
+            "total": 26
+          },
+          "functions": {
+            "covered": 0,
+            "total": 10
+          },
+          "lines": {
+            "covered": 0,
+            "total": 82
+          }
+        }
+      }
+    }
+  }
+}

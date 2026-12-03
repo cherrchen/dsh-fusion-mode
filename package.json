@@ -54,7 +54,13 @@
     "e2e:m7:nonfusion-approval": "M7_SCENARIO=nonfusion-approval node scripts/e2e/m7-web.mjs",
     "e2e:m6:restart": "M6_SCENARIO=restart node scripts/e2e/m6-web.mjs",
     "e2e:m6:abandon": "M6_SCENARIO=abandon node scripts/e2e/m6-web.mjs",
-    "e2e:m6:sandbox": "M6_SCENARIO=sandbox node scripts/e2e/m6-web.mjs"
+    "e2e:m6:sandbox": "M6_SCENARIO=sandbox node scripts/e2e/m6-web.mjs",
+    "test:coverage": "vitest run --coverage",
+    "coverage:collect": "node scripts/coverage/collect.mjs",
+    "coverage:scope": "node scripts/coverage/collect.mjs --scope-only",
+    "coverage:baseline": "node scripts/coverage/collect.mjs --write-baseline",
+    "coverage:check": "node scripts/coverage/check.mjs",
+    "bench:m8": "vitest run --config vitest.bench.config.ts"
   },
   "license": "MIT",
   "devDependencies": {
@@ -131,6 +137,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "~18.3.31",
     "@types/react-dom": "~18.3.7",
+    "@vitest/coverage-v8": "4.1.12",
     "jsdom": "^29.1.1",
     "lefthook": "^2.1.12",
     "oxlint": "^1.76.0",

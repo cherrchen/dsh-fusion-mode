@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+import { coverageOptions } from './scripts/coverage/vitest-coverage-options.mjs'
 
 /**
  * Workspace source aliases.
@@ -24,5 +25,9 @@ export default defineConfig({
     include: ['tests/**/*.spec.ts', 'tests/**/*.spec.tsx', 'tests/**/*.e2e.ts'],
     pool: 'forks',
     testTimeout: 30_000,
+    // Coverage is off unless the run passes --coverage; the option block is
+    // derived from scripts/coverage/scope.manifest.json so the reported
+    // denominator can never silently diverge from the declared scope.
+    coverage: coverageOptions(),
   },
 })

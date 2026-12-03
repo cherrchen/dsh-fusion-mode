@@ -1,0 +1,234 @@
+{
+  "manifestVersion": 2,
+  "description": "Authoritative coverage scope for dsh-fusion-mode. Executable code is partitioned into two statistical domains that are reported separately and never averaged together: Product (hand-written production executable code) and Engineering (hand-written executable engineering tooling that owns build, pack, release, process and resource responsibility). Every executable file under a declared root is either in a domain or excluded here with a reason; anything else is a scope problem and fails the check.",
+  "domains": [
+    {
+      "id": "product",
+      "label": "Product Coverage",
+      "roots": [
+        "packages/contracts/src",
+        "packages/host/src",
+        "packages/client/src",
+        "packages/bundle/src"
+      ],
+      "includes": [
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "excludes": []
+    },
+    {
+      "id": "engineering",
+      "label": "Engineering Coverage",
+      "roots": [
+        "scripts"
+      ],
+      "includes": [
+        "scripts/*.mjs",
+        "scripts/coverage/*.mjs",
+        "scripts/lib/*.mjs",
+        "scripts/e2e/browser.mjs",
+        "scripts/e2e/cdp.mjs",
+        "scripts/e2e/packed.mjs",
+        "scripts/e2e/reap-browsers.mjs",
+        "scripts/e2e/session-log.mjs",
+        "scripts/e2e/m4-host-driver.mjs",
+        "scripts/e2e/m5-host-driver.mjs",
+        "scripts/m2/cross-process.mjs",
+        "scripts/m2/phase.ts",
+        "scripts/m3/lock-process.mjs",
+        "scripts/m3/lock-phase.ts",
+        "scripts/e2e/m6-crash-child.mjs",
+        "scripts/e2e/m7-recovery-child.mjs",
+        "scripts/e2e/drive-a03.mjs",
+        "scripts/e2e/a03-visual-baseline.mjs"
+      ],
+      "excludes": [
+        {
+          "pattern": "scripts/e2e/m1-web.mjs",
+          "reason": "Scenario driver: launches a Host, drives assertions, tears down. Its behaviour is the assertion it performs, not reusable engineering logic."
+        },
+        {
+          "pattern": "scripts/e2e/m3-web.mjs",
+          "reason": "Scenario driver (M3 browser E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m3-headless.mjs",
+          "reason": "Scenario driver (M3 UI-less E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m4-web.mjs",
+          "reason": "Scenario driver (M4 browser E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m4-headless.mjs",
+          "reason": "Scenario driver (M4 UI-less E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m5-web.mjs",
+          "reason": "Scenario driver (M5 browser E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m5-headless.mjs",
+          "reason": "Scenario driver (M5 UI-less E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m5-scenario.mjs",
+          "reason": "Scenario script sequence used only by the M5 drivers."
+        },
+        {
+          "pattern": "scripts/e2e/m5-analysis.mjs",
+          "reason": "Scenario assertion helper used only by the M5 drivers."
+        },
+        {
+          "pattern": "scripts/e2e/m6-web.mjs",
+          "reason": "Scenario driver (M6/M7 control, approval, deny, stop, pause, restart, abandon, sandbox scenarios)."
+        },
+        {
+          "pattern": "scripts/e2e/m6-scenario.mjs",
+          "reason": "Scenario script sequence used only by the M6 driver."
+        },
+        {
+          "pattern": "scripts/e2e/m7-web.mjs",
+          "reason": "Scenario driver (M7 browser E3)."
+        },
+        {
+          "pattern": "scripts/e2e/m7-recovery.mjs",
+          "reason": "Scenario driver (M7 recovery with a real SIGTERM restart)."
+        },
+        {
+          "pattern": "scripts/e2e/m7-recovery-crash.mjs",
+          "reason": "Scenario driver (M7 recovery crash variant)."
+        },
+        {
+          "pattern": "scripts/e2e/m7-uninstall.mjs",
+          "reason": "Scenario driver (M7 uninstall lifecycle)."
+        },
+        {
+          "pattern": "scripts/e2e/m7-closeout-lifecycle.mjs",
+          "reason": "Scenario driver (M7 closeout live-unload lifecycle)."
+        },
+        {
+          "pattern": "scripts/e2e/archive-lifecycle.mjs",
+          "reason": "Scenario driver (M7 archive lifecycle)."
+        },
+        {
+          "pattern": "scripts/e2e/fc07-acceptance.mjs",
+          "reason": "Scenario driver (FC-07 E2E resource-governance acceptance)."
+        },
+        {
+          "pattern": "scripts/e2e/cmrr-targeted-scenarios.mjs",
+          "reason": "Scenario driver (CMRR-CC targeted closure)."
+        },
+        {
+          "pattern": "scripts/e2e/m6-crash-recovery.mjs",
+          "reason": "Scenario driver (SIGKILL crash and recovery assertion runner)."
+        },
+        {
+          "pattern": "scripts/e2e/m6-approval-probe.mjs",
+          "reason": "Scenario probe: emits one observed approval fact for the M6 driver."
+        },
+        {
+          "pattern": "scripts/e2e/drive.mjs",
+          "reason": "Browser driving script: performs the interaction the scenario asserts."
+        },
+        {
+          "pattern": "scripts/e2e/drive-m3.mjs",
+          "reason": "Browser driving script (M3)."
+        },
+        {
+          "pattern": "scripts/e2e/drive-m6.mjs",
+          "reason": "Browser driving script (M6)."
+        },
+        {
+          "pattern": "scripts/e2e/drive-m7.mjs",
+          "reason": "Browser driving script (M7)."
+        },
+        {
+          "pattern": "scripts/e2e/drive-m7-archive.mjs",
+          "reason": "Browser driving script (M7 archive)."
+        },
+        {
+          "pattern": "scripts/e2e/drive-m7-closeout.mjs",
+          "reason": "Browser driving script (M7 closeout)."
+        },
+        {
+          "pattern": "scripts/e2e/drive-m7-recovery.mjs",
+          "reason": "Browser driving script (M7 recovery)."
+        }
+      ]
+    }
+  ],
+  "outOfLanguageScope": [
+    {
+      "pattern": "scripts/e2e/darwin-process-argv.py",
+      "language": "python",
+      "reason": "Process-argv reader executed by the E2E runner. It is hand-written executable engineering logic and therefore remains inside the engineering quality scope, but V8 coverage cannot measure it. Its metrics are not comparable with the V8 four metrics; the Python line/branch contract and its verification method are recorded in the coverage methodology document and require an explicit maintainer decision before being counted."
+    },
+    {
+      "pattern": "scripts/m4/gates.sh",
+      "language": "shell",
+      "reason": "Sequential command list that invokes already-instrumented Node scripts; it contains no independent branch logic."
+    },
+    {
+      "pattern": "scripts/m4/regressions.sh",
+      "language": "shell",
+      "reason": "Sequential command list that invokes already-instrumented Node scripts; it contains no independent branch logic."
+    }
+  ],
+  "nonSourceContent": [
+    {
+      "pattern": "scripts/coverage/*.json",
+      "reason": "Coverage scope configuration and the machine-readable baseline; data, not executable source."
+    },
+    {
+      "pattern": "scripts/evidence/**/*.log",
+      "reason": "Committed command transcripts under scripts/evidence/; data, not executable source."
+    }
+  ],
+  "ignoreDirectivePolicy": {
+    "description": "Coverage ignore directives are not permitted in in-scope source without an explicit maintainer approval recorded here. Each approved entry lists the exact file, the redirective text, the reason, the attempted alternatives, the substitute verification and the approving decision.",
+    "approved": [],
+    "directivePatterns": [
+      "v8 ignore",
+      "istanbul ignore",
+      "c8 ignore"
+    ]
+  },
+  "measurement": {
+    "provider": "v8",
+    "tool": "@vitest/coverage-v8",
+    "reportsDirectory": "coverage",
+    "reporters": [
+      "text",
+      "json",
+      "json-summary",
+      "html",
+      "lcov"
+    ],
+    "sourceMaps": true,
+    "includeUnloadedFiles": true,
+    "initialBaselineRecord": {
+      "capturedAt": "2026-12-03",
+      "candidate": "main@4c6e9ea179e4ed31cb43c0367aad2b18be54f5d0 working tree (M8-A)",
+      "environment": "macOS Darwin arm64, Node v24.18.0, vitest 4.1.12, @vitest/coverage-v8 4.1.12",
+      "testFiles": 79,
+      "passed": 637,
+      "environmentBlocked": 2,
+      "skipped": 1,
+      "environmentBlockedDetail": "tests/unit/e2e-process-ownership.spec.ts S32 and tests/unit/e2e-browser-lifecycle.spec.ts T14 fail because the outer sandbox denies process creation-time inspection (/bin/ps -> Operation not permitted). Not a product regression; the M7 accepted baseline is 78 files / 603 passed / 1 skipped on a non-nested host.",
+      "note": "This baseline is an initial measurement that already contains these two environment-blocked failures. It is not a clean-environment baseline."
+    },
+    "gateSeparation": {
+      "coverageGate": "pnpm coverage:check measures coverage completeness and anti-regression only",
+      "testGate": "test execution success is a separate gate (pnpm test / npx vitest run exit status)",
+      "warning": "A coverage PASS says nothing about whether the test suite passed. The two gates must be reported separately and never substituted for one another."
+    }
+  },
+  "outOfScopeRoots": [
+    {
+      "root": "tests",
+      "reason": "Test cases, assertion helpers and fixtures. They are the instrument that measures the domains, not a measured subject; a fixture that is only executed by a test it belongs to owns no independent engineering responsibility."
+    }
+  ]
+}
