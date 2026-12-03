@@ -9,6 +9,8 @@ import {
   parseArgs, renderSummaryMarkdown, sourceFingerprint, summarizeDomain, summarizeMetric,
 } from '../../scripts/coverage/collect.mjs'
 import { compareBaseline, runCheck, scanIgnoreDirectives } from '../../scripts/coverage/check.mjs'
+import { sealRun, startRun } from '../../scripts/coverage/run-manifest.mjs'
+import { buildCandidateBaseline, writeCandidateBaseline } from '../../scripts/coverage/baseline.mjs'
 import { globToRegExp, isInDomain, isExecutable, loadManifest, resolveScope, toRepoRelative, walkFiles } from '../../scripts/coverage/scope.mjs'
 
 const temporary: string[] = []
@@ -367,57 +369,111 @@ describe('check verdict', () => {
     ignoreDirectivePolicy: { approved: [], directivePatterns: ['v8 ignore', 'istanbul ignore'] },
   }
 
-  /** Build a scratch repository with one covered production file and its report. */
-  function verdictTree(covered: number) {
+  /** One synthetic Istanbul entry with two statements. */
+  function verdictEntry(covered: number) {
+    return {
+      path: 'x',
+      statementMap: {
+        '0': { start: { line: 1, column: 0 }, end: { line: 1, column: 10 } },
+        '1': { start: { line: 2, column: 0 }, end: { line: 2, column: 10 } },
+      },
+      s: { '0': covered > 0 ? 1 : 0, '1': covered > 1 ? 1 : 0 },
+      branchMap: {},
+      b: {},
+      fnMap: {},
+      f: {},
+    }
+  }
+
+  /** The provider summary of one synthetic entry. */
+  function verdictSummary(covered: number) {
+    return {
+      statements: { covered, total: 2, skipped: 0 },
+      branches: { covered: 0, total: 0, skipped: 0 },
+      functions: { covered: 0, total: 0, skipped: 0 },
+      lines: { covered, total: 2, skipped: 0 },
+    }
+  }
+
+  /** Build a scratch repository with one production file and its scope manifest. */
+  function verdictTree() {
     const tree = scratch('verdict-')
-    write(tree, 'src/a.ts', 'export const a = 1\n')
+    write(tree, 'src/a.ts', 'line one\nline two\n')
     const manifestPath = join(tree, 'scripts/coverage/scope.manifest.json')
     mkdirSync(join(tree, 'scripts/coverage'), { recursive: true })
     writeFileSync(manifestPath, JSON.stringify(checkManifest, null, 2))
-    const entry = {
-      statements: { covered, total: 2, skipped: 0 },
-      branches: { covered: 0, total: 0, skipped: 0 },
-      functions: { covered: 1, total: 1, skipped: 0 },
-      lines: { covered, total: 2, skipped: 0 },
-    }
-    mkdirSync(join(tree, 'coverage'), { recursive: true })
-    writeFileSync(join(tree, 'coverage/coverage-summary.json'), JSON.stringify({ total: entry, [join(tree, 'src/a.ts')]: entry }))
-    writeFileSync(join(tree, 'coverage/coverage-final.json'), JSON.stringify({}))
     return { tree, manifestPath }
   }
 
-  it('passes when every in-scope file is measured and nothing regressed', () => {
-    const { tree, manifestPath } = verdictTree(2)
-    const baselinePath = join(tree, 'baseline.json')
-    writeFileSync(baselinePath, JSON.stringify({ domains: { product: { files: { 'src/a.ts': { statements: { covered: 2, total: 2 }, branches: { covered: 0, total: 0 }, functions: { covered: 1, total: 1 }, lines: { covered: 2, total: 2 } } } } } }))
-    const verdict = runCheck({ repoRoot: tree, manifestPath, baselinePath })
-    expect(verdict.verdict).toBe('PASS')
+  /** Open and seal one synthetic run whose report measures src/a.ts only. */
+  function seal(tree: string, covered: number) {
+    startRun({ repoRoot: tree, reportDir: 'coverage', command: 'synthetic', argv: ['run', '--coverage'] })
+    const entry = verdictEntry(covered)
+    mkdirSync(join(tree, 'coverage'), { recursive: true })
+    writeFileSync(join(tree, 'coverage/coverage-final.json'), JSON.stringify({ [join(tree, 'src/a.ts')]: entry }))
+    writeFileSync(join(tree, 'coverage/coverage-summary.json'), JSON.stringify({ [join(tree, 'src/a.ts')]: verdictSummary(covered) }))
+    return sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts: { testFiles: 1, testSuites: 1, total: 2, passed: 2, failed: 0, skipped: 0, todo: 0, success: true } })
+  }
+
+  /** Build and write the candidate baseline for one sealed run. */
+  function writeBaseline(tree: string, manifest: Record<string, unknown>, covered: number) {
+    const scope = resolveScope({ manifest: checkManifest, repoRoot: tree })
+    const baseline = buildCandidateBaseline({
+      manifest,
+      scope,
+      coverage: { [join(tree, 'src/a.ts')]: verdictEntry(covered) },
+      providerFiles: new Map([['src/a.ts', verdictSummary(covered)]]),
+      repoRoot: tree,
+    })
+    writeCandidateBaseline(baseline, { path: join(tree, 'scripts/coverage/baseline.candidate.json') })
+  }
+
+  it('passes against the candidate baseline when every in-scope file is measured and nothing regressed', () => {
+    const { tree, manifestPath } = verdictTree()
+    const manifest = seal(tree, 2)
+    writeBaseline(tree, manifest, 2)
+    seal(tree, 2)
+    const verdict = runCheck({ repoRoot: tree, manifestPath })
+    expect(verdict.verdict).toBe('PASS-CANDIDATE')
     expect(verdict.findings).toEqual([])
+    expect(verdict.baseline?.display).toBe('BASELINE = CANDIDATE (NOT MAINTAINER-ACCEPTED)')
+    expect(verdict.testExecutionGate.status).toBe('PASS')
   })
 
   it('fails the check when a covered unit regressed', () => {
-    const { tree, manifestPath } = verdictTree(1)
-    const baselinePath = join(tree, 'baseline.json')
-    writeFileSync(baselinePath, JSON.stringify({ domains: { product: { files: { 'src/a.ts': { statements: { covered: 2, total: 2 }, branches: { covered: 0, total: 0 }, functions: { covered: 1, total: 1 }, lines: { covered: 2, total: 2 } } } } } }))
-    const verdict = runCheck({ repoRoot: tree, manifestPath, baselinePath })
+    const { tree, manifestPath } = verdictTree()
+    const manifest = seal(tree, 2)
+    writeBaseline(tree, manifest, 2)
+    seal(tree, 1)
+    const verdict = runCheck({ repoRoot: tree, manifestPath })
     expect(verdict.verdict).toBe('REGRESSION-FAIL')
     expect(verdict.findings.map(finding => finding.code)).toContain('covered-regression')
   })
 
+  it('fails closed as IDENTITY-FAIL when the report has no sealed run manifest', () => {
+    const { tree, manifestPath } = verdictTree()
+    mkdirSync(join(tree, 'coverage'), { recursive: true })
+    writeFileSync(join(tree, 'coverage/coverage-summary.json'), JSON.stringify({ [join(tree, 'src/a.ts')]: verdictSummary(2) }))
+    writeFileSync(join(tree, 'coverage/coverage-final.json'), JSON.stringify({ [join(tree, 'src/a.ts')]: verdictEntry(2) }))
+    const verdict = runCheck({ repoRoot: tree, manifestPath })
+    expect(verdict.verdict).toBe('IDENTITY-FAIL')
+    expect(verdict.identity.problems.map(problem => problem.code)).toContain('manifest-missing')
+  })
+
   it('fails closed when an in-scope file is absent from the report', () => {
-    const { tree, manifestPath } = verdictTree(2)
+    const { tree, manifestPath } = verdictTree()
     write(tree, 'src/nested/never-measured.ts', 'export const b = 2\n')
-    const baselinePath = join(tree, 'missing-baseline.json')
-    const verdict = runCheck({ repoRoot: tree, manifestPath, baselinePath })
+    seal(tree, 2)
+    const verdict = runCheck({ repoRoot: tree, manifestPath })
     expect(verdict.verdict).toBe('SCOPE-FAIL')
     expect(verdict.findings.map(finding => finding.code)).toContain('file-not-measured')
   })
 
   it('fails closed as a scope failure when an executable file is unclassified', () => {
-    const { tree, manifestPath } = verdictTree(2)
+    const { tree, manifestPath } = verdictTree()
     write(tree, 'src/notes.txt', 'not executable\n')
-    const baselinePath = join(tree, 'missing-baseline.json')
-    const verdict = runCheck({ repoRoot: tree, manifestPath, baselinePath })
+    seal(tree, 2)
+    const verdict = runCheck({ repoRoot: tree, manifestPath })
     expect(verdict.verdict).toBe('SCOPE-FAIL')
     expect(verdict.findings.map(finding => finding.code)).toContain('scope-problem')
   })

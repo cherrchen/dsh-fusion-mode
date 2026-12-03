@@ -1,15 +1,25 @@
 #!/usr/bin/env node
 /**
- * Collect the coverage baseline.
+ * Collect the coverage domain report from one identified run.
  *
- * Reads the provider's machine-readable report, joins it with the scope
- * manifest, and emits the two statistical domains separately. The emitted
- * baseline records exact counts (never a rounded percentage), a per-file
- * breakdown for gap tracking, and a source fingerprint so that a report can
- * only ever be compared with the source identity it was produced from.
+ * A coverage report is evidence only for the run that produced it. This step
+ * therefore consumes a verified sealed run manifest and refuses to build a
+ * report without one; the identity sidecar it writes is derived from the run
+ * manifest identity, never recomputed here. Reassigning identity during
+ * collection would make a report look like it belongs to source it never
+ * measured.
+ *
+ * The statistical domains are emitted separately (Product / Engineering), with
+ * exact counts and per-file detail, and the test execution gate is reported
+ * next to - never instead of - the coverage evidence identity.
  *
  * Usage:
  *   node scripts/coverage/collect.mjs [--report-dir <dir>] [--write-baseline]
+ *   node scripts/coverage/collect.mjs --scope-only
+ *
+ * `--write-baseline` requires a sealed formal run (test execution gate PASS)
+ * and writes the CANDIDATE baseline; it never writes the accepted baseline and
+ * never touches the historical `baseline.json`.
  *
  * @module scripts/coverage/collect
  */
@@ -18,12 +28,30 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { REPO_ROOT, resolveScope, loadManifest } from './scope.mjs'
-import { buildReportIdentity } from './merge.mjs'
+import { loadManifest, REPO_ROOT, resolveScope } from './scope.mjs'
+import { verifyRunManifest } from './run-manifest.mjs'
+import { CANDIDATE_BASELINE_PATH, HISTORICAL_BASELINE_STATUS, buildCandidateBaseline, writeCandidateBaseline } from './baseline.mjs'
 
 const METRICS = ['statements', 'branches', 'functions', 'lines']
 const DEFAULT_REPORT_DIR = 'coverage'
-const BASELINE_PATH = join(REPO_ROOT, 'scripts', 'coverage', 'baseline.json')
+const IDENTITY_EXIT_CODE = 3
+const DIAGNOSTIC_EXIT_CODE = 4
+const ERROR_EXIT_CODE = 2
+
+/**
+ * Build one coded error for a refused collection.
+ * @param code - machine-readable code.
+ * @param message - human-readable detail.
+ * @param detail - optional structured detail.
+ * @returns the error.
+ */
+export function collectionError(code, message, detail = undefined) {
+  const error = new Error(message)
+  error.name = 'CoverageCollectionError'
+  error.code = code
+  if (detail !== undefined) error.detail = detail
+  return error
+}
 
 /**
  * Parse the small command line this script accepts.
@@ -31,11 +59,15 @@ const BASELINE_PATH = join(REPO_ROOT, 'scripts', 'coverage', 'baseline.json')
  * @returns the parsed options.
  */
 export function parseArgs(argv) {
-  const options = { reportDir: DEFAULT_REPORT_DIR, writeBaseline: false, scopeOnly: false }
+  const options = { reportDir: DEFAULT_REPORT_DIR, writeBaseline: false, scopeOnly: false, allowDiagnostic: false }
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
     if (argument === '--write-baseline') {
       options.writeBaseline = true
+      continue
+    }
+    if (argument === '--allow-diagnostic') {
+      options.allowDiagnostic = true
       continue
     }
     if (argument === '--scope-only') {
@@ -43,8 +75,14 @@ export function parseArgs(argv) {
       continue
     }
     if (argument === '--report-dir') {
-      options.reportDir = argv[index + 1] ?? DEFAULT_REPORT_DIR
+      const value = argv[index + 1]
+      if (value === undefined) throw new Error('--report-dir requires a value')
+      options.reportDir = value
       index += 1
+      continue
+    }
+    if (argument.startsWith('--report-dir=')) {
+      options.reportDir = argument.slice('--report-dir='.length)
       continue
     }
     throw new Error('unknown argument: ' + argument)
@@ -94,13 +132,18 @@ export function summarizeMetric(metric) {
 export function loadProviderReport(reportDir, repoRoot = REPO_ROOT) {
   const path = join(reportDir, 'coverage-summary.json')
   if (!existsSync(path)) {
-    throw new Error('missing coverage summary report: ' + path + ' (run pnpm test:coverage first)')
+    throw collectionError('report-missing', 'missing coverage summary report: ' + path + ' (run the identified coverage run first)')
   }
-  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  let raw
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (error) {
+    throw collectionError('report-unreadable', 'cannot parse ' + path + ': ' + (error instanceof Error ? error.message : String(error)))
+  }
   const files = new Map()
   for (const [key, value] of Object.entries(raw)) {
     if (key === 'total') continue
-    const file = key.startsWith(repoRoot) ? key.slice(repoRoot.length).split('\\').join('/').replace(/^\//, '') : key
+    const file = key.startsWith(repoRoot) ? key.slice(repoRoot.length).split('\\').join('/').replace(/^\//u, '') : key
     files.set(file, value)
   }
   return files
@@ -181,9 +224,11 @@ export function summarizeDomain(domain, providerFiles) {
  * @param options.scope - resolved scope classification.
  * @param options.repoRoot - repository root.
  * @param options.tool - tool identity block recorded in the report.
+ * @param options.sourceFingerprint - source fingerprint taken from the run manifest; computed only when omitted.
+ * @param options.run - run identity context recorded in the report.
  * @returns the report object.
  */
-export function buildReport({ manifest, providerFiles, scope, repoRoot = REPO_ROOT, tool = {} }) {
+export function buildReport({ manifest, providerFiles, scope, repoRoot = REPO_ROOT, tool = {}, sourceFingerprint: fingerprint = undefined, run = {} }) {
   const domains = {}
   for (const domain of scope.domains) {
     domains[domain.id] = summarizeDomain(domain, providerFiles)
@@ -193,10 +238,71 @@ export function buildReport({ manifest, providerFiles, scope, repoRoot = REPO_RO
     reportVersion: 1,
     manifestVersion: manifest.manifestVersion,
     tool,
-    sourceFingerprint: sourceFingerprint(allIncluded, repoRoot),
+    run,
+    sourceFingerprint: fingerprint ?? sourceFingerprint(allIncluded, repoRoot),
     scopeProblems: scope.problems,
     outOfLanguage: scope.outOfLanguage,
     domains,
+  }
+}
+
+/**
+ * Derive the report identity sidecar from a verified sealed run manifest.
+ *
+ * Every identity field is copied from the run manifest; nothing here inspects
+ * the source tree again. The returned object stays compatible with the merge
+ * contract (sourceFingerprint, scopeManifestFingerprint, provider,
+ * providerVersion, transformation, platform, node, harness) while adding the
+ * run binding and the separate test execution gate.
+ * @param options - identity inputs.
+ * @param options.manifest - verified sealed run manifest.
+ * @param options.scope - resolved scope classification.
+ * @param options.repoRoot - repository root used only to bind the manifest path.
+ * @returns the report identity sidecar.
+ */
+export function buildReportIdentityFromManifest({ manifest, scope, repoRoot = REPO_ROOT }) {
+  const identity = manifest.identity
+  if (identity === null || typeof identity !== 'object' || typeof identity.coverageSourceFingerprint !== 'string') {
+    throw collectionError('run-identity-missing', 'the sealed run manifest carries no source identity')
+  }
+  const scopeFileCount = scope.domains.reduce((total, domain) => total + domain.included.length, 0)
+  const recordedFileCount = identity.fileCounts?.coverageSource
+  if (typeof recordedFileCount === 'number' && recordedFileCount !== scopeFileCount) {
+    throw collectionError('scope-drift', 'the sealed run measured ' + String(recordedFileCount) + ' source files but the current scope has ' + String(scopeFileCount), {
+      recordedFileCount,
+      scopeFileCount,
+    })
+  }
+  const transformation = identity.transformationContract ?? {}
+  return {
+    identityVersion: 1,
+    producedBy: 'scripts/coverage/run.mjs',
+    harness: identity.tool?.harness ?? 'vitest',
+    runId: manifest.runId,
+    manifestVersion: manifest.manifestVersion,
+    runManifestStatus: manifest.status,
+    runManifestPath: join(repoRoot, manifest.reportDir ?? 'coverage', 'run-manifest.json'),
+    sealedAt: manifest.finishedAt,
+    testExecutionGate: manifest.execution?.testExecutionGate ?? 'NOT_RUN',
+    sourceFingerprint: identity.coverageSourceFingerprint,
+    coverageSourceFingerprint: identity.coverageSourceFingerprint,
+    productSourceFingerprint: identity.productSourceFingerprint,
+    engineeringSourceFingerprint: identity.engineeringSourceFingerprint,
+    testHarnessFingerprint: identity.testHarnessFingerprint,
+    scopeManifestFingerprint: identity.scopeManifestFingerprint,
+    coverageConfigurationFingerprint: identity.coverageConfigurationFingerprint,
+    lockfileFingerprint: identity.lockfileFingerprint,
+    provider: transformation.provider ?? 'unknown',
+    providerVersion: transformation.providerVersion ?? 'unknown',
+    transformation: transformation.transformation ?? 'unknown',
+    sourceMaps: transformation.sourceMaps === true,
+    includeUnloadedFiles: transformation.includeUnloadedFiles === true,
+    mappingContract: transformation.mappingContract ?? 'unknown',
+    transformationContract: transformation,
+    platform: String(identity.tool?.platform ?? 'unknown') + '-' + String(identity.tool?.arch ?? 'unknown'),
+    node: identity.tool?.node ?? 'unknown',
+    tool: identity.tool ?? {},
+    fileCount: scopeFileCount,
   }
 }
 
@@ -229,31 +335,179 @@ export function renderSummaryMarkdown(report) {
 }
 
 /**
- * Read one installed package version.
- * @param name - package name resolved from the repository root.
- * @returns the installed version, or 'missing' when it cannot be read.
+ * Read the raw Istanbul report (`coverage-final.json`) if present.
+ * @param reportDir - absolute report directory.
+ * @returns the parsed report, or null when it cannot be read.
  */
-function installedVersion(name) {
+function readCoverageFinal(reportDir) {
+  const path = join(reportDir, 'coverage-final.json')
+  if (!existsSync(path)) return { coverage: null, error: 'missing coverage-final.json in ' + reportDir }
   try {
-    return JSON.parse(readFileSync(join(REPO_ROOT, 'node_modules', name, 'package.json'), 'utf8')).version
-  } catch {
-    return 'missing'
+    return { coverage: JSON.parse(readFileSync(path, 'utf8')), error: null }
+  } catch (error) {
+    return { coverage: null, error: 'cannot parse coverage-final.json: ' + (error instanceof Error ? error.message : String(error)) }
   }
 }
 
-/** Entry point. */
-function main() {
-  const options = parseArgs(process.argv.slice(2))
-  const reportDir = join(REPO_ROOT, options.reportDir)
-  mkdirSync(reportDir, { recursive: true })
-  const manifest = loadManifest()
-  const scope = resolveScope({ manifest })
+/**
+ * Collect one coverage report without writing anything yet.
+ *
+ * A report is built only from a verified sealed run manifest. A sealed report
+ * whose test execution gate failed can still be collected for diagnosis, but
+ * it can never seed a baseline: `writeBaseline` requires the formal gate.
+ * @param options - collection inputs.
+ * @param options.repoRoot - repository root.
+ * @param options.reportDir - report directory relative to the repository root.
+ * @param options.scopeManifestPath - scope manifest to classify with.
+ * @param options.producedAt - report generation timestamp.
+ * @returns the verified run, report, identity sidecar and any candidate baseline.
+ */
+export function collectCoverage({
+  repoRoot = REPO_ROOT,
+  reportDir = DEFAULT_REPORT_DIR,
+  scopeManifestPath = undefined,
+  producedAt = new Date().toISOString(),
+} = {}) {
+  const absoluteReportDir = join(repoRoot, reportDir)
+  const manifest = scopeManifestPath === undefined ? loadManifest() : loadManifest(scopeManifestPath)
+  const scope = resolveScope({ manifest, repoRoot })
   if (scope.problems.length > 0) {
-    console.error('scope problems: ' + JSON.stringify(scope.problems, null, 2))
-    process.exitCode = 2
-    return
+    throw collectionError('scope-problem', 'the scope manifest does not classify every executable file', scope.problems)
+  }
+  const verification = verifyRunManifest({ repoRoot, reportDir })
+  if (!verification.ok || verification.manifest === null) {
+    throw collectionError('identity-fail', 'the coverage report is not backed by a verified sealed run manifest', verification.problems)
+  }
+  const sealed = verification.manifest
+  const providerFiles = loadProviderReport(absoluteReportDir, repoRoot)
+  const identityTool = sealed.identity?.tool ?? {}
+  const report = buildReport({
+    manifest,
+    providerFiles,
+    scope,
+    repoRoot,
+    tool: {
+      vitest: identityTool.vitest ?? 'unknown',
+      coverageProvider: identityTool.coverageProvider ?? 'unknown',
+      provider: sealed.identity?.transformationContract?.provider ?? manifest.measurement.provider,
+      node: identityTool.node ?? process.version,
+      platform: String(identityTool.platform ?? process.platform) + '-' + String(identityTool.arch ?? process.arch),
+    },
+    sourceFingerprint: sealed.identity.coverageSourceFingerprint,
+    run: {
+      runId: sealed.runId,
+      status: sealed.status,
+      startedAt: sealed.startedAt,
+      finishedAt: sealed.finishedAt,
+      testExecutionGate: sealed.execution?.testExecutionGate ?? 'NOT_RUN',
+      manifestPath: join(absoluteReportDir, 'run-manifest.json'),
+    },
+  })
+  const identity = buildReportIdentityFromManifest({ manifest: sealed, scope, repoRoot })
+  return { verification, manifest: sealed, report, identity, providerFiles, absoluteReportDir, scope, producedAt }
+}
+
+/**
+ * Collect and persist the domain report, the manifest-derived identity sidecar
+ * and, on request, the candidate baseline.
+ * @param options - collection inputs.
+ * @param options.repoRoot - repository root.
+ * @param options.reportDir - report directory relative to the repository root.
+ * @param options.scopeManifestPath - scope manifest to classify with.
+ * @param options.writeBaseline - write the candidate baseline (formal run only).
+ * @param options.candidateBaselinePath - candidate baseline destination.
+ * @returns the collection result with the written paths.
+ */
+export function runCollection({
+  repoRoot = REPO_ROOT,
+  reportDir = DEFAULT_REPORT_DIR,
+  scopeManifestPath = undefined,
+  writeBaseline = false,
+  candidateBaselinePath = CANDIDATE_BASELINE_PATH,
+  producedAt = new Date().toISOString(),
+  allowDiagnostic = false,
+} = {}) {
+  const collected = collectCoverage({ repoRoot, reportDir, scopeManifestPath, producedAt })
+  const absoluteReportDir = collected.absoluteReportDir
+  mkdirSync(absoluteReportDir, { recursive: true })
+  writeFileSync(join(absoluteReportDir, 'domain-summary.json'), JSON.stringify(collected.report, null, 2) + '\n')
+  writeFileSync(join(absoluteReportDir, 'domain-summary.md'), renderSummaryMarkdown(collected.report))
+  const identityPath = join(absoluteReportDir, 'report-identity.json')
+  writeFileSync(identityPath, JSON.stringify(collected.identity, null, 2) + '\n')
+  let baseline = null
+  if (writeBaseline) {
+    if (collected.verification.testExecutionGate !== 'PASS' && !allowDiagnostic) {
+      throw collectionError(
+        'test-gate-failed',
+        'refusing to write a baseline from a run whose test execution gate is ' + String(collected.verification.testExecutionGate) + ' (pass --allow-diagnostic only for a diagnostic candidate that can never be accepted)',
+        { testExecutionGate: collected.verification.testExecutionGate, counts: collected.manifest.execution?.counts ?? null },
+      )
+    }
+    const { coverage, error } = readCoverageFinal(absoluteReportDir)
+    if (coverage === null) throw collectionError('report-missing', String(error))
+    const candidate = buildCandidateBaseline({
+      manifest: collected.manifest,
+      scope: collected.scope,
+      coverage,
+      providerFiles: collected.providerFiles,
+      repoRoot,
+      generatedAt: producedAt,
+      allowDiagnostic,
+    })
+    const path = writeCandidateBaseline(candidate, { path: candidateBaselinePath })
+    baseline = { path, runId: candidate.measurementContext.runId, candidate }
+  }
+  return { ...collected, identityPath, baseline }
+}
+
+/** Print the collected domains and the two separate gates. */
+function renderCollectionSummary(result) {
+  const lines = []
+  for (const domain of Object.values(result.report.domains)) {
+    lines.push(domain.id + ': files=' + domain.fileCount + '/' + domain.measuredFileCount + ' measured')
+    for (const metric of METRICS) {
+      const value = domain[metric]
+      lines.push('  ' + metric + ': ' + value.covered + '/' + value.total + ' (' + value.pct.toFixed(2) + '%)' + (value.complete ? ' COMPLETE' : ''))
+    }
+  }
+  const execution = result.manifest.execution ?? {}
+  lines.push('coverage evidence identity: SEALED runId=' + String(result.manifest.runId))
+  lines.push('  source fingerprint: ' + String(result.identity.sourceFingerprint))
+  lines.push('  manifest: ' + join(result.absoluteReportDir, 'run-manifest.json'))
+  lines.push('  report identity: ' + result.identityPath + ' (derived from the run manifest, not recomputed)')
+  lines.push('test execution gate: ' + String(execution.testExecutionGate ?? 'NOT_RUN')
+    + ' (exit code ' + String(execution.exitCode) + '; ' + JSON.stringify(execution.counts ?? null) + ')')
+  lines.push('the coverage evidence identity and the test execution gate are reported separately; neither substitutes for the other')
+  if (result.baseline !== null) {
+    lines.push('baseline: CANDIDATE written to ' + result.baseline.path)
+    lines.push('  BASELINE = CANDIDATE (NOT MAINTAINER-ACCEPTED) runId=' + result.baseline.runId)
+    lines.push('  accept only through scripts/coverage/baseline.mjs accept --reference <approval>; ' + HISTORICAL_BASELINE_STATUS)
+  } else if (!result.writeBaselineRequested) {
+    lines.push('baseline: none written (pass --write-baseline to generate the CANDIDATE baseline; ' + HISTORICAL_BASELINE_STATUS + ')')
+  }
+  return lines
+}
+
+/**
+ * Run the command line.
+ * @param argv - process arguments after the script path.
+ * @returns the process exit code.
+ */
+export function main(argv = process.argv.slice(2)) {
+  let options
+  try {
+    options = parseArgs(argv)
+  } catch (error) {
+    console.error('coverage collect refused: ' + (error instanceof Error ? error.message : String(error)))
+    return ERROR_EXIT_CODE
   }
   if (options.scopeOnly) {
+    const manifest = loadManifest()
+    const scope = resolveScope({ manifest })
+    if (scope.problems.length > 0) {
+      console.error('scope problems: ' + JSON.stringify(scope.problems, null, 2))
+      return ERROR_EXIT_CODE
+    }
     for (const domain of scope.domains) {
       console.log(domain.id + ': in-scope=' + domain.included.length + ' excluded=' + domain.excluded.length)
       for (const entry of domain.excluded) console.log('  excluded ' + entry.file + ' — ' + entry.reason)
@@ -261,57 +515,25 @@ function main() {
     for (const entry of scope.outOfLanguage) console.log('out-of-language ' + entry.file + ' [' + entry.language + ']')
     for (const entry of scope.nonSource) console.log('non-source ' + entry.file)
     console.log('scope: OK (' + scope.candidates.length + ' files under declared roots)')
-    return
+    return 0
   }
-  const providerFiles = loadProviderReport(reportDir)
-  const tool = {
-    vitest: installedVersion('vitest'),
-    coverageProvider: installedVersion('@vitest/coverage-v8'),
-    provider: manifest.measurement.provider,
-    node: process.version,
-    platform: process.platform + '-' + process.arch,
+  let result
+  try {
+    result = runCollection({ reportDir: options.reportDir, writeBaseline: options.writeBaseline, allowDiagnostic: options.allowDiagnostic })
+  } catch (error) {
+    const code = error instanceof Error && typeof error.code === 'string' ? error.code : 'collection-error'
+    console.error('coverage collection refused [' + code + ']: ' + (error instanceof Error ? error.message : String(error)))
+    if (error instanceof Error && error.detail !== undefined) console.error(JSON.stringify(error.detail, null, 2))
+    if (code === 'identity-fail') return IDENTITY_EXIT_CODE
+    if (code === 'test-gate-failed') return DIAGNOSTIC_EXIT_CODE
+    return ERROR_EXIT_CODE
   }
-  const report = buildReport({ manifest, providerFiles, scope, tool })
-  writeFileSync(join(reportDir, 'domain-summary.json'), JSON.stringify(report, null, 2) + '\n')
-  writeFileSync(join(reportDir, 'domain-summary.md'), renderSummaryMarkdown(report))
-  // The identity sidecar is what makes this report mergeable: it binds the
-  // counts to one exact source identity and one exact scope manifest.
-  const identity = buildReportIdentity({ manifest, scope, tool: { ...tool, harness: 'vitest' } })
-  writeFileSync(join(reportDir, 'report-identity.json'), JSON.stringify(identity, null, 2) + '\n')
-  if (options.writeBaseline) {
-    const baseline = {
-      baselineVersion: 1,
-      note: 'Machine-readable coverage baseline. Update only with fresh measurements of the same source identity.',
-      measurementContext: manifest.measurement.initialBaselineRecord ?? null,
-      gateSeparation: manifest.measurement.gateSeparation ?? null,
-      tool,
-      sourceFingerprint: report.sourceFingerprint,
-      domains: Object.fromEntries(
-        Object.entries(report.domains).map(([id, domain]) => [
-          id,
-          {
-            fileCount: domain.fileCount,
-            excludedCount: domain.excluded.length,
-            ...Object.fromEntries(METRICS.map(metric => [metric, { covered: domain[metric].covered, total: domain[metric].total, uncovered: domain[metric].uncovered }])),
-            files: Object.fromEntries(
-              domain.files.map(entry => [
-                entry.file,
-                Object.fromEntries(METRICS.map(metric => [metric, { covered: entry[metric].covered, total: entry[metric].total }])),
-              ]),
-            ),
-          },
-        ]),
-      ),
-    }
-    writeFileSync(BASELINE_PATH, JSON.stringify(baseline, null, 2) + '\n')
+  result.writeBaselineRequested = options.writeBaseline
+  for (const line of renderCollectionSummary(result)) console.log(line)
+  if (result.baseline?.candidate?.diagnosticOnly === true) {
+    console.log('WARNING: diagnostic candidate written; the test execution gate is ' + String(result.baseline.candidate.testExecutionGate) + ' and this candidate can never be accepted. Regenerate it from a formal sealed run.')
   }
-  for (const domain of Object.values(report.domains)) {
-    console.log(domain.id + ': files=' + domain.fileCount + '/' + domain.measuredFileCount + ' measured')
-    for (const metric of METRICS) {
-      const value = domain[metric]
-      console.log('  ' + metric + ': ' + value.covered + '/' + value.total + ' (' + value.pct.toFixed(2) + '%)' + (value.complete ? ' COMPLETE' : ''))
-    }
-  }
+  return 0
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main()
