@@ -286,7 +286,7 @@ Evidence Index 按 Lead Session 分桶、读取 O(该会话)；Projection 读取
 | --- | ---: | ---: | ---: | ---: |
 | Contracts / Host / Client / Bundle（逐文件见 `coverage/domain-summary.json`） | — | — | — | — |
 | **Product Total（92 文件）** | 6,993 / 9,170 = **76.26%** | 5,265 / 7,660 = **68.73%** | 1,308 / 1,702 = **76.85%** | 6,264 / 7,643 = **81.96%** |
-| **Engineering（42 文件）** | 1,656 / 5,220 = **31.72%** | 1,282 / 3,672 = **34.91%** | 246 / 767 = **32.07%** | 1,470 / 4,494 = **32.71%** |
+| **Engineering（42 文件）** | 1,656 / 5,221 = **31.72%** | 1,282 / 3,676 = **34.87%** | 246 / 767 = **32.07%** | 1,470 / 4,495 = **32.70%** |
 
 - 采集：```vitest/coverage-v8` 4.1.12（v8），sourcemap 开启，**未加载文件计入分母**。
 - 测试执行：**79 文件 / 637 passed / 2 环境阻塞 / 1 skipped**。
@@ -534,9 +534,9 @@ SQLite **schema v12**，30 张表（29 插件 + `schema_migrations`）；仅向�
 | Branch | `main`（与 origin/main 一致） |
 | 生产源码指纹（`packages/*/src`，92 文件） | `260d4ba8506aaf84a22fb4365f66524ac0e8519cc49f3d3b2427e36dff63e604` |
 | 测试 Harness 指纹（`tests/`） | `3798fc5c9faffb4b31d0d47e931d1c34a70d8179730eb914f9256e9494461252` |
-| 工程脚本指纹（`scripts/`） | `69a8c92ece3369cf77ac86cf89e2a6dbffeb48c8460d19b25654bae3e68a7551` |
-| Coverage Scope Manifest SHA-256 | `62b93b5ae0c0a817edc83728c1f99dc0d8c636178e6aa3c0e6ad822afe1523ce` |
-| Coverage 配置指纹 | `baa9d1eae025515ad4941e45de9a4c7f0675cd4150ae99c31105d2cadb01da2b` |
+| 工程脚本指纹（`scripts/`） | `ca58e35f0db26fe554c05cf2e23fed7e73f38b6e16cd5a8298d0f4c4f984f072` |
+| Coverage Scope Fingerprint | `32e419b0506201d9475fbc36983f79eae6a7becd35cf63afa2871393e1c689e2` |
+| Coverage 配置指纹 | `d00733ba5bb63b82693fbfd226378ef6ecb4d446e748fcecc47324f66ca65040` |
 | Lockfile SHA-256 | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
 | Artifact | `9535513c…` / 476,306 B / 114 members |
 | 生产源码是否改动 | **否**（指纹即 `4c6e9ea` 的值） |

@@ -107,7 +107,7 @@ M8 Accepted Candidate 身份未被冒充：M7 接受提交固定为 `4a3098b7…
 | Scope | Statements | Branches | Functions | Lines |
 | --- | ---: | ---: | ---: | ---: |
 | Product | 76.26% | 68.73% | 76.85% | 81.96% |
-| Engineering | 31.72% | 34.91% | 32.07% | 32.71% |
+| Engineering | 31.72% | 34.87% | 32.07% | 32.70% |
 
 ### 6.2 基础设施
 

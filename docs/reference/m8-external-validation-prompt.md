@@ -23,7 +23,7 @@ vitest:                        4.1.12
 @vitest/coverage-v8:           4.1.12
 
 Product Source Fingerprint:    260d4ba8506aaf84a22fb4365f66524ac0e8519cc49f3d3b2427e36dff63e604 (92 files)
-Engineering Scripts Fingerprint: 69a8c92ece3369cf77ac86cf89e2a6dbffeb48c8460d19b25654bae3e68a7551
+Engineering Scripts Fingerprint: ca58e35f0db26fe554c05cf2e23fed7e73f38b6e16cd5a8298d0f4c4f984f072
 Test Harness Fingerprint:      3798fc5c9faffb4b31d0d47e931d1c34a70d8179730eb914f9256e9494461252
 Coverage Source Fingerprint:   5f012b84747a11efb296fa6e259e9c95885f029b7bce5f4758d061648b431f78 (134 files, product+engineering)
 Coverage Scope Fingerprint:    32e419b0506201d9475fbc36983f79eae6a7becd35cf63afa2871393e1c689e2

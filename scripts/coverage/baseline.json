@@ -1713,13 +1713,13 @@
       "excludedCount": 28,
       "statements": {
         "covered": 1656,
-        "total": 5220,
-        "uncovered": 3564
+        "total": 5221,
+        "uncovered": 3565
       },
       "branches": {
         "covered": 1282,
-        "total": 3672,
-        "uncovered": 2390
+        "total": 3676,
+        "uncovered": 2394
       },
       "functions": {
         "covered": 246,
@@ -1728,8 +1728,8 @@
       },
       "lines": {
         "covered": 1470,
-        "total": 4494,
-        "uncovered": 3024
+        "total": 4495,
+        "uncovered": 3025
       },
       "files": {
         "scripts/assemble-declarations.mjs": {
@@ -1915,7 +1915,7 @@
         "scripts/coverage/check.mjs": {
           "statements": {
             "covered": 68,
-            "total": 95
+            "total": 96
           },
           "branches": {
             "covered": 44,
@@ -1927,7 +1927,7 @@
           },
           "lines": {
             "covered": 57,
-            "total": 80
+            "total": 81
           }
         },
         "scripts/coverage/collect.mjs": {
@@ -1937,7 +1937,7 @@
           },
           "branches": {
             "covered": 25,
-            "total": 46
+            "total": 50
           },
           "functions": {
             "covered": 15,
