@@ -254,13 +254,13 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 项 | 值 |
 | --- | --- |
 | Run Manifest | `coverage/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
-| Run ID | `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8` |
+| Run ID | `fb5136d7-8179-4199-9632-934ef3e4b7aa` |
 | Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| Engineering Source Fingerprint | `4c4d73630bf67efde80bfb55d1579351b4755504f73c6461282812c5f7534841`（54 文件） |
-| Coverage Source Fingerprint | `4b6e33b730ce5c25a1b0103b212de46a5bcc6266be4aa726044e25192707ecb0`（146 文件 = 92 + 54） |
+| Engineering Source Fingerprint | `d84bebaa073fa02abd7d633504e78bd77b03cc7c25af8b65b5313ae035ed7630`（54 文件） |
+| Coverage Source Fingerprint | `cdca0d29aa51e485547f7dd9141334f228a0f5df1355f281ba2067e5893c058c`（146 文件 = 92 + 54） |
 | Test Harness Fingerprint | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
-| Scope Manifest Fingerprint | `2c9261c857a085491f876e6985a96f9bd55893b7e0f428c2d0774f031e6856b6` |
-| Coverage Configuration Fingerprint | `db183f56c96f5d431f5b89c3c800b063953d17f27e0c9c10e895e454927536b0` |
+| Scope Manifest Fingerprint | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
+| Coverage Configuration Fingerprint | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
 | Transformation Contract | provider `v8` / `@vitest/coverage-v8` 4.1.12 / `vite-ts-instrument` / sourceMaps + includeUnloadedFiles / `vite-ts-instrument/source-map` |
 | 环境 | macOS Darwin arm64、Node v24.18.0、vitest 4.1.12 |
@@ -283,7 +283,7 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | Product（92 文件） | 6,993 / 9,170（76.26%） | 5,265 / 7,660（68.73%） | 1,308 / 1,702（76.85%） | 6,264 / 7,643（81.96%） |
 | Engineering（54 文件） | 4,037 / 8,581（47.05%） | 3,002 / 6,503（46.16%） | 554 / 1,139（48.64%） | 3,622 / 7,361（49.21%） |
 
-机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,291,449 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
+机器可读文件：`scripts/coverage/baseline.candidate.json`（baselineVersion 2、kind candidate、diagnosticOnly true、1,291,842 B）。它保存每个文件已覆盖对象的源码位置 key、四项总计与映射指纹，因此可以逐对象比较，而不是只比较计数。
 
 ### 11.4 与历史初始测量的迁移说明
 
@@ -298,10 +298,10 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 
 | 对象 | 覆盖 |
 | --- | ---: |
-| Statements | 2,496 / 3,561（70.09%） |
-| Branches | 1,600 / 2,704（59.17%） |
-| Functions | 321 / 396（81.06%） |
-| Lines | 2,226 / 3,008（74.00%） |
+| Statements | 2,503 / 3,568（70.15%） |
+| Branches | 1,602 / 2,706（59.20%） |
+| Functions | 324 / 399（81.20%） |
+| Lines | 2,232 / 3,014（74.05%） |
 
 判定 **DIAGNOSTIC（exit 3）**，因为测试执行门禁为 FAIL；默认（不带 `--allow-diagnostic`）调用返回 **INVALID（exit 2）**，不把诊断证据冒充通过。逐文件未覆盖对象最多的文件：`merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193。这些是**本轮新增工具自身的新增分支缺口**（不是环境阻塞），必须在 M8-E E-01 逐项闭合；本轮不宣称 Changed-code Coverage 已满足新增代码 100% 的要求。维护者 2026-12-03 授权将这些缺口登记为一次性 [Coverage Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（保留实际计数与逐对象清单，仅限本次 Foundation Closure，不等于 Gate PASS）。
 
@@ -314,6 +314,6 @@ M7 接受基线的对应记录为 78 files / 603 passed / 1 skipped（非嵌套�
 | 项 | 状态 |
 | --- | --- |
 | Coverage Infrastructure | **IMPLEMENTED & VERIFIED（对象级基线、run identity、merge/多层、scope audit、diff coverage）**，测试执行门禁受环境阻塞 |
-| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，2026-12-03，runId fb2a2d3c…）** |
+| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，2026-12-03，runId fb5136d7…）** |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
 | 重新生成正式候选的命令 | 在非嵌套宿主执行 `node scripts/coverage/run.mjs` → `node scripts/coverage/collect.mjs --write-baseline` → `node scripts/coverage/baseline.mjs diff` → 维护者 `accept` |

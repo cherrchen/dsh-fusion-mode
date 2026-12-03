@@ -118,7 +118,7 @@ M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J
 | Measurement Environment | macOS Darwin arm64；Node v24.18.0；pnpm 11.25.0；vitest 4.1.12；`@vitest/coverage-v8` 4.1.12；DSH 精确 `0.2.2-rc.5`；Chrome 158.0.8127.91；外层 DSH `workspace-write` 嵌套沙箱（`/bin/ps` 与 `sandbox-exec` 被拒） | CONFIRMED |
 | Run Identity | 各证据集只有命令与本地时间，无 runId / run manifest / report digest；FC-01 的 `run-manifest.json` 尚未应用于 M8-A 证据 | NOT ESTABLISHED |
 | Verification Status | A-03 = PASS WITH RECORDED GAPS；A-04 = Native Capability VERIFIED / Fusion Integration PoC VERIFIED（隔离 PoC，75/75）/ Configuration Authority NOT SINGLE AUTHORITY / Final Menu Architecture PENDING MAINTAINER APPROVAL；A-07 = PASS WITH RECORDED GAPS；M8-A Foundation Closure = EXECUTED WITH LIMITATIONS（未接受，结果待维护者复评）；测试执行门禁 = FAIL（2 项环境阻塞失败）、Coverage 门禁 = DIAGNOSTIC-ONLY | PARTIALLY VERIFIED |
-| Superseded By | Foundation Closure FC-01 / FC-02 的 sealed run manifest（runId `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8`）与 candidate baseline 已产生（见 §9）；accepted baseline 仍为 PENDING MAINTAINER APPROVAL；M8-A 证据保持为历史测量 | SUPERSEDED FOR CURRENT RUN IDENTITY（§9）；历史测量保留 |
+| Superseded By | Foundation Closure FC-01 / FC-02 的 sealed run manifest（runId `fb5136d7-8179-4199-9632-934ef3e4b7aa`）与 candidate baseline 已产生（见 §9）；accepted baseline 仍为 PENDING MAINTAINER APPROVAL；M8-A 证据保持为历史测量 | SUPERSEDED FOR CURRENT RUN IDENTITY（§9）；历史测量保留 |
 
 ### 8.2 证据集清单
 
@@ -207,13 +207,13 @@ M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J
 | 项 | 值 |
 | --- | --- |
 | Run Manifest | `coverage/run-manifest.json`（`manifestVersion: 1`，`status: sealed`） |
-| Run ID | `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8` |
+| Run ID | `fb5136d7-8179-4199-9632-934ef3e4b7aa` |
 | Product Source Fingerprint | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| Engineering Source Fingerprint | `4c4d73630bf67efde80bfb55d1579351b4755504f73c6461282812c5f7534841`（54 文件） |
-| Coverage Source Fingerprint | `4b6e33b730ce5c25a1b0103b212de46a5bcc6266be4aa726044e25192707ecb0`（146 文件） |
+| Engineering Source Fingerprint | `d84bebaa073fa02abd7d633504e78bd77b03cc7c25af8b65b5313ae035ed7630`（54 文件） |
+| Coverage Source Fingerprint | `cdca0d29aa51e485547f7dd9141334f228a0f5df1355f281ba2067e5893c058c`（146 文件） |
 | Test Harness Fingerprint | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
-| Scope Manifest Fingerprint | `2c9261c857a085491f876e6985a96f9bd55893b7e0f428c2d0774f031e6856b6` |
-| Coverage Configuration Fingerprint | `db183f56c96f5d431f5b89c3c800b063953d17f27e0c9c10e895e454927536b0` |
+| Scope Manifest Fingerprint | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
+| Coverage Configuration Fingerprint | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | Lockfile Fingerprint | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
 | Candidate Baseline | `scripts/coverage/baseline.candidate.json`（`baselineVersion: 2`、`kind: candidate`、`diagnosticOnly: true`、`testExecutionGate: FAIL`） |
 | Artifact | `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e` / 476,306 B / 114 members（与 M8-A 参考逐字节一致） |
@@ -232,7 +232,7 @@ M8-A 全局身份（数值来自 [M8-A 整体报告](./m8-a-final-report.md) §J
 
 ### 9.3 本轮已知自并发症（诚实保留）
 
-Changed-code Coverage 对本轮 closure diff（相对 `d0ccc47`）的判定为 **DIAGNOSTIC（exit 3，非 formal run）**：statements 2,496 / 3,561 = 70.09%，branches 1,600 / 2,704 = 59.17%，functions 321 / 396 = 81.06%，lines 2,226 / 3,008 = 74.00%；16 个被判文件，最大未覆盖计数集中在 `merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193，另有 48 个范围外文件被跳过。该缺口是**本轮新增工具代码自身的未覆盖分支**（非环境阻塞），已记录为 M8-E / E-01 的已知闭合项；本轮不宣称 Changed-code Coverage 已满足新增代码 100%。
+Changed-code Coverage 对本轮 closure diff（相对 `d0ccc47`）的判定为 **DIAGNOSTIC（exit 3，非 formal run）**：statements 2,503 / 3,568 = 70.15%，branches 1,602 / 2,706 = 59.20%，functions 324 / 399 = 81.20%，lines 2,232 / 3,014 = 74.05%；16 个被判文件，最大未覆盖计数集中在 `merge.mjs` 484、`diff-coverage.mjs` 372、`baseline.mjs` 333、`check.mjs` 302、`collect.mjs` 206、`run.mjs` 193，另有 48 个范围外文件被跳过。该缺口是**本轮新增工具代码自身的未覆盖分支**（非环境阻塞），已记录为 M8-E / E-01 的已知闭合项；本轮不宣称 Changed-code Coverage 已满足新增代码 100%。
 
 ### 9.4 状态
 
@@ -252,6 +252,6 @@ Changed-code Coverage 对本轮 closure diff（相对 `d0ccc47`）的判定为 *
 
 ## 9.5 Foundation Closure 的 Coverage Bootstrap Exception
 
-- `scripts/coverage/bootstrap-exception-gaps.json` 保存本轮新增工具 Changed-code 缺口逐文件/逐对象快照（gapVersion 1，来源 sealed run `fb2a2d3c…`）。
+- `scripts/coverage/bootstrap-exception-gaps.json` 保存本轮新增工具 Changed-code 缺口逐文件/逐对象快照（gapVersion 1，来源 sealed run `fb5136d7…`）。
 - 授权与边界见 [m8-coverage-bootstrap-exception.md](./m8-coverage-bootstrap-exception.md)：仅适用 M8-A Foundation Closure，不扩大排除、不新增 Ignore、不降低 M8-E 四项 100% 目标，不等于 Changed-code Gate PASS。
 - 关键拒绝路径 Oracle 矩阵在该文档 §4；缺口闭合义务归 M8-E E-01。

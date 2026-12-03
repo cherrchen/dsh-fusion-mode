@@ -155,7 +155,7 @@ Fresh Coverage Run
 | --- | --- |
 | FC-01～FC-09 | **全部完成**（FC-02/FC-03/FC-06/FC-08/FC-09 带明示限制） |
 | Coverage Infrastructure | **IMPLEMENTED & VERIFIED**（对象级基线、run identity、merge/多层、scope audit、diff coverage） |
-| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，runId fb2a2d3c…）** |
+| Coverage Candidate Baseline | **CANDIDATE（diagnostic-only，runId fb5136d7…）** |
 | Coverage Accepted Baseline | **PENDING MAINTAINER APPROVAL** |
 | SP-01 Native Capability / Integration PoC | **VERIFIED / VERIFIED（隔离 PoC 75/75）** |
 | SP-01 Configuration Authority | **NOT SINGLE AUTHORITY（负面发现）** |

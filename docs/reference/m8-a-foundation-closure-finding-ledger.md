@@ -107,7 +107,7 @@
 | Negative Oracle | 只执行三元表达式一侧 → 未执行 branch location 报未覆盖；多行表达式/函数按范围判定；同 line 多分支逐 location；无法映射 → UNVERIFIED 且非零退出；无对象 → 不得零分母 100%。 |
 | Evidence | `tests/engineering/coverage-diff.spec.ts`；对本次 Foundation Closure 自身 diff 的实际运行结果。 |
 | Residual Risk | 跨平台条件分支无法在本机执行 → 显式未验证；Chromium/packed Source Map 若不可靠则不并入结论。 |
-| Closure Status | CLOSED — diff-coverage implemented with four-object judgement; real self-check DIAGNOSTIC (70.09% st / 59.17% br / 81.06% fn / 74.00% ln); self-coverage gaps recorded for M8-E |
+| Closure Status | CLOSED — diff-coverage implemented with four-object judgement; real self-check DIAGNOSTIC (70.15% st / 59.20% br / 81.20% fn / 74.05% ln); self-coverage gaps recorded for M8-E |
 | Required Maintainer Decision | 无。 |
 
 ## M8A-R07 — SP-01 补充 PoC 与菜单架构混淆
@@ -203,12 +203,12 @@
 
 | Finding | Severity | 独立核实 | 最终状态 | 关键证据 |
 | --- | --- | --- | --- | --- |
-| M8A-R01 | High | 成立 | **CLOSED** | `scripts/coverage/run-manifest.mjs`/`run.mjs`；sealed run `fb2a2d3c…`；7 项正反向 Oracle |
+| M8A-R01 | High | 成立 | **CLOSED** | `scripts/coverage/run-manifest.mjs`/`run.mjs`；sealed run `fb5136d7…`；7 项正反向 Oracle |
 | M8A-R02 | High | 成立 | **CLOSED** | `coverage-objects.mjs`/`baseline.mjs`；对象级比较；`coverage:check` 0 回归 |
 | M8A-R03 | High | 成立 | **CLOSED WITH LIMITATIONS** | merge/layers/原子发布；真实 v8 报告合并；Node-child 19/19、Chromium 15/15 实验 |
 | M8A-R04 | High | 成立 | **CLOSED WITH LIMITATIONS** | candidate/accepted 生命周期；真实候选（diagnostic-only）；Accepted = PENDING MAINTAINER APPROVAL |
-| M8A-R05 | High | 成立 | **CLOSED** | 全仓库审计 502 文件 / 291 可执行 / 0 unclassified；Approved Ignore = 0 |
-| M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；自检 70.09%/59.17%/81.06%/74.00%（DIAGNOSTIC，非正式）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
+| M8A-R05 | High | 成立 | **CLOSED** | 全仓库审计 505 文件 / 291 可执行 / 0 unclassified；Approved Ignore = 0 |
+| M8A-R06 | High | 成立 | **CLOSED WITH LIMITATIONS** | `diff-coverage.mjs` 四类对象；自检 70.15%/59.20%/81.20%/74.05%（DIAGNOSTIC，非正式）；工具自身缺口按维护者授权登记为一次性 [Bootstrap Exception](./m8-coverage-bootstrap-exception.md)（不等 Gate PASS，闭合义务 M8-E E-01） |
 | M8A-R07 | High | 成立 | **CLOSED WITH LIMITATIONS** | SP-01 隔离 PoC 75/75，`VERIFIED_CLEAN`；Configuration Authority = NOT SINGLE AUTHORITY；Final Menu = PENDING MAINTAINER APPROVAL |
 | M8A-R08 | Medium | 成立 | **CLOSED** | `pnpm docs:check` 0 errors / 0 warnings；四维度分离；中英同步 |
 | M8A-R09 | Medium | 部分成立（差异已定位） | **CLOSED WITH LIMITATIONS** | 78/79、601/637 精确对账；43/51/8 截图对账；45 = UNCONFIRMED |

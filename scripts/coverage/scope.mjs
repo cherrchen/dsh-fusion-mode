@@ -139,6 +139,23 @@ function convert(glob) {
 }
 
 /**
+ * List the repository content a scope classification may see.
+ *
+ * Returns null when the root is not a Git worktree, so synthetic trees keep
+ * working with a plain directory walk; otherwise the set is exactly Git's
+ * tracked files plus untracked non-ignored files.
+ * @param repoRoot - repository root.
+ * @returns the repository-relative file set, or null outside a worktree.
+ */
+function repositoryFileSet(repoRoot) {
+  try {
+    return new Set(listRepositoryFiles({ repoRoot }))
+  } catch {
+    return null
+  }
+}
+
+/**
  * Walk a directory tree and return repository-relative posix file paths.
  * @param rootAbsolute - absolute directory to walk.
  * @param repoRoot - repository root used to relativize results.
@@ -227,7 +244,15 @@ export function resolveScope({ manifest, repoRoot = REPO_ROOT }) {
   const problems = []
   const planned = plannedScopeIndex(manifest)
   const roots = [...new Set(manifest.domains.flatMap(domain => domain.roots))]
-  const candidates = [...new Set(roots.flatMap(root => walkFiles(join(repoRoot, root), repoRoot)))].sort()
+  // The declared-root view must classify the same repository content the
+  // whole-repository audit sees: tracked files plus untracked files Git does
+  // not ignore. A local ignored artefact (for example a gitignored log) is not
+  // repository content and must never need a manifest entry; keeping the two
+  // views aligned also makes a clean checkout behave exactly like a dirty one.
+  const repositoryFiles = repositoryFileSet(repoRoot)
+  const candidates = [...new Set(roots.flatMap(root => walkFiles(join(repoRoot, root), repoRoot)))]
+    .filter(file => repositoryFiles === null || repositoryFiles.has(file))
+    .sort()
 
   const compiled = manifest.domains.map(domain => ({
     id: domain.id,

@@ -34,7 +34,7 @@
 17. **Projection 的设计事实**：`coordinator.snapshot()` 每次 23 类全历史读取，含 `listBatches`×4、`listPlans`×3 重复调用。
 18. **发布工程事实**：一次发布运行打包 7 次、无 SHA-256 记录、部分发布不可恢复、17 个第三方 action 全部可变 tag。
 19. **M8-A 证据身份事实**：`vitest-plain.log`（14:50:55）为 78 文件 / 601 passed；`vitest-coverage.log`（15:55:12）为 79 文件 / 637 passed，差值 = 新增 `tests/engineering/coverage-tooling.spec.ts`（+1 文件 / +36 用例）。两者不是同一测试集合，不能写"同左"。截图口径为 43 条编目 + 8 张探索帧 = 磁盘 51 张；45 无工件出处，UNCONFIRMED。完整对账与十项身份维度见[证据索引 §8](../../docs/reference/m8-evidence-index.md)。
-20. **Coverage 身份事实**：M8-A 的 `report-identity.json` 由 Collection 阶段写出，无 run manifest；文档中的 `8ccb8ede…` 与机器可读的 `5f012b84…`（134 文件）不是同一源码状态，前者不可复现 → UNCONFIRMED。Foundation Closure FC-01 已把身份改为采集运行时属性：官方 sealed run（runId `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8`）产生 manifest，`baseline.candidate.json` 为 diagnostic-only，**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**；此后不得再把旧报告重新赋予新身份。
+20. **Coverage 身份事实**：M8-A 的 `report-identity.json` 由 Collection 阶段写出，无 run manifest；文档中的 `8ccb8ede…` 与机器可读的 `5f012b84…`（134 文件）不是同一源码状态，前者不可复现 → UNCONFIRMED。Foundation Closure FC-01 已把身份改为采集运行时属性：官方 sealed run（runId `fb5136d7-8179-4199-9632-934ef3e4b7aa`）产生 manifest，`baseline.candidate.json` 为 diagnostic-only，**Coverage Accepted Baseline = PENDING MAINTAINER APPROVAL**；此后不得再把旧报告重新赋予新身份。
 
 ## Foundation Closure 执行结果（2026-12-03）
 
@@ -42,7 +42,7 @@
 - **SP-01（FC-06）**：真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider，**75/75**、CleanupOutcome `VERIFIED_CLEAN`、零真实 Provider 请求、Fusion 参考 Artifact `9535513c…` 逐字节一致。四维度分开：Native Capability = VERIFIED；Fusion Integration PoC = VERIFIED（隔离 PoC）；Configuration Authority = **NOT SINGLE AUTHORITY（负面发现）**；Final Menu Architecture = PENDING MAINTAINER APPROVAL。权威报告：[SP-01 隔离 PoC 报告](../../docs/reference/m8-sp01-native-model-selector-poc.md)。
 - **SP-01-B**：rc.5 **无法合法实现**整体替换二级面板——触发按钮与弹层在同一未导出 `ModelSelect` 组件内，单槽遮蔽会丢失 `.label`/`.options` 子槽并破坏其他插件扩展；需要上游弹层内容扩展合同（SP-01 报告 §7）。
 - **H07（FC-08）**：分类 **NON-DETERMINISTIC**；失败路径 **ESTABLISHED**（`#releaseHost` listener 枚举分支）；根因 **NOT ESTABLISHED**（225 次有界重复 0 次再现；CI 工件只保留断言、无 report）；回归 NOT CONFIRMED；合同 UNCHANGED；H07 RETAINED。H02/H03/H07 失败消息现已携带完整 release report；可复现程序 `tests/fixtures/e2e-chrome/h07-repetition.mjs`（`--iterations` / `--concurrency` / `--negative-oracle`）。不得宣称该 flake 已修复或归因于环境。权威记录：[H07 专项调查](../../docs/reference/m8-h07-investigation.md)。
-- **Coverage 基础设施**：官方 sealed run（runId `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8`）；对象级防退化；candidate/accepted 基线；merge 与真实 Node/Chromium 多层采集实验；全仓库 Scope 审计 0 unclassified、Approved Ignore = 0；Changed-code Coverage 本轮自检 **DIAGNOSTIC / exit 3**。**Test Execution Gate = FAIL（2 项环境阻塞）**，**Coverage Gate = DIAGNOSTIC-ONLY**；不得宣称完整测试通过或 Coverage PASS。自并发症计入 M8-E E-01。
+- **Coverage 基础设施**：官方 sealed run（runId `fb5136d7-8179-4199-9632-934ef3e4b7aa`）；对象级防退化；candidate/accepted 基线；merge 与真实 Node/Chromium 多层采集实验；全仓库 Scope 审计 0 unclassified、Approved Ignore = 0；Changed-code Coverage 本轮自检 **DIAGNOSTIC / exit 3**。**Test Execution Gate = FAIL（2 项环境阻塞）**，**Coverage Gate = DIAGNOSTIC-ONLY**；不得宣称完整测试通过或 Coverage PASS。自并发症计入 M8-E E-01。
 - **Artifact**：重构建 SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`、476,306 B、114 members，与 M8-A 参考逐字节一致。
 
 ## 环境限制（本仓库以外）

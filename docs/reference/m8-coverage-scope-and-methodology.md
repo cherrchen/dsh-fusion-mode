@@ -379,7 +379,7 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 - 独立判定 Changed Statements / Changed Branch Locations / Changed Functions / Changed Executable Lines：对象范围与新增行求交（多行表达式/函数不只看起始行）；同一行多个 branch location 逐 location 判定；新增文件全部对象是义务；删除文件记录删除事实而非未覆盖现存对象。
 - 无法可靠映射 → `UNVERIFIED` 并阻止 clean verdict；不允许零分母 100%。
 - 人可读 + `--json`；退出码 0 clean / 1 uncovered / 2 invalid or unverifiable / 3 diagnostic-only（仅 `--allow-diagnostic`，永不冒充通过）。默认调用在非 formal 运行上返回 INVALID。
-- 本轮对本工作树自检得到 70.09% statements / 59.17% branches / 81.06% functions / 74.00% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff)。
+- 本轮对本工作树自检得到 70.15% statements / 59.20% branches / 81.20% functions / 74.05% lines 的 DIAGNOSTIC 结果；新增工具自身的未覆盖分支列入 M8-E E-01，逐文件清单见[覆盖率基线 §11.5](./m8-coverage-baseline.md#115-changed-code-coverage-自检fc-05-对本轮-diff)。
 
 ### 14.7 当前门禁命令
 

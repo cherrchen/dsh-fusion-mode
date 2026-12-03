@@ -24,14 +24,14 @@
 ## 2. 实际四项 Changed-code 计数（保留原始事实）
 
 测量对象：Foundation Closure 工作树相对 M8-A Review Checkpoint `d0ccc4750a27a80aa724f6faaf31edbfb566ccfc` 的改动。
-来源：sealed run `fb2a2d3c-2d07-438c-baed-10b98a6d4eb8` 的 `coverage/coverage-final.json`；命令 `node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic --json`。
+来源：sealed run `fb5136d7-8179-4199-9632-934ef3e4b7aa` 的 `coverage/coverage-final.json`；命令 `node scripts/coverage/diff-coverage.mjs --base d0ccc47… --allow-diagnostic --json`。
 
 | 对象 | 覆盖 | 未覆盖 | 百分比 |
 | --- | ---: | ---: | ---: |
-| Statements | 2,496 / 3,561 | 1,065 | 70.09% |
-| Branches | 1,600 / 2,704 | 1,104 | 59.17% |
-| Functions | 321 / 396 | 75 | 81.06% |
-| Lines | 2,226 / 3,008 | 782 | 74.00% |
+| Statements | 2,503 / 3,568 | 1,065 | 70.15% |
+| Branches | 1,602 / 2,706 | 1,104 | 59.20% |
+| Functions | 324 / 399 | 75 | 81.20% |
+| Lines | 2,232 / 3,014 | 782 | 74.05% |
 
 判定为 **DIAGNOSTIC（exit 3）**：该运行位于嵌套 Sandbox，Test Execution Gate = FAIL（2 项环境阻塞失败），Changed-code Coverage 因此只能作为诊断证据；本例外不改变这一判定。
 
@@ -55,7 +55,7 @@
 | `scripts/coverage/run-manifest.mjs` | 179 | 51 | 153 | 43 | 25 | 2 | 159 | 41 |
 | `scripts/coverage/coverage-objects.mjs` | 128 | 37 | 91 | 44 | 28 | 8 | 110 | 29 |
 | `scripts/coverage/layers/source-map.mjs` | 162 | 33 | 129 | 46 | 16 | 1 | 141 | 23 |
-| `scripts/coverage/scope.mjs` | 305 | 32 | 156 | 45 | 49 | 2 | 238 | 17 |
+| `scripts/coverage/scope.mjs` | 312 | 32 | 158 | 45 | 52 | 2 | 244 | 17 |
 | `scripts/coverage/source-diff.mjs` | 125 | 37 | 102 | 37 | 9 | 3 | 100 | 22 |
 | `scripts/coverage/layers/contract.mjs` | 36 | 29 | 12 | 12 | 9 | 7 | 35 | 28 |
 | `scripts/coverage/layers/script-source.mjs` | 60 | 20 | 43 | 17 | 8 | 2 | 49 | 14 |

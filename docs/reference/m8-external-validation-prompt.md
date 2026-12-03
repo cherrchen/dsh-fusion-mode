@@ -40,11 +40,11 @@ node scripts/coverage/run-manifest.mjs --print-identity
 | 字段 | 期望值 |
 | --- | --- |
 | product source | `6ddc96eb9610cb521ad4d47165566b405c83d867c8004afc86e93e6d77bb9314`（92 文件） |
-| engineering source | `4c4d73630bf67efde80bfb55d1579351b4755504f73c6461282812c5f7534841`（54 文件） |
-| coverage source | `4b6e33b730ce5c25a1b0103b212de46a5bcc6266be4aa726044e25192707ecb0`（146 文件） |
+| engineering source | `d84bebaa073fa02abd7d633504e78bd77b03cc7c25af8b65b5313ae035ed7630`（54 文件） |
+| coverage source | `cdca0d29aa51e485547f7dd9141334f228a0f5df1355f281ba2067e5893c058c`（146 文件） |
 | test harness | `8a24425e9e851eb8e712e1b89eb86c3e63342f880f57a5f46baf015d1e840800` |
-| scope manifest | `2c9261c857a085491f876e6985a96f9bd55893b7e0f428c2d0774f031e6856b6` |
-| coverage configuration | `db183f56c96f5d431f5b89c3c800b063953d17f27e0c9c10e895e454927536b0` |
+| scope manifest | `f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69` |
+| coverage configuration | `6b3f79d3e7e9c4860d34ec13d1e9fe0c71023de6a4ab99e2ef52f5b06bfb7b8e` |
 | lockfile | `162afdf1e4cf26a609b69b05d27b171a63ce828bfdaf5d857c159f8c284b6153` |
 
 ### 1.3 参考 Artifact
@@ -127,7 +127,7 @@ Product 必须完全一致（生产源码未变）；Engineering 允许因平台
 pnpm coverage:diff --base d0ccc4750a27a80aa724f6faaf31edbfb566ccfc
 ```
 
-期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。主 Agent 在非 formal 环境下得到 DIAGNOSTIC：statements 2,496/3,561、branches 1,600/2,704、functions 321/396、lines 2,226/3,008；正式环境中非环境阻塞的缺口应更小。
+期望：默认（formal run）返回 **CLEAN / UNCOVERED / UNVERIFIED** 之一（不再因门禁返回 INVALID）；记录四类对象计数与未覆盖清单。主 Agent 在非 formal 环境下得到 DIAGNOSTIC：statements 2,503/3,568、branches 1,602/2,706、functions 324/399、lines 2,232/3,014；正式环境中非环境阻塞的缺口应更小。
 
 ### V-06 分母完整性对照（可重建程序）
 

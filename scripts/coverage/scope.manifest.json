@@ -195,10 +195,6 @@
       "reason": "Coverage scope configuration and the machine-readable baseline; data, not executable source."
     },
     {
-      "pattern": "scripts/evidence/**/*.log",
-      "reason": "Committed command transcripts under scripts/evidence/; data, not executable source."
-    },
-    {
       "pattern": "scripts/coverage/experiments/**",
       "reason": "Documentation, fixture data and experiment output committed beside the coverage experiment programs; data, not executable coverage source."
     },
