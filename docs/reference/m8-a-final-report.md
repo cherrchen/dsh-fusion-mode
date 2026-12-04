@@ -185,7 +185,7 @@ SP-01 是 M8-B1 的前置调查。四个维度必须分开，不得合并为单�
 | Native Capability | **VERIFIED** | `conversation.input.model.options` 真实、公开、上游 Agent Team 已在用；`ModelDirectory` 公开；`ModelSelect` 未导出；整槽遮蔽会丢失 `.label`/`.options` 并破坏其他插件 |
 | Fusion Integration PoC | **VERIFIED（隔离 PoC）** | 真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider；75/75；`VERIFIED_CLEAN`；三阶段 `capturedRequests=0` |
 | Configuration Authority | **NOT SINGLE AUTHORITY（负面发现）** | 原生 Model 行 → `agent.model.select` + `agentDefaultModel.saveSelection`；Fusion 行 → SQLite `route_overrides` + `applyRouteToLiveAgent`。PoC 实测原生 Model 行改变实时 Lead 模型后 Fusion 路由快照未跟随 |
-| Final Menu Architecture | **SUPERSEDED BY MD-02**（历史状态：PENDING MAINTAINER APPROVAL） | MD-02 将 M8-B1 路线调整为 **Fusion Composer — Selective Native Fork**；原「options 追加 + Fusion 二级面板」布局不再是主路线。PoC 只证明该历史布局技术可运行，不证明产品可接受；SP-01-B（整体替换二级面板）在 rc.5 仍无法合法实现 |
+| Final Menu Architecture | **SUPERSEDED BY MD-02，后由 ADR-0037 Mapping A 取代**（历史状态：PENDING MAINTAINER APPROVAL） | MD-02 先将 M8-B1 路线调整为 **Fusion Composer — Selective Native Fork**；2026-12-04 维护者最终选择 **Mapping A — Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector**（ADR-0037）。原「options 追加 + Fusion 二级面板」与 Composer Fork 均成为历史候选。PoC 只证明历史布局技术可运行，不证明产品可接受；SP-01-B 在 rc.5 仍无法合法实现 |
 
 权威记录：[SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)；能力与接缝见[原生 UI 能力矩阵](./m8-native-ui-capability-matrix.md) §4；新目标架构见 [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)。Composer Chain Capability = **VERIFIED**；Selective Fork Target = **APPROVED**；Feasibility = **PENDING M8-B1 PREFLIGHT**；Implementation = **NOT STARTED**；Configuration Authority = **TARGET APPROVED / IMPLEMENTATION PENDING**，SP-01 的 **NOT SINGLE AUTHORITY** 负面发现保留。
 

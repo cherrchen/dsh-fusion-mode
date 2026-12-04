@@ -222,7 +222,61 @@ OQ 移动：OQ-006、OQ-007、OQ-010 由待验证/待讨论转为部分验证（
 | 决策 | 调整对象 | 当前状态 | 验收权威 |
 | --- | --- | --- | --- |
 | MD-01 Coverage Accepted Baseline | M8-B 起点、M8-E 基线 | **ACCEPTED**（`baseline.accepted.json`，run `caa03602…`） | [覆盖率基线 §12](./m8-coverage-baseline.md#12-accepted-baseline与状态汇总) |
-| MD-02 Fusion Composer — Selective Native Fork | UI-C04 / M8-B1 实施路线（不改变 UI-01～31 业务合同） | Target Architecture = APPROVED；Feasibility = PENDING M8-B1 PREFLIGHT；Implementation = NOT STARTED | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)；[UI-C04](../requirements/m8-native-ui-conformance.md#ui-c04--native-composer-conformance) |
+| MD-02 Fusion Composer — Selective Native Fork | UI-C04 / M8-B1 实施路线（不改变 UI-01～31 业务合同） | Target Architecture = APPROVED；**B1-PRE = PASS WITH LIMITATIONS（2026-12-04）**；B1-A Readiness = READY WITH CONDITIONS；Implementation = NOT STARTED | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)；[UI-C04](../requirements/m8-native-ui-conformance.md#ui-c04--native-composer-conformance) |
 | MD-03 Visual reference boundary | G8-03 / 最终视觉验收 | Visual Reference = ACCEPTED AS FOUNDATION；Final UI Acceptance = DEFERRED TO M8-B | [M8-A 综合交付报告 §12](./m8-a-final-report.md#12-维护者最终签收记录md-01md-06) |
 | Changed-code Gate | M8-B 新增代码 | UNCOVERED / exit 1；Bootstrap Exception **M8-A ONLY** | [Bootstrap Exception](./m8-coverage-bootstrap-exception.md) |
 | M8A-V10-F1 | M8-B2 前置 | OPEN / TRACKED | [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md) |
+
+## M8-B1-PRE 追踪（2026-12-04）
+
+B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector**（[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)，DEC-A1～A7）；其权威综合入口是 [m8-b1-preflight-report.md](./m8-b1-preflight-report.md)，独立权威附件是[许可证矩阵](./m8-b1-preflight-license-matrix.md)与[依赖闭包审计](./m8-b1-preflight-dependency-closure.md)。本节只记录追踪关系，不复制报告内容。
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| M8-B1-PRE | **COMPLETED / PASS WITH LIMITATIONS**（2026-12-04） | [B1-PRE 报告](./m8-b1-preflight-report.md)；计划 [completed](../plans/completed/2026-12-04-m8-b1-preflight.md) |
+| 最终架构 | **MAPPING A ACCEPTED**（ADR-0037，DEC-A1～A7） | [ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)；[Mapping A 报告](./m8-b1-preflight-mapping-a.md) |
+| GD-A / GD-B | GD-A = **NOT SUPPORTED**；GD-B = **ACCEPTED BY MAINTAINER** | 同上 §5 |
+| Architecture Rebaseline | Composer Fork = **SUPERSEDED**；MSF-B = **VERIFIED FALLBACK**；Virtual Fusion Model = **REJECTED** | ADR-0037 §3/§12；ADR-0036 §11 |
+| B1PE-01～22 退出验收 | 逐项给出 Verdict / Evidence / Limitations / Remaining Action / 阻塞标记 | [报告 §13](./m8-b1-preflight-report.md#13-退出验收-b1pe-0122) |
+| Source License / 再分发 | **PERMITTED WITH OBLIGATIONS**（MIT；LIC-01～09） | [许可证矩阵](./m8-b1-preflight-license-matrix.md) |
+| 依赖闭包 | **VERIFIED WITH LIMITATIONS**（A 30/4,961；B-core ≈9,081 行） | [依赖闭包审计](./m8-b1-preflight-dependency-closure.md) |
+| 架构裁决项 | ARCH-01/02 **NOT APPLICABLE / AVOIDED BY SELECTED ARCHITECTURE**（原 ADR-0036 历史下仍 OPEN）；ARCH-03 原合同 **SUPERSEDED BY APPROVED ROLE AUTHORITY CONTRACT**；Production Remediation = **NOT IMPLEMENTED** | ADR-0037 §3/§12；[报告 §16](./m8-b1-preflight-mapping-a.md) |
+| B1-A Readiness | **READY WITH CONDITIONS** | [报告 §1.2](./m8-b1-preflight-report.md#12-b1-a-条件进入实施前必须满足) |
+| B1-A～E / M8-B2～G | **NOT STARTED** | — |
+
+
+## M8-B1-PRE AUTH 补充调查（2026-12-04）
+
+| 项 | 状态 | 权威入口 |
+| --- | --- | --- |
+| ARCH-02 输入权威专项 | **COMPLETED — ARCH-02 完整解 BLOCKED BY ARCHITECTURE；rc.5 回退 R1+R2 = VERIFIED WITH LIMITATIONS** | [authority investigation](./m8-b1-preflight-authority-investigation.md) §3 |
+| ARCH-03 配置权威专项 | **COMPLETED — ARCH-03 完整解 BLOCKED BY UPSTREAM；rc.5 NOT SINGLE AUTHORITY** | 同上 §4 |
+| 联合架构裁决 / 最小上游合同 | **COMPLETED — 推荐 R4+R5+CA-E；rc.5-only R1+R2；AUTH-E01～20 全部有结论** | 同上 §5/§6/§8 |
+| 真实 PoC | Host + Chromium（prep + authority）；真实 `/fusion route`、owner RPC、`/model` 菜单、paste/block 对照；零真实付费请求；Cleanup VERIFIED_CLEAN | `evidence/m8-b1-preflight/authority-investigation/poc/<runId>/` |
+| B1-A Readiness | **READY WITH CONDITIONS（路线裁决更新）**；B1-C Readiness = **NOT READY** | 同上 §10 |
+| 实现 | **NOT STARTED**；本轮未 commit/push | — |
+
+
+## M8-B1-PRE MSF-10b 补充调查（2026-12-04）
+
+| 项 | 状态 | 权威入口 |
+| --- | --- | --- |
+| Session-aware `/model` Visibility / Presentation | **NOT SUPPORTED / NOT REPLACEABLE（rc.5）**；原生 `/model` 不可按 Session 替换/隐藏/禁用 | [authority investigation](./m8-b1-preflight-authority-investigation.md) §12 |
+| Fusion 专属 Session-aware 模型命令 | **SUPPORTED — VERIFIED WITH LIMITATIONS**：新增 popupSelect contribution + `available(session)` + 复用 native shell + 写 `/fusion route`；真实运行 51/51 checks | 同上 §12.3/§12.4 |
+| Ordinary Session Compatibility | **VERIFIED**（原生 `/model` 行为不变；Fusion 命令不可见） | 同上 §12.3 |
+| 配置权威 | Fusion-owned command 路径不写全局默认；原生 `/model` 与 owner RPC 残余不变 → **Strict Single Configuration Authority 仍未达成** | 同上 §12.5 |
+| 实现 | **NOT STARTED**；探针命令不是产品设计；本轮未 commit/push | — |
+
+
+## M8-B1-PRE MSF round（Selective Native Model Selector Fork，2026-12-04）
+
+| 项 | 状态 | 权威入口 |
+| --- | --- | --- |
+| MSF round | **COMPLETED — PASS WITH LIMITATIONS**；MSF-01～13 有结论、MSFE-01～22 逐项判定 | [MSF 报告](./m8-b1-preflight-model-selector-fork.md) |
+| 按 Session 接管/合法委托 | **NOT SUPPORTED / NOT AVAILABLE（rc.5）** | 同上 §5/§6 |
+| 全局派生 + Session 分派（MSF-B） | **SUPPORTED — VERIFIED WITH LIMITATIONS**（真实 PoC 55/55） | 同上 §9 |
+| 普通 Session 身份 / 子槽回归 | **NATIVE-DERIVED（全局）**；`.label`/`.options` 第三方贡献回归，需维护者接受 | 同上 §7/§9/§15 |
+| 原生输入运行时 / ARCH-02 | **单一/未变；AVOIDED BY SCOPE REDUCTION** | 同上 §10 |
+| ARCH-03 | **NOT SINGLE AUTHORITY（不变）**；Fusion 命令路径可隔离 | [authority report](./m8-b1-preflight-authority-investigation.md) §12 |
+| 推荐 / 取舍 | **MSF-B**，次选 MSF-F；**NO FULLY CONFORMING SOLUTION ON RC.5**；D1～D8 待裁决 | 同上 §15 |
+| B1-A～E / 实现 | **NOT STARTED**；未 commit/push | — |

@@ -43,10 +43,11 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- No active plans. M8-A received final maintainer acceptance; M8-B1 is not yet authorized and should get a new plan before any preflight work starts.
+(none)
 
 completed:
 
+- [2026-12-04-m8-b1-preflight.md](./completed/2026-12-04-m8-b1-preflight.md) — M8-B1-PRE: Composer-fork feasibility plus the AUTH/MSF/MSF-10b/MSF-14 supplements and the final Mapping A architecture selection; M8-B1-PRE = COMPLETED / PASS WITH LIMITATIONS; Mapping A = ACCEPTED (ADR-0037, DEC-A1–A7); B1-A–E = NOT STARTED. Archived.
 - [2026-12-03-m8-a-foundation-closure.md](./completed/2026-12-03-m8-a-foundation-closure.md) — M8-A Foundation Closure (FC-01–09 + FC-Final): executed, finally independently validated and maintainer-accepted (M8-A = MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS; Coverage Accepted Baseline = ACCEPTED; visual reference = ACCEPTED AS FOUNDATION; M8-B1 architecture changed to the Composer Selective Native Fork); archived.
 - [2026-12-03-m8-a-foundation-capability-audit.md](./completed/2026-12-03-m8-a-foundation-capability-audit.md) — M8-A initial Foundation & Capability Audit (A-01–09): capability matrix, visual baseline, performance baseline, coverage infrastructure, platform/release audit, and technical design (completed and archived; the follow-on Closure plan is also archived).
 - [2026-12-02-cmrr-contract-closure.md](./completed/2026-12-02-cmrr-contract-closure.md) — CMRR-CC: cross-milestone contract closure and targeted pre-commit verification (implementation and verification complete; maintainer acceptance and release are separate).

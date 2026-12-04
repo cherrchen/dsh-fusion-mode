@@ -2,11 +2,11 @@
 
 | 文档属性 | 内容 |
 | :--- | :--- |
-| 状态 | **Accepted（目标架构）**；完整可行性 = PENDING M8-B1 Preflight；实现 = NOT STARTED |
+| 状态 | **Accepted（历史目标架构；实施路线已被 ADR-0037 部分取代，见 §11）**；完整可行性 = PENDING M8-B1 Preflight；实现 = NOT STARTED |
 | 日期 | 2026-12-03（维护者 MD-02 决策） |
 | 决策者 | 项目维护者 |
 | 补充 | [ADR-0034](./ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](./ADR-0035-m7-foundation-client-architecture.md) |
-| 取代 | 无 ADR 被取代；M8-B1「以原生模型选择器 options 追加为主」的技术路线被本 ADR 取代为历史候选 |
+| 取代 | 无 ADR 被取代（本 ADR 作出时）；M8-B1「以原生模型选择器 options 追加为主」的技术路线被本 ADR 取代为历史候选；**2026-12-04 起本 ADR 的 Composer Fork 实施路线被 [ADR-0037](./ADR-0037-native-lead-authority-and-sidekick-slot-composition.md) 部分取代，历史正文与原生优先原则保留** |
 | 相关文档 | [M8 技术设计](../architecture/m8-technical-design.md)、[M8 Native UI Conformance](../requirements/m8-native-ui-conformance.md)、[SP-01 隔离 PoC](../reference/m8-sp01-native-model-selector-poc.md)、[M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) |
 
 ## 1. Context
@@ -166,3 +166,67 @@ Preflight 结论必须区分：`VERIFIED` / `NOT VERIFIED` / `BLOCKED`，不得�
 - [M7 UI/UX 设计规范 §4.1](../requirements/m7-client-ui-design.md#41-composer-与整体控制)
 - [ADR-0034 — M7 原生优先双角色 UI](./ADR-0034-m7-native-first-client-ui.md)
 - [ADR-0035 — M7 Foundation 客户端架构](./ADR-0035-m7-foundation-client-architecture.md)
+
+---
+
+## 8. Revision 2026-12-04 — M8-B1 Preflight 验证结果（只记录结果，不改写本 ADR 决策）
+
+M8-B1-PRE 已完成并交付 [m8-b1-preflight-report.md](../reference/m8-b1-preflight-report.md)。**本 ADR 的目标架构（Selective Native Fork）未被推翻**；以下记录 §3 证据边界与 §6 前置问题的验证结果，供后续 B1-A 授权决策使用。
+
+| 本 ADR 中的维度 | B1-PRE 后状态 |
+| --- | --- |
+| Composer Chain Capability | **VERIFIED**（真实 Host + Chromium 条件接管；但接管时机由 owner 渲染驱动、select 纯度合同与现状冲突） |
+| Selective Composer Fork Target Architecture | **APPROVED（不变）** |
+| Full Composer Fork Feasibility | **PASS WITH LIMITATIONS**（B1-A Readiness = READY WITH CONDITIONS） |
+| Native Dependency Closure | **VERIFIED WITH LIMITATIONS**：A 30 文件/4,961 行、B-core ≈9,081 行；公开组件复用 NEGATIVE；端到端 Fork 构建 NOT VERIFIED |
+| Native Behavioral Parity | **NOT VERIFIED**（B1-B 验证项） |
+| Configuration Authority Resolution | **TARGET APPROVED / IMPLEMENTATION PENDING**：Fusion 当前不写原生全局默认（源码）；`/model` 与 owner RPC 残留使"单一权威"不能仅靠 Composer Fork 闭合 |
+| Source License | **PERMITTED WITH OBLIGATIONS**（MIT；LIC-01～09） |
+
+**B1-PRE 发现的三项架构裁决项（需维护者决定，本 ADR 不自行裁决）**：
+1. **子槽所有权**：chain entry 不能渲染/重声明原生 `conversation.composer.bar` 子槽；原生与第三方 composer 扩展在派生 Composer 内默认不可见。
+2. **输入权威**：`overlay: true` 使原生输入壳在接管后仍挂载；chain 拿不到私有输入面，自包含 Fork 形成双输入权威。
+3. **配置权威残留**：`/model` 命令与 owner Remote RPC 仍可写 Session 模型与原生全局默认；rc.5 无 per-session 命令抑制接缝。
+
+B1-A 的进入条件（三项裁决 + 许可义务 + 构建依赖/coverage 变更批准 + Hero/Pending 合同冻结）见 [B1-PRE 报告 §1.2](../reference/m8-b1-preflight-report.md#12-b1-a-条件进入实施前必须满足)。本 ADR 仍为目标架构权威；B1-PRE 报告为可行性证据权威。
+
+
+## 9. Revision 2026-12-04 — AUTH 补充调查（只记录结果，不改写本 ADR 决策）
+
+补充专项：ARCH-02 输入权威与 ARCH-03 配置权威（[专项报告](../reference/m8-b1-preflight-authority-investigation.md)）。本 ADR 的 §2 目标架构、§2.3 Fork 原则、§2.4 定向修改范围与 §2.5 配置权威方向**均不改变**；以下为补充事实：
+
+| 维度 | 结果 |
+| --- | --- |
+| ARCH-02 完整解 | **BLOCKED BY ARCHITECTURE**：公开接缝无法卸载 fallback 或取得 editor/keyboard；需上游 R4（chain fallbackRetention）+ R5（公开 ComposerKeyboard/editor） |
+| ARCH-02 rc.5 回退 | **R1（自包含派生 Composer）+ R2（conversation.blocks 令隐藏壳 inert）= VERIFIED WITH LIMITATIONS**；隐藏 editor 不可用户聚焦，但 document paste/drop 可命中隐藏 bar（已观察），R2 可关闭（PoC 对照） |
+| Native Runtime Reuse | **PARTIAL**：公开 InputState/InputActions/SessionInput 可驱动原生提交面；editor/keymap/trigger/paste 不公开 |
+| ARCH-03 完整解 | **BLOCKED BY UPSTREAM**：全部 selection 写经 AgentModel.select()、全部全局默认写经 saveSelection()，无写前 hook；/model 是 client contribution（不可按 Session 替换/移除）；owner RPC 无写前授权；需 CA-E（agent/model-select bail） |
+| 配置权威 | **NOT SINGLE AUTHORITY 保留并强化**；Fusion /fusion route 自身不写全局默认（源码 0 命中 + timeline） |
+| Fork 规模 | R1+R2 ≈10.2–10.9k 行；R4+R5 ≈1.5–2.5k 行；R3（降级视图）≈5–6k 行但不满足行为等价 |
+| 建议 | **补充 ADR** 冻结接管层级/运行时所有权/配置写前授权，或由维护者选择 rc.5-only 回退并限定 UI-C04 口径 |
+
+**本 ADR 不自行修改上述决策；本轮不 commit。**
+
+## 10. MSF round 再评估记录（2026-12-04）
+
+> 仅记录后续调查事实，**不改变**本 ADR 的任何已接受决策。权威报告：[m8-b1-preflight-model-selector-fork.md](../reference/m8-b1-preflight-model-selector-fork.md)。
+
+| 项 | 结果 |
+| --- | --- |
+| Model Selector 按 Session 接管/委托 | **NOT SUPPORTED / NOT AVAILABLE（rc.5）**：single slot 全局 priority；无 entry 委托/hoc/renderer；子槽声明与渲染权不可转移 |
+| 全局派生 + Session 分派（MSF-B） | **SUPPORTED — VERIFIED WITH LIMITATIONS**：真实 Host+Chromium PoC 55 checks/0 failures；Fork 闭包 ≈1,071 行/3 文件 |
+| 普通 Session | **NATIVE-DERIVED（全局）**；`.label`/`.options` 第三方子槽贡献回归（需维护者接受） |
+| 原生输入运行时 / ARCH-02 | **单一/未变**；ARCH-02 = **AVOIDED BY SCOPE REDUCTION**（未修复原 chain overlay 结构） |
+| ARCH-03 | **NOT SINGLE AUTHORITY 不变**：Fusion 命令路径可隔离，原生 `/model` 与 owner RPC 仍是残余写者 |
+| 建议 | 若维护者接受 MSF-B，需补充 ADR/实施合同冻结「接管层级下移 + 普通 Session NATIVE-DERIVED + 子槽回归」；若保留本 ADR 的 Composer 目标，则 MSF-B 仅作为 rc.5 过渡路线。**不自行改写本 ADR。** |
+
+## 11. Supersession Record（2026-12-04，维护者最终裁决）
+
+> 本节只记录 ADR 关系，不改写本 ADR 的任何历史正文、决策或负面发现。
+
+维护者在完成 M8-B1-PRE Mapping A 调查后，正式接受 **Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector** 作为 M8-B1 目标架构（[ADR-0037](./ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)，DEC-A1～DEC-A7）。
+
+- **被取代的部分**：本 ADR 的 **Composer Fork 实施路线**（以选择性原生 Fork 派生 Fusion Lead Composer 作为正式方案）自 2026-12-04 起停止作为正式实施路线。
+- **继续有效的部分**：原生优先（P1/P2）原则；禁止全局遮蔽、DOM Patch、CSS 隐藏、Monkey Patch；保留普通 Session 真正原生；第三方 Slot 兼容要求；美国许可证/来源/文件身份治理；所有历史 PoC、ARCH-01/02/03 事实与负面发现。
+- **历史定位**：本 ADR 仍是 2026-12-03 至 2026-12-04 期间的目标架构权威；M7 冻结合同与 UI-C04 的当时验收记录不被改写。Mapping A 的配置权威调整记录为 M8 经维护者批准的后续架构演进。
+- **证据**：ADR-0037 §14 与 [Mapping A 专项报告](../reference/m8-b1-preflight-mapping-a.md)。

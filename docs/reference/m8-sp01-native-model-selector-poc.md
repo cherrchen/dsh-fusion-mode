@@ -191,7 +191,9 @@ Fusion Lead / Sidekick 行（Fusion 自有菜单 / 本 PoC 面板）
 | C. 保留双行，但把原生 Model 行接上 Fusion 路由（native command hook） | 理论可以 | 需要上游提供原生选择拦截/替换 API，rc.5 无 | 不可行 |
 | D. 保持现状（双行双写者） | **否** | 无 | 与 UI-C04「单一配置权威」冲突，不得作为产品结论 |
 
-本轮的 PoC 只观测并记录双写者事实，不实施任何一种映射；Final Menu Architecture 与映射方式 = **PENDING MAINTAINER APPROVAL**。
+本轮的 PoC 只观测并记录双写者事实，不实施任何一种映射；Final Menu Architecture 与映射方式 = **PENDING MAINTAINER APPROVAL**（历史记录）。
+
+> **2026-12-04 最终裁决**：维护者已接受 **Mapping A** 作为 M8-B1 目标架构（[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)，DEC-A1～A7）。本表的负面发现（双写者、原生 /model 与 owner RPC 残留、全局默认副作用）全部保留；GD-B = ACCEPTED BY MAINTAINER，GD-A = NOT SUPPORTED；本 PoC 不证明正式实现已完成。
 
 ### 6.4 原生标签语义（对 Lead 路由的反映）
 

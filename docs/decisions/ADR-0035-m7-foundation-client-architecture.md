@@ -79,3 +79,13 @@ ADR-0034 冻结了产品设计（UI-01～31），但把结构化读通道、Side
 - 最终 packed E3：allow 43/43、simple 22/22、lead-approval 24/24、deny 41/41、stop 43/43、dual 45/45、recovery 20/20；非嵌套 Sandbox 46/46。
 - 显式限制：原生 Settings roster 仍列出 `fusion-sidekick`；held 审批使用 Fusion 卡片；A2 是右栏 pane；本轮只做一种 Handoff 卡片接缝；原生 ApprovalRequest 不公开权限范围；直接输入退役 Session 会终止该 Batch 的 same-Session resume；E4/M8/M9 未执行；G7 未判定。
 - 本修订不授权 M7-B～G、不判定 G7、不发版。
+
+---
+
+## 事实更正 2026-12-04（B1-PRE；不改写本 ADR 决策）
+
+**被更正的事实**：DEC-FND-R-09 与 M7 相关文档中「Sidekick 的 `conversation.composer` 用 priority 0 的 Fusion 只读条接管，原生审批 priority 1 仍优先」的表述**不成立**。
+
+**实际语义（rc.5 源码 + M8-B1-PRE 真实运行证据）**：`conversation.composer` chain 按 **priority 升序**依次尝试，第一个非 null 的 `select` 当选（`dsh-client-ui-slots/src/index.ts:305-316,1351-1358`；`dsh-client-ui-renderer/src/client/scoped-slots.tsx:1450-1480`）。原生 ApprovalPanel 的 priority = 1，因此 **priority 0 的 Fusion Sidekick 只读条会先于原生审批当选**；M8-B1-PRE 用真实 PendingApproval 复现：priority 0 探针在审批待决时当选、原生审批卡消失（`evidence/m8-b1-preflight/pre04/2026-12-04T04-13-48-731Z/standard/approval-p0-swallow-dom.json`）。生产环境中该冲突当前不可达，因为 `approvalBridge: hold` 只让 live Sidekick 的审批进入 Host hold，不产生客户端 `PendingApproval`；但该保护不是优先级合同本身。
+
+**含义**：本 ADR 的其它决策不变；后续 B1-A 派生 Composer 必须显式实现「存在原生 `pendingInteraction` 时 `select` 返回 null 让位」或注册 priority > 1，并以真实 Approval/Ask User Question/Plan Review 验证。详见 [M8-B1-PRE 报告 §7.3](../reference/m8-b1-preflight-report.md#73-pending-interaction-优先级与可达性b1pe-12--verified-with-limitations)。

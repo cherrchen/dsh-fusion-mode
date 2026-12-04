@@ -92,6 +92,18 @@
 - [M8 技术设计](../architecture/m8-technical-design.md) — M8-B～G、G8-01～09 与维护者待决清单。
 - [M8 Native UI Conformance 需求](../requirements/m8-native-ui-conformance.md) / [M8 测试覆盖率与质量需求](../requirements/m8-test-coverage-quality.md) — M8-B 与 M8-E 的验收要求。
 
+## M8-B1-PRE 文档导航（2026-12-04）
+
+- [m8-b1-preflight-report.md](./m8-b1-preflight-report.md) — **M8-B1-PRE 唯一综合入口**：总体裁决、源码/许可证、依赖闭包、Chain/Hero、子 Slot/第三方/待决交互、原生行为基线、配置权威、Fork 工程/Coverage、Findings、B1-A～E 实施合同与 B1PE-01～22 退出验收；B1-A～E = NOT STARTED。
+- [m8-b1-preflight-authority-investigation.md](./m8-b1-preflight-authority-investigation.md) — **ARCH-02/ARCH-03 专项补充调查**（2026-12-04 AUTH round）：Composer runtime 所有权、overlay 语义、候选 IA-A～E、CA-A～E 写权威审计、真实 PoC、联合架构裁决、最小上游 R4/R5/CA-E、AUTH-E01～20。
+- [m8-b1-preflight-model-selector-fork.md](./m8-b1-preflight-model-selector-fork.md) — **MSF round 综合报告**（2026-12-04）：Selective Native Model Selector Fork 再评估；原生 Model Selector 架构/闭包/生命周期/子槽所有权、候选 MSF-A～F、真实选择性 Fork PoC（55/55）、普通 Session NATIVE-DERIVED 与子槽回归、Fusion 角色选择、MSF-B 推荐与 D1～D8、MSFE-01～22 退出验收。
+- [m8-b1-preflight-virtual-model.md](./m8-b1-preflight-virtual-model.md) — **MSF-14 专项报告**（2026-12-04）：Virtual Fusion Model + Native Selector + Slot Composition 候选调查；**VM-G1 FAILED**（无合法 Session-aware catalog 过滤接缝），真实 48 checks/0 failures；虚拟模型全局可见、真实模型仍可选、全局默认污染；10 问回答、VME-01～16、D9～D12；推荐保留 MSF-B。
+- [m8-b1-preflight-mapping-a.md](./m8-b1-preflight-mapping-a.md) — **Mapping A 专项报告**（2026-12-04）：Native Lead Authority + Fusion Sidekick Authority + 原始原生 Selector；真实隔离 PoC 82 checks/0 failures（含页面 reload 与真实 Host restart）；MA-G1 = PASS WITH CONDITIONS；Native Global Default Isolation = NOT ACHIEVED（GD-A 不可行，GD-B 已获维护者批准）；Batch Freeze = CONTRACT CHANGE REQUIRED；MAE-01～16、MD-A1～A7；**Mapping A 已被维护者正式接受为 M8-B1 目标架构（ADR-0037）**，MSF-B 保留为 VERIFIED FALLBACK。
+- [ADR-0037 — Native Lead Model Authority and Fusion Sidekick Slot Composition](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md) — M8-B1 最终目标架构与 DEC-A1～A7；部分取代 ADR-0036 的 Composer Fork 实施路线，历史决策与负面发现保留。
+- [m8-b1-preflight-license-matrix.md](./m8-b1-preflight-license-matrix.md) — PRE-01 独立权威附件：rc.5 安装产物 ↔ 上游 tag 全量对账、MIT/OFL/品牌边界、License Matrix 与 LIC-01～09 义务清单（B1PE-02 = PERMITTED WITH OBLIGATIONS）。
+- [m8-b1-preflight-dependency-closure.md](./m8-b1-preflight-dependency-closure.md) — PRE-02 独立权威附件：原生 Composer 最小完整依赖闭包逐文件分类（R1/R2/F1/F2/A1/X1/B1/U1）、公开导出与私有接缝边界、构建可行性实验与规模数字。
+- 计划：[2026-12-04-m8-b1-preflight.md](../plans/completed/2026-12-04-m8-b1-preflight.md)（B1-PRE 已完成并归档；架构决策已入库；未进入 B1-A）。
+
 ## 推荐命名
 
 使用小写中划线命名，例如：

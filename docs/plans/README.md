@@ -43,10 +43,11 @@ completed/
 
 active：
 
-- 当前没有 active 计划。M8-A 已获维护者最终签收；M8-B1 尚未授权，前置调查开始前应另建计划。
+（无）
 
 completed：
 
+- [2026-12-04-m8-b1-preflight.md](./completed/2026-12-04-m8-b1-preflight.md) — M8-B1-PRE：Composer Fork 可行性调查、AUTH/MSF/MSF-10b/MSF-14 补充调查与 Mapping A 最终架构选择；M8-B1-PRE = COMPLETED / PASS WITH LIMITATIONS；Mapping A = ACCEPTED（ADR-0037，DEC-A1～A7）；B1-A～E = NOT STARTED。已归档。
 - [2026-12-03-m8-a-foundation-closure.md](./completed/2026-12-03-m8-a-foundation-closure.md) — M8-A Foundation Closure（FC-01～09 + FC-Final）：已执行、完成最终独立验证并获维护者最终签收（M8-A = MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS；Coverage Accepted Baseline = ACCEPTED；视觉参考 = ACCEPTED AS FOUNDATION；M8-B1 架构调整为 Composer Selective Native Fork），已归档。
 
 - [2026-12-03-m8-a-foundation-capability-audit.md](./completed/2026-12-03-m8-a-foundation-capability-audit.md) — M8-A 初始 Foundation & Capability Audit（A-01～09）：能力矩阵、视觉基线、性能基线、覆盖率基础设施、平台/发布审计与技术设计（已完成并归档；后续 Closure 计划亦已归档）。

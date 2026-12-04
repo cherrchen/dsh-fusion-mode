@@ -253,7 +253,7 @@ M8-A 初始审计全局身份（数值保留自 M8-A 初始审计身份记录与
 | M8-A Maintainer Acceptance | **ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03） |
 | Coverage Candidate Baseline | **FORMAL CANDIDATE COMMITTED** |
 | Coverage Accepted Baseline | **ACCEPTED**：`scripts/coverage/baseline.accepted.json`，SHA-256 `38f2d170…`，run `caa03602…`（MD-01） |
-| Composer Target Architecture | **SELECTIVE NATIVE FORK / APPROVED**；Feasibility = PENDING M8-B1 PREFLIGHT（MD-02） |
+| Composer Target Architecture | **SELECTIVE NATIVE FORK / APPROVED**；**B1-PRE = PASS WITH LIMITATIONS**，B1-A Readiness = READY WITH CONDITIONS（MD-02 + B1-PRE 2026-12-04） |
 | SP-01 Final Menu Architecture | **SUPERSEDED BY MD-02**（历史状态 PENDING） |
 | Visual Reference Acceptance | **ACCEPTED AS FOUNDATION**；Final UI Acceptance = **DEFERRED TO M8-B**（MD-03） |
 | M8A-V10-F1 | **OPEN / TRACKED**（M8-B2 前置） |
@@ -277,3 +277,90 @@ M8-A 初始审计全局身份（数值保留自 M8-A 初始审计身份记录与
 - 合同与反例记录：[Foundation Closure 报告](./m8-a-foundation-closure-report.md) §21、[方法论](./m8-coverage-scope-and-methodology.md) §15、[Finding Ledger](./m8-a-foundation-closure-finding-ledger.md) M8A-R01-F1。
 - 最终验证：完整计划 + 真实结果文件 + sealed 身份 → 四门全 PASS；partial/filtered/sharded 运行只作诊断。
 - 回归：`tests/engineering` 170 passed；最终完整测试 83 files / 775 tests。
+
+## 10. M8-B1-PRE 证据导航（2026-12-04）
+
+M8-B1-PRE 的原始证据存放在 gitignored `evidence/m8-b1-preflight/`；可重建实验装置的工作副本在 gitignored `.work/m8-b1-preflight/`（不进 Coverage Scope）。权威结论见 [m8-b1-preflight-report.md](./m8-b1-preflight-report.md)，独立附件为[许可证矩阵](./m8-b1-preflight-license-matrix.md)与[依赖闭包审计](./m8-b1-preflight-dependency-closure.md)。
+
+| 工作包 | 证据路径（gitignored） | 结论摘要 |
+| --- | --- | --- |
+| PRE-01 源码/许可证 | `evidence/m8-b1-preflight/pre01/2026-12-04T11-31-44+0800/`（29 文件：`source-reconciliation-manifest.json`、`dist-source-identity.json`、`installed-tree-license-scan.json`、`evidence-sha256.txt` 等） | 334 包全 MIT；3,070/3,070 src 与 tag `9c2670d3…` 一致；B1PE-02 = PERMITTED WITH OBLIGATIONS |
+| PRE-02 依赖闭包 | `evidence/m8-b1-preflight/pre02/pre02-20261204T1130/`（`closure-manifest.json`、compile/bundle 实验、子槽渲染器闭包） | 闭包 VERIFIED；公开组件复用 NEGATIVE；端到端构建 NOT VERIFIED |
+| PRE-03 Chain/Hero/生命周期 | `evidence/m8-b1-preflight/pre03/2026-12-04T04-15-17-973Z/`（主 run 93 checks/90 PASS）与 `.../04-24-37-577Z/`（sidekick 21/21） | 条件接管 VERIFIED WITH LIMITATIONS；普通 Session 零影响 VERIFIED；CleanupOutcome VERIFIED_CLEAN；realProviderRequests=0 |
+| PRE-04 子槽/三方/待决交互 | `evidence/m8-b1-preflight/pre04/2026-12-04T04-13-48-731Z/`（113 行 checks：108 PASS/0 FAIL/5 NOT VERIFIED） | 子槽不可复用（结构性）；三方原生键扩展接管后不可见；Pending Interaction 真实可达且升序 priority 被证实 |
+| PRE-05 原生行为基线 | `evidence/m8-b1-preflight/pre05/<7 个 runId>/`（编辑 50/50、附件 18/18、plan-review 27/27、busy 33/33 等） | 行为矩阵与 B1-B 差分合同；Native Behavioral Parity = NOT VERIFIED |
+| PRE-06 配置权威 | `evidence/m8-b1-preflight/pre06/2026-12-04T03-54-01-312Z/`（42/42 引用文件对账、`callsites.txt`） | 调用链/接缝 VERIFIED WITH LIMITATIONS；Fork 隔离 NOT VERIFIED；`/model` 与 owner RPC 残留 |
+| PRE-07 工程/Coverage | `evidence/m8-b1-preflight/pre07/20261204T033824Z/`（`composer-closure-analysis.json`、coverage identity、scope audit、docs/compat 复跑） | B1PE-18 WITH LIMITATIONS；B1PE-19 VERIFIED；coverage 七指纹与 run `caa03602…` 一致 |
+
+所有运行工作包均记录：精确 DSH `0.2.2-rc.5`、隔离 `DSH_HOME`、真实 Host + 真实 Chrome、Scripted Provider（零真实付费请求）、临时 workspace、CleanupOutcome。未执行任何 `coverage:baseline:accept`/`--replace`，Accepted Baseline/候选/Bootstrap Exception/Scope Manifest 哈希未变。
+
+
+## 11. M8-B1-PRE AUTH round 证据导航（2026-12-04）
+
+补充调查（ARCH-02/03）的原始证据在 gitignored `evidence/m8-b1-preflight/authority-investigation/poc/`；装置副本在 `.work/m8-b1-preflight/authority-investigation/poc/`（证据目录内 `apparatus/` 有副本）；只读交叉子审计输出在 `.work/m8-b1-preflight/authority-investigation/subagents/{seam-hunt,ca-audit}/`。
+
+| 项 | 路径 | 说明 |
+| --- | --- | --- |
+| 主证据 run | `evidence/m8-b1-preflight/authority-investigation/poc/2026-12-04T05-29-43-414Z/` | `run.json`（52 checks/7 failures，失败分类见专项报告 §4.5）、`prep/checks-prep.json`、`authority/checks-authority.json`（28 checks + observations）、`capture.jsonl`、`provider-capture-analysis.json`、`patch-timeline.json`、`patch-before/after-*.json`、截图、`apparatus/` |
+| 诊断迭代 run | `.../2026-12-04T05-26-05-578Z`、`05-27-55-496Z`、`05-33-24-650Z`、`05-36-24-578Z`、`05-38-08-159Z` | 用于排查探针/导航/popup 自动化缺陷；不作结论依据 |
+| 可重建装置 | `.work/m8-b1-preflight/authority-investigation/poc/` | `run.mjs` + `drive.mjs` + `probe-bundle/`；env `AUTH_PHASES/AUTH_EVIDENCE_ROOT/AUTH_FUSION_TARBALL` |
+| 子审计（只读源码） | `.work/m8-b1-preflight/authority-investigation/subagents/` | `seam-hunt/seam-report.md`（ARCH-02 组合接缝）、`ca-audit/write-matrix.md`（ARCH-03 写权威矩阵） |
+| 报告 | [m8-b1-preflight-authority-investigation.md](./m8-b1-preflight-authority-investigation.md) | 结论、候选比较、AUTH-E01～20、上游合同 |
+
+## 13. M8-B1-PRE MSF round 证据导航（2026-12-04）
+
+MSF round（Selective Native Model Selector Fork 再评估）的原始证据在 gitignored `evidence/m8-b1-preflight/model-selector-fork/`；装置副本在 `.work/m8-b1-preflight/model-selector-fork/`。
+
+| 项 | 路径 | 说明 |
+| --- | --- | --- |
+| MSF-07 主证据 run | `evidence/m8-b1-preflight/model-selector-fork/fork/2026-12-04T11-15-15-799Z/` | `run.json`（**55 checks / 0 failures**；driver 35 checks + 36 observations）、`fork/checks-fork.json`、`fork/*.png`（6 张）、`capture.jsonl`、`fork-global-default.json`、`patch-before/timeline/after*.json`、`probe-artifact.json`、`apparatus/` |
+| MSF-10b 主证据 run | `evidence/m8-b1-preflight/model-selector-fork/poc/2026-12-04T10-30-07-240Z/` | `/model` 补充：**51 checks / 0 failures**；`msf/checks-msf.json`、5 张截图、`patch-timeline.json`、`provider-capture-analysis.json`、`apparatus/` |
+| 可重建装置（Fork） | `.work/m8-b1-preflight/model-selector-fork/fork-probe/` + `fork-poc/` | `src/native/`（逐字节 rc.5 3 文件 + 2 处 patch）、`src/FusionModelSelect.tsx`、`src/index.tsx`、`build.mjs`、`run.mjs`+`drive.mjs`+`fork-phase.js`；env `MSF_PHASES/MSF_EVIDENCE_ROOT/MSF_FUSION_TARBALL` |
+| 可重建装置（MSF-10b） | `.work/m8-b1-preflight/model-selector-fork/poc/` | runner/driver/probe + `source-audit-msf10b.md` |
+| 报告 | [m8-b1-preflight-model-selector-fork.md](./m8-b1-preflight-model-selector-fork.md) | §1 裁决、MSF-01～13、MSFE-01～22、D1～D8 |
+
+所有运行：DSH 精确 `0.2.2-rc.5`、隔离 `DSH_HOME`、真实 Chrome、Scripted Provider（全部 `mock`、零真实付费）；CleanupOutcome = VERIFIED_CLEAN。
+
+
+## 12. M8-B1-PRE MSF-10b 证据导航（2026-12-04）
+
+MSF-10b 补充（Native `/model` Session-aware Presentation）的原始证据在 gitignored `evidence/m8-b1-preflight/model-selector-fork/poc/`；装置副本在 `.work/m8-b1-preflight/model-selector-fork/poc/`（含逐行源码审计 `source-audit-msf10b.md`）。
+
+| 项 | 路径 | 说明 |
+| --- | --- | --- |
+| 主证据 run | `evidence/m8-b1-preflight/model-selector-fork/poc/2026-12-04T10-30-07-240Z/` | `run.json`（**51 checks / 0 failures**；driver 30 checks + 34 observations）、`msf/checks-msf.json`、`patch-before/timeline/after-all.json`、`capture.jsonl`、`provider-capture-analysis.json`、5 张截图、`apparatus/` |
+| 可重建装置 | `.work/m8-b1-preflight/model-selector-fork/poc/` | `run.mjs` + `drive.mjs` + `probe-bundle/` + `source-audit-msf10b.md`；env `MSF_PHASES/MSF_EVIDENCE_ROOT/MSF_FUSION_TARBALL` |
+| 运行卫生 | 同一 run | DSH exact `0.2.2-rc.5`、隔离 `DSH_HOME`、真实 Chrome、Scripted Provider（3 次 mock 请求、零真实付费）；CleanupOutcome = VERIFIED_CLEAN |
+| 报告 | [m8-b1-preflight-authority-investigation.md](./m8-b1-preflight-authority-investigation.md) | §1.4 摘要 + §12 五个维度、8 问回答、MSF10B-E01～E07 |
+
+## 14. M8-B1-PRE MSF-14 证据导航（2026-12-04）
+
+MSF-14（Virtual Fusion Model & Native Slot Composition）的原始证据在 gitignored `evidence/m8-b1-preflight/virtual-model/`；装置副本在 `.work/m8-b1-preflight/virtual-model/`。
+
+| 项 | 路径 | 说明 |
+| --- | --- | --- |
+| 主证据 run | `evidence/m8-b1-preflight/virtual-model/2026-12-04T12-15-46-879Z/` | `run.json`（**48 checks / 0 failures**；driver 23 checks + 30 observations）、`virtual/checks-virtual.json`、5 张截图、`virtual-host-diagnostic.json`、`virtual-capture.jsonl`、`patch-timeline.json`、`patch-before/after*.json`、`apparatus/` |
+| 可重建装置 | `.work/m8-b1-preflight/virtual-model/` | `run.mjs` + `drive.mjs` + `virtual-model-adapter.mjs` + `source-audit.md`；env `MSF_EVIDENCE_ROOT/MSF_FUSION_TARBALL` |
+| 运行卫生 | 同一 run | DSH exact `0.2.2-rc.5`、隔离 `DSH_HOME`、真实 Chrome、Scripted mock + isolated virtual adapter（零真实付费）；browser/host CleanupOutcome = VERIFIED_CLEAN |
+| 报告 | [m8-b1-preflight-virtual-model.md](./m8-b1-preflight-virtual-model.md) | VM-01～12、VME-01～16、10 问回答、最终否决裁决、D9～D12 |
+
+## 15. M8-B1-PRE Mapping A 证据导航与归档（2026-12-04）
+
+Mapping A（Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector）已被维护者正式接受为 M8-B1 目标架构（[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)，DEC-A1～A7）。原始证据在 gitignored evidence/m8-b1-preflight/mapping-a/；装置在 .work/m8-b1-preflight/mapping-a/。
+
+| 项 | 路径 | 说明 |
+| --- | --- | --- |
+| 主证据 run | evidence/m8-b1-preflight/mapping-a/2026-12-04T13-36-56-233Z/ | run.json（**82 checks / 0 failures**；driver mapping 37 + mapping-restart 5 + mapping-after-remove 5，runner 35）、mapping/checks-mapping.json、mapping-restart/、mapping-after-remove/、4 张截图、capture.jsonl（3 次主请求 + 1 次 title，全部 mock）、provider-capture-analysis.json、fusion-state*.json、patch-before/timeline/after*.json、host.log / host-restart.log、apparatus/ |
+| 其他 run | evidence/m8-b1-preflight/mapping-a/ 下其余 10 个 run 目录 | 早期迭代与失败记录保留；未删除、未改写 |
+| 临时 Fusion Patch | 主 run 的 apparatus/fusion-mapping-a.patch + patch-meta.json | 6 处最小 Dist Patch；patched tarball SHA-256 4ce775d4…；原始 chunk 与 patched chunk 均归档；不进入生产源码 |
+| 可重建装置 | .work/m8-b1-preflight/mapping-a/ | patch-fusion.mjs、fusion-mapping-a.patch、probe-src/ma-options.js、probe-bundle/、build-probe.mjs、build-driver.mjs、run.mjs、drive.mjs、phase-mapping.txt |
+| 运行卫生 | 同一 run | DSH exact 0.2.2-rc.5、隔离 DSH_HOME、真实 Chrome、Scripted Provider（全部 mock、零真实付费）；browser/host CleanupOutcome = VERIFIED_CLEAN；Host restart 独立 clean |
+| 报告 / 架构 | [m8-b1-preflight-mapping-a.md](./m8-b1-preflight-mapping-a.md)；[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md) | 调查、MAE-01～16、10 问回答、MD-A1～A7、最终状态与限制；正式目标架构 |
+
+### 15.1 归档状态与复验
+
+- **保存状态**：原始证据为 **gitignored、本机保存、未提交**；本索引不声称存在已提交的长期归档地址。主 run 为 188 个文件、约 4.7 MB；关键 SHA-256：run.json 781e4865…、capture.jsonl c07081bb…、provider-capture-analysis.json cbe2ac0e…、fusion-state.json / fusion-state-after-restart.json debc4b76…、patch-timeline.json ce7ece0f…、fusion-mapping-a.patch eb8ba2a4…；patched Fusion tarball 4ce775d4…（476,542 B / 114 members）；client probe bfd6d28b…（17,103 B）。
+- **复验入口**：node .work/m8-b1-preflight/mapping-a/run.mjs；预期 82 checks / 0 failures、零真实付费、browser/host VERIFIED_CLEAN。
+- **移交方式**：将主 run 目录与 .work/m8-b1-preflight/mapping-a/ 整体复制到受控外部存储；复制后重算上述 SHA-256 并核对 run.json 的 checks/failures；不得把 gitignored 路径本身视为已提交或长期可访问证据。
+- **未执行项**：真实 Sidekick Activation/Continuation/Handoff、并发/多 Lead、多 Session 恢复、Agent Team 专项、冷 Session 派生缓存、GD-B 全行为矩阵、legacy Session 迁移、生产构建与 Coverage；状态 **FORMAL VERIFICATION PENDING / NOT RUN**。
+- **负面证据**：Composer Fork、AUTH、MSF、MSF-10b、MSF-14 的失败记录与负面发现仍保留在各自证据目录；本 ADR 未删除或改写为已解决。
