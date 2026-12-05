@@ -2,11 +2,13 @@
  * M7-IRF Session model configuration (E2).
  *
  * The deployment defaults live in the native plugin configuration and are
- * frozen into a Fusion Lead Session when it is created: the Lead uses them, a
- * new Sidekick inherits the frozen Sidekick configuration, a later default
- * change never reaches the Session, and Reset copies the current defaults into
- * the Session's own durable configuration. The assertions read the real
- * assembled requests the native loop sent to the scripted provider.
+ * used once to initialize a genuinely new Fusion Lead Session when no native
+ * selection exists: the next Lead request uses them, a new Sidekick inherits the
+ * frozen Sidekick configuration, and a later default change never reaches the
+ * Session. ADR-0037 then makes the native Session selection the only Lead
+ * authority, so the retired Fusion Lead route/reset commands must refuse before
+ * any write. The assertions read the real assembled requests the native loop
+ * sent to the scripted provider.
  *
  * @module tests/native/m7-model-defaults
  */
@@ -54,7 +56,7 @@ describe('M7-IRF Session model configuration (E2)', () => {
     }
   })
 
-  it('applies a Session route change to the next request and Reset copies the frozen default again', async () => {
+  it('follows a native Lead selection and refuses retired Fusion Lead route/reset writes', async () => {
     const harness = await mountFusionHarness({
       script: [
         textResponse('lead one'),
@@ -70,20 +72,38 @@ describe('M7-IRF Session model configuration (E2)', () => {
       await until(() => harness.adapter.requests.length === 1, 'lead first request', 30_000)
       expect(harness.adapter.requests[0]!.model).toBe('mock-lead-default')
 
-      const changed = await harness.service.runControlCommand(lead, { action: 'route', args: ['lead', 'mock', 'mock-lead-session'] }, 'cmd-route-lead')
-      expect(changed.ok).toBe(true)
-      expect(changed.text).toContain('configuration saved')
+      // The native Composer/`/model`/owner-RPC seam writes the same durable
+      // Session selection; the test uses the public Agent contract directly.
+      lead.model.select({ provider: 'mock', model: 'mock-lead-session' })
       ask(lead, 'second')
       await until(() => harness.adapter.requests.length === 2, 'lead second request', 30_000)
       expect(harness.adapter.requests[1]!.model).toBe('mock-lead-session')
+      const selectionWrites = (): number => lead.session.ownEvents().filter(event => event.type === 'model/selection').length
+      expect(selectionWrites()).toBe(2) // Fusion initialization plus the explicit native selection.
 
-      // Reset is a copy of the current deployment defaults into the Session; it
-      // is not a deletion that would let the Session follow later changes.
+      // Both retired writers refuse before any durable write and therefore must
+      // leave the native Session selection exactly as it was.
+      const changed = await harness.service.runControlCommand(lead, { action: 'route', args: ['lead', 'mock', 'mock-lead-default'] }, 'cmd-route-lead')
+      expect(changed.ok).toBe(false)
+      expect(changed.text).toContain('retired')
       const reset = await harness.service.runControlCommand(lead, { action: 'route-reset', args: ['lead'] }, 'cmd-reset-lead')
-      expect(reset.ok).toBe(true)
+      expect(reset.ok).toBe(false)
+      expect(reset.text).toContain('retired')
+      const invalidRoute = await harness.service.runControlCommand(lead, { action: 'route', args: ['both', 'mock', 'mock-lead-default'] }, 'cmd-route-invalid')
+      expect(invalidRoute.ok).toBe(false)
+      expect(invalidRoute.text).toContain('usage: /fusion route sidekick')
+      const invalidEffort = await harness.service.runControlCommand(lead, { action: 'route', args: ['sidekick', 'mock', 'mock-sidekick', 'ultra'] }, 'cmd-route-invalid-effort')
+      expect(invalidEffort.ok).toBe(false)
+      expect(invalidEffort.text).toContain('reasoning effort')
+      const invalidReset = await harness.service.runControlCommand(lead, { action: 'route-reset', args: ['both'] }, 'cmd-reset-invalid')
+      expect(invalidReset.ok).toBe(false)
+      expect(invalidReset.text).toContain('usage: /fusion route-reset [sidekick]')
+      expect(selectionWrites()).toBe(2)
+      expect(lead.model.current()).toMatchObject({ model: 'mock-lead-session' })
+
       ask(lead, 'third')
       await until(() => harness.adapter.requests.length === 3, 'lead third request', 30_000)
-      expect(harness.adapter.requests[2]!.model).toBe('mock-lead-default')
+      expect(harness.adapter.requests[2]!.model).toBe('mock-lead-session')
     } finally {
       await harness.dispose()
     }
@@ -110,6 +130,31 @@ describe('M7-IRF Session model configuration (E2)', () => {
       await until(() => harness.adapter.requests.some(request => String(request.model).startsWith('mock-sidekick')), 'sidekick request', 30_000)
       const sidekickRequest = harness.adapter.requests.find(request => String(request.model).startsWith('mock-sidekick'))!
       expect(sidekickRequest.model).toBe('mock-sidekick-session')
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  it('uses a changed deployment default only for a genuinely new Session', async () => {
+    const harness = await mountFusionHarness({
+      script: [textResponse('before answer'), textResponse('after answer')],
+      sidekickPreset: null,
+      defaults: { lead: { provider: 'mock', model: 'mock-lead-before' } },
+    })
+    try {
+      const before = await harness.createLead('lead-default-before')
+      expect(before.model.current()).toMatchObject({ model: 'mock-lead-before' })
+      const defaultsConfig = (harness.service as never as { defaultsConfig: { lead: { model: string } } }).defaultsConfig
+      defaultsConfig.lead.model = 'mock-lead-after'
+      ask(before, 'existing session task')
+      await until(() => harness.adapter.requests.some(request => String(request.sessionId) === 'lead-default-before'), 'the existing Session request', 30_000)
+      expect(harness.adapter.requests.find(request => String(request.sessionId) === 'lead-default-before')!.model).toBe('mock-lead-before')
+
+      const after = await harness.createLead('lead-default-after')
+      expect(after.model.current()).toMatchObject({ model: 'mock-lead-after' })
+      ask(after, 'new session task')
+      await until(() => harness.adapter.requests.some(request => String(request.sessionId) === 'lead-default-after'), 'the new Session request', 30_000)
+      expect(harness.adapter.requests.find(request => String(request.sessionId) === 'lead-default-after')!.model).toBe('mock-lead-after')
     } finally {
       await harness.dispose()
     }

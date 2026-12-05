@@ -27,6 +27,7 @@ import {
   BrowserLaunchError,
   CleanupOutcome,
   createRunContext,
+  createSystemProcessInspector,
   isPidAlive,
   launchManagedBrowser,
   reapStaleBrowserRuns,
@@ -270,6 +271,45 @@ describe('managed browser lifecycle', () => {
     expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
     expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(failure.details.report.processGroupEmpty).toBe(true)
+    expect(existsSync(profileDir)).toBe(false)
+    expect(findLeases(roots.registryRoot)).toEqual([])
+  }, 30000)
+
+  it('T04b launch readiness records the bounded unreadable-argv fallback and still cleans up', async () => {
+    const roots = makeRoots()
+    const inspector = createSystemProcessInspector()
+    let hideArgv = true
+    const launchInspector = {
+      ...inspector,
+      readIdentity(pid: number) {
+        const identity = inspector.readIdentity(pid)
+        if (hideArgv && identity.alive === true) return { ...identity, argv: null, commandLine: null }
+        return identity
+      },
+    }
+    const browser = await launch(roots, 'normal', { processInspector: launchInspector })
+    hideArgv = false
+    const report = await browser.dispose()
+    expect(report.ok, summarizeCleanupReport(report)).toBe(true)
+    expect(report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+    expect(report.warnings.join(' ')).toContain('native argv of pid')
+    expect(report.warnings.join(' ')).toContain('verified socket path and the expected listener')
+  }, 30000)
+
+  it('T04c a launch whose endpoint disappears after ownership verification fails loudly and cleans up', async () => {
+    const roots = makeRoots()
+    const profileDir = join(roots.chromeRoot, 'explicit-close-after-version')
+    let failure = null
+    try {
+      await launchManagedBrowser(optionsFor(roots, { profileDir, env: { FAKE_CHROME_MODE: 'close-after-version' } }))
+    } catch (error) {
+      failure = error
+    }
+    expect(failure).toBeInstanceOf(BrowserLaunchError)
+    expect(String(failure.message)).toContain('Chrome exited before the managed endpoint was ready')
+    expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
+    expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+    expect(failure.details.report.endpointReleased).toBe(true)
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
   }, 30000)

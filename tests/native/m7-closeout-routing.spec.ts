@@ -2,18 +2,18 @@
  * M7 Final Closeout FC-01/FC-02: Session routing takes effect and an
  * unavailable configuration fails explicitly (E2).
  *
- * FC-01 — `/fusion route-reset` uses the same live-Agent contract as an explicit
- * Session route: every role whose Agent is resident observes the copied
- * deployment configuration from its next legal model request. The in-flight
- * model request, an executing tool and a held approval are never interrupted,
- * and a Reset creates no Activation, Handoff or model request.
+ * FC-01 — `/fusion route-reset` now has the ADR-0037 Sidekick-only semantics:
+ * the live Sidekick observes the copied deployment configuration from its next
+ * legal model request while the native Lead selection is untouched. The
+ * in-flight model request, an executing tool and a held approval are never
+ * interrupted, and a Reset creates no Activation, Handoff or model request.
  *
  * FC-02 — a configured deployment default that cannot be resolved is frozen
  * exactly as configured. It is never replaced by the native selection or by
  * another model: the next request fails before any provider I/O with the real
- * reason, and the user can correct the Session from the model menu or the
- * plugin settings. Only a role the deployment never configured keeps the legal
- * native resolution.
+ * reason, and the user can correct the Session through the native Lead model
+ * selection. Only a role the deployment never configured keeps the legal native
+ * resolution.
  *
  * @module tests/native/m7-closeout-routing
  */
@@ -117,7 +117,7 @@ const DEPLOYMENT_DEFAULTS = {
 }
 
 describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
-  it('applies a both-role Reset to the live Sidekick at its next legal request without interrupting the in-flight tool', async () => {
+  it('applies a joint Reset only to the live Sidekick without interrupting the in-flight tool', async () => {
     const holding = holdingProbeTool()
     const harness = await mountFusionHarness({
       script: [
@@ -140,9 +140,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       })
       // Session overrides make the in-flight request distinguishable from the
       // deployment default that the Reset copies back.
-      expect((await harness.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-a'],
-      }, 'cmd-closeout-lead-a')).ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-a' })
       expect((await harness.service.runControlCommand(lead, {
         action: 'route', args: ['sidekick', 'mock', 'mock-sidekick-a', 'low'],
       }, 'cmd-closeout-kick-a')).ok).toBe(true)
@@ -161,7 +159,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       const beforeRequests = harness.adapter.requests.length
       const reset = await harness.service.runControlCommand(lead, { action: 'route-reset', args: [] }, 'cmd-closeout-reset')
       expect(reset.ok).toBe(true)
-      expect(reset.text).toContain('deployment defaults')
+      expect(reset.text).toContain('deployment default')
       expect(reset.text).toContain('next legal model request')
       // The Reset itself created no model request, Activation or Handoff, and it
       // did not touch the in-flight tool or the Native Session identity.
@@ -170,7 +168,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       expect(after.activations.length).toBe(before.activations.length)
       expect(after.handoffs.length).toBe(before.handoffs.length)
       expect(String(after.activations.at(-1)!.nativeSessionId)).toBe(sidekickSessionId)
-      expect(harness.service.projectionOf(leadId)!.routing.lead).toMatchObject({ model: 'mock-lead-default' })
+      expect(harness.service.projectionOf(leadId)!.routing.lead).toMatchObject({ model: 'mock-lead-a' })
       expect(harness.service.projectionOf(leadId)!.routing.sidekick).toMatchObject({
         model: 'mock-sidekick-default', reasoningEffort: 'high',
       })
@@ -186,7 +184,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       expect(String(sidekickRequests[1]!.sessionId)).toBe(sidekickSessionId)
 
       await until(() => modelsOf(harness, leadId).length >= 2, 'the Lead report request', 30_000)
-      expect(modelsOf(harness, leadId).at(-1)).toBe('mock-lead-default')
+      expect(modelsOf(harness, leadId).at(-1)).toBe('mock-lead-a')
       expect(harness.service.snapshot(leadId)!.activations.length).toBe(1)
     } finally {
       holding.release()
@@ -273,9 +271,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
     try {
       const lead = await harness.createLead('lead-closeout-isolation')
       const leadId = 'lead-closeout-isolation'
-      expect((await harness.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-a'],
-      }, 'cmd-iso-lead-a')).ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-a' })
       expect((await harness.service.runControlCommand(lead, {
         action: 'route', args: ['sidekick', 'mock', 'mock-sidekick-a'],
       }, 'cmd-iso-kick-a')).ok).toBe(true)
@@ -286,9 +282,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       // own Session override; the first Reset must never reach it.
       const other = await harness.createLead('lead-closeout-other')
       const otherId = 'lead-closeout-other'
-      expect((await harness.service.runControlCommand(other, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-b'],
-      }, 'cmd-iso-lead-b')).ok).toBe(true)
+      other.model.select({ provider: 'mock', model: 'mock-lead-b' })
 
       const reset = await harness.service.runControlCommand(lead, { action: 'route-reset', args: ['sidekick'] }, 'cmd-iso-reset-kick')
       expect(reset.ok).toBe(true)
@@ -303,7 +297,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       const sidekickRequests = harness.adapter.requests.filter(request => String(request.model).startsWith('mock-sidekick'))
       expect(sidekickRequests[1]!.model).toBe('mock-sidekick-default')
       await until(() => modelsOf(harness, leadId).length >= 2, 'the first Lead report', 30_000)
-      // The Lead role was not reset: its next request keeps the Session override.
+      // The Lead role was not reset: its next request keeps the native Session selection.
       expect(modelsOf(harness, leadId)).toEqual(['mock-lead-a', 'mock-lead-a'])
 
       ask(other, 'second lead task')
@@ -330,9 +324,7 @@ describe('FC-01 Session route reset applies to the live Agent (E2)', () => {
       const lead = await harness.createLead('lead-closeout-reset-failure')
       const leadId = 'lead-closeout-reset-failure'
       expect(harness.service.projectionOf(leadId)!.routing.sidekick).toMatchObject({ model: 'mock-sidekick-gone' })
-      expect((await harness.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-a'],
-      }, 'cmd-resetfail-lead-a')).ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-a' })
       expect((await harness.service.runControlCommand(lead, {
         action: 'route', args: ['sidekick', 'mock', 'mock-sidekick-a'],
       }, 'cmd-resetfail-kick-a')).ok).toBe(true)
@@ -401,10 +393,7 @@ describe('FC-02 unavailable configured defaults fail explicitly (E2)', () => {
 
       // The user corrects the Session through the model menu command; the same
       // Native Session then runs the legal selection.
-      const corrected = await harness.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-good'],
-      }, 'cmd-ghost-correct')
-      expect(corrected.ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-good' })
       ask(lead, 'again')
       await until(() => modelsOf(harness, leadId).length === 1, 'the corrected request', 30_000)
       expect(modelsOf(harness, leadId)).toEqual(['mock-lead-good'])
@@ -430,9 +419,7 @@ describe('FC-02 unavailable configured defaults fail explicitly (E2)', () => {
       await until(() => turnErrors(removed, leadId).length === 1, 'the removed-model failure', 30_000)
       expect(removed.adapter.requests).toHaveLength(0)
       expect(turnErrors(removed, leadId)[0]).toContain('mock-lead-gone')
-      expect((await removed.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-good'],
-      }, 'cmd-model-correct')).ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-good' })
       ask(lead, 'again')
       await until(() => modelsOf(removed, leadId).length === 1, 'the corrected model request', 30_000)
       expect(modelsOf(removed, leadId)).toEqual(['mock-lead-good'])
@@ -456,9 +443,7 @@ describe('FC-02 unavailable configured defaults fail explicitly (E2)', () => {
       await until(() => turnErrors(effort, leadId).length === 1, 'the unsupported-effort failure', 30_000)
       expect(effort.adapter.requests).toHaveLength(0)
       expect(turnErrors(effort, leadId)[0]).toContain('ultra')
-      expect((await effort.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-good', 'high'],
-      }, 'cmd-effort-correct')).ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-good', reasoningEffort: 'high' as never })
       ask(lead, 'again')
       await until(() => modelsOf(effort, leadId).length === 1, 'the corrected effort request', 30_000)
       expect(effort.adapter.requests[0]!.reasoningEffort).toBe('high')
@@ -492,9 +477,7 @@ describe('FC-02 unavailable configured defaults fail explicitly (E2)', () => {
       expect(modelsOf(harness, leadId)).toEqual(['mock-lead-vanishing'])
       expect(turnErrors(harness, leadId)[0]).toContain('mock-lead-vanishing')
 
-      expect((await harness.service.runControlCommand(lead, {
-        action: 'route', args: ['lead', 'mock', 'mock-lead-good'],
-      }, 'cmd-existing-correct')).ok).toBe(true)
+      lead.model.select({ provider: 'mock', model: 'mock-lead-good' })
       ask(lead, 'third')
       await until(() => modelsOf(harness, leadId).length === 2, 'the corrected request', 30_000)
       expect(modelsOf(harness, leadId)).toEqual(['mock-lead-vanishing', 'mock-lead-good'])

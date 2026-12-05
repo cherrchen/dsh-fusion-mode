@@ -27,7 +27,7 @@ function batchIdOf(request: unknown): string {
 }
 
 describe('M7-GAP06 same Native Session model routing (E2)', () => {
-  it('changes the Lead route for the next request and rejects an invalid effort', async () => {
+  it('uses a native Lead selection for the next request and derives the routing projection', async () => {
     const harness = await mountFusionHarness({
       script: [textResponse('first answer'), textResponse('second answer')],
       sidekickPreset: null,
@@ -39,11 +39,11 @@ describe('M7-GAP06 same Native Session model routing (E2)', () => {
       expect(harness.adapter.requests[0]!.model).toBe('mock-lead')
       expect(harness.adapter.requests[0]!.reasoningEffort).toBe('medium')
 
-      const bad = await harness.service.runControlCommand(lead, { action: 'route', args: ['lead', 'mock', 'mock-lead-b', 'ultra'] }, 'cmd-route-bad')
-      expect(bad.ok).toBe(false)
-      const changed = await harness.service.runControlCommand(lead, { action: 'route', args: ['lead', 'mock', 'mock-lead-b', 'high'] }, 'cmd-route-lead')
-      expect(changed.ok).toBe(true)
-      expect(changed.text).toContain('mock-lead-b')
+      // ADR-0037: the native Session selection is the only Lead writer. Fusion
+      // does not route this through `/fusion route lead`; the next model step is
+      // the behavior oracle.
+      lead.model.select({ provider: 'mock', model: 'mock-lead-b', reasoningEffort: 'high' as never })
+      await until(() => harness.service.projectionOf('lead-route-idle')?.routing.lead?.model === 'mock-lead-b', 'derived Lead projection', 20_000)
 
       ask(lead, 'second task')
       await until(() => harness.adapter.requests.length >= 2, 'second request', 20_000)

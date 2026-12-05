@@ -869,8 +869,8 @@ describe('M7 client readiness fencing (E1)', () => {
       '/fusion approve approval-1 token-1',
       '/fusion deny approval-1 token-1',
       '/fusion recover case-1 7',
-      commandLineOf(modelMenuItemId('lead', 'mock', 'mock-lead')),
-      commandLineOf(effortMenuItemId('lead', 'high')),
+      commandLineOf(modelMenuItemId('sidekick', 'mock', 'mock-sidekick')),
+      commandLineOf(effortMenuItemId('sidekick', 'high')),
       commandLineOf('reset'),
     ]
     const executed: string[] = []

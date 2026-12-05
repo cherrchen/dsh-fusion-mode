@@ -68,7 +68,7 @@ export interface FusionPlanSummary {
 
 /** Routing the Host would use for the next legal request of each role. */
 export interface FusionRoutingView {
-  /** Lead route, when one is known. */
+  /** Lead route derived from the native Session model selection, or null when cold/unknown. */
   readonly lead: ModelRoute | null
   /** Sidekick route, when one is known. */
   readonly sidekick: ModelRoute | null

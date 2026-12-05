@@ -40,7 +40,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
-import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID, type FusionRoutingConfig } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID, type FusionRoutingConfig, type ModelRoute } from '@dsh-fusion-mode/contracts'
 import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
 import { mountCompat } from '../../support/compat.ts'
 import DshFusionModeService from '../../../packages/host/src/service.ts'
@@ -126,6 +126,8 @@ export interface FusionHarness {
   createLead(id: string): Promise<Agent>
   /** Create one Fusion Lead and retain its disposer for lifecycle races. */
   createLeadHandle(id: string): Promise<AgentHandle>
+  /** Create one Fusion Lead whose durable native model selection already exists before the Host binds it. */
+  createLeadWithSelection(id: string, route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): Promise<Agent>
   /** Create an internal Sidekick-preset Agent that has no durable activation binding. */
   createSidekickImpostor(id: string): Promise<Agent>
   /**
@@ -239,6 +241,21 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
         meta: { cwd: workspaceRoot, agentPreset: FUSION_MODE_ID },
         agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
       })
+    },
+    async createLeadWithSelection(id: string, route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): Promise<Agent> {
+      const handle = await ctx.agents.create({
+        sessionId: id as SessionId,
+        meta: { cwd: workspaceRoot, agentPreset: FUSION_MODE_ID },
+        agentOptions: { provider: adapter.providerName, model: 'mock-lead' },
+        setup: (_agentCtx, agent) => {
+          agent.model.select({
+            provider: route.provider,
+            model: route.model,
+            ...route.reasoningEffort === undefined ? {} : { reasoningEffort: route.reasoningEffort as never },
+          })
+        },
+      })
+      return handle.agent
     },
     async createSidekickImpostor(id: string): Promise<Agent> {
       const handle = await ctx.agents.create({

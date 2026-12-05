@@ -14,7 +14,7 @@ import type { ModelRoute } from './domain.ts'
 
 /** The declared routing configuration of the two roles. */
 export interface FusionRoutingConfig {
-  /** Declared Lead route; the native Session route stays authoritative when present. */
+  /** Lead route derived from the native Session model selection when one is known; never an independent Fusion authority. */
   readonly lead?: ModelRoute
   /** Sidekick route; omitted fields inherit the resolved Lead snapshot. */
   readonly sidekick?: ModelRoute

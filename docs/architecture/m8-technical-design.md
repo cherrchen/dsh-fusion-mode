@@ -7,7 +7,7 @@
 | 阶段 | 名称 | 正式范围 | 本轮状态 |
 | --- | --- | --- | --- |
 | M8-A | Foundation & Capability Audit | 能力、基线与设计 | **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03）；External Validation = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Coverage Accepted Baseline = **ACCEPTED**；Plan = **ARCHIVED** |
-| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付；Changed-code Gate = UNCOVERED / M8-A-only 例外；目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A Readiness = **READY WITH CONDITIONS**，B1-A～E = NOT STARTED；B2 须前置处理 M8A-V10-F1） |
+| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付；Changed-code Gate = UNCOVERED / M8-A-only 例外；目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**，B1-B～E = NOT STARTED；B2 须前置处理 M8A-V10-F1） |
 | M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
@@ -18,7 +18,7 @@
 
 **阶段不变量**：M8-B～F 的每个阶段都必须保持 M1～M7 已接受的业务、安全与执行权威合同（见 `AGENTS.md` 的 52 条不变量）。
 
-**M8-A 最终签收（2026-12-03）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）后的 Foundation Closure（FC-01～09 + FC-Final-01～07）已完成最终独立验证并获维护者最终签收：**MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**。正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 四门全 PASS；正式候选基线 `792d120b…` 已通过真实 CLI 接受为 **Coverage Accepted Baseline**（`scripts/coverage/baseline.accepted.json`）。已交付：可信 Coverage Run Identity、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（正式判定 **UNCOVERED / exit 1**，由仅限 M8-A 的一次性 Bootstrap Exception 记录，M8-E E-01）、SP-01、H07、最终 V-10 视觉参考与 **M8A-V10-F1**，以及 M8-B～G 技术设计与 G8 分组。视觉参考 = **ACCEPTED AS FOUNDATION**；最终 UI 验收 = **DEFERRED TO M8-B**。SP-01 的 Final Menu Architecture 决策已由 **MD-02 Composer Selective Native Fork**（[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)）取代：目标架构 APPROVED；B1-PRE 后续完成 = **PASS WITH LIMITATIONS**（B1-A Readiness = READY WITH CONDITIONS），实现 NOT STARTED；Configuration Authority 负面发现保留，方向已批准、实现待定。M8-A Plan 已归档至 `docs/plans/completed/`。M8-B～G = **NOT STARTED / NOT AUTHORIZED**。
+**M8-A 最终签收（2026-12-03）**：M8-A Review Checkpoint（`d0ccc4750a27a80aa724f6faaf31edbfb566ccfc`）后的 Foundation Closure（FC-01～09 + FC-Final-01～07）已完成最终独立验证并获维护者最终签收：**MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；External Validation = **PASS WITH LIMITATIONS**；Implementation Review = **ACCEPTED**。正式 sealed run `caa03602-b465-453f-a352-ac8f347dba6a` 四门全 PASS；正式候选基线 `792d120b…` 已通过真实 CLI 接受为 **Coverage Accepted Baseline**（`scripts/coverage/baseline.accepted.json`）。已交付：可信 Coverage Run Identity、对象级防退化与 candidate / accepted 基线生命周期、Verified Merge 与真实 Node 子进程 / Chromium 多层采集实验、全仓库 Scope 审计（0 unclassified，Approved Ignore = 0）、Changed-code Coverage（正式判定 **UNCOVERED / exit 1**，由仅限 M8-A 的一次性 Bootstrap Exception 记录，M8-E E-01）、SP-01、H07、最终 V-10 视觉参考与 **M8A-V10-F1**，以及 M8-B～G 技术设计与 G8 分组。视觉参考 = **ACCEPTED AS FOUNDATION**；最终 UI 验收 = **DEFERRED TO M8-B**。SP-01 的 Final Menu Architecture 决策已由 **MD-02 Composer Selective Native Fork**（[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)）取代：目标架构 APPROVED；B1-PRE 后续完成 = **PASS WITH LIMITATIONS**（B1-A Readiness = READY WITH CONDITIONS），B1-A 实现已完成并获维护者签收；Configuration Authority 的 B1-A 生产配置权威整改完成，完整生命周期回归仍待 B1-B。M8-A Plan 已归档至 `docs/plans/completed/`。M8-B～G = **NOT STARTED / NOT AUTHORIZED**。
 
 ## B. M8-B — Native UI Conformance
 
@@ -69,7 +69,7 @@
 | --- | --- |
 | Mapping A Target Architecture | **ACCEPTED（ADR-0037）** |
 | Mapping A POC | **VERIFIED WITH LIMITATIONS**（真实 Host + Chromium；82 checks/0 failures；含页面 reload 与 Host restart） |
-| Native Lead Authority | **POC VERIFIED WITH LIMITATIONS**；正式实现 NOT STARTED |
+| Native Lead Authority | **IMPLEMENTED / VERIFIED**（B1-A；记录限制保留） |
 | Fusion Sidekick Authority | **POC VERIFIED WITH LIMITATIONS**；真实 Sidekick Activation 未执行 |
 | Original Native Composer / Selector | **RETAINED / POC VERIFIED** |
 | GD-A | **NOT SUPPORTED** |
@@ -77,11 +77,11 @@
 | ARCH-01 | **NOT APPLICABLE TO SELECTED ARCHITECTURE**（原 ADR-0036 历史下仍 OPEN） |
 | ARCH-02 | **AVOIDED BY SELECTED ARCHITECTURE**（原 ADR-0036 历史下仍 OPEN） |
 | ARCH-03 Original Contract | **SUPERSEDED BY APPROVED ROLE AUTHORITY CONTRACT** |
-| ARCH-03 Production Remediation | **NOT IMPLEMENTED**（旧双权威生产实现尚未移除） |
+| ARCH-03 Production Remediation | **COMPLETED FOR B1-A AUTHORITY SCOPE**；完整协作生命周期回归 PENDING B1-B |
 | Composer Fork | **SUPERSEDED** |
 | MSF-B | **VERIFIED FALLBACK** |
 | Virtual Fusion Model | **REJECTED（VM-G1 FAILED）** |
-| B1-A～E Implementation | **NOT STARTED** |
+| B1-A Implementation | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B～E NOT STARTED |
 
 **B1 工作分解（本次只冻结阶段合同，不实施）**：
 

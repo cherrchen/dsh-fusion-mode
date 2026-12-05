@@ -92,6 +92,11 @@
 - [M8 技术设计](../architecture/m8-technical-design.md) — M8-B～G、G8-01～09 与维护者待决清单。
 - [M8 Native UI Conformance 需求](../requirements/m8-native-ui-conformance.md) / [M8 测试覆盖率与质量需求](../requirements/m8-test-coverage-quality.md) — M8-B 与 M8-E 的验收要求。
 
+## M8-B1-A 文档导航（2026-12-05）
+
+- [m8-b1-a-verification-report.md](./m8-b1-a-verification-report.md) — **B1-A 唯一综合验证与维护者签收入口**：Native Lead authority、initialization provenance、legacy persistence、command retirement、derived projection、真实 packed Host、coverage、AR-A01～06、B1AE-01～24 与 recorded limitations；B1-A = COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS。
+- 计划：[2026-12-04-m8-b1-a-native-lead-authority.md](../plans/completed/2026-12-04-m8-b1-a-native-lead-authority.md)（已完成并归档；B1-B～E 未授权）。
+
 ## M8-B1-PRE 文档导航（2026-12-04）
 
 - [m8-b1-preflight-report.md](./m8-b1-preflight-report.md) — **M8-B1-PRE 唯一综合入口**：总体裁决、源码/许可证、依赖闭包、Chain/Hero、子 Slot/第三方/待决交互、原生行为基线、配置权威、Fork 工程/Coverage、Findings、B1-A～E 实施合同与 B1PE-01～22 退出验收；B1-A～E = NOT STARTED。

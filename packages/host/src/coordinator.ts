@@ -1012,16 +1012,18 @@ export class FusionCoordinator {
   }
 
   /**
-   * Freeze one Session's two-role configuration snapshot.
+   * Persist one Session routing/evidence snapshot.
    *
-   * The snapshot is written once when the Lead Session is created and replaced
-   * only by an explicit Session reset. It is a per-Session preference row, not a
-   * deployment default: changing the deployment defaults never rewrites it.
+   * ADR-0037 split the meaning of the two roles: the Sidekick row is the
+   * Fusion-owned Session configuration, while a Lead row is creation/legacy
+   * evidence with an audit provenance and is never a live authority. Changing
+   * deployment defaults never rewrites either row.
    * @param leadSessionId - domain key.
-   * @param routes - complete route per role to freeze.
-   * @param reason - audit reason: creation, reset, or materialized legacy snapshot.
+   * @param routes - route per role to persist.
+   * @param reason - audit reason: creation, reset, materialization, or legacy evidence.
+   * @param provenance - optional Lead initialization/evidence provenance.
    */
-  freezeSessionRoutes(leadSessionId: LeadSessionId, routes: { readonly lead?: ModelRoute; readonly sidekick?: ModelRoute }, reason: 'created' | 'reset' | 'materialized' | 'configured'): void {
+  freezeSessionRoutes(leadSessionId: LeadSessionId, routes: { readonly lead?: ModelRoute; readonly sidekick?: ModelRoute }, reason: 'created' | 'reset' | 'materialized' | 'configured', provenance?: { readonly leadProvenance?: string }): void {
     const stamp = this.nowIso()
     this.store.transaction(leadSessionId, tx => {
       for (const role of ['lead', 'sidekick'] as const) {
@@ -1035,7 +1037,12 @@ export class FusionCoordinator {
           reasoningEffort: route.reasoningEffort ?? null,
           updatedAt: stamp,
         })
-        this.appendAudit(tx, 'route.session-configured', null, null, { role, route: routeLabel(route), reason })
+        this.appendAudit(tx, 'route.session-configured', null, null, {
+          role,
+          route: routeLabel(route),
+          reason,
+          ...role === 'lead' && provenance?.leadProvenance !== undefined ? { provenance: provenance.leadProvenance } : {},
+        })
       }
     })
     this.refresh(leadSessionId)
@@ -4205,7 +4212,7 @@ export class FusionCoordinator {
    * @param route - complete provider/model selection.
    * @returns the durable preference.
    */
-  setRouteOverride(leadSessionId: LeadSessionId, role: 'lead' | 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
+  setRouteOverride(leadSessionId: LeadSessionId, role: 'sidekick', route: Required<Pick<ModelRoute, 'provider' | 'model'>> & Pick<ModelRoute, 'reasoningEffort'>): RouteOverrideRecord {
     const stamp = this.nowIso()
     const record: RouteOverrideRecord = {
       leadSessionId,

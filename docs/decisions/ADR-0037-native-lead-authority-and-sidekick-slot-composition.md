@@ -2,7 +2,7 @@
 
 | 文档属性 | 内容 |
 | :--- | :--- |
-| 状态 | **Accepted（目标架构）**；POC = **VERIFIED WITH LIMITATIONS**；正式实现 = **NOT STARTED** |
+| 状态 | **Accepted（目标架构）**；POC = **VERIFIED WITH LIMITATIONS**；B1-A 正式实现 = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS** |
 | 日期 | 2026-12-04（维护者最终裁决 DEC-A1～DEC-A7） |
 | 决策者 | 项目维护者 |
 | 补充 | [ADR-0034](./ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](./ADR-0035-m7-foundation-client-architecture.md)、[ADR-0036](./ADR-0036-fusion-composer-selective-native-fork.md) |
@@ -230,4 +230,4 @@ B1-A Readiness = **READY WITH CONDITIONS**；本次不做任何 B1-A～E 实现�
 
 ## 16. Status
 
-**Architecture Decision = ACCEPTED。** 正式实现 = **NOT STARTED**；B1-A～E = **NOT STARTED**；M8-B2～G = **NOT STARTED**；G8 = **NOT RUN**；Project Version = v0.0.0。
+**Architecture Decision = ACCEPTED。** B1-A 正式实现 = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；B1-B～E = **NOT STARTED**；M8-B2～G = **NOT STARTED**；G8 = **NOT RUN**；Project Version = v0.0.0。

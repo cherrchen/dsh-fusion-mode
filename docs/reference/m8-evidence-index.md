@@ -364,3 +364,22 @@ Mapping A（Native Lead Authority + Fusion Sidekick Authority + Original Native 
 - **移交方式**：将主 run 目录与 .work/m8-b1-preflight/mapping-a/ 整体复制到受控外部存储；复制后重算上述 SHA-256 并核对 run.json 的 checks/failures；不得把 gitignored 路径本身视为已提交或长期可访问证据。
 - **未执行项**：真实 Sidekick Activation/Continuation/Handoff、并发/多 Lead、多 Session 恢复、Agent Team 专项、冷 Session 派生缓存、GD-B 全行为矩阵、legacy Session 迁移、生产构建与 Coverage；状态 **FORMAL VERIFICATION PENDING / NOT RUN**。
 - **负面证据**：Composer Fork、AUTH、MSF、MSF-10b、MSF-14 的失败记录与负面发现仍保留在各自证据目录；本 ADR 未删除或改写为已解决。
+
+
+## 16. M8-B1-A 生产实现证据导航（2026-12-05）
+
+B1-A（Native Lead Authority & Persistence）已获维护者签收：**COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**。正式验证报告是 [m8-b1-a-verification-report.md](./m8-b1-a-verification-report.md)；以下证据均为 gitignored 本机保存，未伪造外部受控归档。
+
+| 项 | 路径 | 说明 |
+| --- | --- | --- |
+| 权威真实 packed Host run | `evidence/m8-b1-a-real-host/2026-12-05T04-13-01-411Z/` | **82 checks / 0 failures**；正确 baseline HEAD `01ebeae…`；真实 Chromium/CDP、页面 reload、真实 Host restart、probe remove、browser/host `VERIFIED_CLEAN`；`run.json` / `capture.jsonl` / 三阶段 checks / 截图 / `apparatus/` |
+| 生产候选 tarball | `.work/m8-b1-a/real-host/pack/dsh-fusion-mode-0.0.0.tgz` | SHA-256 `45a69d104d9961bbbeb299c37c3113c10e252b19b8562d110097cf35301e7618`；476,624 B / 114 members；由 B1-A 生产 worktree build 生成，不是 Mapping A 临时 Dist Patch |
+| 负面/诊断 run | `evidence/m8-b1-a-real-host/2026-12-05T04-03-44-467Z/` 与 `2026-12-05T04-07-49-349Z/` | 前者保留并发负载导致 endpoint 不可 attach 的失败证据；后者行为 82/0 但 runner 曾记录错误 repoHead。两者均未删除；最终结论只以 `04-13-01` 为准 |
+| Coverage sealed run | `coverage/run-manifest.json`、`coverage/report-identity.json`、`coverage/merged/` | run `2b3ad488-9900-4297-a714-70e538c55504`；85 files / 793 tests / 792 passed / 1 skipped；changed-code 四项精确 100%；historical regression gate PASS；未改 Accepted Baseline/Bootstrap Exception |
+| 复验装置 | `.work/m8-b1-a/real-host/` | `run.mjs` + `drive.mjs` + `probe-bundle/`；最终 runner 动态记录真实 git provenance；证据目录内 `apparatus/` 有本次副本 |
+| 运行卫生 | 权威 run `capture.jsonl` / `run.json` | DSH exact `0.2.2-rc.5`；4 次请求全 mock；`realPaidProviderRequests=0`；隔离 `DSH_HOME` 与临时 workspace |
+
+### 16.1 归档与移交状态
+
+- 证据仍为本机 gitignored 文件，未 commit；移交时应整体复制权威 run、保留的失败 run、`.work/m8-b1-a/real-host/` 与 sealed coverage artifacts，并重算 `run.json` / tarball / capture SHA-256。
+- 未执行项仍属 B1-B：完整真实 Sidekick Activation/Continuation/Handoff、并发/多 Lead、多 Session 恢复、Agent Team 专项、完整 `/model` popup 矩阵。B1-A 不宣称这些已完成。

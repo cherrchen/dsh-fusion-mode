@@ -319,6 +319,35 @@ describe('process instance identity', () => {
     expect(ownership.verify(4201).status).not.toBe('VERIFIED')
   })
 
+  it('S26 snapshot re-verifies a recorded root even when the current group enumeration is empty', () => {
+    const profile = '/fixture/run 3'
+    const fake = createFakeInspector()
+    fake.setProcess(4300, {
+      alive: true,
+      startTime: 'S0',
+      instanceId: 'fake:stable-root',
+      argv: ['fake-process', '--user-data-dir=' + profile],
+      commandLine: 'fake-process --user-data-dir=' + profile,
+    })
+    fake.setGroup(4300, [])
+    const ownership = new ProcessOwnership({ inspector: fake.inspector, signalSink: createFakeSignalSink(), pgid: 4300, token: profile })
+    ownership.adoptMain({ pid: 4300, startTime: 'S0', instanceId: 'fake:stable-root', token: profile })
+    const captured = ownership.snapshotVerified()
+    expect(captured.map(record => record.pid)).toEqual([4300])
+    expect(captured[0]?.origin).toBe('main')
+  })
+
+  it('S33 the real inspector refuses launchd argv it cannot prove instead of substituting ps text', () => {
+    if (process.platform !== 'darwin') return
+    const inspector = createSystemProcessInspector()
+    const identity = inspector.readIdentity(1)
+    expect(identity.available).toBe(true)
+    expect(identity.alive).toBe(true)
+    expect(identity.argv).toBeNull()
+    expect(identity.instanceId).toBeNull()
+    expect(identity.reason).toContain('native argv')
+  })
+
   it('S32 the real inspector exposes a non-null strong instance id for this process', () => {
     if (process.platform !== 'darwin' && process.platform !== 'linux') return
     const inspector = createSystemProcessInspector()
@@ -398,6 +427,16 @@ describe('cleanup outcome and preserved ownership material', () => {
     expect(lease.mainProcess.pid).toBe(fixture.pid)
     expect(report.remaining.leasePath).toBe(true)
     expect(report.pending.reap).toContain('reap-browsers.mjs')
+  })
+
+  it('S08b a cleanup that exhausts its budget before the main exit is explicitly timed out', async () => {
+    const fixture = makeFakeBrowser({ cleanupTimeoutMs: 1 })
+    const report = await fixture.browser.dispose()
+    expect(report.timedOut).toBe(true)
+    expect(report.errors.join(' ')).toContain('cleanup exceeded its 1ms budget before the main process exited')
+    expect(report.ok).toBe(false)
+    expect(existsSync(fixture.leasePath)).toBe(true)
+    expect(existsSync(fixture.profileDir)).toBe(true)
   })
 
   it('S09 a preserved residual lease is reaped by a later re-verified reap', async () => {

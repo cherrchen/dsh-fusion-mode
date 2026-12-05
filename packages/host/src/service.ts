@@ -313,9 +313,10 @@ export interface Config {
    */
   readonly databasePath?: string
   /**
-   * Independent model routing of the two roles. The Lead's live native route is
-   * authoritative; this block declares the Lead route used for inheritance and
-   * the Sidekick route selected before its first activation.
+   * Deployment routing inputs of the two roles. The Lead value is only a
+   * one-time initialization/inheritance input for a genuinely new Fusion
+   * Session; after creation the native Session selection is authoritative.
+   * The Sidekick value remains Fusion-owned Session configuration.
    */
   readonly routing?: FusionRoutingConfig
   /**
@@ -325,9 +326,10 @@ export interface Config {
    */
   readonly fallback?: FallbackConfig
   /**
-   * Deployment defaults a newly created Fusion Lead Session freezes into its own
-   * configuration. Editable through the native plugin settings surface; never
-   * applied to an existing Session.
+   * Deployment defaults available to a genuinely new Fusion Lead Session.
+   * The Lead default only initializes native selection once; the Sidekick
+   * default remains part of the Fusion-owned Session freeze. Neither rewrites
+   * an existing Session.
    */
   readonly defaults?: DeploymentDefaultsConfig
   /** User-visible Fusion UI preferences, editable through the native settings surface. */
@@ -1372,7 +1374,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       const model = input.args[2]
       const effort = input.args[3]
       if ((role !== 'lead' && role !== 'sidekick') || provider === undefined || model === undefined) {
-        return { ok: false, text: 'usage: /fusion route <lead|sidekick> <provider> <model> [effort]' }
+        return { ok: false, text: 'usage: /fusion route sidekick <provider> <model> [effort]' }
+      }
+      if (role === 'lead') {
+        return { ok: false, text: 'the Fusion Lead route command is retired: use the native model selector, /model, or the owning native Session RPC; no Fusion Lead configuration was written' }
       }
       const previous = coordinator.sessionRouteOf(target.leadSessionId, role)
       // A lone "-" explicitly asks for the model's own default effort; omitting
@@ -1387,7 +1392,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       )
       if ('error' in resolved) return { ok: false, text: resolved.error }
       coordinator.freezeSessionRoutes(target.leadSessionId, { [role]: resolved.selection }, 'configured')
-      const applied = this.applyRouteToLiveAgent(leadSessionId, role, resolved.selection)
+      const applied = this.applyRouteToLiveAgent(leadSessionId, resolved.selection)
       this.publishProjection(leadSessionId)
       return {
         ok: true,
@@ -1399,24 +1404,25 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (input.action === 'route-reset') {
       const requested = input.args[0]
       if (requested !== undefined && requested !== 'lead' && requested !== 'sidekick') {
-        return { ok: false, text: 'usage: /fusion route-reset [lead|sidekick]' }
+        return { ok: false, text: 'usage: /fusion route-reset [sidekick]' }
       }
-      const resolved = await this.deploymentRoutingForSession(leadSessionId, requested)
+      if (requested === 'lead') {
+        return { ok: false, text: 'the Fusion Lead route reset is retired: the Lead is owned by the native Session model selection; no Fusion Lead configuration was written' }
+      }
+      const resolved = await this.deploymentRoutingForSession(leadSessionId)
       if ('error' in resolved) return { ok: false, text: resolved.error }
-      coordinator.freezeSessionRoutes(target.leadSessionId, resolved.routes, 'reset')
+      coordinator.freezeSessionRoutes(target.leadSessionId, { sidekick: resolved.sidekick }, 'reset')
       // Reset uses the same live-Agent contract as an explicit Session route: a
       // role whose Agent is resident observes the configuration from its next
       // legal model request. The in-flight request, an executing tool and a held
       // approval are never interrupted, and no activation, handoff or model
-      // request is created here.
+      // request is created here. ADR-0037 limits this command to the Sidekick.
       let applied = ''
-      if (resolved.routes.lead !== undefined) applied += this.applyRouteToLiveAgent(leadSessionId, 'lead', resolved.routes.lead)
-      if (resolved.routes.sidekick !== undefined) applied += this.applyRouteToLiveAgent(leadSessionId, 'sidekick', resolved.routes.sidekick)
+      applied += this.applyRouteToLiveAgent(leadSessionId, resolved.sidekick)
       this.publishProjection(leadSessionId)
-      const scope = requested === undefined ? 'both roles' : requested
       return {
         ok: true,
-        text: 'Session routing reset to the current deployment defaults for ' + scope
+        text: 'Session Sidekick routing reset to the current deployment default'
           + '; in-flight requests, executing tools and pending approvals are not interrupted' + applied,
       }
     }
@@ -1534,22 +1540,20 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
-   * Resolve the concrete Session configuration a reset copies from the current
+   * Resolve the concrete Sidekick configuration a reset copies from the current
    * deployment defaults.
    *
-   * A role the deployment never configured falls back to the documented native
-   * resolution: the Lead keeps its current live selection, and the Sidekick
-   * inherits the Lead's. The result is validated through the native registry and
-   * persisted as the Session's own concrete configuration, so a later default
-   * change cannot reach it.
-   * @param leadSessionId - Session whose routing is being reset.
-   * @param requested - role to reset, or undefined for both.
-   * @returns both resolved routes (or the requested one) or a model-free refusal.
+   * Only the Sidekick participates in a Fusion reset under ADR-0037. When the
+   * deployment has no Sidekick default, the existing inheritance contract uses
+   * the deployment Lead initialization default when one exists, otherwise the
+   * current native Lead selection. That Lead value is only an input to Sidekick
+   * inheritance: it is neither persisted nor written back to the native Lead.
+   * @param leadSessionId - Session whose Sidekick routing is being reset.
+   * @returns the resolved Sidekick route or a model-free refusal.
    */
   private async deploymentRoutingForSession(
     leadSessionId: string,
-    requested: 'lead' | 'sidekick' | undefined,
-  ): Promise<{ routes: { lead?: ModelRoute; sidekick?: ModelRoute } } | { error: string }> {
+  ): Promise<{ sidekick: ModelRoute } | { error: string }> {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return { error: 'the Fusion collaboration state database is unavailable' }
     const defaults = {
@@ -1558,24 +1562,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
       ...this.deploymentDefaults(),
     }
     const liveLead = this.liveAgentRoute(leadSessionId)
-    const leadTarget = defaults.lead ?? liveLead
-    if (leadTarget === undefined || !isCompleteRoute(leadTarget)) {
-      return { error: 'this Session has no Lead model configuration and the deployment has no Lead default; choose a Lead model first' }
+    const inheritedLead = defaults.lead ?? liveLead
+    const sidekickTarget = defaults.sidekick ?? inheritedLead
+    if (sidekickTarget === undefined || !isCompleteRoute(sidekickTarget)) {
+      return { error: 'this Session has no Lead model configuration and the deployment has no Sidekick default; choose a Lead model first' }
     }
-    const roles: ('lead' | 'sidekick')[] = requested === undefined ? ['lead', 'sidekick'] : [requested]
-    const routes: { lead?: ModelRoute; sidekick?: ModelRoute } = {}
-    if (roles.includes('lead')) {
-      const resolved = await this.resolveSessionRoute(leadTarget.provider!, leadTarget.model!, leadTarget.reasoningEffort, leadTarget)
-      if ('error' in resolved) return { error: 'the deployment Lead default is unavailable: ' + resolved.error }
-      routes.lead = resolved.selection
-    }
-    if (roles.includes('sidekick')) {
-      const sidekickTarget = defaults.sidekick ?? leadTarget
-      const resolved = await this.resolveSessionRoute(sidekickTarget.provider!, sidekickTarget.model!, sidekickTarget.reasoningEffort, sidekickTarget)
-      if ('error' in resolved) return { error: 'the deployment Sidekick default is unavailable: ' + resolved.error }
-      routes.sidekick = resolved.selection
-    }
-    return { routes }
+    const resolved = await this.resolveSessionRoute(sidekickTarget.provider!, sidekickTarget.model!, sidekickTarget.reasoningEffort, sidekickTarget)
+    if ('error' in resolved) return { error: 'the deployment Sidekick default is unavailable: ' + resolved.error }
+    return { sidekick: resolved.selection }
   }
 
   /** Read one live Lead Agent's current native model selection, when it is resident. */
@@ -1591,7 +1585,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
-   * Apply one validated route to the live Agent of a role, when one exists.
+   * Apply one validated Sidekick route to its live Agent, when one exists.
    *
    * The durable preference is written first; this call only makes the next
    * model step of an already-live Agent observe it. An in-flight request is not
@@ -1599,28 +1593,21 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * target is the resident Sidekick Agent, never a historical retained Session
    * that merely shares the role.
    * @param leadSessionId - collaboration domain.
-   * @param role - role to apply.
-   * @param selection - validated provider/model/effort.
+   * @param selection - validated Sidekick provider/model/effort.
    * @returns a human-readable note about where the selection applies.
    */
-  private applyRouteToLiveAgent(leadSessionId: string, role: 'lead' | 'sidekick', selection: ModelRoute): string {
+  private applyRouteToLiveAgent(leadSessionId: string, selection: ModelRoute): string {
     const agents = this.ctx.get('agents')
-    const noLiveAgent = role === 'lead'
-      ? '; the Lead uses it from its next legal model request'
-      : '; the next Sidekick activation uses it'
+    const noLiveAgent = '; the next Sidekick activation uses it'
     if (agents === undefined) return noLiveAgent
     let agent: Agent | undefined
-    if (role === 'lead') {
-      agent = agents.get(sessionIdOf(leadSessionId))
-    } else {
-      const bindings = this.coordinatorImpl?.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).bindings
-        .filter(entry => entry.role === 'sidekick' && (entry.lifecycle === 'live' || entry.lifecycle === 'retained')) ?? []
-      for (const binding of bindings) {
-        const resident = agents.get(sessionIdOf(String(binding.nativeSessionId)))
-        if (resident !== undefined) {
-          agent = resident
-          break
-        }
+    const bindings = this.coordinatorImpl?.snapshot(brandAs<'LeadSessionId'>(leadSessionId)).bindings
+      .filter(entry => entry.role === 'sidekick' && (entry.lifecycle === 'live' || entry.lifecycle === 'retained')) ?? []
+    for (const binding of bindings) {
+      const resident = agents.get(sessionIdOf(String(binding.nativeSessionId)))
+      if (resident !== undefined) {
+        agent = resident
+        break
       }
     }
     if (agent === undefined) return noLiveAgent
@@ -1629,9 +1616,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       model: selection.model as string,
       ...selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort as never },
     })
-    return role === 'lead'
-      ? '; the live Lead applies it from its next legal model request'
-      : '; the live Sidekick applies it from its next legal model request'
+    return '; the live Sidekick applies it from its next legal model request'
   }
 
   /**
@@ -2723,16 +2708,20 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @returns a complete route, or null when none is known.
    */
   private projectedRoute(role: 'lead' | 'sidekick', leadSessionId: string, liveAgent: Agent | undefined, snapshot: DomainSnapshot, activationId?: string | null): ModelRoute | null {
+    if (role === 'lead') {
+      // ADR-0037: the native Session model selection is the only Lead
+      // configuration authority. A resident Agent exposes the configured
+      // pending/next selection through AgentModel.current(); when no Agent is
+      // resident this projection honestly reports unknown instead of using the
+      // historical route_overrides.lead row as a substitute current value.
+      if (liveAgent === undefined) return null
+      const current = liveAgent.model.current()
+      return current === undefined
+        ? null
+        : { provider: current.provider, model: current.model, ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) } }
+    }
     const configured = this.coordinatorImpl?.sessionRouteOf(brandAs<'LeadSessionId'>(leadSessionId), role)
     if (configured !== undefined) return configured
-    if (role === 'lead') {
-      if (liveAgent !== undefined) {
-        const current = liveAgent.model.current()
-        if (current !== undefined) return { provider: current.provider, model: current.model, ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) } }
-      }
-      const binding = snapshot.bindings.find(entry => entry.role === 'lead')
-      return binding === undefined || binding.route.provider === undefined || binding.route.model === undefined ? null : binding.route
-    }
     const activation = activationId === null || activationId === undefined
       ? undefined
       : snapshot.activations.find(entry => String(entry.activationId) === activationId)
@@ -3264,6 +3253,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
       }
       return
     }
+    if (event.type === 'model/selection') {
+      // Native Lead authority is derived state, not a second writable store.
+      // Republish outside the append dispatch stack so the client observes the
+      // same pending/next selection the native Agent will use for its next
+      // legal step. This path never writes back to the native selection.
+      this.publishProjectionForSession(sessionId)
+      return
+    }
     if (event.type === 'turn/end') {
       // The approval audit pair is turn-enclosed, so an ask that never reached
       // the waterfall by now can never be matched: drop it instead of letting a
@@ -3647,22 +3644,47 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // Only a brand-new Session freezes the deployment defaults. An existing
       // Session keeps the configuration it froze when it was created, and a
       // later default change never reaches it.
-      const frozen = fresh ? await this.freezeNewSessionRouting(agent) : undefined
-      const appliedRoute = frozen !== undefined
-        ? frozen.lead === undefined ? undefined : this.applyRouteToAgent(agent, frozen.lead)
-        : this.ensureExistingSessionRouting(coordinator, agent, leadId)
-      const observation = this.leadObservation(agent, source)
-      coordinator.observeLeadSession(appliedRoute === undefined ? observation : { ...observation, route: appliedRoute })
+      const hadNativeSelection = fresh ? this.hasRecordedModelSelection(agent) : false
+      const frozen = fresh ? await this.freezeNewSessionRouting(agent, hadNativeSelection) : undefined
+      if (!fresh) this.ensureExistingSessionRouting(coordinator, agent, leadId)
       if (frozen !== undefined) {
-        // The Sidekick half is frozen now, so the Session never inherits a
-        // default that changes after this moment — even before its first batch.
-        const lead = appliedRoute ?? frozen.lead
+        // Create the durable collaboration shell before touching the native
+        // selection. The cross-store boundary can therefore recover honestly:
+        // a later bind sees an existing Session and never repeats initialization.
+        coordinator.ensureLeadDomain(brandAs<'NativeSessionId'>(sessionId))
+        // Resolving the deployment default is asynchronous. Re-read the durable
+        // native log at the write boundary so a user/owner selection made in
+        // that window is never overwritten by the one-time initialization.
+        const nativeSelectionWon = hadNativeSelection || this.hasRecordedModelSelection(agent)
+        const initialize = !nativeSelectionWon && frozen.leadIsDeploymentDefault && frozen.lead !== undefined
+        let initializationFailed = false
+        if (initialize) {
+          // Initialization is a one-time convenience, never a corrective loop.
+          // If the native append fails, bind the Session honestly on its native
+          // fallback and record that provenance instead of hiding the failure or
+          // retrying over a later user selection.
+          initializationFailed = this.applyRouteToAgent(agent, frozen.lead!) === undefined
+          if (initializationFailed) this.note('fusion mode: Lead deployment-default initialization failed for ' + sessionId)
+        }
+        // The Lead row is initialization/historical evidence, not authority:
+        // record only the native selection that really exists after the one-time
+        // initialization decision. If that write failed, no default is invented
+        // into the evidence row. The Sidekick half remains the Session freeze.
+        const lead = this.configuredRouteOf(agent)
         coordinator.freezeSessionRoutes(leadId, {
           ...lead === undefined ? {} : { lead },
           sidekick: frozen.sidekick,
-        }, 'created')
+        }, 'created', {
+          leadProvenance: nativeSelectionWon
+            ? 'pre-existing-native-selection'
+            : initialize
+              ? initializationFailed ? 'fusion-deployment-default-initialization-failed' : 'fusion-deployment-default-initialization'
+              : 'native-automatic-default',
+        })
         if (frozen.note !== '') this.note('fusion mode: ' + frozen.note)
       }
+      const observation = this.leadObservation(agent, source)
+      coordinator.observeLeadSession(observation)
       this.installGuard(agent)
       this.publishProjection(sessionId)
       return
@@ -3762,7 +3784,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param agent - the freshly created Lead Agent.
    * @returns the frozen Lead and Sidekick routes plus a diagnostic note.
    */
-  private async freezeNewSessionRouting(agent: Agent): Promise<{ lead?: ModelRoute; sidekick: ModelRoute; note: string }> {
+  private async freezeNewSessionRouting(agent: Agent, hadNativeSelection: boolean): Promise<{ lead?: ModelRoute; leadIsDeploymentDefault: boolean; sidekick: ModelRoute; note: string }> {
     const defaults = {
       ...this.routing.lead === undefined ? {} : { lead: this.routing.lead },
       ...this.routing.sidekick === undefined ? {} : { sidekick: this.routing.sidekick },
@@ -3771,7 +3793,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const native = this.routeOf(agent)
     const notes: string[] = []
     let lead: ModelRoute | undefined
-    if (defaults.lead !== undefined) {
+    if (hadNativeSelection) {
+      // A user/native selection recorded before Fusion first observes the new
+      // Session wins. Fusion initialization is a one-time convenience, never a
+      // corrective loop that overwrites native authority.
+    } else if (defaults.lead !== undefined) {
       const normalized = await this.resolveSessionRoute(
         defaults.lead.provider!, defaults.lead.model!, defaults.lead.reasoningEffort, undefined,
       )
@@ -3802,7 +3828,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (inherited === undefined) {
       throw new Error('a Fusion Session cannot start without a Lead model selection')
     }
-    return { ...lead === undefined ? {} : { lead }, sidekick: inherited, note: notes.join('; ') }
+    return {
+      ...lead === undefined ? {} : { lead },
+      leadIsDeploymentDefault: defaults.lead !== undefined && !hadNativeSelection,
+      sidekick: inherited,
+      note: notes.join('; '),
+    }
   }
 
   /**
@@ -3836,7 +3867,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (coordinator.sessionRouteOf(leadId, 'lead') === undefined && leadEvidence !== undefined) routes.lead = leadEvidence
     if (coordinator.sessionRouteOf(leadId, 'sidekick') === undefined && sidekickEvidence !== undefined) routes.sidekick = sidekickEvidence
     if (routes.lead !== undefined || routes.sidekick !== undefined) coordinator.freezeSessionRoutes(leadId, routes, 'materialized')
-    return leadEvidence === undefined ? undefined : this.applyRouteToAgent(agent, leadEvidence)
+    // ADR-0037: legacy Lead rows are historical/initialization evidence only.
+    // Materializing them must never re-apply them over the native Session
+    // selection after a rebind, restart, recovery, or continuation.
+    return undefined
   }
 
   /**
@@ -3874,24 +3908,26 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
   }
 
-  /** Resolve the live route of one Agent from its latest request header or creation options. */
-  private routeOf(agent: Agent): ModelRoute | undefined {
-    const header = agent.session.requestHeader()?.config
-    if (header !== undefined) {
-      return {
-        provider: header.provider,
-        model: header.model,
-        ...header.reasoningEffort === undefined ? {} : { reasoningEffort: String(header.reasoningEffort) },
-      }
-    }
-    const options = agent.options
-    return options.provider === undefined || options.model === undefined
+  /** Whether this Session already carries a durable native model selection. */
+  private hasRecordedModelSelection(agent: Agent): boolean {
+    return agent.session.ownEvents().some(event => event.type === 'model/selection')
+  }
+
+  /** Resolve the current configured native selection of one live Agent. */
+  private configuredRouteOf(agent: Agent): ModelRoute | undefined {
+    const current = agent.model.current()
+    return current === undefined
       ? undefined
       : {
-          provider: options.provider,
-          model: options.model,
-          ...options.reasoningEffort === undefined ? {} : { reasoningEffort: String(options.reasoningEffort) },
+          provider: current.provider,
+          model: current.model,
+          ...current.reasoningEffort === undefined ? {} : { reasoningEffort: String(current.reasoningEffort) },
         }
+  }
+
+  /** Resolve the effective native selection of one live Agent (`next`, then `lastUsed`, then its creation fallback). */
+  private routeOf(agent: Agent): ModelRoute | undefined {
+    return this.configuredRouteOf(agent)
   }
 
   /** Install a monotonic tool guard backed by the durable execution authority. */

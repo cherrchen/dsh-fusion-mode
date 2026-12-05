@@ -378,13 +378,13 @@ function effortLabelOf(view: FusionProjectionView, role: 'lead' | 'sidekick', t:
 }
 
 /**
- * Build the frozen two-layer model menu: this Session's configuration only.
+ * Build the Session Sidekick model menu.
  *
- * Layer one lists the two roles and what THIS Session is configured with plus
- * the reset action; layer two lists the real provider models of the chosen role,
- * and the real efforts of its currently configured model. Model and effort are
- * separate entries, so either can change without re-picking the other.
- * Deployment defaults live on the native plugin settings page, never here.
+ * ADR-0037 retired the plugin's independent Lead writer: the Lead entries are
+ * intentionally absent here because the native Model/Effort selector owns them.
+ * This menu keeps only the Fusion-owned Sidekick role plus the Sidekick reset;
+ * layer two lists the real provider models and the efforts of the configured
+ * Sidekick model. Deployment defaults live on the native plugin settings page.
  * @param catalog - native model catalog.
  * @param view - current validated projection.
  * @param t - localized copy.
@@ -412,8 +412,6 @@ export function modelMenuItems(catalog: FusionModelCatalogLike, view: FusionProj
   }
   return [
     { type: 'label', id: 'label-session', text: t('panelTitle') },
-    { id: 'lead-model', label: t('leadModel') + ' · ' + routeLabelOf(view, 'lead', t), submenu: modelEntries('lead') },
-    { id: 'lead-effort', label: t('leadEffort') + ' · ' + effortLabelOf(view, 'lead', t), submenu: effortEntries('lead') },
     { id: 'sidekick-model', label: t('sidekickModel') + ' · ' + routeLabelOf(view, 'sidekick', t), submenu: modelEntries('sidekick') },
     { id: 'sidekick-effort', label: t('sidekickEffort') + ' · ' + effortLabelOf(view, 'sidekick', t), submenu: effortEntries('sidekick') },
     { type: 'separator', id: 'sep-reset' },

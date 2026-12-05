@@ -14,6 +14,10 @@
  *   FAKE_CHROME_MODE=fail-close        Browser.close answers with an error
  *   FAKE_CHROME_MODE=ignore-close      ignores Browser.close, exits on SIGTERM
  *   FAKE_CHROME_MODE=ignore-term       ignores Browser.close and SIGTERM
+ *   FAKE_CHROME_MODE=close-after-version
+ *                                      closes the DevTools listener after the
+ *                                      first /json/version answer while the
+ *                                      process stays alive
  *   FAKE_CHROME_MODE=orphan-endpoint   spawns a detached endpoint owner that
  *                                      outlives the process group (cleanup can
  *                                      never prove the endpoint is gone)
@@ -241,6 +245,7 @@ if (argv.includes('--fake-orphan')) {
     shutdown(0)
   })
 
+  let closeAfterVersionKeepAlive = null
   const server = createServer((request, response) => {
     if (request.url === '/json/version') {
       response.writeHead(200, { 'content-type': 'application/json' })
@@ -249,6 +254,12 @@ if (argv.includes('--fake-orphan')) {
         'Protocol-Version': '1.3',
         webSocketDebuggerUrl: 'ws://127.0.0.1:' + String(server.address().port) + reportedBrowserPath,
       }))
+      if (mode === 'close-after-version') {
+        setTimeout(() => {
+          try { server.close() } catch { /* already closed */ }
+          closeAfterVersionKeepAlive ??= setInterval(() => { /* keep the live process observable */ }, 1000)
+        }, 20)
+      }
       return
     }
     if (request.url === '/json/list') {
