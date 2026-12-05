@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the native configuration-form service the settings page and the
 // auto-open preference read.
@@ -46,6 +47,7 @@ import {
 import type { FusionModelCatalogLike } from './catalog.ts'
 import { FusionStatusStrip } from './control.tsx'
 import { FusionControls } from './controls.tsx'
+import { SidekickOptions, sidekickMenuStore } from './model-options.tsx'
 import {
   clientSessions, installPendingInteractions, installSidekickWorkspace, returnToCurrentSidekick,
   selectSidekickHistory, setSidekickVisible,
@@ -162,6 +164,16 @@ export function apply(ctx: ClientContext): void {
     return { ok: execution.result.kind === 'success', text: execution.result.text ?? '' }
   }
 
+  // The native Host model catalog through the shipped Remote call: the same
+  // source the native Model Selector's directory reads. Both Fusion surfaces
+  // render from it; neither keeps a second registry.
+  const loadCatalog = async (): Promise<FusionModelCatalogLike> => {
+    const result = await ctx.remote.session.modelCatalog()
+    if (!result.ok) throw new Error(result.error.code + ': ' + result.error.message)
+    return result.value
+  }
+  ctx.effect(() => () => { sidekickMenuStore.dispose() }, 'dsh-fusion-mode:sidekick-menu')
+
   // The native plugin settings page (deployment defaults, UI preference, About)
   // registers only when the settings domain is composed; every other surface
   // keeps working without it.
@@ -235,13 +247,24 @@ export function apply(ctx: ClientContext): void {
       sessions,
       execute: executor(String(sessionId)),
       readiness,
-      catalog: async (): Promise<FusionModelCatalogLike> => {
-        const result = await ctx.remote.session.modelCatalog()
-        if (!result.ok) throw new Error(result.error.code + ': ' + result.error.message)
-        return result.value
-      },
+      catalog: loadCatalog,
     }),
   }, FusionControls))
+
+  // Native Model Selector composition: the Sidekick rows ride the public
+  // options list slot the native selector renders inside its root pane. The
+  // native model seat and its label slot stay untouched.
+  ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options',
+    id: 'fusion-sidekick-options',
+    locale: FUSION_NS,
+    inject: (sessionId: SessionId) => ({
+      sessions,
+      execute: executor(String(sessionId)),
+      readiness,
+      catalog: loadCatalog,
+    }),
+  }, SidekickOptions))
 
   ctx.slots.inject('conversation.hero.agentPreset', () => ctx.slots.register({
     name: 'conversation.hero.agentPreset',

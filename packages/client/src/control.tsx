@@ -14,15 +14,14 @@
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import { Button, Menu, StateDot, Tag, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FusionProjectionView, FusionPlanSummary } from '@dsh-fusion-mode/contracts'
 import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { historySelectionOf, returnToCurrentSidekick, setSidekickVisible, subscribeHistorySelection, historySelectionVersion } from './controller.ts'
 import { useFusionLead } from './projection.ts'
-import { catalogModelOf, type FusionModelCatalogLike } from './catalog.ts'
-import { effortMenuItemId, modelMenuCommandOf, modelMenuItemId } from './menu.ts'
+
 import { nextRecoveryObservation, recoveryDecisionOf, type FusionRecoveryObservation } from './recovery.ts'
 import { useFusionStats, type FusionRoleFigures, type FusionStatsSnapshot } from './stats.ts'
 import { activityLabelOf, dotStateOf, statusTextOf } from './view.ts'
@@ -349,114 +348,3 @@ function FusionStatusConnected(props: FusionStatusProps & { readonly view: Fusio
 /** Re-export the history selection helpers the pane header and menu use. */
 export { historySelectionOf, returnToCurrentSidekick, setSidekickVisible, subscribeHistorySelection, historySelectionVersion }
 export { readPreferences, writePreferences }
-
-/** Props of the model menu, shared by the control strip. */
-export interface FusionModelMenuProps {
-  /** Current validated view. */
-  readonly view: FusionProjectionView
-  /** Load the native model catalog. */
-  readonly catalog: () => Promise<FusionModelCatalogLike>
-  /** Submit one trusted command line and report its outcome. */
-  readonly submit: (line: string) => Promise<CommandFeedback>
-  /** Localized copy. */
-  readonly t: PropsLocale<'fusion'>['t']
-  /** Whether the connection gate refuses writes right now. */
-  readonly disabled?: boolean
-}
-
-/** Render one role's configured route as a menu label. */
-function routeLabelOf(view: FusionProjectionView, role: 'lead' | 'sidekick', t: PropsLocale<'fusion'>['t']): string {
-  const route = view.routing[role]
-  if (route === null) return t('unavailable')
-  const label = (route.provider === undefined ? '' : route.provider + '/') + route.model
-  return route.reasoningEffort === undefined ? label : label + ' · ' + route.reasoningEffort
-}
-
-/** Render one role's configured effort as a menu label. */
-function effortLabelOf(view: FusionProjectionView, role: 'lead' | 'sidekick', t: PropsLocale<'fusion'>['t']): string {
-  return view.routing[role]?.reasoningEffort ?? t('defaultEffort')
-}
-
-/**
- * Build the Session Sidekick model menu.
- *
- * ADR-0037 retired the plugin's independent Lead writer: the Lead entries are
- * intentionally absent here because the native Model/Effort selector owns them.
- * This menu keeps only the Fusion-owned Sidekick role plus the Sidekick reset;
- * layer two lists the real provider models and the efforts of the configured
- * Sidekick model. Deployment defaults live on the native plugin settings page.
- * @param catalog - native model catalog.
- * @param view - current validated projection.
- * @param t - localized copy.
- * @returns menu entries.
- */
-export function modelMenuItems(catalog: FusionModelCatalogLike, view: FusionProjectionView, t: PropsLocale<'fusion'>['t']): readonly MenuEntry[] {
-  const modelEntries = (role: 'lead' | 'sidekick'): MenuEntry[] => {
-    if (catalog.groups.length === 0) return [{ id: 'model|' + role + '|none', label: t('unavailable'), disabled: true }]
-    return catalog.groups.flatMap(group => group.models.map(model => ({
-      id: modelMenuItemId(role, group.id, model.id),
-      label: group.name + ' · ' + model.name,
-    })))
-  }
-  const effortEntries = (role: 'lead' | 'sidekick'): MenuEntry[] => {
-    const configured = view.routing[role]
-    const model = catalogModelOf(catalog, configured?.provider, configured?.model)
-    const efforts = model?.reasoning?.efforts ?? []
-    return [
-      { id: effortMenuItemId(role, ''), label: t('defaultEffort') },
-      ...efforts.map(effort => ({
-        id: effortMenuItemId(role, effort.id),
-        label: effort.name,
-      })),
-    ]
-  }
-  return [
-    { type: 'label', id: 'label-session', text: t('panelTitle') },
-    { id: 'sidekick-model', label: t('sidekickModel') + ' · ' + routeLabelOf(view, 'sidekick', t), submenu: modelEntries('sidekick') },
-    { id: 'sidekick-effort', label: t('sidekickEffort') + ' · ' + effortLabelOf(view, 'sidekick', t), submenu: effortEntries('sidekick') },
-    { type: 'separator', id: 'sep-reset' },
-    { id: 'reset', label: t('resetSessionRouting') },
-  ]
-}
-
-/** Render the model menu trigger and its two-layer menu. */
-export function FusionModelMenu({ view, catalog, submit, t, disabled = false }: FusionModelMenuProps): ReactNode {
-  const [open, setOpen] = useState(false)
-  const [catalogValue, setCatalogValue] = useState<FusionModelCatalogLike | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const openMenu = (): void => {
-    if (disabled) return
-    setOpen(value => !value)
-    if (catalogValue === null) {
-      void catalog().then(setCatalogValue).catch(() => { setError(t('commandFailed')) })
-    }
-  }
-  const select = (id: string): void => {
-    const command = modelMenuCommandOf(id, view.routing)
-    if (command.kind === 'ignore') return
-    if (command.kind === 'refused') {
-      setError(t('noSidekick'))
-      return
-    }
-    setOpen(false)
-    setError(null)
-    void submit(command.line).then((feedback) => {
-      if (!feedback.ok) setError(feedback.text === '' ? t('commandFailed') : feedback.text)
-    })
-  }
-  return (
-    <>
-      <Button size="sm" variant="ghost" data-fusion-action="model" disabled={disabled} onClick={openMenu}>{t('model')}</Button>
-      <Menu
-        open={open && catalogValue !== null}
-        onClose={() => { setOpen(false) }}
-        items={catalogValue === null ? [] : modelMenuItems(catalogValue, view, t)}
-        onSelect={select}
-        anchor={<span style={{ display: 'none' }} />}
-        align="start"
-        portal
-      />
-      {error === null ? null : <span data-fusion-model-error="" style={{ fontSize: 11, color: 'var(--dsw-alias-text-secondary)' }}>{error}</span>}
-    </>
-  )
-}

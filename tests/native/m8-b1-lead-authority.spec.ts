@@ -13,22 +13,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { brandAs } from '../../packages/contracts/src/index.ts'
 import { ask, mountFusionHarness, until } from './support/fusion-harness.ts'
-import { MockAdapter, textResponse, type ScriptStep } from './support/mock-adapter.ts'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
-import type { LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm'
-
-
-/** Scripted adapter that injects one native selection while Fusion resolves its deployment default. */
-class RacingMockAdapter extends MockAdapter {
-  constructor(script: readonly ScriptStep[], provider: string, private readonly race: (model: string) => void) {
-    super(script, provider)
-  }
-
-  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    this.race(model)
-    return super.resolveModel(provider, model)
-  }
-}
+import { textResponse } from './support/mock-adapter.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 
 /** Count durable native Lead selection events. */
 function selectionEvents(agent: { session: { ownEvents(): readonly { type: string; data: unknown }[] } }): readonly unknown[] {
@@ -119,6 +105,8 @@ describe('M8-B1-A Native Lead authority and persistence (E2)', () => {
       const handle = await harness.createLeadHandle('lead-b1-stale')
       const lead = handle.agent
       lead.model.select({ provider: 'mock', model: 'mock-lead-native', reasoningEffort: 'low' as never })
+      // Materialize the durable domain this legacy-row scenario then rewrites.
+      await harness.initializeLead(lead)
       const coordinator = harness.service.coordinator!
       // Seed the shape a pre-ADR-0037 database can legally contain: a durable
       // Lead override that disagrees with the newer native Session selection.
@@ -188,27 +176,19 @@ describe('M8-B1-A Native Lead authority and persistence (E2)', () => {
   })
 
   it('does not overwrite a native selection that lands while initialization is resolving', async () => {
-    let created: Session | undefined
-    let raced = false
     const harness = await mountFusionHarness({
       script: [textResponse('raced native answer')],
       sidekickPreset: null,
-      adapter: (script, provider) => new RacingMockAdapter(script, provider, model => {
-        // The first asynchronous deployment-default resolution is the realistic
-        // initialization race window. Appending the native durable event is the
-        // same authority fact an owner RPC/selector ultimately records.
-        if (raced || model !== 'mock-lead-default' || created === undefined) return
-        raced = true
-        created.append('model/selection', { provider: 'mock', model: 'mock-lead-race-user' })
-      }),
+      deferLeadInitialization: true,
       defaults: { lead: { provider: 'mock', model: 'mock-lead-default' } },
     })
     try {
-      harness.ctx.on('session/created', session => {
-        if (String(session.id) === 'lead-b1-race') created = session
-      })
       const lead = await harness.createLead('lead-b1-race')
-      expect(raced).toBe(true)
+      // The pre-send native selection lands after the blank Agent exists and
+      // before its first claimed input initializes the Lead. The initialization
+      // must honor it and never write the deployment default over it.
+      lead.model.select({ provider: 'mock', model: 'mock-lead-race-user' })
+      await harness.initializeLead(lead)
       expect(selectionEvents(lead)).toHaveLength(1)
       expect(lead.model.current()).toMatchObject({ model: 'mock-lead-race-user' })
       expect(harness.service.projectionOf('lead-b1-race')!.routing.lead).toMatchObject({ model: 'mock-lead-race-user' })
@@ -273,7 +253,9 @@ describe('M8-B1-A Native Lead authority and persistence (E2)', () => {
         },
       })
       const lead = handle.agent
-      await until(() => harness.service.snapshot('lead-b1-init-failure') !== null, 'the degraded Fusion binding', 30_000)
+      // The production lifecycle initializes at the first claimed input.
+      ask(lead, 'trigger the degraded initialization')
+      await until(() => harness.adapter.requests.length === 1, 'the native-fallback request', 30_000)
       expect(selectionEvents(lead)).toHaveLength(0)
       expect(lead.model.current()).toMatchObject({ provider: 'mock', model: 'mock-lead' })
       expect(harness.service.diagnostics.join(' ')).toContain('Lead deployment-default initialization failed')
@@ -287,8 +269,8 @@ describe('M8-B1-A Native Lead authority and persistence (E2)', () => {
       lead.model.select({ provider: 'mock', model: 'mock-lead-recovered' })
       expect(selectionEvents(lead)).toHaveLength(1)
       ask(lead, 'recover explicitly')
-      await until(() => harness.adapter.requests.length === 1, 'the explicitly recovered Lead request', 30_000)
-      expect(harness.adapter.requests[0]!.model).toBe('mock-lead-recovered')
+      await until(() => harness.adapter.requests.length === 2, 'the explicitly recovered Lead request', 30_000)
+      expect(harness.adapter.requests[1]!.model).toBe('mock-lead-recovered')
     } finally {
       await harness.dispose()
     }
@@ -307,6 +289,9 @@ describe('M8-B1-A Native Lead authority and persistence (E2)', () => {
       const missing = missingHandle.agent
       consistent.model.select({ provider: 'mock', model: 'mock-lead-consistent' })
       missing.model.select({ provider: 'mock', model: 'mock-lead-missing' })
+      // Materialize the durable domains the legacy-row scenario then rewrites.
+      await harness.initializeLead(consistent)
+      await harness.initializeLead(missing)
       const coordinator = harness.service.coordinator!
       // Scenario 1: a legacy row agrees with the native selection. Scenario 4/6:
       // no Lead row exists at all while the Sidekick row remains present.

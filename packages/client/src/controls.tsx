@@ -7,18 +7,25 @@
  * enabled only for the action set the Host's validated projection admits; the
  * client never infers execution eligibility.
  *
+ * The controls use the native icon set and button/tooltip primitives instead of
+ * text glyphs, and the Sidekick second-level menu is mounted here so it
+ * survives the native Model Selector closing.
+ *
  * @module @dsh-fusion-mode/client/controls
  */
 
 import { useRef, useState, type ReactNode } from 'react'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconPauseOutlineRegular, IconPlayOutlineRegular, IconStopFillRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { useFusionLead } from './projection.ts'
 import type { FusionModelCatalogLike } from './catalog.ts'
-import { FusionModelMenu, type CommandFeedback } from './control.tsx'
+import type { CommandFeedback } from './control.tsx'
+import { SidekickMenuHost } from './model-options.tsx'
 
 /** Business face of the compact run controls. */
 export interface FusionControlsInjected {
@@ -39,9 +46,9 @@ export type FusionControlsProps =
   & FusionControlsInjected
 
 /**
- * Render the compact Stop / Pause / Resume controls plus the model menu.
+ * Render the compact Pause / Resume / Global Stop controls.
  * @param props - composed slot props.
- * @returns the controls, or null for a non-Fusion Session.
+ * @returns the controls, the Sidekick menu host, or null for a non-Fusion Session.
  */
 export function FusionControls(props: FusionControlsProps): ReactNode {
   const view = useFusionLead(props.sessions, String(props.sessionId))
@@ -61,45 +68,42 @@ function FusionControlsView(props: FusionControlsProps & { readonly view: Fusion
   // Only a current generation with an authoritative projection sync may write.
   const online = readiness.canWrite && !props.view.sessionArchived
   const can = (action: string): boolean => online && (props.view.legalActions as readonly string[]).includes(action)
-  const submit = (line: string): Promise<CommandFeedback> => props.execute(line)
   const submitControl = async (action: 'pause' | 'resume' | 'stop'): Promise<void> => {
     const command = ++latestCommand.current
     setError(null)
     let feedback: CommandFeedback
     try {
-      feedback = await submit('/fusion ' + action)
+      feedback = await props.execute('/fusion ' + action)
     } catch {
       feedback = { ok: false, text: '' }
     }
     if (!feedback.ok && command === latestCommand.current) setError(feedback.text || props.t('commandFailed'))
   }
-  const status = props.view.stopRequested
-    ? props.t('statusStopped')
-    : props.view.pauseRequested ? props.t('statusPaused') : props.t('statusIdle')
-  const hasControls = can('stop') || can('pause') || can('resume')
   return (
     <div data-fusion-controls="" data-fusion-online={String(online)} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      {hasControls ? null : <span style={{ fontSize: 11, color: 'var(--dsw-alias-text-secondary)' }}>{status}</span>}
       {can('pause') ? (
         <Tooltip side="top" label={props.t('pause')}>
           <Button size="sm" variant="ghost" data-fusion-action="pause" aria-label={props.t('pause')}
-            onClick={() => { void submitControl('pause') }}>❙❙</Button>
+            icon={<IconPauseOutlineRegular size={16} aria-hidden="true" />}
+            onClick={() => { void submitControl('pause') }} />
         </Tooltip>
       ) : null}
       {can('resume') ? (
         <Tooltip side="top" label={props.t('resume')}>
-          <Button size="sm" variant="outline" data-fusion-action="resume" aria-label={props.t('resume')}
-            onClick={() => { void submitControl('resume') }}>▶</Button>
+          <Button size="sm" variant="ghost" data-fusion-action="resume" aria-label={props.t('resume')}
+            icon={<IconPlayOutlineRegular size={16} aria-hidden="true" />}
+            onClick={() => { void submitControl('resume') }} />
         </Tooltip>
       ) : null}
       {can('stop') && !props.view.stopRequested ? (
         <Tooltip side="top" label={props.t('stop')}>
           <Button size="sm" variant="toolbar" data-fusion-action="stop" aria-label={props.t('stop')}
-            onClick={() => { void submitControl('stop') }}>■</Button>
+            icon={<IconStopFillRegular size={16} aria-hidden="true" />}
+            onClick={() => { void submitControl('stop') }} />
         </Tooltip>
       ) : null}
-      <FusionModelMenu view={props.view} catalog={props.catalog}
-        submit={submit} t={props.t} disabled={!online} />
+      <SidekickMenuHost sessionId={String(props.sessionId)} sessions={props.sessions}
+        execute={props.execute} catalog={props.catalog} t={props.t} />
       {error === null ? null : (
         <span data-fusion-control-error="" role="status" style={{
           position: 'absolute', insetInlineEnd: 0, bottom: 'calc(100% + 6px)', width: 'max-content',

@@ -14,7 +14,7 @@
  * @module tests/native/support/fusion-harness
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -90,12 +90,29 @@ export interface FusionHarnessOptions {
   }
   /** Deployment UI preferences the native plugin settings surface would hold. */
   readonly ui?: { readonly autoOpenSidekick?: boolean }
+  /**
+   * Keep a new root Fusion Lead uninitialized until its first claimed user
+   * input (the production lifecycle). The default `false` initializes a root
+   * Lead created by this harness through the production first-claimed-input
+   * path so downstream regression suites can keep describing an already
+   * initialized Session.
+   */
+  readonly deferLeadInitialization?: boolean
   /** Optional answerer standing in for the composed native client answerer. */
   readonly approvalAnswerer?: (request: ApprovalRequest) => Promise<ApprovalOutcome> | ApprovalOutcome
   /** Ask the host to claim Sidekick approvals for the programmatic bridge instead. */
   readonly approvalBridge?: 'native' | 'hold'
   /** Explicit private database path; defaults to a file inside the temporary workspace. */
   readonly databasePath?: string
+  /**
+   * Explicit workspace root whose files survive the process.
+   *
+   * The default is a fresh temporary directory removed by {@link FusionHarness.dispose}.
+   * A crash experiment that kills one process and resumes in another must point
+   * every mount at the same root: the SQLite database and the JSONL Session log
+   * live under it, and the root is never deleted by the harness then.
+   */
+  readonly workspaceRoot?: string
   /**
    * Mount the shipped compaction backend so a test can trigger real native
    * compaction. Off by default: the production Host composes compaction itself,
@@ -160,7 +177,8 @@ export interface FusionHarness {
  * @returns the mounted harness.
  */
 export async function mountFusionHarness(options: FusionHarnessOptions): Promise<FusionHarness> {
-  const workspaceRoot = await mkdtemp(join(tmpdir(), 'fusion-mode-m2-'))
+  const workspaceRoot = options.workspaceRoot ?? await mkdtemp(join(tmpdir(), 'fusion-mode-m2-'))
+  if (options.workspaceRoot !== undefined) await mkdir(workspaceRoot, { recursive: true })
   const databasePath = options.databasePath ?? join(workspaceRoot, 'state.sqlite')
   const ctx = new Context()
   const events: FusionHarness['events'] = []
@@ -232,8 +250,22 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     workspaceRoot,
     databasePath,
     service: ctx.dshFusionMode,
+    /**
+     * Initialize one root Fusion Lead through the production first-claimed-input
+     * path. Suites that describe an already initialized Session call this
+     * instead of fabricating domain rows.
+     * @param agent - root Fusion Lead to initialize.
+     */
+    async initializeLead(agent: Agent): Promise<void> {
+      ;(ctx.dshFusionMode as unknown as { onLeadInputClaimed(candidate: Agent): void }).onLeadInputClaimed(agent)
+      // The production path publishes its projection outside the append/microtask
+      // boundary; yield one turn so a suite can read the published projection.
+      await new Promise(resolve => setTimeout(resolve, 0))
+    },
     async createLead(id: string): Promise<Agent> {
-      return (await this.createLeadHandle(id)).agent
+      const agent = (await this.createLeadHandle(id)).agent
+      if (options.deferLeadInitialization !== true) await this.initializeLead(agent)
+      return agent
     },
     async createLeadHandle(id: string): Promise<AgentHandle> {
       return ctx.agents.create({
@@ -255,6 +287,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
           })
         },
       })
+      if (options.deferLeadInitialization !== true) await this.initializeLead(handle.agent)
       return handle.agent
     },
     async createSidekickImpostor(id: string): Promise<Agent> {
@@ -293,7 +326,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     },
     async dispose(): Promise<void> {
       await ctx.fiber.dispose()
-      await rm(workspaceRoot, { recursive: true, force: true })
+      if (options.workspaceRoot === undefined) await rm(workspaceRoot, { recursive: true, force: true })
     },
   }
 }

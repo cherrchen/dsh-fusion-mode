@@ -98,6 +98,14 @@
 - 计划：[2026-12-04-m8-b1-a-native-lead-authority.md](../plans/completed/2026-12-04-m8-b1-a-native-lead-authority.md)（已完成并归档；B1-B～E 未授权）。
 - [m8-b1-a-closeout-report.md](./m8-b1-a-closeout-report.md) — **B1-A-Closeout 唯一综合入口**：BA-R01～03、FR-01～03、durable initialization、真实 Sidekick request、恢复矩阵、coverage 与维护者签收；Closeout = COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS。
 
+## M8-B1-B/C/D/E 文档导航（2026-12-05）
+
+- [m8-b1-b-e-verification-report.md](./m8-b1-b-e-verification-report.md) — **B1-B/C/D/E 综合验证与签收入口**：路由生命周期、原生 options Slot、Native Controls、packed Host/Chromium、F1-Closure、CRG 最终工程门禁；B1-B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（B1-D = COMPLETED WITH DEFERRED REMEDIATION；B1-E = COMPLETED WITH RECORDED LIMITATIONS）。
+- [m8-b1-fr-final-closure-report.md](./m8-b1-fr-final-closure-report.md) — FR-B1～FR-B4 最终验证、CRG-01～07 与最终维护者签收状态；M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS。
+- [m8-b1-final-acceptance-decisions.md](./m8-b1-final-acceptance-decisions.md) — DEC-B1-01～03；Native Control Placement 延期整改、Blank Hero 边界、Agent Team/TeamBoard 延期验收。
+- [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md) — **M8B1-D-F01 = DEFERRED / NOT CONFORMANT**；M8-B3 强制整改与最终视觉验收义务。
+- 计划：[2026-12-05-m8-b1-b-e-native-integration.md](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md)（已完成并归档；M8-B2/B3 仍 NOT AUTHORIZED）。
+
 ## M8-B1-PRE 文档导航（2026-12-04）
 
 - [m8-b1-preflight-report.md](./m8-b1-preflight-report.md) — **M8-B1-PRE 唯一综合入口**：总体裁决、源码/许可证、依赖闭包、Chain/Hero、子 Slot/第三方/待决交互、原生行为基线、配置权威、Fork 工程/Coverage、Findings、B1-A～E 实施合同与 B1PE-01～22 退出验收；B1-A～E = NOT STARTED。

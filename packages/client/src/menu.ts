@@ -1,60 +1,52 @@
 /**
- * Command mapping of the session-only model menu.
+ * Trusted command mapping of the Sidekick rows inside the native Model Selector.
  *
- * The menu renders two layers for the Fusion-owned Sidekick role: its configured
- * model and the effort its model really offers. Lead ids are deliberately not
- * produced by the client; the native selector owns the Lead. This module remains
- * the single trusted parser for the ids the menu can still emit.
+ * ADR-0037 keeps the native Session Model Selection as the Lead's only
+ * configuration authority and gives the Fusion Host the Sidekick authority.
+ * These helpers therefore produce only Sidekick commands: a model choice
+ * writes `/fusion route sidekick`, an effort choice writes the same route with
+ * the chosen effort, and Reset names the Sidekick explicitly. The Lead has no
+ * Fusion command here at all; the native Model/Effort rows own it.
  *
  * @module @dsh-fusion-mode/client/menu
  */
 
-import type { FusionRoutingView } from '@dsh-fusion-mode/contracts'
+import type { ModelRoute } from '@dsh-fusion-mode/contracts'
 
-/** One resolved menu selection. */
-export type FusionMenuCommand =
-  | { readonly kind: 'command'; readonly line: string }
-  | { readonly kind: 'refused'; readonly reason: 'no-model' }
-  | { readonly kind: 'ignore' }
+/** A complete configured Sidekick route the command builders need. */
+export type ConfiguredSidekickRoute = ModelRoute & { readonly provider: string; readonly model: string }
 
-/** Build the id of one role's model entry. */
-export function modelMenuItemId(role: 'lead' | 'sidekick', provider: string, model: string): string {
-  return 'model|' + role + '|' + encodeURIComponent(provider) + '|' + encodeURIComponent(model)
-}
-
-/** Build the id of one role's effort entry; an empty effort means the model default. */
-export function effortMenuItemId(role: 'lead' | 'sidekick', effort: string): string {
-  // Five segments, so the same parser reads both entry kinds: the effort lives
-  // in the last segment and provider/model stay empty.
-  return 'effort|' + role + '|||' + encodeURIComponent(effort)
+/**
+ * Build the command that selects one Sidekick model.
+ *
+ * The Host owns provider/model validation and keeps the configured effort when
+ * the new model still offers it; the client never substitutes a route.
+ * @param provider - native catalog provider route key.
+ * @param model - native catalog model id.
+ * @returns the trusted command line.
+ */
+export function sidekickModelCommand(provider: string, model: string): string {
+  return '/fusion route sidekick ' + provider + ' ' + model
 }
 
 /**
- * Resolve one menu id into the trusted command line it submits.
- * @param id - stable menu entry id produced by the builders above.
- * @param routing - the Session's current configured routes.
- * @returns the command, a refusal, or an ignored id.
+ * Build the command that selects one Sidekick effort.
+ *
+ * `undefined` asks the Host for the model's own default effort (the `-` marker);
+ * an omitted effort would instead keep the previously configured one. The
+ * caller only offers this choice once a complete Sidekick model is configured.
+ * @param route - complete configured Sidekick route.
+ * @param effort - chosen effort id, or undefined for the model default.
+ * @returns the trusted command line.
  */
-export function modelMenuCommandOf(id: string, routing: FusionRoutingView): FusionMenuCommand {
-  const [kind, role, provider, model, effortRaw] = id.split('|')
-  if (kind === 'reset') return { kind: 'command', line: '/fusion route-reset sidekick' }
-  if (role !== 'sidekick') return { kind: 'ignore' }
-  if (kind === 'model') {
-    if (provider === undefined || model === undefined || provider === '' || model === '') return { kind: 'ignore' }
-    // The Host keeps the configured effort when the new model still offers it
-    // and otherwise applies the model default.
-    return { kind: 'command', line: '/fusion route ' + role + ' ' + decodeURIComponent(provider) + ' ' + decodeURIComponent(model) }
-  }
-  if (kind === 'effort') {
-    const configured = routing.sidekick
-    if (configured === null) return { kind: 'refused', reason: 'no-model' }
-    const effort = effortRaw === undefined ? '' : decodeURIComponent(effortRaw)
-    // A lone '-' explicitly asks the Host for the model default effort; an
-    // omitted effort would keep the current one instead.
-    return {
-      kind: 'command',
-      line: '/fusion route ' + role + ' ' + configured.provider + ' ' + configured.model + ' ' + (effort === '' ? '-' : effort),
-    }
-  }
-  return { kind: 'ignore' }
+export function sidekickEffortCommand(route: ConfiguredSidekickRoute, effort: string | undefined): string {
+  return '/fusion route sidekick ' + route.provider + ' ' + route.model + ' ' + (effort === undefined ? '-' : effort)
+}
+
+/**
+ * Build the command that resets the Sidekick to the deployment default.
+ * @returns the trusted command line.
+ */
+export function sidekickResetCommand(): string {
+  return '/fusion route-reset sidekick'
 }

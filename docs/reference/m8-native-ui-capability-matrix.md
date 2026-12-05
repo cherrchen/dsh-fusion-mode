@@ -136,7 +136,7 @@ scope.slots.inject('conversation.input.model.options', () => scope.slots.registe
 
 > **MSF round 再评估（2026-12-04）**：按 Session 只替换原生 Model Selector 在 rc.5 不可行（single slot 无 session predicate；无 entry 委托；子槽不可转移）。可行路线为全局派生 + Session 分派（普通 Session = NATIVE-DERIVED，`.label`/`.options` 三方贡献回归），详见 [m8-b1-preflight-model-selector-fork.md](./m8-b1-preflight-model-selector-fork.md)。
 
-> **状态说明**：本节保留 SP-01 的真实能力证据、PoC 结果与负面发现。M8-B1 的现行目标是 **Fusion Composer — Selective Native Fork**（[ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)）：经 `conversation.composer` Chain Slot 仅接管 Fusion Lead，普通 Session 保留真正原生 Composer。下文「候选生产方案」与菜单布局是历史候选，不是当前批准架构；Composer Chain Capability = VERIFIED，目标架构 = APPROVED，完整可行性 = PENDING B1-PRE，实现 = NOT STARTED。
+> **状态说明**：本节保留 SP-01 的真实能力证据、PoC 结果与负面发现。M8-B1 的现行目标是 **Mapping A — Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector**（[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)）；Composer Selective Native Fork（ADR-0036）的实施路线已被取代。下文「候选生产方案」与菜单布局是历史候选，不是当前批准架构；Composer Chain Capability = VERIFIED，Mapping A 目标架构 = ACCEPTED，B1-A/B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS。
 
 **Hypothesis**：Fusion 可以在不新增独立「模型」按钮、不改原生权限选择器的前提下，通过 `conversation.input.model.options` 把 Lead / Sidekick 的独立模型配置接入原生模型选择器入口。
 
@@ -198,11 +198,11 @@ Native Model Selector (原生入口，唯一)
 | **Native Capability** | **VERIFIED** | `conversation.input.model.options` 是真实、公开、且上游 Agent Team 自用的 list/session 扩展接缝；条目获得 `{ locked, dismiss, reportFailure }`；`dismiss()` 关闭原生菜单并回焦触发按钮；`ModelDirectory` 公开可复用；single 槽的负 priority 遮蔽与 dispose 恢复语义在 `SlotCore` 源码中确认；真实 Chromium 中已观察到该接缝被第三方条目占用（`native/nui-03a-model-menu-root.png`、`fusion/fusion-04-native-model-menu.png`） |
 | **Fusion Integration PoC** | **VERIFIED（隔离 PoC）** | 真实 DSH `0.2.2-rc.5` Web Host + 真实 Chromium + 隔离 `DSH_HOME`/Profile + 脚本化 Provider：Fusion 条目注册进原生菜单、普通 Session 零渲染、Lead/Sidekick 独立路由生效、原生标签随 Fusion 路由更新、键盘/关闭/焦点与权限选择器语义不变、其他插件扩展未破坏、live unload 与 reload 后原生菜单完全恢复、零真实 Provider 请求；**75/75** 检查通过、CleanupOutcome `VERIFIED_CLEAN`、Fusion 参考 Artifact `9535513c…` 逐字节一致。这是**隔离 PoC** 的 VERIFIED，不是 M8-B1 正式产品实现；证据见 [SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md) §2.3/§9 |
 | **Configuration Authority** | **NOT SINGLE AUTHORITY（负面发现）** | 原生 `Model` 行与 Fusion Lead 行是**两个写者**：二者最终都写原生 `agent.model.select`，但持久权威不同（原生 `model/selection` + 原生全局默认模型 vs Fusion `route_overrides` + 投影快照）。PoC 实测「原生实时模型已变、Fusion 路由快照未跟随」，Fusion 路由动作可在 Host 重启 / Session 恢复时重新覆盖。映射方式 A/B/C/D 与原生 `agentDefaultModel` 全局写入冲突必须由维护者裁决（[SP-01 报告](./m8-sp01-native-model-selector-poc.md) §6.3）；D（保持双写者）违反 UI-C04，不得作为产品结论 |
-| **Final Menu Architecture** | **SUPERSEDED BY MD-02，后由 ADR-0037 Mapping A 取代**（历史状态：PENDING MAINTAINER APPROVAL） | 维护者先以 MD-02 调整为 **Fusion Composer — Selective Native Fork**（ADR-0036），随后于 2026-12-04 最终选择 **Mapping A — Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector**（[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)）。原生 Composer 与 Model Selector 均保留；Lead 配置回归原生 Session Selection；Fusion 仅追加 Sidekick options 行。历史候选与负面发现保留；实现 NOT STARTED |
+| **Final Menu Architecture** | **SUPERSEDED BY MD-02，后由 ADR-0037 Mapping A 取代**（历史状态：PENDING MAINTAINER APPROVAL） | 维护者先以 MD-02 调整为 **Fusion Composer — Selective Native Fork**（ADR-0036），随后于 2026-12-04 最终选择 **Mapping A — Native Lead Authority + Fusion Sidekick Authority + Original Native Model Selector**（[ADR-0037](../decisions/ADR-0037-native-lead-authority-and-sidekick-slot-composition.md)）。原生 Composer 与 Model Selector 均保留；Lead 配置回归原生 Session Selection；Fusion 仅追加 Sidekick options 行。历史候选与负面发现保留；B1-A/B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS |
 
 **SP-01-B（整体替换二级面板）判定**：**rc.5 无法合法实现，需要上游扩展。** 触发按钮与弹层内容位于同一个未导出的 `ModelSelect` 组件内（弹层经 `createPortal` 渲染），没有 popup 级 Slot / Factory / Renderer / 公开组件接缝；若以单槽遮蔽替换，会令 `.label` / `.options` 子槽失去渲染权并破坏其他插件（如 Agent Team）的既有扩展。要合法替换弹层或按 Session 条件接管，需要上游新增弹层内容扩展契约（[SP-01 报告](./m8-sp01-native-model-selector-poc.md) §7 的最小扩展合同）；本仓库不修改上游，因此 SP-01-B 不进入候选实现。
 
-**已执行的补证（FC-06，2026-12-03）**：隔离 PoC 已真实执行并产出可复核证据（见上表与 [SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)）。它补足了此前「Fusion Integration PoC = PARTIALLY VERIFIED」的缺口，但**不改变**四维度分开判定的口径，也不实施 M8-B1 正式产品代码。后续 MD-02 已将 M8-B1 路线调整为 Composer Selective Native Fork；SP-01 的 Configuration Authority 负面发现与 PoC 历史保留，具体配置权威隔离与原生 `agentDefaultModel` 写入处置列入 B1-PRE 第 8 项，未验证前不得宣称冲突已解决。
+**已执行的补证（FC-06，2026-12-03）**：隔离 PoC 已真实执行并产出可复核证据（见上表与 [SP-01 隔离 PoC 报告](./m8-sp01-native-model-selector-poc.md)）。它补足了此前「Fusion Integration PoC = PARTIALLY VERIFIED」的缺口，但**不改变**四维度分开判定的口径，也不实施 M8-B1 正式产品代码。后续 ADR-0037 已将 M8-B1 路线确定为 Mapping A，Composer Fork 实施路线被取代；SP-01 的 Configuration Authority 负面发现与 PoC 历史保留，具体配置权威隔离与原生 `agentDefaultModel` 写入处置列入 B1-PRE 第 8 项，未验证前不得宣称冲突已解决。
 
 **不得**把四个维度合并成单一 VERIFIED：Fusion Integration PoC 的 VERIFIED 仅指隔离 PoC，不代表最终菜单架构获批；Configuration Authority 是负面发现，不是通过项。
 
@@ -253,6 +253,24 @@ Native Model Selector (原生入口，唯一)
 
 **SP-05 判定：VERIFIED WITH LIMITATIONS** —— 接缝与视觉参考都存在；具体图标与交互复刻留 M8-B3。
 
+### 4.6 B1-C / B1-D 生产实现（2026-12-05）
+
+**B1-C 原生 Model Selector 组合 = IMPLEMENTED / VERIFIED WITH LIMITATIONS。**
+
+- 生产代码 `packages/client/src/model-options.tsx` 通过公开 `conversation.input.model.options`（list/session；owner `{locked,dismiss,reportFailure}`）注册 Sidekick Model / Sidekick Effort / Sidekick Reset 三行；仅可信 Fusion Lead 渲染；普通 Session 零 Fusion 行。
+- 二级菜单：行点击调用 native `dismiss()`（native 同步恢复 trigger focus），由持久 overlay host 使用公开 `Menu` primitive（portal + `anchorRef` 指向 native trigger、`side="top"`）呈现；模型/Effort 数据来自 native Host catalog Remote，Provider 分组/名称/Effort/失败状态均为原生目录的只读呈现，未复制第二套注册表。
+- 原生 `conversation.input.model` / `.label` 未接管；旧独立 `FusionModelMenu` 已移除；Host 继续拥有 provider/model/effort 校验与 durable Sidekick authority。
+- 真实证据：packed Host + Chromium run `2026-12-05T07-50-11-301Z` 中三行渲染、二级菜单选择模型/Effort、Reset 生效且 Lead 不变；Agent Team 原生 switch 行保持。
+- 限制：Client 无 CSS 管线（inline style + primitive CSS），行样式为 P2/P3 组合；深色/英文视觉待维护者复核。
+
+**B1-D 原生协作控制 = IMPLEMENTED / VERIFIED WITH LIMITATIONS。**
+
+- 生产代码 `controls.tsx` 使用 native `Button` + `IconPauseOutlineRegular` / `IconPlayOutlineRegular` / `IconStopFillRegular` + `Tooltip`，保留 trusted `/fusion` 命令、readiness/legalActions 门禁与 `data-fusion-action` 证据锚点；旧 Unicode 字形移除。
+- 原生 Composer / SubmitMachine / Draft / Attachment / 键盘未改；Fusion 无第二套输入 runtime；Sidekick 无独立用户输入。
+- 位置实测（rc.5 公开接缝）：`[Pause/Resume][Global Stop] [native Model seat] [native Stop/Send]` —— Global Stop 在 Native Send 左侧但**不严格相邻**；该限制来自 `conversation.input.right` 与原生 Send 之间的原生 Model/Effort entry，未用 DOM/CSS/Composer Fork 规避。
+- 真实证据：trusted CDP click Pause→Resume→Pause、Global Stop domain 隔离；M6 Pause→Resume 43/43。
+- 未导出 `IconButton`：使用公开 `Button size="sm"` 组合，属 P1（组件）+ P3（最终视觉微调）。
+
 ## 5. UI-C 能力矩阵
 
 | ID | 要求 | 当前 Fusion 实现 | 原生参考 | 包 / 版本 | 导出状态 | 合法入口 | 复用优先级 | 证据 | 可行性 | 真实限制 | M8-B 动作 |
@@ -260,7 +278,7 @@ Native Model Selector (原生入口，唯一)
 | UI-C01 | 原生组件、Slot、主题与视觉基准 | `dsh-client-ui-primitives` 部分使用 | `dsh-client-ui-primitives` / `-theme` | 0.2.2-rc.5 | 公开 | 直接 import | P1 | E0 | VERIFIED | 主题 token 可用但布局仍为 Fusion 自有 | 建立原生基准截图与差异矩阵 |
 | UI-C02 | Approval 与 Recovery | Fusion 自有卡片 | `conversation.approval.card` Factory | 0.2.2-rc.5 | Factory 公开 | SlotFactory | P1→P2 | E0 | VERIFIED | 原生卡片不承担授权 | M8-B2 用原生工厂渲染 held approval |
 | UI-C03 | Global Plan 与 Statistics | 简单 HTML 折叠条 + 自有统计 | **原生 `TodoPanel`**（`conversation.input.dock` 的 `id:'todo'` 条目）+ 原生 `ActivityPill`/`UsagePill`（`composer.dock` 的 `id:'activity'/'usage'`） | 0.2.2-rc.5 | TodoPanel 存在但未导出、不可直接复用；pill 组件未导出，按 id 条目可扩展（P2） | `conversation.input.dock` / `conversation.composer.dock` | P3（视觉）+ P2（pill 按 id） | E0 | VERIFIED | TodoPanel 未导出且无替换接口；ContextMeter 硬编码 | M8-B2 依原生源码复刻折叠条，pill 机制接入聚合 |
-| UI-C04 | Native Composer Conformance（Mapping A） | 原生 Composer + 原生 Model Selector + Sidekick options 行 | 原生 Composer/ModelSelect/ModelDirectory + `conversation.input.model.options` | 0.2.2-rc.5 | 原生组件完整保留；options slot 与 ModelDirectory 公开；ModelSelect 未导出但无需替换 | 直接使用原生入口 + options slot | P1 + P2 | E0 | **VERIFIED WITH LIMITATIONS（Mapping A POC）**：原生 Composer/Selector 保留；原生 Lead 权威；Sidekick 行独立；82 checks/0 failures（含 reload + Host restart）；实现 NOT STARTED | GD-B 原生全局默认副作用；真实 Sidekick Activation/Continuation/Handoff、第三方插件、并发未正式验证 | B1-A/B 路由与证据；B1-C Sidekick 行与第三方兼容；B1-D 原生控制按钮 |
+| UI-C04 | Native Composer Conformance（Mapping A） | 原生 Composer + 原生 Model Selector + Sidekick options 行 | 原生 Composer/ModelSelect/ModelDirectory + `conversation.input.model.options` | 0.2.2-rc.5 | 原生组件完整保留；options slot 与 ModelDirectory 公开；ModelSelect 未导出但无需替换 | 直接使用原生入口 + options slot | P1 + P2 | E3（真实 packed Host + Chromium） | **VERIFIED WITH LIMITATIONS（B1-C = COMPLETED；B1-D = COMPLETED WITH DEFERRED REMEDIATION；M8B1-D-F01 / M8-B3 强制整改）**：原生 Composer/Selector 保留；Sidekick 行经 options slot；旧独立菜单移除；packed run `2026-12-05T07-50-11-301Z` 70/0；M6 pause 43/43、M7 simple 23/23 | GD-B 原生全局默认副作用按 ADR-0037 接受；**Native Control Placement = DEFERRED / NOT CONFORMANT（M8B1-D-F01，DEC-B1-01：Global Stop 与 Native Send 非严格相邻不被接受为最终设计；M8-B3 强制通过合法原生接缝整改；UI-C04/UI-04/UI-05/UI-24 不降低；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED）**；深色/英文/完整 `/model` 键盘矩阵待维护者视觉复核 | B2/B3 与维护者视觉签收 |
 | UI-C05 | Sidekick Workbench | 右栏 pane（已接受 A2 布局） | `dsh-client-ui-subagent` + `sidebar.right.pane.tab` | 0.2.2-rc.5 | 右栏 tab slot 公开；原生 Subagent 面板组件未导出 | keyed slot | P1/P2 | E0 | VERIFIED | 原生面板未导出为可复用组件，面板内部视觉 P3 | M8-B3 对齐头部/历史/只读底栏 |
 | UI-C06 | 七类 Handoff | 自有卡片（有自定义痕迹），且以 `as never` 注册 `conversation.chat.node` | `conversation.chat.node`（keyed，封闭 union）/ `conversation.chat.turnTail`（list） | 0.2.2-rc.5 | chat slot 公开；**rc.5 无 File Change Summary 卡片** | keyed / list slot | P3 | E0 | VERIFIED (P3) | **rc.5 无 File Change Summary 卡片 → Unavoidable Upstream Limitation** | M8-B3 改用类型安全入口并复刻通用卡片视觉 |
 | UI-C07 | 主题、布局、国际化、视觉验收 | 部分 | 原生 locale + theme | 0.2.2-rc.5 | 公开 | locale 命名空间 | P1 | E0 | VERIFIED | 需真实截图验收 | M8-B3 + G8-03 |

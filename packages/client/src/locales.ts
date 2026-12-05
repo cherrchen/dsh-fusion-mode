@@ -184,6 +184,15 @@ export interface FusionStrings {
   /** Model menu role headings and effort labels. */
   leadEffort: string
   sidekickEffort: string
+  /** Sidekick rows inside the native Model Selector. */
+  sidekickModelLabel: string
+  sidekickEffortLabel: string
+  sidekickResetLabel: string
+  sidekickMenuUnset: string
+  sidekickMenuLoading: string
+  sidekickMenuCatalogFailed: string
+  sidekickMenuLocked: string
+  sidekickMenuArchived: string
   /** Settings page copy. */
   settingsUnavailable: string
   settingsReadOnly: string
@@ -322,6 +331,15 @@ export const en: FusionStrings = {
   modelInUse: 'model',
   leadEffort: 'Lead effort',
   sidekickEffort: 'Sidekick effort',
+  sidekickModelLabel: 'Sidekick model',
+  sidekickEffortLabel: 'Sidekick effort',
+  sidekickResetLabel: 'Reset sidekick',
+  sidekickMenuUnset: 'Not configured',
+  sidekickMenuLoading: 'Loading the native model catalog…',
+  sidekickMenuCatalogFailed: 'The native model catalog is unavailable.',
+  sidekickMenuLocked: 'Wait for the current selection to settle.',
+  sidekickMenuArchived: 'This session is archived.',
+
   settingsUnavailable: 'The Fusion settings are not served by this deployment.',
   settingsReadOnly: 'This deployment stores settings read-only.',
   settingsSave: 'Save',
@@ -453,6 +471,15 @@ export const zh: FusionStrings = {
   modelInUse: '模型',
   leadEffort: '主导推理强度',
   sidekickEffort: '协作推理强度',
+  sidekickModelLabel: '协作模型',
+  sidekickEffortLabel: '协作推理强度',
+  sidekickResetLabel: '重置协作模型',
+  sidekickMenuUnset: '未配置',
+  sidekickMenuLoading: '正在读取原生模型目录…',
+  sidekickMenuCatalogFailed: '原生模型目录不可用。',
+  sidekickMenuLocked: '请等待当前选择完成后重试。',
+  sidekickMenuArchived: '该会话已归档。',
+
   settingsUnavailable: '当前部署没有提供融合设置。',
   settingsReadOnly: '当前部署以只读方式保存设置。',
   settingsSave: '保存',

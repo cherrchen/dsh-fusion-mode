@@ -225,7 +225,7 @@ OQ 移动：OQ-006、OQ-007、OQ-010 由待验证/待讨论转为部分验证（
 | MD-02 Fusion Composer — Selective Native Fork | UI-C04 / M8-B1 实施路线（不改变 UI-01～31 业务合同） | Target Architecture = APPROVED；**B1-PRE = PASS WITH LIMITATIONS（2026-12-04）**；B1-A Readiness = READY WITH CONDITIONS；Implementation = SUPERSEDED BY ADR-0037 / B1-A COMPLETED | [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md)；[UI-C04](../requirements/m8-native-ui-conformance.md#ui-c04--native-composer-conformance) |
 | MD-03 Visual reference boundary | G8-03 / 最终视觉验收 | Visual Reference = ACCEPTED AS FOUNDATION；Final UI Acceptance = DEFERRED TO M8-B | [M8-A 综合交付报告 §12](./m8-a-final-report.md#12-维护者最终签收记录md-01md-06) |
 | Changed-code Gate | M8-B 新增代码 | UNCOVERED / exit 1；Bootstrap Exception **M8-A ONLY** | [Bootstrap Exception](./m8-coverage-bootstrap-exception.md) |
-| M8A-V10-F1 | M8-B2 前置 | OPEN / TRACKED | [Finding Ledger](./m8-a-foundation-closure-finding-ledger.md) |
+| M8A-V10-F1 | M8-B2 前置 | **CLOSED**（真实 packed Host + Chromium：Pause/Resume trusted click → projection → 下一真实请求；M6 pause 43/43 收敛；M8-B1 最终 run `2026-12-05T11-31-31-766Z`） | [FR 最终报告](./m8-b1-fr-final-closure-report.md) §4.2 |
 
 ## M8-B1-PRE 追踪（2026-12-04）
 
@@ -242,7 +242,7 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | 依赖闭包 | **VERIFIED WITH LIMITATIONS**（A 30/4,961；B-core ≈9,081 行） | [依赖闭包审计](./m8-b1-preflight-dependency-closure.md) |
 | 架构裁决项 | ARCH-01/02 **NOT APPLICABLE / AVOIDED BY SELECTED ARCHITECTURE**（原 ADR-0036 历史下仍 OPEN）；ARCH-03 原合同 **SUPERSEDED BY APPROVED ROLE AUTHORITY CONTRACT**；Production Remediation = **COMPLETED FOR B1-A AUTHORITY SCOPE** | ADR-0037 §3/§12；[报告 §16](./m8-b1-preflight-mapping-a.md) |
 | B1-A Readiness | **READY WITH CONDITIONS** | [报告 §1.2](./m8-b1-preflight-report.md#12-b1-a-条件进入实施前必须满足) |
-| B1-A | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B～E / M8-B2～G = **NOT STARTED** | [B1-A report](./m8-b1-a-verification-report.md) |
+| B1-A | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**；M8-B2～G = **NOT STARTED** | [B1-A report](./m8-b1-a-verification-report.md)；[B1-B/C/D/E report](./m8-b1-b-e-verification-report.md) |
 
 
 
@@ -256,6 +256,17 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | Changed-code Coverage / historical regression | **PASS**（83/83、65/65、9/9、60/60；findings 0） | sealed run `2b3ad488-9900-4297-a714-70e538c55504` |
 | ARCH-03 Production Remediation | **COMPLETED FOR B1-A AUTHORITY SCOPE**；full lifecycle verification PENDING B1-B | 同上 §11A |
 | Recorded limitations / B1-B obligations | writer provenance 粒度、`/model` popup 完整矩阵、GD-B 全路径回归、真实 Sidekick lifecycle、并发/多 Lead/多 Session 恢复、Agent Team 专项 | 同上 §11A/§12 |
+
+## M8-B1-B/C/D/E 追踪（2026-12-05）
+
+| 项 | 状态 | 权威入口 |
+| --- | --- | --- |
+| B1-B / B1-C | **COMPLETED** | [B1-B/C/D/E report](./m8-b1-b-e-verification-report.md) |
+| B1-D | **COMPLETED WITH DEFERRED REMEDIATION**（M8B1-D-F01） | 同上；[Finding](./m8b1-d-f01-native-control-placement.md) |
+| B1-E | **COMPLETED WITH RECORDED LIMITATIONS**（TeamBoard NOT RUN；最终 UI 视觉待 M8-B3） | 同上 |
+| M8-B1 阶段性签收 | **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS** | [FR report](./m8-b1-fr-final-closure-report.md)；[archived plan](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md) |
+| FR-B1 / Historical Regression | **PASS**（sealed run `91427446…`；regressions=0、unverified=0、anomalies=0） | [FR report §2.4](./m8-b1-fr-final-closure-report.md) |
+| M8-B3 强制义务 | **D-F01 整改、原生 Subagent 控制实现专项参考与验证、TeamBoard 验收；最终 UI 验收前关闭** | 同上；[roadmap](../roadmap/README.md) |
 
 ## M8-B1-PRE AUTH 补充调查（2026-12-04）
 

@@ -12,9 +12,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionGeneration, ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import type { FusionProjectionView, FusionRoutingView } from '../../packages/contracts/src/index.ts'
+import type { FusionProjectionView } from '../../packages/contracts/src/index.ts'
 import { FusionReadiness, connectionAllowsDecisions, type ConnectionLike, type FusionReadinessSnapshot } from '../../packages/client/src/connection.ts'
-import { effortMenuItemId, modelMenuCommandOf, modelMenuItemId } from '../../packages/client/src/menu.ts'
+import { sidekickEffortCommand, sidekickModelCommand, sidekickResetCommand } from '../../packages/client/src/menu.ts'
 import { recoveryDecisionOf } from '../../packages/client/src/recovery.ts'
 
 /** One push-based observable source with stable subscriptions. */
@@ -230,19 +230,6 @@ function deferredRead(): { readonly promise: Promise<void>; resolve(): void } {
 function expectNotWritable(snapshot: FusionReadinessSnapshot): void {
   expect(snapshot.canWrite).toBe(false)
   expect(snapshot.phase).not.toBe('ready')
-}
-
-/** Configured routes the model-menu command mapping consumes. */
-const ROUTING: FusionRoutingView = {
-  lead: { provider: 'mock', model: 'mock-lead', reasoningEffort: 'medium' },
-  sidekick: { provider: 'mock', model: 'mock-sidekick' },
-}
-
-/** Resolve one model-menu entry into the trusted command line it submits. */
-function commandLineOf(id: string): string {
-  const command = modelMenuCommandOf(id, ROUTING)
-  if (command.kind !== 'command') throw new Error('expected a command for ' + id)
-  return command.line
 }
 
 afterEach(() => {
@@ -869,9 +856,9 @@ describe('M7 client readiness fencing (E1)', () => {
       '/fusion approve approval-1 token-1',
       '/fusion deny approval-1 token-1',
       '/fusion recover case-1 7',
-      commandLineOf(modelMenuItemId('sidekick', 'mock', 'mock-sidekick')),
-      commandLineOf(effortMenuItemId('sidekick', 'high')),
-      commandLineOf('reset'),
+      sidekickModelCommand('mock', 'mock-sidekick'),
+      sidekickEffortCommand({ provider: 'mock', model: 'mock-sidekick' }, 'high'),
+      sidekickResetCommand(),
     ]
     const executed: string[] = []
     // Mirrors the production executor: every surface (approval, recovery, model,

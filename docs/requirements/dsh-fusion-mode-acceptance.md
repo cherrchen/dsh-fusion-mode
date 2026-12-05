@@ -213,4 +213,12 @@ AC-04/06/08/12/14/17 的通信池、证据索引与 Continuation 机制已由 M4
 
 ### M8-B 验收继承与架构调整（2026-12-03）
 
-M8-A 已获维护者最终签收（**MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**），Coverage Accepted Baseline = **ACCEPTED**。M8-B1 的 Composer 接管方式由 [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) 调整为 **Selective Native Fork**：普通 Session 保留真正原生 Composer，Fusion Lead 通过公开 `conversation.composer` Chain Slot 使用派生 Composer，Sidekick 保留只读 Composer。该调整只改变 UI-C04 的实现路线，**不改变** AC-01～24、S-01～10、UI-01～31 的业务与安全合同；G8-03 仍需维护者最终视觉签收（M8-A 视觉参考 = ACCEPTED AS FOUNDATION，Final UI Acceptance = DEFERRED TO M8-B）。M8A-V10-F1 = **OPEN / TRACKED**（M8-B2 前置），H07 根因未确立，Changed-code Gate = **UNCOVERED**（Bootstrap Exception 仅限 M8-A），G8 = **NOT RUN**。
+M8-A 已获维护者最终签收（**MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**），Coverage Accepted Baseline = **ACCEPTED**。M8-B1 的 Composer 接管方式由 [ADR-0036](../decisions/ADR-0036-fusion-composer-selective-native-fork.md) 调整为 **Selective Native Fork**：普通 Session 保留真正原生 Composer，Fusion Lead 通过公开 `conversation.composer` Chain Slot 使用派生 Composer，Sidekick 保留只读 Composer。该调整只改变 UI-C04 的实现路线，**不改变** AC-01～24、S-01～10、UI-01～31 的业务与安全合同；G8-03 仍需维护者最终视觉签收（M8-A 视觉参考 = ACCEPTED AS FOUNDATION，Final UI Acceptance = DEFERRED TO M8-B）。**DEC-B1-01（2026-12-05）：Native Control Placement = DEFERRED / NOT CONFORMANT（M8B1-D-F01，Global Stop 与 Native Send 非严格相邻；M8-B3 强制整改；不得归类为 Unavoidable Upstream Limitation）；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED。**M8A-V10-F1 = **OPEN / TRACKED**（M8-B2 前置），H07 根因未确立，Changed-code Gate = **UNCOVERED**（Bootstrap Exception 仅限 M8-A），G8 = **NOT RUN**。
+
+### M8-B1 阶段性签收（2026-12-05）
+
+- **B1-B = COMPLETED；B1-C = COMPLETED；B1-D = COMPLETED WITH DEFERRED REMEDIATION；B1-E = COMPLETED WITH RECORDED LIMITATIONS；M8-B1 = COMPLETED；Maintainer Acceptance = ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS。**
+- 正式工程门禁：sealed run `91427446-4e0e-40a4-a92d-dd0259a6fdb7`；94 files / 879 tests / 878 passed / 1 skipped；四门 PASS；Incremental 335/335、250/250、70/70、251/251；Cumulative 502/502、389/389、89/89、384/384；Historical Regression PASS（0/0/0）；完整工程门禁 PASS；artifact `1696e79f…`。
+- **M8A-V10-F1 = CLOSED**（真实 packed Host + Chromium trusted click + 下一真实请求 + M6 pause 收敛）。
+- **Native Control Placement = DEFERRED / NOT CONFORMANT**（M8B1-D-F01）：Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED；M8-B3 必须完成合法原生接缝整改、原生 Subagent 控制实现专项参考与真实视觉验证，并关闭 TeamBoard 延期验收。
+- 本签收不改变 AC-01～24、S-01～10、UI-01～31 的业务与安全合同；不进入 M8-B2/B3、M8-C～G、M9。

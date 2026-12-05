@@ -102,8 +102,25 @@ describe('M8-B1-A-Closeout initialization recovery parsing (E1)', () => {
       session: {
         id: 'lead-unbound-unit',
         header: { agentPreset: FUSION_MODE_ID },
+        ownEvents: () => [],
       },
     } as Agent
     expect(() => service.actorOf(agent, 'lead')).toThrow(/no durable role binding/)
+  })
+
+  it('refuses Fusion control commands for a Session that is not a Fusion Lead', async () => {
+    const service = serviceProbe()
+    service.coordinatorImpl = coordinatorWithAudit([])
+    const agent = {
+      session: {
+        id: 'ordinary-control-target',
+        header: { agentPreset: 'standard' },
+        ownEvents: () => [],
+      },
+    } as never
+    const outcome = await (service as never as { runControlCommand: (agent: never, input: { action: string; args: readonly string[] }, commandId: string) => Promise<{ ok: boolean; text: string }> })
+      .runControlCommand(agent, { action: 'status', args: [] }, 'cmd-ordinary')
+    expect(outcome.ok).toBe(false)
+    expect(outcome.text).toMatch(/only available in the user-visible Fusion Lead Session/u)
   })
 })

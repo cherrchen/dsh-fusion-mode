@@ -7,7 +7,7 @@
 | 阶段 | 名称 | 正式范围 | 本轮状态 |
 | --- | --- | --- | --- |
 | M8-A | Foundation & Capability Audit | 能力、基线与设计 | **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03）；External Validation = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Coverage Accepted Baseline = **ACCEPTED**；Plan = **ARCHIVED** |
-| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **NOT STARTED / NOT AUTHORIZED**（前置：Changed-code Coverage 能力已交付；Changed-code Gate = UNCOVERED / M8-A-only 例外；目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**，B1-B～E = NOT STARTED；B2 须前置处理 M8A-V10-F1） |
+| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；B2/B3 = NOT STARTED / NOT AUTHORIZED**（目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A + Closeout = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**，**B1-B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（2026-12-05；F1-A/F1-B 已修复；真实 packed Host + Chromium 最终矩阵；FR-B1 最终正式 run `91427446…` 四门 PASS、Historical Regression PASS（0/0/0）、Changed-code 100%×4、工程门禁 PASS；仅 Test Harness 指纹变化；Maintainer Acceptance = ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；Native Control Placement = DEFERRED / NOT CONFORMANT（M8B1-D-F01，M8-B3 强制整改）；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED）**；M8A-V10-F1 = CLOSED） |
 | M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
@@ -88,10 +88,10 @@
 | 工作包 | 内容 | 退出证据 |
 | --- | --- | --- |
 | B1-A | Native Lead Authority & Persistence：Host 路由权威、初始化、旧 override 兼容、命令语义、Projection 派生 | 真实 Host：原生选择唯一权威；旧快照不回写；Sidekick 不受影响；probe/packed 安装 |
-| B1-B | Routing Lifecycle & Execution Evidence：真实 Lead/Sidekick 请求、Activation、Batch、Continuation、Handoff、Recovery、Host restart、多 Lead/并发隔离 | 真实 Host + Chromium 对照证据；路由与证据矩阵 |
-| B1-C | Native Model Selector Slot Composition：原生 Model/Effort 保留，options Slot 实现 Sidekick Model/Effort/Reset，真实第三方插件兼容 | 原生菜单回归；Agent Team 等贡献可见；卸载恢复 |
-| B1-D | Native Collaboration Controls：原生 Composer 内 Pause/Resume、Global Stop、Native Send、Steering | 原生控制合同回归；不假定 Mapping A 已解决接缝 |
-| B1-E | Integration, Compatibility & Regression：真实 Host + Chromium、packed plugin、卸载恢复、普通 Session 零影响、第三方兼容、主题/Locale/可访问性、Coverage | E1/E2/E3 与维护者 UI 验收；Changed-code Coverage |
+| B1-B | Routing Lifecycle & Execution Evidence：真实 Lead/Sidekick 请求、Activation、Batch、Continuation、Handoff、Recovery、Host restart、多 Lead/并发隔离 | **COMPLETED**：9 项 native routing/durability Oracle + packed Host/Chromium/restart；F1（effective native preset）已最小修复；完整 SIGKILL init-window 矩阵保留为后续专项 |
+| B1-C | Native Model Selector Slot Composition：原生 Model/Effort 保留，options Slot 实现 Sidekick Model/Effort/Reset，真实第三方插件兼容 | **COMPLETED**：三行进入原生 options slot、旧独立菜单移除、packed run 70/0；Agent Team 原生行保持；深色/英文视觉待维护者签收 |
+| B1-D | Native Collaboration Controls：原生 Composer 内 Pause/Resume、Global Stop、Native Send、Steering | **COMPLETED WITH DEFERRED REMEDIATION**（M8B1-D-F01 / M8-B3）：原生图标 + trusted click 链；M6 pause 43/43；Global Stop 与 Native Send 之间隔原生 Model/Effort seat（rc.5 公开接缝限制） |
+| B1-E | Integration, Compatibility & Regression：真实 Host + Chromium、packed plugin、卸载恢复、普通 Session 零影响、第三方兼容、主题/Locale/可访问性、Coverage | **COMPLETED WITH RECORDED LIMITATIONS**：packed Host + Chromium 70/0；FR-B1 最终正式 run `91427446…` 四门 PASS、Historical Regression PASS（0/0/0）、Changed-code 100%×4、工程门禁 PASS；UI Evidence = READY（Native Control Placement 延期整改见 M8B1-D-F01） |
 
 **历史保留**：ADR-0036 Composer Fork（SUPERSEDED，历史正文保留）；MSF-B（VERIFIED FALLBACK）；MSF-F（HISTORICAL LOW-INTRUSION CANDIDATE）；Virtual Fusion Model（REJECTED，VM-G1 FAILED）；ARCH-01/02/03、AUTH、MSF、MSF-14 的负面发现与未执行项全部保留，不得删除或改写为已解决。
 

@@ -15,13 +15,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { brandAs } from '../../packages/contracts/src/index.ts'
 import { ask, mountFusionHarness, until, type FusionHarness } from './support/fusion-harness.ts'
-import { MockAdapter, textResponse, toolCallResponse, type ScriptStep } from './support/mock-adapter.ts'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { textResponse, toolCallResponse } from './support/mock-adapter.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ModelRoute } from '../../packages/contracts/src/index.ts'
 import { FusionTransaction } from '../../packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts'
-import type { LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm'
 
 
 /** Build one scripted `run_code` call. */
@@ -37,18 +36,6 @@ type InitializationFaultProbe = {
   applyRouteToAgent(agent: Agent, route: ModelRoute): ModelRoute | undefined
   configuredRouteOf(agent: Agent): ModelRoute | undefined
   executionDenial(agent: Agent): string | undefined
-}
-
-/** Scripted adapter that injects one native selection while Fusion resolves its deployment default. */
-class CloseoutRacingMockAdapter extends MockAdapter {
-  constructor(script: readonly ScriptStep[], provider: string, private readonly race: (model: string) => void) {
-    super(script, provider)
-  }
-
-  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    this.race(model)
-    return super.resolveModel(provider, model)
-  }
 }
 
 /** Count durable native Lead selection events. */
@@ -128,24 +115,18 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
   })
 
   it('freezes Sidekick inheritance from the native selection that wins the initialization race', async () => {
-    let created: Session | undefined
-    let raced = false
     const harness = await mountFusionHarness({
       script: [textResponse('unused')],
       sidekickPreset: null,
-      adapter: (script, provider) => new CloseoutRacingMockAdapter(script, provider, model => {
-        if (raced || model !== 'mock-lead-default' || created === undefined) return
-        raced = true
-        created.append('model/selection', { provider: 'mock', model: 'mock-lead-race-user', reasoningEffort: 'high' })
-      }),
+      deferLeadInitialization: true,
       defaults: { lead: { provider: 'mock', model: 'mock-lead-default' } },
     })
     try {
-      harness.ctx.on('session/created', session => {
-        if (String(session.id) === 'lead-closeout-r02-race') created = session
-      })
       const lead = await harness.createLead('lead-closeout-r02-race')
-      expect(raced).toBe(true)
+      // The native selection lands after the blank Agent exists and before its
+      // first claimed input freezes the Sidekick inheritance.
+      lead.model.select({ provider: 'mock', model: 'mock-lead-race-user', reasoningEffort: 'high' as never })
+      await harness.initializeLead(lead)
       expect(selectionEvents(lead)).toHaveLength(1)
       expect(lead.model.current()).toMatchObject({ model: 'mock-lead-race-user', reasoningEffort: 'high' })
       const sidekick = harness.service.coordinator!.routeOverrideOf(brandAs<'LeadSessionId'>('lead-closeout-r02-race'), 'sidekick')
@@ -185,6 +166,7 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
       } as typeof FusionTransaction.prototype.upsertRouteOverride
 
       const created = await harness.createLeadHandle('lead-closeout-r03-freeze')
+      ask(created.agent, 'trigger lifecycle')
       await until(
         () => harness.service.diagnostics.join(' ').includes('injected Sidekick freeze failure'),
         'the injected initialization failure',
@@ -286,6 +268,7 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
       }) as typeof coordinator.observeLeadSession
 
       const created = await harness.createLeadHandle('lead-closeout-r03-observe')
+      ask(created.agent, 'trigger lifecycle')
       await until(
         () => harness.service.diagnostics.join(' ').includes('injected post-commit observation failure'),
         'the injected post-commit observation failure',
@@ -334,6 +317,7 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
         return originalApply.call(this, agent, route)
       }
       const created = await first.createLeadHandle('lead-closeout-r03-before-write')
+      ask(created.agent, 'trigger the interrupted lifecycle')
       await until(() => first.service.diagnostics.join(' ').includes('injected pre-native-write interruption'), 'the pre-native-write interruption', 30_000)
       const leadId = brandAs<'LeadSessionId'>('lead-closeout-r03-before-write')
       expect(first.service.coordinator!.snapshot(leadId).audit.some(event => event.eventType === 'route.initialization-intent')).toBe(true)
@@ -403,6 +387,7 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
     })
     try {
       const created = await harness.createLeadHandle('lead-closeout-true-legacy')
+      ask(created.agent, 'trigger lifecycle')
       const leadId = brandAs<'LeadSessionId'>('lead-closeout-true-legacy')
       await until(() => harness.service.coordinator!.routeOverrideOf(leadId, 'sidekick') !== undefined, 'the initial legacy candidate freeze', 30_000)
       await created.dispose()
@@ -451,6 +436,7 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
     try {
       internals.configuredRouteOf = agent => String(agent.session.id) === 'lead-closeout-r03-unconfigured' ? undefined : originalConfigured.call(this, agent)
       const created = await harness.createLeadHandle('lead-closeout-r03-unconfigured')
+      ask(created.agent, 'trigger lifecycle')
       await until(() => harness.service.diagnostics.join(' ').includes('cannot start without a Lead model selection'), 'the missing-route initialization refusal', 30_000)
       const snapshot = harness.service.coordinator!.snapshot(brandAs<'LeadSessionId'>('lead-closeout-r03-unconfigured'))
       expect(snapshot.audit.some(event => event.eventType === 'route.initialization-intent')).toBe(true)
@@ -496,6 +482,7 @@ describe('M8-B1-A-Closeout initialization correctness (E2)', () => {
     try {
       internals.configuredRouteOf = agent => String(agent.session.id) === 'lead-closeout-malformed-intent' ? undefined : originalConfigured.call(this, agent)
       const created = await harness.createLeadHandle('lead-closeout-malformed-intent')
+      ask(created.agent, 'trigger lifecycle')
       await until(() => harness.service.diagnostics.join(' ').includes('cannot start without a Lead model selection'), 'the initial pending initialization', 30_000)
       await created.dispose()
       internals.configuredRouteOf = originalConfigured
