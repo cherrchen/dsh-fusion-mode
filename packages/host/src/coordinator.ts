@@ -296,31 +296,151 @@ export class FusionCoordinator {
       updatedAt: stamp,
     }
     this.store.transaction(collaboration.leadSessionId, tx => {
-      if (tx.collaboration() !== undefined) return
-      tx.insertCollaboration(collaboration)
-      tx.insertRoleBinding({
-        leadSessionId: collaboration.leadSessionId,
-        nativeSessionId: leadSessionId,
-        role: 'lead',
-        userTaskId: null,
-        batchId: null,
-        activationId: null,
-        route: {},
-        lifecycle: 'live',
-        boundAt: stamp,
-        endedAt: null,
-      })
-      tx.insertAuditEvent({
-        leadSessionId: collaboration.leadSessionId,
-        seq: 1,
-        eventType: 'collaboration.created',
-        actorSessionId: leadSessionId,
-        handoffId: null,
-        detail: { preset: FUSION_MODE_ID },
-        createdAt: stamp,
-      })
+      this.insertLeadDomainShell(tx, leadSessionId, stamp)
     })
     this.refresh(collaboration.leadSessionId)
+  }
+
+  /**
+   * Insert the shell of one trusted Lead domain inside an existing transaction.
+   *
+   * First initialization writes this shell together with a durable intent,
+   * then commits the effective routing rows in a separate completion
+   * transaction. The two-phase boundary is deliberate: the intent proves the
+   * Session is not a true legacy one, while completion rows never appear
+   * partially. This helper is also used by the legacy-compatible lazy path,
+   * where it is the only fact that path persists.
+   * @param tx - scoped transaction.
+   * @param leadSessionId - trusted Fusion root Session.
+   * @param stamp - creation timestamp.
+   * @returns the inserted aggregate, or undefined when it already exists.
+   */
+  private insertLeadDomainShell(tx: FusionTransaction, leadSessionId: NativeSessionId, stamp: string): CollaborationRecord | undefined {
+    const key = String(leadSessionId)
+    if (tx.collaboration() !== undefined) return undefined
+    const collaboration: CollaborationRecord = {
+      leadSessionId: brandAs<'LeadSessionId'>(key),
+      enabled: true,
+      stateVersion: 1,
+      seq: 1,
+      epoch: 1,
+      phase: 'idle',
+      ownerSessionId: null,
+      activeUserTaskId: null,
+      activeBatchId: null,
+      pendingHandoffId: null,
+      stopRequested: false,
+      pauseRequested: false,
+      stopReason: null,
+      pauseReason: null,
+      convergence: 'idle',
+      convergenceReason: null,
+      reasonCode: null,
+      createdAt: stamp,
+      updatedAt: stamp,
+    }
+    tx.insertCollaboration(collaboration)
+    tx.insertRoleBinding({
+      leadSessionId: collaboration.leadSessionId,
+      nativeSessionId: leadSessionId,
+      role: 'lead',
+      userTaskId: null,
+      batchId: null,
+      activationId: null,
+      route: {},
+      lifecycle: 'live',
+      boundAt: stamp,
+      endedAt: null,
+    })
+    tx.insertAuditEvent({
+      leadSessionId: collaboration.leadSessionId,
+      seq: 1,
+      eventType: 'collaboration.created',
+      actorSessionId: leadSessionId,
+      handoffId: null,
+      detail: { preset: FUSION_MODE_ID },
+      createdAt: stamp,
+    })
+    return collaboration
+  }
+
+  /**
+   * Atomically persist the intent of one first initialization.
+   *
+   * This is the durable fact that distinguishes a new-generation interrupted
+   * initialization from a truly legacy Session. It intentionally lives in the
+   * existing audit log rather than a schema extension: it is host-internal
+   * recovery evidence, never a model-facing contract or a second routing
+   * authority.
+   * @param leadSessionId - trusted Fusion root Session.
+   * @param intent - resolved deployment input and inheritance mode.
+   */
+  beginLeadSessionInitialization(leadSessionId: NativeSessionId, intent: { readonly leadInitializationCandidate?: ModelRoute; readonly explicitSidekick?: ModelRoute; readonly leadIsDeploymentDefault: boolean }): void {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    const stamp = this.nowIso()
+    this.store.transaction(lead, tx => {
+      const collaboration = this.insertLeadDomainShell(tx, leadSessionId, stamp)
+      if (collaboration === undefined) {
+        throw new FusionModeError('INVALID_STATE', 'the Fusion Lead Session already has a durable collaboration domain')
+      }
+      this.appendAudit(tx, 'route.initialization-intent', leadSessionId, null, {
+        sidekickMode: intent.explicitSidekick === undefined ? 'inherit-effective-lead' : 'explicit-default',
+        leadIsDeploymentDefault: intent.leadIsDeploymentDefault,
+        ...intent.leadInitializationCandidate === undefined ? {} : { leadInitializationCandidate: intent.leadInitializationCandidate },
+        ...intent.explicitSidekick === undefined ? {} : { explicitSidekick: intent.explicitSidekick },
+      })
+    })
+    this.refresh(lead)
+  }
+
+  /**
+   * Atomically commit completion of first initialization.
+   *
+   * The completion marker and both routing rows share one SQLite transaction.
+   * If the commit fails, the durable intent remains but no partial route row or
+   * completion marker survives; recovery can therefore finish the same intent
+   * instead of guessing from a misleading half-created domain.
+   * @param leadSessionId - trusted Fusion root Session.
+   * @param routes - effective Lead evidence and frozen Sidekick route.
+   * @param provenance - initialization/evidence provenance of the Lead row.
+   */
+  completeLeadSessionInitialization(leadSessionId: NativeSessionId, routes: { readonly lead?: ModelRoute; readonly sidekick: ModelRoute }, provenance: { readonly leadProvenance: string }): void {
+    const lead = brandAs<'LeadSessionId'>(String(leadSessionId))
+    const stamp = this.nowIso()
+    this.store.transaction(lead, tx => {
+      if (tx.collaboration() === undefined) {
+        throw new FusionModeError('INVALID_STATE', 'the Fusion Lead Session has no durable initialization intent')
+      }
+      if (tx.bindingBySession(leadSessionId)?.role !== 'lead') {
+        throw new FusionModeError('INVALID_STATE', 'the Fusion Lead Session has no durable Lead binding')
+      }
+      if (routes.lead !== undefined && isCompleteRoute(routes.lead)) {
+        tx.updateRoleBindingIdentity(leadSessionId, { route: routes.lead })
+      }
+      for (const role of ['lead', 'sidekick'] as const) {
+        const route = routes[role]
+        if (route === undefined || route.provider === undefined || route.model === undefined) continue
+        tx.upsertRouteOverride({
+          leadSessionId: lead,
+          role,
+          provider: route.provider,
+          model: route.model,
+          reasoningEffort: route.reasoningEffort ?? null,
+          updatedAt: stamp,
+        })
+        this.appendAudit(tx, 'route.session-configured', null, null, {
+          role,
+          route: routeLabel(route),
+          reason: 'created',
+          ...(role === 'lead' ? { provenance: provenance.leadProvenance } : {}),
+        })
+      }
+      this.appendAudit(tx, 'route.initialization-completed', leadSessionId, null, {
+        ...routes.lead === undefined ? {} : { lead: routeLabel(routes.lead) },
+        sidekick: routeLabel(routes.sidekick),
+      })
+    })
+    this.refresh(lead)
   }
 
   /**
@@ -913,6 +1033,18 @@ export class FusionCoordinator {
   }
 
   /**
+   * Read the two durable first-initialization boundary facts of one domain.
+   *
+   * Execution admission uses this narrow query rather than hydrating a full
+   * domain snapshot on every tool call.
+   * @param leadSessionId - domain key.
+   * @returns initialization intent/completion audit rows in sequence order.
+   */
+  initializationAuditOf(leadSessionId: LeadSessionId): readonly { readonly eventType: string; readonly detail: unknown }[] {
+    return this.store.listInitializationAuditEvents(leadSessionId)
+  }
+
+  /**
    * Read one domain snapshot for tests and the projection.
    * @param leadSessionId - domain key.
    * @returns the detached snapshot.
@@ -1021,9 +1153,8 @@ export class FusionCoordinator {
    * @param leadSessionId - domain key.
    * @param routes - route per role to persist.
    * @param reason - audit reason: creation, reset, materialization, or legacy evidence.
-   * @param provenance - optional Lead initialization/evidence provenance.
    */
-  freezeSessionRoutes(leadSessionId: LeadSessionId, routes: { readonly lead?: ModelRoute; readonly sidekick?: ModelRoute }, reason: 'created' | 'reset' | 'materialized' | 'configured', provenance?: { readonly leadProvenance?: string }): void {
+  freezeSessionRoutes(leadSessionId: LeadSessionId, routes: { readonly lead?: ModelRoute; readonly sidekick?: ModelRoute }, reason: 'created' | 'reset' | 'materialized' | 'configured'): void {
     const stamp = this.nowIso()
     this.store.transaction(leadSessionId, tx => {
       for (const role of ['lead', 'sidekick'] as const) {
@@ -1041,7 +1172,6 @@ export class FusionCoordinator {
           role,
           route: routeLabel(route),
           reason,
-          ...role === 'lead' && provenance?.leadProvenance !== undefined ? { provenance: provenance.leadProvenance } : {},
         })
       }
     })

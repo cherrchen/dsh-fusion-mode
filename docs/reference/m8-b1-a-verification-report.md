@@ -262,6 +262,14 @@ Changed-code diff（base `01ebeae…` vs worktree）：
 
 **Maintainer Acceptance = ACCEPTED WITH RECORDED LIMITATIONS。** 保留限制：native writer provenance 粒度、`/model` popup 完整矩阵、GD-B 全路径回归、真实 Sidekick Activation/Batch/Continuation/Handoff/Recovery、并发/多 Lead/多 Session 恢复、Agent Team 专项与 B1-C/D/E 后续验收。ARCH-03 的 B1-A 生产配置权威整改完成；完整协作生命周期回归仍待 B1-B。
 
+## 11B. Post-acceptance Closeout（2026-12-05）
+
+维护者独立源码审查发现 BA-R01～03 后，授权执行有限 **M8-B1-A-Closeout**。该 Closeout 不推翻本报告的 B1-A 历史验收事实，也不重新展开 Mapping A 架构调查；它修复首次初始化、竞态继承与跨存储恢复边界。
+
+最终结果：BA-R01 = CLOSED / VERIFIED，BA-R02 = CLOSED / VERIFIED，BA-R03 = CLOSED / VERIFIED；**B1-A-Closeout = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**。实现采用两阶段 durable initialization：`route.initialization-intent` 与 shell/binding 原子提交，effective Lead evidence、frozen Sidekick route 与 `route.initialization-completed` 在 completion transaction 中原子提交；pending/malformed initialization fail-closed。Schema v12 / Wire v2 / Handoff v1 不变，但 initialization audit 语义已记录到 [M2 Schema reference](./m2-state-schema.md#3a-初始化恢复审计事件schema-v12-内语义) 与技术设计。
+
+权威 Closeout 报告：[m8-b1-a-closeout-report.md](./m8-b1-a-closeout-report.md)。最终 sealed coverage run `e691a900-2df3-44f8-99ac-8d12952d7052`；Closeout incremental 与 B1-A cumulative changed-code 四项均 exact 100%；historical regression PASS；真实 packed Host/restart run `2026-12-05T05-43-31-790Z` = 82/0。B1-B 完整生命周期、并发、多 Lead、多 Session、abrupt-process-crash、原生 `/model` 与 GD-B 回归义务仍保留。
+
 ## 12. 未完成事项与回滚风险
 
 保留给 B1-B：完整真实 Lead/Sidekick 协作执行、Activation、Batch、Continuation、Handoff、Recovery、多 Lead、并发隔离、多 Session 恢复、Agent Team 专项、完整 `/model` popup 行为矩阵与执行证据矩阵。B1-C/D/E 全部未开始。

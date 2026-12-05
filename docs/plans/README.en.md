@@ -47,6 +47,7 @@ active:
 
 completed:
 
+- [2026-12-05-m8-b1-a-closeout.md](./completed/2026-12-05-m8-b1-a-closeout.md) — M8-B1-A-Closeout: Initialization Correctness & Persistence Recovery (COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS).
 - [2026-12-04-m8-b1-a-native-lead-authority.md](./completed/2026-12-04-m8-b1-a-native-lead-authority.md) — M8-B1-A: Native Lead Authority & Persistence implementation; B1-A = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS; B1-B–E = NOT STARTED / NOT AUTHORIZED. Archived.
 - [2026-12-04-m8-b1-preflight.md](./completed/2026-12-04-m8-b1-preflight.md) — M8-B1-PRE: Composer-fork feasibility plus the AUTH/MSF/MSF-10b/MSF-14 supplements and the final Mapping A architecture selection; M8-B1-PRE = COMPLETED / PASS WITH LIMITATIONS; Mapping A = ACCEPTED (ADR-0037, DEC-A1–A7); B1-A–E = NOT STARTED. Archived.
 - [2026-12-03-m8-a-foundation-closure.md](./completed/2026-12-03-m8-a-foundation-closure.md) — M8-A Foundation Closure (FC-01–09 + FC-Final): executed, finally independently validated and maintainer-accepted (M8-A = MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS; Coverage Accepted Baseline = ACCEPTED; visual reference = ACCEPTED AS FOUNDATION; M8-B1 architecture changed to the Composer Selective Native Fork); archived.

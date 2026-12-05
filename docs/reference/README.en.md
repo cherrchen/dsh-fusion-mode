@@ -85,6 +85,11 @@ Only established, relatively stable factual reference content belongs here.
 - [M8 technical design](../architecture/m8-technical-design.md) — M8-B–G, G8-01–09, and the maintainer decision list.
 - [M8 Native UI Conformance requirements](../requirements/m8-native-ui-conformance.md) / [M8 test coverage and quality requirements](../requirements/m8-test-coverage-quality.md) — acceptance requirements for M8-B and M8-E.
 
+## M8-B1-A Documentation Navigation (2026-12-05)
+
+- [m8-b1-a-verification-report.md](./m8-b1-a-verification-report.md) — the original B1-A consolidated verification and acceptance entry.
+- [m8-b1-a-closeout-report.md](./m8-b1-a-closeout-report.md) — the **single consolidated B1-A-Closeout entry**: BA-R01–03, FR-01–03, durable initialization, the real Sidekick request, recovery matrix, coverage, and maintainer acceptance. Closeout = COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS.
+
 ## M8-B1-PRE Documentation Navigation (2026-12-04)
 
 - [m8-b1-preflight-report.md](./m8-b1-preflight-report.md) — the **single consolidated M8-B1-PRE entry**: overall verdict, source/license, dependency closure, chain/hero, child slots/third-party compatibility/pending interactions, native behavioral baseline, configuration authority, fork engineering/coverage, findings, the B1-A–E implementation contract, and the B1PE-01–22 exit acceptance. B1-A–E = NOT STARTED.

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { brandAs, type LeadSessionId, type OperationKey } from '../../packages/contracts/src/index.ts'
+import { brandAs, type LeadSessionId, type ModelRoute, type OperationKey } from '../../packages/contracts/src/index.ts'
 import { FusionCoordinator } from '../../packages/host/src/coordinator.ts'
 import type { TrustedActor } from '../../packages/host/src/coordinator-types.ts'
 import { deriveOperationKey, hashPayload } from '../../packages/host/src/domain/identity.ts'
@@ -386,5 +386,52 @@ describe('durable collaboration coordinator (E1)', () => {
       input: { content: 'KEPT' },
       operationKey: brandAs<'OperationKey'>('op-audit'),
     })).resolves.toMatchObject({ seq: 1 })
+  })
+})
+
+describe('first-initialization durable boundaries', () => {
+  it('fails closed without intent, detects duplicate initialization, and commits completion atomically', () => {
+    const mountedValue = mount()
+    const coordinator = mountedValue.coordinator
+    const sidekick = { provider: 'mock', model: 'mock-sidekick' }
+    const complete = (lead: string, routes: { readonly lead?: ModelRoute; readonly sidekick: ModelRoute }) => coordinator.completeLeadSessionInitialization(
+      brandAs<'NativeSessionId'>(lead),
+      routes,
+      { leadProvenance: 'unit-test' },
+    )
+
+    expect(() => complete('lead-no-intent', { sidekick })).toThrow(/no durable initialization intent/)
+
+    coordinator.beginLeadSessionInitialization(brandAs<'NativeSessionId'>('lead-duplicate'), {
+      explicitSidekick: sidekick,
+      leadIsDeploymentDefault: false,
+    })
+    expect(() => coordinator.beginLeadSessionInitialization(brandAs<'NativeSessionId'>('lead-duplicate'), {
+      explicitSidekick: sidekick,
+      leadIsDeploymentDefault: false,
+    })).toThrow(/already has a durable collaboration domain/)
+
+    coordinator.beginLeadSessionInitialization(brandAs<'NativeSessionId'>('lead-bad-binding'), {
+      explicitSidekick: sidekick,
+      leadIsDeploymentDefault: false,
+    })
+    mountedValue.database.prepare("UPDATE role_bindings SET role = 'sidekick' WHERE lead_session_id = ? AND native_session_id = ?").run('lead-bad-binding', 'lead-bad-binding')
+    expect(() => complete('lead-bad-binding', { sidekick })).toThrow(/no durable Lead binding/)
+
+    for (const [lead, routes] of [
+      ['lead-no-effective-lead', { sidekick }],
+      ['lead-providerless-route', { lead: { model: 'mock-lead' } as ModelRoute, sidekick }],
+      ['lead-modelless-route', { lead: { provider: 'mock' } as ModelRoute, sidekick }],
+    ] as const) {
+      coordinator.beginLeadSessionInitialization(brandAs<'NativeSessionId'>(lead), {
+        explicitSidekick: sidekick,
+        leadIsDeploymentDefault: false,
+      })
+      complete(lead, routes)
+      const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(lead))
+      expect(snapshot.audit.some(event => event.eventType === 'route.initialization-completed')).toBe(true)
+      expect(coordinator.routeOverrideOf(brandAs<'LeadSessionId'>(lead), 'lead')).toBeUndefined()
+      expect(coordinator.routeOverrideOf(brandAs<'LeadSessionId'>(lead), 'sidekick')).toMatchObject(sidekick)
+    }
   })
 })

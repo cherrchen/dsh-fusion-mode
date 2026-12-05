@@ -55,7 +55,7 @@
 
 **GD-B 边界（维护者批准）**：接受用户通过原生 Lead 入口产生的原生全局默认写入（原生 Model/Effort、/model、owner RPC）。Fusion 默认初始化、Sidekick Model/Effort、Sidekick Reset、Session 恢复、后台派生与内部控制均不得写原生全局默认；禁止事后恢复原生全局默认伪装隔离。GD-A = NOT SUPPORTED；不得描述为已实现。
 
-**Lead 初始化合同**：新 Fusion Session 首次被 Host 观察时由 Fusion Deployment Default 初始化 Lead（agent.model.select，不写原生全局默认）；用户在 Hero 或首次发送前的明确原生选择优先；已建立 Session 的原生选择优先；rebind/restart/recovery 不重复初始化；修改部署默认不自动改写已有 Session；普通 Session 不受影响。B1-A 需补 provenance/审计并验证并发边界。
+**Lead 初始化合同**：新 Fusion Session 首次被 Host 观察时由 Fusion Deployment Default 初始化 Lead（agent.model.select，不写原生全局默认）；用户在 Hero 或首次发送前的明确原生选择优先；已建立 Session 的原生选择优先；rebind/restart/recovery 不重复初始化；修改部署默认不自动改写已有 Session；普通 Session 不受影响。B1-A-Closeout 将该合同落实为两阶段 durable initialization：`route.initialization-intent` 与 Lead shell/binding 在同一 SQLite transaction 中提交，completion boundary 重新读取最终有效 native Lead route；effective Lead evidence、frozen Sidekick route 与 `route.initialization-completed` 在第二个 SQLite transaction 中原子提交。intent 无 completion 表示 interrupted initialization，恢复时重放同一持久化 intent，而不是重新解析当前默认值；completion 存在时初始化绝不重复执行。无法证明或 malformed/pending 的 intent fail-closed，不从当前默认或当前 Lead 猜测历史意图。
 
 **Lead 命令与持久化**：/fusion route lead 与 route-reset lead 禁用或明确弃用；Sidekick 命令与 Reset 保留；联合 Reset 只重置 Sidekick；不得保留可独立持久化并反向覆盖原生 Lead 的旧路径。route_overrides.lead 保留为历史/初始化证据，不作为当前配置权威；routing.lead 从原生权威派生，Agent 不在驻留时为 unknown（null），不得用旧快照冒充。优先保持 SQLite Schema v12、Projection Wire v2、Handoff Contract v1；字段语义兼容性在 B1-A/B1-B 正式验证，若必须升级版本需维护者裁决。
 

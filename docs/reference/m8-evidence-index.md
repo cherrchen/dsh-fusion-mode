@@ -383,3 +383,18 @@ B1-A（Native Lead Authority & Persistence）已获维护者签收：**COMPLETED
 
 - 证据仍为本机 gitignored 文件，未 commit；移交时应整体复制权威 run、保留的失败 run、`.work/m8-b1-a/real-host/` 与 sealed coverage artifacts，并重算 `run.json` / tarball / capture SHA-256。
 - 未执行项仍属 B1-B：完整真实 Sidekick Activation/Continuation/Handoff、并发/多 Lead、多 Session 恢复、Agent Team 专项、完整 `/model` popup 矩阵。B1-A 不宣称这些已完成。
+
+## 17. M8-B1-A-Closeout 证据导航（2026-12-05）
+
+Closeout = **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**。权威报告：[m8-b1-a-closeout-report.md](./m8-b1-a-closeout-report.md)；归档 plan：[2026-12-05-m8-b1-a-closeout](../plans/completed/2026-12-05-m8-b1-a-closeout.md)。
+
+| 项 | 路径 / 身份 | 说明 |
+| --- | --- | --- |
+| 修复前 Oracle | `evidence/m8-b1-a-closeout/ba-r01-prefix-failure-vitest.log`、`ba-r02-prefix-failure-vitest.log`、`ba-r03-prefix-failure-vitest.log` | BA-R01～03 真实反例，SHA-256 见 Closeout 报告 |
+| FR-01 raw capture | `evidence/m8-b1-a-closeout/fr01-sidekick-request-capture.json` | SHA-256 `dcb2301a74280fd3650ba8dbcc7c421e07f579f443c5b2c95a83cbfc5f264a85`；真实 scripted Sidekick request = `mock/mock-lead-user/high`，Sidekick session 非 Lead |
+| FR-01/02 logs | `fr01-sidekick-request-vitest.log`、`closeout-final-targeted-vitest.log` | targeted closeout native suite 10/10 PASS；包含 pre-native-write、post-native-select、completion 后 rebind、changed defaults、true-legacy、malformed/pending fail-closed |
+| Coverage sealed run | `coverage/run-manifest.json` | run `e691a900-2df3-44f8-99ac-8d12952d7052`；87 files / 807 tests / 806 passed / 1 skipped；formal eligibility PASS |
+| Changed-code / regression | `coverage/` sealed reports | Closeout 108/108、99/99、13/13、86/86；cumulative 176/176、144/144、19/19、137/137；historical regression PASS（0/0/0） |
+| Real packed Host | `evidence/m8-b1-a-real-host/2026-12-05T05-43-31-790Z/` | 82 checks / 0 failures；tarball SHA-256 `d385803a864c57b67a9efebd058b2078033cb591298a4e321b30918cdde6afda`；真实 reload/restart、zero paid、VERIFIED_CLEAN |
+
+证据仍为 gitignored 本机保存；移交时应整体复制 closeout evidence、权威 real-Host run、`.work/m8-b1-a/real-host/` 与 sealed coverage artifacts，并重算报告列出的 SHA-256。

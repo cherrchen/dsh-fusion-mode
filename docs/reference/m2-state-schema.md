@@ -51,6 +51,17 @@
 | `audit_events` | PK `(lead,seq)` | 不可变域内事件流 |
 | `ptc_tool_calls` | PK `(session_id,sub_call_id)` + `lead_session_id`（v2 新增，可空） | M1 兼容的 PTC 证据；旧行归属 NULL，不向任何域公开 |
 
+## 3A. 初始化恢复审计事件（Schema v12 内语义）
+
+`audit_events` 是不可变域内事件流；B1-A-Closeout 在不改变 Schema v12、表结构或版本号的前提下，使用其中两个 host-internal 事件表达首次初始化恢复边界：
+
+| `event_type` | 所有权 / 生命周期 | 事务边界 | 恢复语义 |
+| --- | --- | --- | --- |
+| `route.initialization-intent` | 由 Fusion Host 在真正新 Fusion Lead Session 的首次初始化中写入；同一域只应存在一个；恢复路径只读取、不改写 | 与 Lead collaboration shell/binding 同属第一个 SQLite transaction | 无 completion 时表示 interrupted initialization；恢复必须重用其中持久化的 Lead initialization candidate / explicit Sidekick default / inheritance mode，不得重新解析当前 deployment defaults |
+| `route.initialization-completed` | 由 Fusion Host 在初始化提交边界写入；写入后初始化生命周期结束，不得重复初始化 | 与 effective Lead evidence、frozen Sidekick route 及相应 `route.session-configured` audit 同属第二个 SQLite transaction | completion 存在时 frozen Sidekick route 与 Lead evidence 为初始化事实；之后 Lead native selection 仍归 native authority，但不再重写 Sidekick freeze |
+
+这些事件不是模型-facing wire contract，也不是第二套 Lead/Sidekick 配置权威；它们只是 host-internal recovery evidence。`collaboration` shell 的存在本身不代表初始化完成。malformed、缺失关键语义或无法可信重建的 intent 必须 fail-closed；不得用当前默认、当前 Lead route 或语义不明历史记录猜测。当前实现没有 audit cleanup/pruning 路径；未来若引入历史治理，必须把这些 initialization boundary events 作为恢复所需 durable facts 保留，或先提供经维护者接受的迁移/兼容方案。真正的 Legacy Session 没有这两个事件，继续走既有 legacy evidence materialization 兼容路径，不得被误分类为 interrupted initialization。
+
 ## 4. 身份与授权合同
 
 - **域**：`leadSessionId` = 用户根 Session 的 Native Session id，不另造映射。

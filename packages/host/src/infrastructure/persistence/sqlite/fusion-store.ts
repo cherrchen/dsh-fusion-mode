@@ -919,6 +919,12 @@ export class FusionStore {
     return rows.map(auditOf)
   }
 
+  /** Read only the first-initialization boundary facts of one domain. */
+  listInitializationAuditEvents(leadSessionId: LeadSessionId): readonly AuditEventRecord[] {
+    const rows = this.database.prepare("SELECT * FROM audit_events WHERE lead_session_id = ? AND event_type IN ('route.initialization-intent', 'route.initialization-completed') ORDER BY seq ASC").all(leadSessionId) as Row[]
+    return rows.map(auditOf)
+  }
+
   /** Read one domain's batches. */
   listBatches(leadSessionId: LeadSessionId): readonly BatchRecord[] {
     const rows = this.database.prepare('SELECT * FROM batches WHERE lead_session_id = ? ORDER BY created_at ASC').all(leadSessionId) as Row[]

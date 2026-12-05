@@ -292,3 +292,13 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | ARCH-03 | **NOT SINGLE AUTHORITY（不变）**；Fusion 命令路径可隔离 | [authority report](./m8-b1-preflight-authority-investigation.md) §12 |
 | 推荐 / 取舍 | **MSF-B**，次选 MSF-F；**NO FULLY CONFORMING SOLUTION ON RC.5**；D1～D8 待裁决 | 同上 §15 |
 | B1-A～E / 实现 | **NOT STARTED**；未 commit/push | — |
+
+## M8-B1-A-Closeout 追踪（2026-12-05）
+
+| 项 | 状态 | 验收权威 |
+| --- | --- | --- |
+| BA-R01 Native Selection inheritance | **CLOSED / VERIFIED** | [Closeout 报告 §5](./m8-b1-a-closeout-report.md#5-finding-closure) |
+| BA-R02 initialization race | **CLOSED / VERIFIED** | 同上 |
+| BA-R03 interrupted initialization recovery | **CLOSED / VERIFIED**（完整 abrupt-process-crash 矩阵留 B1-B） | [Closeout 报告 §3](./m8-b1-a-closeout-report.md#3-fr-02--interrupted-initialization-recovery) |
+| Durable initialization intent/completion | **IMPLEMENTED / ACCEPTED**；Schema v12 不变，语义已记录 | [M2 Schema §3A](./m2-state-schema.md#3a-初始化恢复审计事件schema-v12-内语义)；[Closeout 报告 §4](./m8-b1-a-closeout-report.md#4-fr-03--durable-intent-integrity) |
+| B1-A-Closeout | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS** | [Closeout 报告](./m8-b1-a-closeout-report.md)；[plan](../plans/completed/2026-12-05-m8-b1-a-closeout.md) |

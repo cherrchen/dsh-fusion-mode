@@ -458,6 +458,28 @@ const START_PROMPT_CONTINUE = 'Execute the delegated batch now. Continuation mat
 /** Bounded reason every quarantine refusal shares; it names no user content. */
 const SIDEKICK_QUARANTINE_REASON = 'the Sidekick Session contains untrusted user input or its initial native message cannot be verified'
 
+/** Resolved first-initialization input, or its durable recovery representation. */
+interface NewSessionInitializationPlan {
+  readonly leadInitializationCandidate?: ModelRoute
+  readonly leadIsDeploymentDefault: boolean
+  readonly explicitSidekick?: ModelRoute
+  readonly note: string
+  /** Durable intent exists but is not trustworthy enough to reconstruct. */
+  readonly invalid?: true
+}
+
+/** Read one route object previously written by the host into its internal audit detail. */
+function persistedRouteOf(value: unknown): ModelRoute | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as { provider?: unknown; model?: unknown; reasoningEffort?: unknown }
+  if (typeof record.provider !== 'string' || typeof record.model !== 'string') return undefined
+  return {
+    provider: record.provider,
+    model: record.model,
+    ...typeof record.reasoningEffort === 'string' ? { reasoningEffort: record.reasoningEffort } : {},
+  }
+}
+
 /**
  * The `ctx.dshFusionMode` service: the host-side owner of this plugin's
  * collaboration behavior.
@@ -804,6 +826,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
       if (mountedRole && binding.role !== role) {
         throw new FusionModeError('NOT_AUTHORIZED', 'this Session is not the role its composition claims')
       }
+      if ((mountedRole ? role : binding.role) === 'lead' && this.pendingInitializationOf(coordinator, binding.leadSessionId) !== undefined) {
+        throw new FusionModeError('NOT_AUTHORIZED', 'this Fusion Session initialization is incomplete; business execution is refused until its routing commit finishes')
+      }
       const effectiveRole = mountedRole ? role : binding.role
       const authority = coordinator.authorityOf(String(binding.leadSessionId))
       if (authority === undefined) throw new FusionModeError('NOT_AUTHORIZED', 'the collaboration domain is unknown')
@@ -815,14 +840,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       }
     }
     if (role === 'lead' && preset === FUSION_MODE_ID) {
-      const leadSessionId = brandAs<'NativeSessionId'>(sessionId)
-      coordinator.ensureLeadDomain(leadSessionId)
-      const created = coordinator.bindingOf(sessionId)
-      const authority = created === undefined ? undefined : coordinator.authorityOf(String(created.leadSessionId))
-      if (created === undefined || authority === undefined) {
-        throw new FusionModeError('NOT_AUTHORIZED', 'the Fusion root Session could not initialize its collaboration domain')
-      }
-      return { leadSessionId: created.leadSessionId, sessionId: leadSessionId, role, epoch: authority.epoch }
+      // Tool execution is not an initialization path. Creating a bare shell here
+      // would make a not-yet-initialized Session indistinguishable from one
+      // whose routing freeze already committed, so the trusted preset fails
+      // closed until agent/created completes the atomic initialization.
+      throw new FusionModeError('NOT_AUTHORIZED', 'this Fusion Session has no durable role binding; the host never established its execution authority')
     }
     throw new FusionModeError(
       'NOT_AUTHORIZED',
@@ -3615,6 +3637,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (this.quarantinedSidekicks.has(sessionId)) return SIDEKICK_QUARANTINE_REASON
     const coordinator = this.coordinatorImpl
     const domainOfSession = coordinator?.evidenceLeadOf(sessionId)
+    const binding = coordinator?.bindingOf(sessionId)
+    if (coordinator !== null && binding?.role === 'lead' && this.pendingInitializationOf(coordinator, binding.leadSessionId) !== undefined) {
+      return 'this Fusion Session initialization is incomplete; business execution is refused until its routing commit finishes'
+    }
     return fusionExecutionDenial({
       preset: agent.session.header.agentPreset,
       storageAvailable: coordinator !== null,
@@ -3638,54 +3664,82 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const meta = agent.session.header
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
-    if (meta.agentPreset === FUSION_MODE_ID && meta.parentSession === undefined) {
+    const isFusionLead = meta.agentPreset === FUSION_MODE_ID && meta.parentSession === undefined
+    if (isFusionLead) {
+      // Install the fail-closed guard before the asynchronous initialization
+      // resolution. If binding fails after the durable intent exists, this
+      // Session still never executes on a half-committed authority.
+      this.installGuard(agent)
       const leadId = brandAs<'LeadSessionId'>(sessionId)
       const fresh = coordinator.snapshot(leadId).collaboration === null
-      // Only a brand-new Session freezes the deployment defaults. An existing
-      // Session keeps the configuration it froze when it was created, and a
-      // later default change never reaches it.
-      const hadNativeSelection = fresh ? this.hasRecordedModelSelection(agent) : false
-      const frozen = fresh ? await this.freezeNewSessionRouting(agent, hadNativeSelection) : undefined
-      if (!fresh) this.ensureExistingSessionRouting(coordinator, agent, leadId)
-      if (frozen !== undefined) {
-        // Create the durable collaboration shell before touching the native
-        // selection. The cross-store boundary can therefore recover honestly:
-        // a later bind sees an existing Session and never repeats initialization.
-        coordinator.ensureLeadDomain(brandAs<'NativeSessionId'>(sessionId))
-        // Resolving the deployment default is asynchronous. Re-read the durable
-        // native log at the write boundary so a user/owner selection made in
-        // that window is never overwritten by the one-time initialization.
+      const pendingInitialization = fresh ? undefined : this.pendingInitializationOf(coordinator, leadId)
+      const initializing = fresh || pendingInitialization !== undefined
+      // Only a brand-new Session resolves the current deployment defaults. An
+      // interrupted initialization resumes its durable intent instead, and a
+      // fully initialized existing Session keeps the configuration it froze
+      // when it was created; a later default change never reaches either one.
+      const hadNativeSelection = initializing ? this.hasRecordedModelSelection(agent) : false
+      const initialization = fresh
+        ? await this.resolveNewSessionRouting(agent, hadNativeSelection)
+        : pendingInitialization
+      if (!initializing) this.ensureExistingSessionRouting(coordinator, agent, leadId)
+      if (initialization !== undefined) {
+        if (initialization.invalid === true) {
+          throw new Error('the durable Fusion initialization intent is incomplete or malformed; the Session stays fail-closed instead of guessing its routing')
+        }
+        if (fresh) {
+          // Persist the resolved initialization intent before the native write.
+          // SQLite and the native Session log cannot commit atomically, but this
+          // durable intent lets recovery distinguish an interrupted new Session
+          // from a true legacy Session and prevents a changed current default
+          // from impersonating the original Sidekick intent.
+          coordinator.beginLeadSessionInitialization(brandAs<'NativeSessionId'>(sessionId), initialization)
+        }
+        // Resolving deployment defaults is asynchronous. Re-read the durable
+        // native log at the initialization decision boundary so a user/owner
+        // selection made in that window is never overwritten. The same final
+        // native route is also the Sidekick inheritance input: the earlier
+        // deployment-default candidate is not a frozen route until it really
+        // becomes the effective native selection.
         const nativeSelectionWon = hadNativeSelection || this.hasRecordedModelSelection(agent)
-        const initialize = !nativeSelectionWon && frozen.leadIsDeploymentDefault && frozen.lead !== undefined
+        const initialize = !nativeSelectionWon && initialization.leadIsDeploymentDefault && initialization.leadInitializationCandidate !== undefined
         let initializationFailed = false
         if (initialize) {
           // Initialization is a one-time convenience, never a corrective loop.
           // If the native append fails, bind the Session honestly on its native
           // fallback and record that provenance instead of hiding the failure or
           // retrying over a later user selection.
-          initializationFailed = this.applyRouteToAgent(agent, frozen.lead!) === undefined
+          initializationFailed = this.applyRouteToAgent(agent, initialization.leadInitializationCandidate!) === undefined
           if (initializationFailed) this.note('fusion mode: Lead deployment-default initialization failed for ' + sessionId)
         }
-        // The Lead row is initialization/historical evidence, not authority:
-        // record only the native selection that really exists after the one-time
-        // initialization decision. If that write failed, no default is invented
-        // into the evidence row. The Sidekick half remains the Session freeze.
-        const lead = this.configuredRouteOf(agent)
-        coordinator.freezeSessionRoutes(leadId, {
-          ...lead === undefined ? {} : { lead },
-          sidekick: frozen.sidekick,
-        }, 'created', {
+        const effectiveLead = this.configuredRouteOf(agent)
+        const sidekick = initialization.explicitSidekick ?? effectiveLead
+        if (sidekick === undefined) {
+          throw new Error('a Fusion Session cannot start without a Lead model selection')
+        }
+        // Completion is one SQLite transaction: route rows and the completion
+        // marker either all exist or none do. If a crash happens after the
+        // native selection but before this commit, recovery resumes the durable
+        // intent instead of classifying the Session as legacy or inventing a
+        // current deployment default as its historical configuration.
+        // Whether this completion happens during first bind or during recovery
+        // is already proven by the durable intent/completion pair. The Lead
+        // provenance therefore describes only the native routing fact, not a
+        // second recovery authority.
+        coordinator.completeLeadSessionInitialization(brandAs<'NativeSessionId'>(sessionId), {
+          ...effectiveLead === undefined ? {} : { lead: effectiveLead },
+          sidekick,
+        }, {
           leadProvenance: nativeSelectionWon
             ? 'pre-existing-native-selection'
             : initialize
               ? initializationFailed ? 'fusion-deployment-default-initialization-failed' : 'fusion-deployment-default-initialization'
               : 'native-automatic-default',
         })
-        if (frozen.note !== '') this.note('fusion mode: ' + frozen.note)
+        if (initialization.note !== '') this.note('fusion mode: ' + initialization.note)
       }
       const observation = this.leadObservation(agent, source)
       coordinator.observeLeadSession(observation)
-      this.installGuard(agent)
       this.publishProjection(sessionId)
       return
     }
@@ -3784,55 +3838,80 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param agent - the freshly created Lead Agent.
    * @returns the frozen Lead and Sidekick routes plus a diagnostic note.
    */
-  private async freezeNewSessionRouting(agent: Agent, hadNativeSelection: boolean): Promise<{ lead?: ModelRoute; leadIsDeploymentDefault: boolean; sidekick: ModelRoute; note: string }> {
+  private async resolveNewSessionRouting(agent: Agent, hadNativeSelection: boolean): Promise<NewSessionInitializationPlan> {
     const defaults = {
       ...this.routing.lead === undefined ? {} : { lead: this.routing.lead },
       ...this.routing.sidekick === undefined ? {} : { sidekick: this.routing.sidekick },
       ...this.deploymentDefaults(),
     }
-    const native = this.routeOf(agent)
     const notes: string[] = []
-    let lead: ModelRoute | undefined
-    if (hadNativeSelection) {
-      // A user/native selection recorded before Fusion first observes the new
-      // Session wins. Fusion initialization is a one-time convenience, never a
-      // corrective loop that overwrites native authority.
-    } else if (defaults.lead !== undefined) {
+    let leadInitializationCandidate: ModelRoute | undefined
+    if (!hadNativeSelection && defaults.lead !== undefined) {
       const normalized = await this.resolveSessionRoute(
         defaults.lead.provider!, defaults.lead.model!, defaults.lead.reasoningEffort, undefined,
       )
       if ('error' in normalized) {
         notes.push('the configured Lead default is unavailable and stays as the Session configuration; the next model request fails explicitly instead of running another model: ' + normalized.error)
-        lead = defaults.lead
+        leadInitializationCandidate = defaults.lead
       } else {
-        lead = normalized.selection
+        leadInitializationCandidate = normalized.selection
       }
-    } else if (native !== undefined && isCompleteRoute(native)) {
-      lead = native
     }
-    let sidekick: ModelRoute | undefined
+    let explicitSidekick: ModelRoute | undefined
     if (defaults.sidekick !== undefined) {
       const normalized = await this.resolveSessionRoute(
         defaults.sidekick.provider!, defaults.sidekick.model!, defaults.sidekick.reasoningEffort, undefined,
       )
       if ('error' in normalized) {
         notes.push('the configured Sidekick default is unavailable: ' + normalized.error)
-        sidekick = defaults.sidekick
+        explicitSidekick = defaults.sidekick
       } else {
-        sidekick = normalized.selection
+        explicitSidekick = normalized.selection
       }
     }
-    // Omitted Sidekick configuration inherits the Lead configuration, which is
-    // the documented inheritance contract for a deployment that sets only one.
-    const inherited = sidekick ?? lead
-    if (inherited === undefined) {
-      throw new Error('a Fusion Session cannot start without a Lead model selection')
-    }
     return {
-      ...lead === undefined ? {} : { lead },
+      ...leadInitializationCandidate === undefined ? {} : { leadInitializationCandidate },
       leadIsDeploymentDefault: defaults.lead !== undefined && !hadNativeSelection,
-      sidekick: inherited,
+      ...explicitSidekick === undefined ? {} : { explicitSidekick },
       note: notes.join('; '),
+    }
+  }
+
+  /**
+   * Read a durable interrupted initialization intent, when one exists.
+   *
+   * The intent and completion marker are internal host audit facts. Their
+   * presence is what lets recovery distinguish a new-generation interrupted
+   * initialization from a truly legacy Session whose missing rows may still be
+   * materialized under the historical compatibility contract.
+   * @param coordinator - durable coordinator.
+   * @param leadId - collaboration domain.
+   * @returns the persisted initialization input, or undefined when none is pending.
+   */
+  private pendingInitializationOf(coordinator: FusionCoordinator, leadId: LeadSessionId): NewSessionInitializationPlan | undefined {
+    const audit = coordinator.initializationAuditOf(leadId)
+    if (audit.some(event => event.eventType === 'route.initialization-completed')) return undefined
+    const intent = audit.find(event => event.eventType === 'route.initialization-intent')
+    if (intent === undefined) return undefined
+    const invalid = { leadIsDeploymentDefault: false, note: '', invalid: true as const }
+    if (typeof intent.detail !== 'object' || intent.detail === null) return invalid
+    const detail = intent.detail as {
+      readonly sidekickMode?: unknown
+      readonly leadInitializationCandidate?: unknown
+      readonly explicitSidekick?: unknown
+      readonly leadIsDeploymentDefault?: unknown
+    }
+    const leadInitializationCandidate = persistedRouteOf(detail.leadInitializationCandidate)
+    const explicitSidekick = persistedRouteOf(detail.explicitSidekick)
+    const leadIsDeploymentDefault = detail.leadIsDeploymentDefault === true
+    if (detail.sidekickMode !== 'inherit-effective-lead' && detail.sidekickMode !== 'explicit-default') return invalid
+    if (detail.sidekickMode === 'explicit-default' && explicitSidekick === undefined) return invalid
+    if (leadIsDeploymentDefault && leadInitializationCandidate === undefined) return invalid
+    return {
+      ...leadInitializationCandidate === undefined ? {} : { leadInitializationCandidate },
+      leadIsDeploymentDefault,
+      ...detail.sidekickMode === 'explicit-default' && explicitSidekick !== undefined ? { explicitSidekick } : {},
+      note: '',
     }
   }
 

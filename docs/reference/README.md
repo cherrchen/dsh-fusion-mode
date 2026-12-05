@@ -96,6 +96,7 @@
 
 - [m8-b1-a-verification-report.md](./m8-b1-a-verification-report.md) — **B1-A 唯一综合验证与维护者签收入口**：Native Lead authority、initialization provenance、legacy persistence、command retirement、derived projection、真实 packed Host、coverage、AR-A01～06、B1AE-01～24 与 recorded limitations；B1-A = COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS。
 - 计划：[2026-12-04-m8-b1-a-native-lead-authority.md](../plans/completed/2026-12-04-m8-b1-a-native-lead-authority.md)（已完成并归档；B1-B～E 未授权）。
+- [m8-b1-a-closeout-report.md](./m8-b1-a-closeout-report.md) — **B1-A-Closeout 唯一综合入口**：BA-R01～03、FR-01～03、durable initialization、真实 Sidekick request、恢复矩阵、coverage 与维护者签收；Closeout = COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS。
 
 ## M8-B1-PRE 文档导航（2026-12-04）
 
