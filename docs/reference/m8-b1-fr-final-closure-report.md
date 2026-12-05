@@ -440,7 +440,7 @@ M8-B2 = NOT AUTHORIZED
 | 核查项 | 结果 |
 | --- | --- |
 | F1-A / F1-B 真实双向矩阵 | PASS（standard-default run `11-18-03-502Z`、fusion-default run `11-31-31-766Z`；详见 §5.5） |
-| `agent/inbox/claimed` 与首次 request configuration resolution 顺序 | PASS：源码证明 claimed 在 preStep 读取 `model.current()` 之前同步触发；native oracle 证明在该 seam 的 `agent.model.select` 改变首个真实请求的 model；见 [.work/recon/f1-lifecycle.md](../../.work/recon/f1-lifecycle.md) 与 `tests/native/m8-b1-f1-lifecycle.spec.ts` |
+| `agent/inbox/claimed` 与首次 request configuration resolution 顺序 | PASS：源码证明 claimed 在 preStep 读取 `model.current()` 之前同步触发；native oracle 证明在该 seam 的 `agent.model.select` 改变首个真实请求的 model；见 `tests/native/m8-b1-f1-lifecycle.spec.ts` 与 `.agent/note/m8-b1-native-integration.md` §5（原始 recon 记录保存在 gitignored 本机 `.work/recon/f1-lifecycle.md`，不作为提交链接） |
 | 普通 Session 零 Fusion Domain 副作用 | PASS（真实 matrix `fr.f1.ordinary-session-no-domain` / `fr.standard.no-fusion-controls` / `menu-zero-fusion-rows` + native oracles） |
 | Hero 用户选择优先 | PASS：发送前 native model selection 保留为首个请求；Hero 最终 preset 决定是否创建 Fusion domain（F1-A/B） |
 | 启动预热缓存对部署默认值更新 / native catalog 变化的实际行为 | 已核实（native probe）：live volatile deployment default 的 provider/model 在 claimed 边界**立即生效**；配置变化后的**第一个**新 Session 使用 raw configured route（effort 可能为 null，由 adapter 默认在请求时生效），异步刷新后**后续**新 Session 使用归一化缓存（effort medium）；**纯 native catalog 默认 effort 变化（配置不变）不会自动使新 Session 感知**，需缓存刷新（服务重启 / 配置变化）后才更新。记录为已知实现行为/限制，不影响当前合同断言；不扩大本轮实现范围 |
