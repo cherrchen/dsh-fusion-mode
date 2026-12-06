@@ -31,6 +31,7 @@
 - [m4-communication-evidence-continuation.md](./m4-communication-evidence-continuation.md) — M4 通信池、工具证据与续接组装的必守事实：Schema v4 权威切换、发生身份、作用域引用、证据两轴、续接边界、修复补充与激活快照。
 - [m5-global-plan-batch-acceptance.md](./m5-global-plan-batch-acceptance.md) — M5 Global Plan、批次委派快照、Task Progress、正式验收、Lead 自修复/同批返工、Global Acceptance 与 PF-05/PF-06 的必守事实：版本分离、快照不可变、证据资格、幂等与人工清理边界。
 - [m6-user-control-approval-fallback.md](./m6-user-control-approval-fallback.md) — M6 用户控制、独立审批与 Runtime 兜底的必守事实：原生命令接缝、代际撤回与诚实收敛、审批记录与两阶段决议、恢复 Case、PF-07/PF-08 事件作用域、低内存构建与 rc.5 兼容基线。
+- [m8-b2-native-ui-runtime-seams.md](./m8-b2-native-ui-runtime-seams.md) — M8-B2 后长期有效的 rc.5 原生 UI 运行时接缝事实：ApprovalCard Enter/Escape provenance、ordered PTC 审批序列化、projection 边界发布、Todo/Stats 口径与 nested sandbox 限制。
 
 ## 不应该存放什么
 

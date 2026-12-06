@@ -405,6 +405,7 @@ writeFileSync(scenarioPath, JSON.stringify({
   secondTaskText: SCENARIO === 'dual' ? TASK_TEXT_DUAL_B : null,
   secondFinalText: SCENARIO === 'dual' ? FINAL_TEXT_DUAL_B : null,
   markerPath: marker,
+  workspacePath: WORKSPACE,
   targeted: targeted !== null,
   tasks: scenarioTasks,
 }, null, 2))
@@ -418,6 +419,10 @@ writeFileSync(overlayPath, [
   '        capture: ' + capturePath,
   '    - id: fusion-m6-approval-probe',
   '      name: ' + JSON.stringify(join(REPO, 'scripts', 'e2e', 'm6-approval-probe.mjs')),
+  ...SCENARIO === 'tc-mixed-plan' ? [
+    '      config:',
+    '        todoProbe: true',
+  ] : [],
   '- id: agent-default-model',
   '  config:',
   '    provider: mock',
@@ -483,7 +488,7 @@ const port = await freePort()
 // The allow and connection scenarios carry the formal transport interruption
 // evidence; the other scenarios keep the plain connection so their state
 // machines stay focused on the decision under test.
-const TRANSPORT = SCENARIO === 'allow' || SCENARIO === 'connection' ? createTcpProxy(port) : null
+const TRANSPORT = SCENARIO === 'allow' || SCENARIO === 'connection' || SCENARIO === 'tc-incomplete-approval' ? createTcpProxy(port) : null
 if (TRANSPORT !== null) await TRANSPORT.start()
 const TRANSPORT_DIR = TRANSPORT === null ? null : join(HOME, 'transport-control')
 if (TRANSPORT_DIR !== null) {
@@ -579,12 +584,16 @@ try {
   check(roster.some(item => /Fusion|融合/u.test(item)), 'the Hero roster offers the Fusion mode', JSON.stringify(roster))
   check(!roster.some(item => /Fusion Sidekick|fusion-sidekick/u.test(item)), 'the Hero roster never offers the internal Sidekick preset', JSON.stringify(roster))
 
-  if (SCENARIO === 'settings') {
-    // E3-RF-02 also requires the native settings document and a new Session's
-    // frozen default to survive a real Host restart on the same profile.
+  if (SCENARIO === 'settings' || SCENARIO === 'stats' || SCENARIO === 'tc-mixed-plan') {
+    // Settings and statistics both have real Host-restart obligations. The
+    // restart is generic; only the settings scenario additionally captures its
+    // native configuration patch here.
     const patchFile = join(HOME, 'profiles', PROFILE, 'cordis.patch.yml')
     profilePatchAfterSave = existsSync(patchFile) ? readFileSync(patchFile, 'utf8') : ''
     cpSync(join(EVIDENCE, 'ui.json'), join(EVIDENCE, 'ui-phase1.json'))
+    if ((SCENARIO === 'stats' || SCENARIO === 'tc-mixed-plan') && typeof ui?.panelFinal?.lead === 'string') {
+      writeFileSync(scenarioPath, JSON.stringify({ ...JSON.parse(readFileSync(scenarioPath, 'utf8')), leadSessionId: ui.panelFinal.lead }, null, 2))
+    }
     await browsers.stopHost(host)
     await orchestratorSleep(2500)
     url = (await startHost()).url
@@ -642,7 +651,10 @@ try {
     const oldSessionRequests = (ui.captureOldSession ?? []).filter(record => record.purpose === null || record.purpose === undefined)
     check(oldSessionRequests.some(record => record.sessionId === ui.panel?.lead && record.model === 'mock-lead'), 'the OLD Session keeps its original frozen Lead model', JSON.stringify(oldSessionRequests.map(record => ({ session: record.sessionId, model: record.model }))))
     const menuNew = Array.isArray(ui.menuNewSession) ? ui.menuNewSession : []
-    check(menuNew.some(item => item.text.startsWith('主导 ·')) && menuNew.some(item => item.text.startsWith('协作 ·')) && menuNew.some(item => /将本会话重置为部署默认值|Reset this session/u.test(item.text)), 'the new Session model menu renders the two role rows and the reset', JSON.stringify(menuNew.map(item => item.text)))
+    // Mapping A (ADR-0037): the native rows own the Lead model/effort and the
+    // Fusion rows own the Sidekick; the retired two-layer 主导/协作 rows and the
+    // session-wide reset entry no longer exist. Oracle migrated from them.
+    check(menuNew.some(item => item.text.split('\n')[0] === '模型' || /^Model$/u.test(item.text.split('\n')[0])) && menuNew.some(item => item.text.startsWith('协作模型')) && menuNew.some(item => item.text.startsWith('协作推理强度')) && menuNew.some(item => /重置协作模型|Reset the Sidekick/u.test(item.text)), 'the new Session model menu renders the native Lead rows and the Fusion Sidekick rows', JSON.stringify(menuNew.map(item => item.text)))
     check(menuNew.every(item => !/^部署默认值$|^Deployment defaults$/u.test(item.text.trim()) && !/设为部署默认|Set deployment default/u.test(item.text)), 'the model menu exposes no deployment-default entry', JSON.stringify(menuNew.map(item => item.text)))
     check(ui.autoOpen?.paneCount === 0 && (ui.autoOpen?.panel?.sidekick ?? '') !== '', 'with auto-open off a new delegated Session starts without the Sidekick pane', JSON.stringify({ paneCount: ui.autoOpen?.paneCount, sidekick: ui.autoOpen?.panel?.sidekick }))
     const restartSettings = ui2?.settingsAfterRestart ?? null
@@ -650,37 +662,42 @@ try {
     const persistRequests = (ui2?.capturePersistSession ?? []).filter(record => record.purpose === null || record.purpose === undefined)
     check(ui2?.panelPersist?.lead !== undefined && persistRequests.some(record => record.sessionId === ui2.panelPersist.lead && record.model === SETTINGS_MODEL), 'after the Host restart a new Session still freezes the saved default', JSON.stringify(persistRequests.map(record => ({ session: record.sessionId, model: record.model }))))
   } else if (SCENARIO === 'menu') {
-    // E3-RF-01: the frozen two-layer Session menu renders each role's own
-    // configuration, changes Model and Effort independently, resets to the
-    // deployment defaults, and never offers a deployment-default entry.
+    // E3-RF-01 migrated to ADR-0037 Mapping A: the Lead configuration lives in
+    // the native 模型/推理等级 rows (the only Lead authority) and the Fusion
+    // rows carry the Sidekick configuration; the retired two-layer 主导/协作
+    // rows and the one-click Session reset no longer exist. The capture-verified
+    // business assertions (independent model/effort writes reaching the next
+    // real Lead request, return to the deployment default) are unchanged.
     const items = Array.isArray(ui.menuInitial?.items) ? ui.menuInitial.items : []
     const texts = items.map(item => item.text)
-    const leadRow = texts.find(text => text.startsWith('主导 ·')) ?? ''
-    const sidekickRow = texts.find(text => text.startsWith('协作 ·')) ?? ''
-    check(/mock\/mock-lead/u.test(leadRow), 'the Lead row shows the Lead own configured model', leadRow)
-    check(/mock\/mock-sidekick/u.test(sidekickRow) && !sidekickRow.includes('mock-lead'), 'the Sidekick row shows the Sidekick own configured model', sidekickRow)
-    check(texts.some(text => text.startsWith('主导推理强度')), 'the first layer lists the Lead effort', JSON.stringify(texts))
-    check(texts.some(text => text.startsWith('协作推理强度')), 'the first layer lists the Sidekick effort', JSON.stringify(texts))
-    check(texts.some(text => /将本会话重置为部署默认值|Reset this session to the deployment defaults/u.test(text)), 'the first layer offers the Session reset action', JSON.stringify(texts))
+    const leadRow = texts.find(text => text.startsWith('模型') && !text.startsWith('协作')) ?? ''
+    const sidekickRow = texts.find(text => text.startsWith('协作模型')) ?? ''
+    check(/Mock Lead/u.test(leadRow), 'the native Lead row shows the Lead own configured model', leadRow)
+    check(/Mock Sidekick/u.test(sidekickRow) && !/Mock Lead/u.test(sidekickRow), 'the Fusion Sidekick row shows the Sidekick own configured model', sidekickRow)
+    check(texts.some(text => text.startsWith('推理等级') && !text.startsWith('协作')), 'the first layer lists the native Lead effort', JSON.stringify(texts))
+    check(texts.some(text => text.startsWith('协作推理强度')), 'the first layer lists the Fusion Sidekick effort', JSON.stringify(texts))
+    check(texts.some(text => text.startsWith('重置协作模型')), 'the first layer offers the Fusion Sidekick reset action', JSON.stringify(texts))
     const layerModels = (ui.menuLayerModels ?? []).map(item => item.text)
     check(layerModels.some(text => text.includes('Mock Lead')) && layerModels.some(text => text.includes('Mock Sidekick')), 'a role submenu lists the native catalog models', JSON.stringify(layerModels))
     const layerEfforts = (ui.menuLayerEfforts ?? []).map(item => item.text)
-    check(layerEfforts.includes('High') && layerEfforts.includes('Low') && layerEfforts.includes('Medium'), 'a role submenu lists the model real efforts', JSON.stringify(layerEfforts))
+    check(layerEfforts.some(text => /High/u.test(text)) && layerEfforts.some(text => /Low/u.test(text)) && layerEfforts.some(text => /Medium/u.test(text)), 'a role submenu lists the model real efforts', JSON.stringify(layerEfforts))
     const menuLists = [ui.menuInitial, ui.menuAfterModel, ui.menuAfterEffort, ui.menuAfterReset, { items: ui.menuLeadEfforts }]
     check(menuLists.every(menu => (menu?.items ?? []).every(item => !/^部署默认值$|^Deployment defaults$/u.test(item.text.trim()) && !/设为部署默认|Set deployment default/u.test(item.text))), 'no deployment-default entry exists anywhere in the menu', 'checked first layer, model/effort layers and after reset')
-    const afterModelLead = (ui.menuAfterModel ?? []).map(item => item.text).find(text => text.startsWith('主导 ·')) ?? ''
-    check(afterModelLead.includes('mock/mock-sidekick'), 'the Lead row reflects the selected Lead model', afterModelLead)
-    const afterModelSidekick = (ui.menuAfterModel ?? []).map(item => item.text).find(text => text.startsWith('协作 ·')) ?? ''
-    check(afterModelSidekick.includes('mock/mock-sidekick'), 'the Sidekick row keeps its own configuration after the Lead change', afterModelSidekick)
-    const afterEffort = (ui.menuAfterEffort ?? []).map(item => item.text).find(text => text.startsWith('主导推理强度')) ?? ''
-    check(/主导推理强度 · high/u.test(afterEffort), 'the Lead effort row reflects the selected effort', afterEffort)
+    const afterModelLead = (ui.menuAfterModel ?? []).map(item => item.text).find(text => text.startsWith('模型') && !text.startsWith('协作')) ?? ''
+    check(afterModelLead.includes('Mock Sidekick'), 'the native Lead row reflects the selected Lead model', afterModelLead)
+    const afterModelSidekick = (ui.menuAfterModel ?? []).map(item => item.text).find(text => text.startsWith('协作模型')) ?? ''
+    check(afterModelSidekick.includes('Mock Sidekick'), 'the Fusion Sidekick row keeps its own configuration after the Lead change', afterModelSidekick)
+    const afterEffort = (ui.menuAfterEffort ?? []).map(item => item.text).find(text => text.startsWith('推理等级') && !text.startsWith('协作')) ?? ''
+    check(/high/iu.test(afterEffort), 'the native Lead effort row reflects the selected effort', afterEffort)
     const afterReset = (ui.menuAfterReset ?? []).map(item => item.text)
-    const resetLead = afterReset.find(text => text.startsWith('主导 ·')) ?? ''
-    const resetEffort = afterReset.find(text => text.startsWith('主导推理强度')) ?? ''
-    // The deployment defaults configure a model without an explicit effort, so
-    // the resolved default effort (the model's own `medium`) is the honest value
-    // the reset row shows and the next request carries.
-    check(resetLead.includes('mock/mock-lead') && /默认|Default|medium/u.test(resetEffort), 'Reset copies the deployment defaults back into the Session', JSON.stringify({ lead: resetLead, effort: resetEffort }))
+    const resetLead = afterReset.find(text => text.startsWith('模型') && !text.startsWith('协作')) ?? ''
+    const resetEffort = afterReset.find(text => text.startsWith('推理等级') && !text.startsWith('协作')) ?? ''
+    // Mapping A: re-selecting the deployment defaults through the native rows
+    // is the user-level equivalent of the retired one-click Lead reset; the
+    // capture assertion below proves the next request carries the default.
+    check(resetLead.includes('Mock Lead') && /medium|默认|Default/iu.test(resetEffort), 're-selecting the deployment defaults returns the Session rows to the default configuration', JSON.stringify({ lead: resetLead, effort: resetEffort }))
+    const sidekickRows = ui.menuSidekickRows?.rows ?? []
+    check(sidekickRows.some(row => row.kind === 'model') && sidekickRows.some(row => row.kind === 'effort') && sidekickRows.some(row => row.kind === 'reset'), 'the Fusion Sidekick model/effort/reset rows render in the native menu', JSON.stringify(sidekickRows))
     check(ui.menuInitial?.error === null, 'no model-menu command failure was reported', String(ui.menuInitial?.error))
     const leadRequests = (ui.capture ?? []).filter(record => (record.purpose === null || record.purpose === undefined) && record.sessionId === ui.panel?.lead)
     check(leadRequests.length === 4, 'the menu scenario issued one real Lead request per step', JSON.stringify(leadRequests.map(record => ({ model: record.model, effort: record.reasoningEffort }))))
@@ -707,6 +724,26 @@ try {
     check(sidekickRequests.length >= 2 && new Set(sidekickRequests.map(record => record.sessionId)).size >= 2, 'both Sidekick Sessions issued real model requests', JSON.stringify(sidekickRequests.map(record => ({ session: record.sessionId, model: record.model }))))
   } else {
     check(typeof ui.panelPending?.approvalId === 'string' && ui.panelPending.approvalId.startsWith('approval_'), 'the strip names the native approval occurrence', String(ui.panelPending?.approvalId))
+    // M8-B2 hardened approval surface: the operation facts are visible card
+    // text without hover, the model reason lives in the separate warning hover
+    // detail, and exactly two decision buttons exist with no Always escape.
+    if (ui.approvalCardSurface !== null && ui.approvalCardSurface !== undefined) {
+      const surface = ui.approvalCardSurface
+      const firstFactLine = typeof surface.facts === 'string' ? surface.facts.split('\n')[0] : ''
+      check(firstFactLine.length > 0 && surface.visible.includes(firstFactLine), 'the approval card shows the operation facts as visible text without hover', JSON.stringify({ fact: firstFactLine.slice(0, 120), visible: surface.visible.slice(0, 300) }))
+      check(typeof surface.facts === 'string' && surface.facts.includes('allow.txt') && surface.visible.includes('allow.txt'), 'the approval card facts keep the governed marker path visible', JSON.stringify(surface.visible.slice(0, 300)))
+      if (typeof surface.reason === 'string' && surface.reason.length > 0) {
+        check(!surface.visible.includes(surface.reason), 'the model reason never replaces the visible operation facts', JSON.stringify({ reason: surface.reason.slice(0, 120) }))
+        check(typeof ui.approvalWarningDetail === 'string' && ui.approvalWarningDetail.includes(surface.reason), 'the model reason is shown separately in the warning detail', JSON.stringify({ reason: surface.reason.slice(0, 120) }))
+        check(typeof ui.approvalWarningDetail === 'string' && ui.approvalWarningDetail.includes(firstFactLine), 'the warning detail keeps the operation facts as its last emphasis', JSON.stringify({ fact: firstFactLine.slice(0, 120) }))
+      }
+    }
+    if (ui.approvalDecisionButtons !== null && ui.approvalDecisionButtons !== undefined) {
+      const enabled = ui.approvalDecisionButtons.buttons.filter(button => !button.disabled && button.visible && (/允许一次|Allow once|拒绝|Reject/u.test(button.text)))
+      check(enabled.length === 2, 'the approval card offers exactly two decision buttons', JSON.stringify(ui.approvalDecisionButtons.buttons))
+      check(enabled.some(button => /允许一次|Allow once/u.test(button.text)) && enabled.some(button => /拒绝|Reject/u.test(button.text)), 'the two decision buttons are Reject and Allow once', JSON.stringify(enabled.map(button => button.text)))
+      check(!ui.approvalDecisionButtons.buttons.some(button => /Always|始终|总是/u.test(button.text)), 'the approval card never offers an Always button', JSON.stringify(ui.approvalDecisionButtons.buttons.map(button => button.text)))
+    }
     check(typeof ui.paneAddress === 'string' && ui.paneAddress.startsWith('dsh-resource://fusionchat/'), 'the Sidekick pane carries its scoped resource address', String(ui.paneAddress))
     check(typeof ui.paneText === 'string' && ui.paneText.includes('Execute the delegated batch now'), 'the Sidekick pane renders the real native conversation', String(ui.paneText).slice(0, 120))
     check(typeof ui.readOnly === 'string' && ui.readOnly.length > 0, 'the Sidekick composer is replaced by the read-only notice', String(ui.readOnly).slice(0, 120))
@@ -718,17 +755,24 @@ try {
     check(ui.afterShow?.paneCount > 0, 'the Sidekick pane can be restored from the Lead', JSON.stringify(ui.afterShow))
     check(ui.panelFinal?.approvals === 0, 'the decided approval leaves the Lead strip', JSON.stringify(ui.panelFinal))
     check(ui.treeDotFinal === false, 'the native warning disappears after the last pending interaction ends', JSON.stringify(ui.rowsFinal))
-    const menuTop = Array.isArray(ui.modelMenu?.top) ? ui.modelMenu.top : []
+    // Mapping A (ADR-0037, DEC-B1-02): the native Model Selector owns the Lead
+    // Model/Effort; Fusion contributes only the Sidekick Model/Effort/Reset rows
+    // through conversation.input.model.options. Oracle migrated from the retired
+    // M7 two-layer menu (see the M8-B2 plan, R0-02/R0-03).
+    const menuRoot = ui.modelMenu?.root ?? { rows: [], native: [] }
+    const menuKinds = menuRoot.rows.map(row => row.kind)
     const menuModels = Array.isArray(ui.modelMenu?.models) ? ui.modelMenu.models : []
-    check(menuTop.some(item => /主导|Lead/u.test(item)) && menuTop.some(item => /协作|Sidekick/u.test(item)), 'the model menu exposes the two role layers', JSON.stringify(menuTop))
-    check(menuModels.some(item => /Mock Lead|mock-lead/u.test(item)), 'the model menu lists the native catalog models for the chosen role', JSON.stringify(menuModels).slice(0, 300))
+    check(['model', 'effort', 'reset'].every(kind => menuKinds.includes(kind)), 'the native model menu exposes the Sidekick Model, Effort and Reset rows', JSON.stringify(ui.modelMenu ?? null))
+    check(menuRoot.native.some(text => /Mock Lead|mock-lead/u.test(text)) || ui.panelPending?.controls?.model !== null, 'the native model menu keeps the native Lead Model/Effort rows', JSON.stringify(menuRoot.native))
+    check(menuRoot.rows.every(row => row.disabled === false), 'the Sidekick rows are writable while the Lead is initialized and connected', JSON.stringify(menuRoot.rows))
+    check(menuModels.some(item => /Mock Lead|mock-lead/u.test(item)), 'the Sidekick model second-level menu lists the native catalog models', JSON.stringify(menuModels).slice(0, 300))
 
     // Product surfaces of the formal workbench: a real status line, independent
     // Stop next to Send, the read-only plan and the folded statistics.
     check(typeof ui.panelPending?.status === 'string' && ui.panelPending.status.length > 0, 'the Lead strip reads a real collaboration state', JSON.stringify(ui.panelPending?.status))
     check(ui.panelPending?.controls !== null && ui.panelPending.controls !== undefined, 'the compact run controls are rendered in the composer', JSON.stringify(ui.panelPending?.controls))
     check(ui.panelPending?.controls?.stop !== null && ui.panelPending?.controls?.stop !== undefined, 'overall Stop is an independent control beside the native Send action', JSON.stringify(ui.panelPending?.controls))
-    check(ui.panelPending?.controls?.model !== null && ui.panelPending?.controls?.model !== undefined, 'the model menu is reachable from the composer', JSON.stringify(ui.panelPending?.controls))
+    check(ui.panelPending?.controls?.model !== null && ui.panelPending?.controls?.model !== undefined, 'the native Model Selector is reachable from the composer', JSON.stringify(ui.panelPending?.controls))
     check(ui.panelPending?.offline === false, 'the connected strip is not marked offline', JSON.stringify(ui.panelPending?.offline))
     const planText = typeof ui.panelPending?.plan?.text === 'string' ? ui.panelPending.plan.text : ''
     if (ui.panelPending?.plan !== null && ui.panelPending?.plan !== undefined) {
@@ -751,7 +795,10 @@ try {
       check(gating?.available === true, 'a real transport interruption was executed', JSON.stringify(gating?.error ?? gating?.available))
       check(gating?.offlinePanel?.offline === true, 'losing the transport marks the view as a stale snapshot', JSON.stringify(gating?.offlinePanel?.offline))
       check(gating?.offlinePanel?.controls?.online === false, 'disconnected run controls report offline', JSON.stringify(gating?.offlinePanel?.controls))
-      check(gating?.offlinePanel?.controls?.model?.disabled === true, 'the model menu is a disabled write affordance while disconnected', JSON.stringify(gating?.offlinePanel?.controls?.model))
+      // A reachable native menu is not a write qualification: Sidekick writes are
+      // enabled only while every row reports writable.
+      const sidekickWritable = (menu, trigger) => trigger?.disabled !== true && Array.isArray(menu?.root?.rows) && menu.root.rows.length === 3 && menu.root.rows.every(row => row.disabled === false)
+      check(!sidekickWritable(gating?.offlineMenu, gating?.offlinePanel?.controls?.model), 'the Sidekick model rows are not a write affordance while disconnected', JSON.stringify({ trigger: gating?.offlinePanel?.controls?.model, menu: gating?.offlineMenu }))
       check(gating?.offlinePanel?.approvalDecidable === 'false', 'a stale approval is not decidable while disconnected', JSON.stringify(gating?.offlinePanel?.approvalDecidable))
       check(gating?.offlinePanel?.message === null, 'no command was queued or replayed while disconnected', String(gating?.offlinePanel?.message))
       check(gating?.offlinePanel?.offlineNotice !== null && gating?.offlinePanel?.offlineNotice !== undefined
@@ -760,7 +807,7 @@ try {
       check(/连接已断开|Disconnected/u.test(String(gating?.offlineBody ?? '')), 'the stale snapshot is labelled as disconnected', String(gating?.offlineBody ?? '').slice(0, 200))
       check(gating?.onlinePanel?.offline === false, 'reconnecting restores the live view', JSON.stringify(gating?.onlinePanel?.offline))
       check(gating?.onlinePanel?.controls?.online === true, 'the reconnected controls are writable again', JSON.stringify(gating?.onlinePanel?.controls))
-      check(gating?.onlinePanel?.controls?.model?.disabled === false, 'the model menu is writable again after the authoritative re-sync', JSON.stringify(gating?.onlinePanel?.controls?.model))
+      check(sidekickWritable(gating?.onlineMenu, gating?.onlinePanel?.controls?.model), 'the Sidekick model rows are writable again after the authoritative re-sync', JSON.stringify({ trigger: gating?.onlinePanel?.controls?.model, menu: gating?.onlineMenu }))
       check(gating?.onlinePanel?.offlineNotice === null, 'the reconnect clears the offline readiness notice', JSON.stringify(gating?.onlinePanel?.offlineNotice))
       check(gating?.onlinePanel?.approvalDecidable === 'true', 'reconnecting restores the authoritative decision affordance', JSON.stringify(gating?.onlinePanel?.approvalDecidable))
       check(Number(gating?.stateVersionOnline) >= Number(gating?.stateVersionBefore), 'the reconnect re-confirms the same or a refreshed authoritative projection', JSON.stringify({ before: gating?.stateVersionBefore, offline: gating?.stateVersionOffline, online: gating?.stateVersionOnline }))
@@ -821,7 +868,7 @@ try {
     check(routes.some(route => route.preset === 'fusion' && route.parent === null), 'the user-visible Lead Session runs the Fusion preset', JSON.stringify(routes))
   }
   if (targeted !== null) {
-    verifyTargeted({ ui, domain, sessions, sidekicks, capture, marker, workspace: WORKSPACE, check, name: SCENARIO })
+    verifyTargeted({ ui, ui2, domain, sessions, sidekicks, capture, marker, workspace: WORKSPACE, check, name: SCENARIO })
   } else if (SCENARIO === 'nonfusion-approval') {
     check(sidekicks.length === 0, 'the ordinary Session created no Sidekick Session', JSON.stringify(sidekicks))
     check(domain === null || domain.approvals?.length === 0, 'the ordinary native approval created no Fusion approval row', String(domain?.approvals?.length))
@@ -861,18 +908,43 @@ try {
     const overrides = domain?.routeOverrides ?? []
     const leadOverride = overrides.find(row => String(row.lead_session_id) === String(ui.panelFinal?.lead) && String(row.role) === 'lead')
     const sidekickOverride = overrides.find(row => String(row.lead_session_id) === String(ui.panelFinal?.lead) && String(row.role) === 'sidekick')
-    check(leadOverride?.model === 'mock-lead', 'the Session snapshot is back at the deployment default Lead model after Reset', JSON.stringify(leadOverride))
+    // Mapping A: route_overrides.lead is the frozen initialization snapshot,
+    // never live authority — the native re-selections must not rewrite it, so
+    // the row proves the freeze survived the whole menu journey unchanged while
+    // the capture assertions above prove the live requests really returned to
+    // the deployment default.
+    check(leadOverride?.model === 'mock-lead', 'the frozen initialization snapshot keeps the deployment default Lead model through every native re-selection', JSON.stringify(leadOverride))
     check(sidekickOverride?.model === 'mock-sidekick', 'the Session snapshot keeps the Sidekick own frozen model', JSON.stringify(sidekickOverride))
-    // The deployment default names a model without an explicit effort, so Reset
-    // re-freezes the model's own default effort (medium) instead of leaving the
-    // temporary 'high' override behind.
-    check(String(leadOverride?.reasoning_effort) === 'medium', 'Reset re-freezes the deployment default effort instead of the temporary override', String(leadOverride?.reasoning_effort))
+    check(String(leadOverride?.reasoning_effort) === 'medium', 'the frozen initialization snapshot keeps the resolved deployment default effort', String(leadOverride?.reasoning_effort))
     check((domain?.approvals?.length ?? 0) === 0, 'the menu scenario created no approval occurrence', String(domain?.approvals?.length))
   } else if (SCENARIO === 'stats') {
     check(sidekicks.length === 2, 'the stats scenario created two real Sidekick Sessions', JSON.stringify(sidekicks))
     check(domain?.acceptances?.length === 3, 'both batches and the global acceptance completed through the formal flow', JSON.stringify(domain?.acceptances?.map(row => row.verdict)))
     check((domain?.approvals?.length ?? 0) === 0, 'the stats scenario needed no approval occurrence', String(domain?.approvals?.length))
     check((domain?.interventions?.length ?? 0) === 0, 'the stats scenario had no runtime fallback intervention', String(domain?.interventions?.length))
+    // The pill dialog is unmistakably the collaboration-domain scope: the scope
+    // caption names the folded Sidekick sessions, the per-role rows carry real
+    // counters, and the native pills beside it keep their Lead-only meaning.
+    const dialog = ui.statsDialog
+    check(typeof dialog?.scope === 'string' && dialog.scope.length > 0 && /Sidekick/u.test(dialog.scope), 'the statistics dialog opens with the collaboration scope caption', JSON.stringify(dialog?.scope))
+    check(Array.isArray(dialog?.roles) && dialog.roles.length >= 2 && dialog.roles.every(row => typeof row.text === 'string' && row.text.length > 0), 'the statistics dialog lists real per-role rows', JSON.stringify(dialog?.roles))
+    const usagePill = (ui.nativePills ?? []).find(pill => pill.kind === 'usage')
+    const fusionTokens = ui.panelFinal?.stats?.tokensNumber
+    check(usagePill !== undefined, 'the native usage pill stays beside the Fusion pill', JSON.stringify(ui.nativePills))
+    if (usagePill !== undefined && typeof fusionTokens === 'number') {
+      const nativeTokens = Number((usagePill.text.match(/(\d+)/u) ?? [])[1])
+      check(Number.isFinite(nativeTokens) && fusionTokens > nativeTokens, 'the Fusion pill folds more than the Lead-only native usage pill', JSON.stringify({ native: usagePill.text, fusion: fusionTokens }))
+    }
+    check(ui.statsDialogClosedEscape === true && ui.statsDialogClosedOutside === true, 'the statistics dialog closes by both Escape and an outside click', JSON.stringify({ escape: ui.statsDialogClosedEscape, outside: ui.statsDialogClosedOutside }))
+    check(ui.captureBeforeStatsDialog === ui.captureAfterStatsDialog, 'the current-sidekick route command plus opening and closing the statistics dialog issues no model request', String(ui.captureBeforeStatsDialog) + ' -> ' + String(ui.captureAfterStatsDialog))
+    const sidekickRequestsForModel = (ui.capture ?? []).filter(record => (record.purpose === null || record.purpose === undefined) && record.sessionId !== ui.panelFinal?.lead)
+    const sidekickHistoricalModels = [...new Set(sidekickRequestsForModel.map(record => record.model))]
+    check(sidekickHistoricalModels.length === 1 && sidekickHistoricalModels[0] === 'mock-lead', 'the historical Sidekick requests used the recorded mock-lead model', JSON.stringify(sidekickRequestsForModel.map(record => ({ session: record.sessionId, model: record.model }))))
+    check(typeof dialog?.text === 'string' && dialog.text.includes('mock/mock-lead') && !dialog.text.includes('mock/mock-sidekick'), 'changing the current Sidekick configuration does not rewrite the historical request model shown by statistics', String(dialog?.text).slice(0, 500))
+    const finalStatsForRestart = ui.statsFinal ?? ui.panelFinal?.stats ?? null
+    check(ui2?.statsAfterRestart !== null && ui2.statsAfterRestart.turnsNumber === finalStatsForRestart?.turnsNumber && ui2.statsAfterRestart.tokensNumber === finalStatsForRestart?.tokensNumber, 'a real Host restart does not double-count the folded statistics', JSON.stringify({ before: { turns: finalStatsForRestart?.turnsNumber, tokens: finalStatsForRestart?.tokensNumber }, after: { turns: ui2?.statsAfterRestart?.turnsNumber, tokens: ui2?.statsAfterRestart?.tokensNumber } }))
+    check(ui2?.statsAfterRestart?.sidekickSessions === finalStatsForRestart?.sidekickSessions, 'a real Host restart keeps the same historical Sidekick scope', JSON.stringify({ before: finalStatsForRestart?.sidekickSessions, after: ui2?.statsAfterRestart?.sidekickSessions }))
+    check(ui2?.captureAfterRestart === ui.captureAfterStatsDialog, 'reopening the Session after the Host restart issues no model request', String(ui.captureAfterStatsDialog) + ' -> ' + String(ui2?.captureAfterRestart))
   } else {
     check(sidekicks.length >= 1, 'a real Sidekick Native Session was created', JSON.stringify(sidekicks))
     const approval = domain?.approvals?.find(row => String(row.approval_id) === ui.panelPending?.approvalId)

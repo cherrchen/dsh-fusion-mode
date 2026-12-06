@@ -92,6 +92,13 @@
 - [M8 技术设计](../architecture/m8-technical-design.md) — M8-B～G、G8-01～09 与维护者待决清单。
 - [M8 Native UI Conformance 需求](../requirements/m8-native-ui-conformance.md) / [M8 测试覆盖率与质量需求](../requirements/m8-test-coverage-quality.md) — M8-B 与 M8-E 的验收要求。
 
+## M8-B2 文档导航（2026-12-06）
+
+- [m8-b2-verification-report.md](./m8-b2-verification-report.md) — **M8-B2 canonical verification report**：Approval / Recovery / Plan / Statistics 实施证据、final artifact identity、E3 矩阵、视觉矩阵、Coverage、B2E-01～40 原始验收对账、DEC-B2-04/05 补证、真实限制与最终签收。当前 = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**。
+- [m8-b2-design-decisions.md](./m8-b2-design-decisions.md) — DEC-B2-01～06 正式决策位置：Global Plan / Statistics pill 边界、Native Todo Authority Separation、Projection Boundary、Approval Concurrency、Statistics Deferred Remediation。
+- [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) — **M8B2-D-F01 = OPEN / DEFERRED / NOT FULLY CONFORMANT**；M8-B3 强制整改与最终视觉验收义务。
+- 计划：[2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](../plans/completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md)（已完成并归档）。
+
 ## M8-B1-A 文档导航（2026-12-05）
 
 - [m8-b1-a-verification-report.md](./m8-b1-a-verification-report.md) — **B1-A 唯一综合验证与维护者签收入口**：Native Lead authority、initialization provenance、legacy persistence、command retirement、derived projection、真实 packed Host、coverage、AR-A01～06、B1AE-01～24 与 recorded limitations；B1-A = COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS。
@@ -104,7 +111,7 @@
 - [m8-b1-fr-final-closure-report.md](./m8-b1-fr-final-closure-report.md) — FR-B1～FR-B4 最终验证、CRG-01～07 与最终维护者签收状态；M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS。
 - [m8-b1-final-acceptance-decisions.md](./m8-b1-final-acceptance-decisions.md) — DEC-B1-01～03；Native Control Placement 延期整改、Blank Hero 边界、Agent Team/TeamBoard 延期验收。
 - [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md) — **M8B1-D-F01 = DEFERRED / NOT CONFORMANT**；M8-B3 强制整改与最终视觉验收义务。
-- 计划：[2026-12-05-m8-b1-b-e-native-integration.md](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md)（已完成并归档；M8-B2/B3 仍 NOT AUTHORIZED）。
+- 计划：[2026-12-05-m8-b1-b-e-native-integration.md](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md)（已完成并归档；此处 “M8-B2/B3 仍 NOT AUTHORIZED” 是 2026-12-05 时点状态）。
 
 ## M8-B1-PRE 文档导航（2026-12-04）
 

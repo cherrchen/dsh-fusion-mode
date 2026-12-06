@@ -7,7 +7,7 @@
 | 阶段 | 名称 | 正式范围 | 本轮状态 |
 | --- | --- | --- | --- |
 | M8-A | Foundation & Capability Audit | 能力、基线与设计 | **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03）；External Validation = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Coverage Accepted Baseline = **ACCEPTED**；Plan = **ARCHIVED** |
-| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；B2/B3 = NOT STARTED / NOT AUTHORIZED**（目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A + Closeout = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**，**B1-B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（2026-12-05；F1-A/F1-B 已修复；真实 packed Host + Chromium 最终矩阵；FR-B1 最终正式 run `91427446…` 四门 PASS、Historical Regression PASS（0/0/0）、Changed-code 100%×4、工程门禁 PASS；仅 Test Harness 指纹变化；Maintainer Acceptance = ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；Native Control Placement = DEFERRED / NOT CONFORMANT（M8B1-D-F01，M8-B3 强制整改）；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED）**；M8A-V10-F1 = CLOSED） |
+| M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（2026-12-06；M8B2-D-F01 OPEN）；B3 = NOT STARTED / NOT AUTHORIZED**（目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A + Closeout = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**，**B1-B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（2026-12-05；F1-A/F1-B 已修复；真实 packed Host + Chromium 最终矩阵；FR-B1 最终正式 run `91427446…` 四门 PASS、Historical Regression PASS（0/0/0）、Changed-code 100%×4、工程门禁 PASS；仅 Test Harness 指纹变化；Maintainer Acceptance = ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；Native Control Placement = DEFERRED / NOT CONFORMANT（M8B1-D-F01，M8-B3 强制整改）；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED）**；M8A-V10-F1 = CLOSED） |
 | M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
@@ -113,6 +113,24 @@
 
 **退出标准**：正负例覆盖 + 统计口径可举证 + 无重复信息。
 
+**B2 maintainer acceptance（2026-12-06）**：
+
+```text
+B2-A Approval    = COMPLETED / PASS
+B2-B Recovery    = COMPLETED / PASS
+B2-C Global Plan = COMPLETED / PASS WITH APPROVED EVIDENCE BOUNDARY
+B2-D Statistics  = COMPLETED WITH DEFERRED REMEDIATION
+B2-E Integration = COMPLETED WITH EXPLICIT DEFERRED OBLIGATIONS
+M8-B2            = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS
+```
+
+- 正式决策：[DEC-B2-01～06](../reference/m8-b2-design-decisions.md)。
+- **DEC-B2-03**：Fusion Lead 不挂载原生 `todo_write`；Native Todo 与 Fusion Global Plan 不共享业务存储；test-only `todo/write` 只证明 UI composition，不证明 Fusion Lead 工具执行。
+- **DEC-B2-04**：Projection 边界语义以"持续到合法发布边界的真实 blocked 必须可见"为准；持久 blocked 的 E2 补证见验证报告 §12。
+- **DEC-B2-05**：多审批独立性 = VERIFIED；连续真实审批执行 = VERIFIED；simultaneous two-card E3 capture = NOT CAPTURED；不授权 Runtime 并发改造。
+- **DEC-B2-06 / M8B2-D-F01**：当前 Statistics Information Layout = **DEFERRED / NOT FULLY CONFORMANT**；M8-B3 强制整改，未关闭前 Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED。Finding：[m8b2-d-f01-statistics-information-architecture](../reference/m8b2-d-f01-statistics-information-architecture.md)。
+- 该状态不关闭 B3、不解除 M8B1-D-F01，也不构成 G8-03 通过。Canonical evidence = [m8-b2-verification-report](../reference/m8-b2-verification-report.md)。
+
 ### B.4 M8-B3 — Sidekick / Handoff / 视觉集成
 
 **Sidekick Workbench**：保持已接受的 A2 右栏布局；对齐原生 Subagent 面板的头部、历史选择器、只读 composer、状态与统计。内部委派消息必须通过 `conversation.chat.node`（keyed）或 `conversation.chat.user.before`（chain）以**可信 Fusion 事件身份**分派；无法证明身份时保留原生呈现。
@@ -120,6 +138,8 @@
 **七类 Handoff**：**rc.5 不存在 "File Change Summary" 卡片**（64 个 client-ui 包中 `FileChange|ChangeSummary|filesChanged` 零匹配），因此只能按原生通用 Action Card / `turnTail` 的视觉惯例复刻，并在差异矩阵标为 `Unavoidable Upstream Limitation`。`conversation.chat.node` 的 key 是**封闭 `ChatNodeKind` 联合**；Fusion 当前以 `as never` 注册（`handoffs.tsx:174-178`），M8-B3 必须改为类型安全入口（`conversation.chat.turnTail` list）或完成 `ChatNodeDataMap` 声明合并。保持 durable record 与独立原生 Chat Node。
 
 **运行控制**：原生 IconButton / Icon / Tooltip / Theme Token 替代 Unicode 文字符号。
+
+**强制延期义务（M8-B3 必须关闭）**：`M8B1-D-F01` Native Control Placement；`M8B2-D-F01` Statistics Information Architecture；Agent Team TeamBoard 真实第三方工作台兼容验收。三项未关闭前 Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED。
 
 **退出标准**：深浅主题、中英文、响应式、真实原生/Fusion 截图、新增代码完整覆盖。
 

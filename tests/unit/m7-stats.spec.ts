@@ -482,8 +482,8 @@ describe('M7 statistics store (E1)', () => {
     await flush()
     const snapshot = store.getSnapshot()
     expect(snapshot.coverage).toBe('complete')
-    // (300 + 100 + 400) read over the same read-plus-input scope, never a mean of rates.
-    expect(snapshot.cacheHitRatio).toBeCloseTo(800 / 2800, 10)
+    // (300 + 100 + 400) read over uncached-input + cache-read + cache-write, never a mean of rates.
+    expect(snapshot.cacheHitRatio).toBeCloseTo(800 / 2815, 10)
     // (100 + 300 + 60) tokens over (1000 + 1000 + 1200) ms, never a sum of rates.
     expect(snapshot.generationRate).toBeCloseTo((460 / 3200) * 1000, 10)
   })
@@ -650,7 +650,7 @@ describe('M7 statistics store (E1)', () => {
     expect(empty.hasData).toBe(false)
     expect(empty.turns).toBeUndefined()
     expect(empty.inputTokens).toBeUndefined()
-    expect(cacheHitRatioOf(empty.cacheReadTokens, empty.inputTokens)).toBeNull()
+    expect(cacheHitRatioOf(empty.cacheReadTokens, empty.inputTokens, empty.cacheWriteTokens)).toBeNull()
     expect(generationRateOf(empty.decodeTokens, empty.decodeMs)).toBeNull()
 
     const figures = figuresOf(
@@ -701,7 +701,7 @@ describe('M7 statistics store (E1)', () => {
       null,
     )
     const overall = foldFigures(lead, sidekick)
-    expect(cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens)).toBeCloseTo(400 / 1400, 10)
+    expect(cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens, overall.cacheWriteTokens)).toBeCloseTo(400 / 1400, 10)
     expect(generationRateOf(overall.decodeTokens, overall.decodeMs)).toBeCloseTo(200, 10)
     expect(overall.turns).toBe(3)
   })

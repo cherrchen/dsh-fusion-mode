@@ -30,6 +30,10 @@ vi.mock('../../packages/client/src/components.tsx', () => ({
   selectFusionSidekickComposer: () => null,
 }))
 vi.mock('../../packages/client/src/control.tsx', () => ({ FusionStatusStrip: () => null }))
+vi.mock('../../packages/client/src/approval.tsx', () => ({ FusionApprovalsDock: () => null }))
+vi.mock('../../packages/client/src/recovery-card.tsx', () => ({ FusionRecoveryDock: () => null }))
+vi.mock('../../packages/client/src/plan.tsx', () => ({ FusionGlobalPlanDock: () => null }))
+vi.mock('../../packages/client/src/stats-pill.tsx', () => ({ FusionStatsPill: () => null }))
 vi.mock('../../packages/client/src/controls.tsx', () => ({ FusionControls: () => null }))
 vi.mock('../../packages/client/src/model-options.tsx', () => ({
   SidekickOptions: () => null,
@@ -103,6 +107,9 @@ describe('M8-B1-C client apply wiring', () => {
       if (found === undefined) throw new Error('no injection for ' + name)
       return found.cb
     }
+    const dockResult = injectionOf('conversation.input.dock')() as Iterable<unknown>
+    for (const _ of dockResult) void _
+    injectionOf('conversation.composer.dock')()
     injectionOf('conversation.input.right')()
     injectionOf('conversation.input.model.options')()
     injectionOf('conversation.hero.agentPreset')()
@@ -110,6 +117,25 @@ describe('M8-B1-C client apply wiring', () => {
     expect(names).toContain('conversation.input.right')
     expect(names).toContain('conversation.input.model.options')
     expect(names).toContain('conversation.hero.agentPreset')
+    expect(names.filter(name => name === 'conversation.input.dock')).toHaveLength(4)
+    expect(h.registrations.filter(registration => registration.def.name === 'conversation.input.dock').map(registration => registration.def.id))
+      .toEqual(['fusion-global-plan', 'fusion-approvals', 'fusion-recovery', 'fusion-status'])
+    expect(h.registrations.find(registration => registration.def.name === 'conversation.composer.dock')?.def.id).toBe('fusion-stats')
+    const plan = h.registrations.find(registration => registration.def.id === 'fusion-global-plan')!
+    expect((plan.def.inject as (sessionId: string) => { sessions: unknown })('session-1').sessions).toBeDefined()
+    const approvals = h.registrations.find(registration => registration.def.id === 'fusion-approvals')!
+    const approvalFace = (approvals.def.inject as (sessionId: string) => {
+      execute: unknown
+      setSidekickVisible: (sidekickSessionId: string, visible: boolean) => boolean
+      returnToCurrent: (currentSidekickSessionId: string | null) => boolean
+      openTabs: unknown
+    })('session-1')
+    expect(typeof approvalFace.execute).toBe('function')
+    expect(approvalFace.setSidekickVisible('sidekick-1', true)).toBe(true)
+    expect(approvalFace.returnToCurrent('sidekick-1')).toBe(true)
+    expect(approvalFace.openTabs).toBeDefined()
+    const stats = h.registrations.find(registration => registration.def.name === 'conversation.composer.dock')!
+    expect((stats.def.inject as () => { sessions: unknown })().sessions).toBeDefined()
     const options = h.registrations.find(registration => registration.def.name === 'conversation.input.model.options')!
     expect(options.def.id).toBe('fusion-sidekick-options')
     expect(options.component).toBeTypeOf('function')

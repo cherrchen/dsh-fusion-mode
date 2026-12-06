@@ -47,6 +47,7 @@ active：
 
 completed：
 
+- [2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](./completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) — M8-B2：Native Approval / Recovery / Global Plan / Statistics 集成（B2-A～E）；M8-B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；M8B2-D-F01 OPEN（M8-B3 强制整改）；已归档。
 - [2026-12-05-m8-b1-b-e-native-integration.md](./completed/2026-12-05-m8-b1-b-e-native-integration.md) — M8-B1-B/C/D/E：Native Fusion Integration & Lifecycle Completion（B1-B/C/D/E + F1-Closure + FR + CRG-01～07；M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；M8B1-D-F01 Deferred / M8-B3 强制整改）。已归档。
 - [2026-12-05-m8-b1-a-closeout.md](./completed/2026-12-05-m8-b1-a-closeout.md) — M8-B1-A-Closeout：Initialization Correctness & Persistence Recovery（COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS）。
 - [2026-12-04-m8-b1-a-native-lead-authority.md](./completed/2026-12-04-m8-b1-a-native-lead-authority.md) — M8-B1-A：Native Lead Authority & Persistence 正式实施；B1-A = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS；B1-B～E 后续由 2026-12-05 Plan 完成并签收。已归档。

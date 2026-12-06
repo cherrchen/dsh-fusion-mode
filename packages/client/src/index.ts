@@ -5,8 +5,8 @@
  * The product surface is native-first:
  *
  * - the Lead conversation keeps its native composer and gains a compact status
- *   strip, the approval and Recovery panels, the read-only Global Plan counts,
- *   folded statistics and the two-layer Lead/Sidekick model menu;
+ *   strip, native held-approval and Recovery cards, the read-only Global Plan
+ *   dock entry, the aggregate statistics pill and Sidekick model options;
  * - overall Stop, Pause and Resume are compact controls before the native submit
  *   action, so Send and Stop stay independent operations;
  * - the Sidekick is a right-Sidebar pane backed by the native Conversation
@@ -46,6 +46,11 @@ import {
 } from './components.tsx'
 import type { FusionModelCatalogLike } from './catalog.ts'
 import { FusionStatusStrip } from './control.tsx'
+import { FusionApprovalsDock } from './approval.tsx'
+import { FusionRecoveryDock } from './recovery-card.tsx'
+import { recoveryObservationStore } from './recovery.ts'
+import { FusionGlobalPlanDock } from './plan.tsx'
+import { FusionStatsPill } from './stats-pill.tsx'
 import { FusionControls } from './controls.tsx'
 import { SidekickOptions, sidekickMenuStore } from './model-options.tsx'
 import {
@@ -173,6 +178,7 @@ export function apply(ctx: ClientContext): void {
     return result.value
   }
   ctx.effect(() => () => { sidekickMenuStore.dispose() }, 'dsh-fusion-mode:sidekick-menu')
+  ctx.effect(() => () => { recoveryObservationStore.dispose() }, 'dsh-fusion-mode:recovery-observations')
 
   // The native plugin settings page (deployment defaults, UI preference, About)
   // registers only when the settings domain is composed; every other surface
@@ -223,20 +229,53 @@ export function apply(ctx: ClientContext): void {
     inject: () => ({ label: t('readOnlyNotice') }),
   }, ReadOnlyComposer))
 
-  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-    name: 'conversation.input.dock',
-    id: 'fusion-status',
-    order: 5,
+  const inputDockInject = (sessionId: SessionId) => ({
+    sessions,
+    execute: executor(String(sessionId)),
+    readiness,
+    setSidekickVisible: (sidekickSessionId: string, visible: boolean) => setSidekickVisible(ctx, String(sessionId), sidekickSessionId, visible),
+    returnToCurrent: (currentSidekickSessionId: string | null) => returnToCurrentSidekick(ctx, String(sessionId), currentSidekickSessionId),
+    openTabs: ctx.sidebarRight.openTabs,
+  })
+
+  ctx.slots.inject('conversation.input.dock', function* () {
+    yield ctx.slots.register({
+      name: 'conversation.input.dock',
+      id: 'fusion-global-plan',
+      order: 1,
+      locale: FUSION_NS,
+      inject: (_sessionId: SessionId) => ({ sessions }),
+    }, FusionGlobalPlanDock)
+    yield ctx.slots.register({
+      name: 'conversation.input.dock',
+      id: 'fusion-approvals',
+      order: 2,
+      locale: FUSION_NS,
+      inject: inputDockInject,
+    }, FusionApprovalsDock)
+    yield ctx.slots.register({
+      name: 'conversation.input.dock',
+      id: 'fusion-recovery',
+      order: 3,
+      locale: FUSION_NS,
+      inject: inputDockInject,
+    }, FusionRecoveryDock)
+    yield ctx.slots.register({
+      name: 'conversation.input.dock',
+      id: 'fusion-status',
+      order: 5,
+      locale: FUSION_NS,
+      inject: inputDockInject,
+    }, FusionStatusStrip)
+  })
+
+  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+    name: 'conversation.composer.dock',
+    id: 'fusion-stats',
+    order: 2,
     locale: FUSION_NS,
-    inject: (sessionId: SessionId) => ({
-      sessions,
-      execute: executor(String(sessionId)),
-      readiness,
-      setSidekickVisible: (sidekickSessionId: string, visible: boolean) => setSidekickVisible(ctx, String(sessionId), sidekickSessionId, visible),
-      returnToCurrent: (currentSidekickSessionId: string | null) => returnToCurrentSidekick(ctx, String(sessionId), currentSidekickSessionId),
-      openTabs: ctx.sidebarRight.openTabs,
-    }),
-  }, FusionStatusStrip))
+    inject: () => ({ sessions }),
+  }, FusionStatsPill))
 
   ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
     name: 'conversation.input.right',

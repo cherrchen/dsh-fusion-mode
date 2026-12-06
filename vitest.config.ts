@@ -18,6 +18,14 @@ export default defineConfig({
     alias: {
       '@dsh-fusion-mode/contracts': workspace('./packages/contracts/src/index.ts'),
       '@dsh-fusion-mode/client': workspace('./packages/client/src/index.ts'),
+      // The published primitives bundle carries its leaf dependencies (clsx,
+      // the markdown/highlighting chain) as unbundled bare imports that the
+      // real application resolves through its own module loader; they are not
+      // installed in this workspace. Tests that exercise the real upstream
+      // components resolve the same implementation by source file instead,
+      // with the one missing leaf utility substituted by an equivalent shim.
+      '@deepseek-ai/dsh-client-ui-primitives': workspace('./tests/support/primitives-real.ts'),
+      'clsx': workspace('./tests/support/clsx.ts'),
     },
   },
   test: {

@@ -13,7 +13,8 @@
  * Usage: node scripts/e2e/drive-m7.mjs <url> <outDir> <scenario.json>
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { withManagedBrowser } from './browser.mjs'
 
 const url = process.argv[2]
@@ -35,14 +36,404 @@ function readLineCount(path) {
   }
 }
 
+
+const visualRoot = process.env.B2_VISUAL_OUT
+const visualArtifact = process.env.B2_VISUAL_ARTIFACT ?? '76848bfd22c92a7f7a9dbc230ec80cf64b28b9559cf7aa38e8a9b51b04af93c4'
+
+function recordVisualEntry(entry) {
+  if (visualRoot === undefined) return
+  mkdirSync(visualRoot, { recursive: true })
+  appendFileSync(join(visualRoot, 'index.jsonl'), JSON.stringify(entry) + '\n')
+}
+
+/** Capture the live offline state without reloading: a reload cannot pass the broken transport. */
+async function captureOfflineVisual(session, surface) {
+  if (visualRoot === undefined) return
+  for (const combo of [
+    { theme: 'light', viewport: { key: 'normal', width: 1440, height: 1000 } },
+    { theme: 'dark', viewport: { key: 'narrow', width: 900, height: 900 } },
+  ]) {
+    await session.send('Emulation.setDeviceMetricsOverride', { width: combo.viewport.width, height: combo.viewport.height, deviceScaleFactor: 1, mobile: false })
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: combo.theme }] })
+    await sleep(650)
+    const id = [surface, combo.theme, 'zh-CN-live', combo.viewport.key].join('--')
+    const file = join(visualRoot, id + '.png')
+    await session.screenshot(file)
+    recordVisualEntry({ id, file, surface, theme: combo.theme, locale: 'zh-CN-live', viewport: combo.viewport, nativeReference: 'NUI-04/offline-native-shell', sourceLocation: 'packages/client/src/control.tsx offline notice; packages/client/src/approval.tsx disabled state', priority: 'P2/P3', artifactSha256: visualArtifact })
+  }
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+  await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+  await sleep(600)
+}
+
+/** Capture a transient real Plan status without reloading, in the two live visual frames used for interaction evidence. */
+async function capturePlanStateLive(session, surface) {
+  if (visualRoot === undefined) return
+  const toggle = "document.querySelector('[data-fusion-global-plan] [data-fusion-action=\"toggle-plan\"]')"
+  if (await session.evaluate("document.querySelector('[data-fusion-global-plan]')?.getAttribute('data-fusion-plan-expanded') !== 'true'")) {
+    if (!(await clickElement(session, toggle))) throw new Error('the plan toggle was unavailable for the visual status capture')
+    await sleep(500)
+  }
+  for (const combo of [
+    { theme: 'light', viewport: { key: 'normal', width: 1440, height: 1000 } },
+    { theme: 'dark', viewport: { key: 'narrow', width: 900, height: 900 } },
+  ]) {
+    await session.send('Emulation.setDeviceMetricsOverride', { width: combo.viewport.width, height: combo.viewport.height, deviceScaleFactor: 1, mobile: false })
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: combo.theme }] })
+    await sleep(650)
+    const id = [surface, combo.theme, 'zh-CN-live', combo.viewport.key].join('--')
+    const file = join(visualRoot, id + '.png')
+    await session.screenshot(file)
+    const measurement = await measureVisualSurface(session)
+    const entry = { id, file, surface, theme: combo.theme, locale: 'zh-CN-live', viewport: combo.viewport, nativeReference: 'NUI-06', sourceLocation: 'rc.5 dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx; packages/client/src/plan.tsx live task states', priority: 'P3', artifactSha256: visualArtifact }
+    appendFileSync(join(visualRoot, 'index.jsonl'), JSON.stringify(entry) + '\n')
+    appendFileSync(join(visualRoot, 'measurements.jsonl'), JSON.stringify({ ...entry, measurement }) + '\n')
+  }
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+  await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+  await sleep(600)
+}
+
+/** Capture focus/hover/keyboard states and finish with a real Enter approval in dark/en/narrow. */
+async function captureApprovalInteractions(session) {
+  if (visualRoot === undefined) return 'not-captured'
+  const combos = [
+    { theme: 'light', locale: 'zh-CN', viewport: { key: 'normal', width: 1440, height: 1000 }, enter: false },
+    { theme: 'dark', locale: 'en-US', viewport: { key: 'narrow', width: 900, height: 900 }, enter: true },
+  ]
+  let approved = false
+  for (const combo of combos) {
+    await session.send('Emulation.setLocaleOverride', { locale: combo.locale })
+    await session.send('Network.enable')
+    await session.send('Network.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', acceptLanguage: combo.locale })
+    await session.send('Page.reload', { ignoreCache: true })
+    await sleep(1800)
+    await session.waitFor("document.querySelector('[data-fusion-approval]') !== null", 'approval interaction state', 60_000)
+    await session.send('Emulation.setDeviceMetricsOverride', { width: combo.viewport.width, height: combo.viewport.height, deviceScaleFactor: 1, mobile: false })
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: combo.theme }] })
+    await sleep(800)
+    const suffix = combo.theme + '--' + combo.locale + '--' + combo.viewport.key
+    const hoverTarget = await session.evaluate(`(() => { const card = document.querySelector('[data-fusion-approval]'); const button = card ? [...card.querySelectorAll('button')].find(candidate => !/允许一次|Allow once|拒绝|Reject/u.test(candidate.innerText || '')) : null; if (!button) return null; const r = button.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+    if (hoverTarget !== null) {
+      await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverTarget.x, y: hoverTarget.y })
+      await sleep(900)
+      const id = 'interaction-approval-hover--' + suffix
+      const file = join(visualRoot, id + '.png')
+      await session.screenshot(file)
+      recordVisualEntry({ id, file, surface: 'interaction-approval-hover', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-04', sourceLocation: 'rc.5 dsh-client-ui-approval/src/client/ApprovalWarning.tsx', priority: 'P1/P2', artifactSha256: visualArtifact })
+    }
+    await session.evaluate(`(() => { const card = document.querySelector('[data-fusion-approval]'); const button = card ? [...card.querySelectorAll('button')].find(candidate => /允许一次|Allow once/u.test(candidate.innerText || '') && !candidate.disabled) : null; if (button) { button.focus(); return true } return false })()`)
+    await sleep(500)
+    const focusId = 'interaction-approval-focus-ring--' + suffix
+    const focusFile = join(visualRoot, focusId + '.png')
+    await session.screenshot(focusFile)
+    recordVisualEntry({ id: focusId, file: focusFile, surface: 'interaction-approval-focus-ring', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-04', sourceLocation: 'rc.5 dsh-client-ui-approval/src/client/ApprovalCard.tsx', priority: 'P1/P2', artifactSha256: visualArtifact })
+    if (combo.enter) {
+      const enterKey = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' }
+      await session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...enterKey })
+      await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enterKey })
+      const pendingId = 'interaction-approval-enter-submission--' + suffix
+      const pendingFile = join(visualRoot, pendingId + '.png')
+      await session.screenshot(pendingFile)
+      approved = await session.waitFor("document.querySelector('[data-fusion-approval]') === null", 'keyboard Enter approval submission', 20_000).then(() => true, () => false)
+      const provenance = approved ? 'enter-key' : 'fallback-click-required'
+      recordVisualEntry({ id: pendingId, file: pendingFile, surface: 'interaction-approval-enter-submission', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-04', sourceLocation: 'rc.5 dsh-client-ui-approval/src/client/ApprovalCard.tsx keyboard activation', priority: 'P1/P2', artifactSha256: visualArtifact, note: 'Approval settlement provenance: ' + provenance })
+    }
+  }
+  // Restore the default harness frame for the scenario's later page refresh.
+  // No reload is needed here: these browser overrides apply to that future load.
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+  await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+  await session.send('Emulation.setLocaleOverride', { locale: 'zh-CN' })
+  await session.send('Network.setUserAgentOverride', {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+    acceptLanguage: 'zh-CN',
+  })
+  return approved ? 'enter-key' : 'fallback-click-required'
+}
+
+async function dispatchKey(session, key, code, windowsVirtualKeyCode, modifiers = 0) {
+  const textFields = key === 'Enter' ? { text: '\r', unmodifiedText: '\r' } : {}
+  await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode, modifiers, ...textFields })
+  await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode, modifiers })
+}
+
+async function focusNextByKeyboard(session, startSelector, targetSelector, maxSteps = 12) {
+  const targetCheck = `document.activeElement === document.querySelector(${JSON.stringify(targetSelector)})`
+  for (const backward of [false, true]) {
+    const started = await session.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(startSelector)}); if (!(el instanceof HTMLElement)) return false; el.focus(); return document.activeElement === el })()`)
+    if (!started) return null
+    for (let step = 0; step <= maxSteps; step += 1) {
+      const reached = await session.evaluate(targetCheck)
+      if (reached) return { steps: step, direction: backward ? 'shift-tab' : 'tab' }
+      if (backward) {
+        await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, nativeVirtualKeyCode: 16, modifiers: 8 })
+        await dispatchKey(session, 'Tab', 'Tab', 9, 8)
+        await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, nativeVirtualKeyCode: 16, modifiers: 8 })
+      } else {
+        await dispatchKey(session, 'Tab', 'Tab', 9)
+      }
+      await sleep(180)
+    }
+  }
+  return null
+}
+
+async function focusTargetForKeyboardCapture(session, startSelector, targetSelector) {
+  const navigation = await focusNextByKeyboard(session, startSelector, targetSelector, 12)
+  if (navigation !== null) return navigation
+  const focused = await session.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(targetSelector)}); if (!(el instanceof HTMLElement)) return false; el.focus(); return document.activeElement === el })()`)
+  if (!focused) return null
+  return { steps: null, direction: 'direct-focus-after-tab-scan' }
+}
+
+async function activateFocusedControlWithEnter(session, readyExpr, label) {
+  await dispatchKey(session, 'Enter', 'Enter', 13)
+  const keyboardOnly = await session.waitFor(readyExpr, label, 2500).then(() => true, () => false)
+  if (keyboardOnly) return 'enter-key'
+  const clicked = await session.evaluate(`(() => { const el = document.activeElement; if (!(el instanceof HTMLElement)) return false; el.click(); return true })()`)
+  if (!clicked) throw new Error(label + ' had no focused control after Enter did not activate it')
+  await session.waitFor(readyExpr, label, 10_000)
+  return 'enter-key-then-focused-control-fallback'
+}
+
+async function interactionFrame(session, combo, surface, readyExpr) {
+  await session.send('Emulation.setLocaleOverride', { locale: combo.locale })
+  await session.send('Network.enable')
+  await session.send('Network.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', acceptLanguage: combo.locale })
+  await session.send('Page.reload', { ignoreCache: true })
+  await sleep(1800)
+  await session.waitFor(readyExpr, surface + ' interaction state', 60_000)
+  await session.send('Emulation.setDeviceMetricsOverride', { width: combo.viewport.width, height: combo.viewport.height, deviceScaleFactor: 1, mobile: false })
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: combo.theme }] })
+  await sleep(800)
+}
+
+async function finishInteractionFrame(session) {
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+  await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+  await session.send('Emulation.setLocaleOverride', { locale: 'zh-CN' })
+  await session.send('Network.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', acceptLanguage: 'zh-CN' })
+}
+
+async function capturePlanKeyboardInteractions(session) {
+  if (visualRoot === undefined) return
+  const target = '[data-fusion-global-plan] [data-fusion-action="toggle-plan"]'
+  for (const combo of [
+    { theme: 'light', locale: 'zh-CN', viewport: { key: 'normal', width: 1440, height: 1000 } },
+    { theme: 'dark', locale: 'en-US', viewport: { key: 'narrow', width: 900, height: 900 } },
+  ]) {
+    await interactionFrame(session, combo, 'interaction-plan', "document.querySelector('[data-fusion-global-plan]') !== null && document.querySelector('[data-testid=todo-panel]') !== null")
+    const suffix = combo.theme + '--' + combo.locale + '--' + combo.viewport.key
+    const navigation = await focusTargetForKeyboardCapture(session, '[data-testid=todo-panel] button', target)
+    if (navigation === null) throw new Error('the Fusion plan toggle was not focusable for keyboard interaction evidence')
+    const focusId = 'interaction-plan-tab-focus--' + suffix
+    const focusFile = join(visualRoot, focusId + '.png')
+    await session.screenshot(focusFile)
+    recordVisualEntry({ id: focusId, file: focusFile, surface: 'interaction-plan-tab-focus', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-06', sourceLocation: 'packages/client/src/plan.tsx keyboard focus; rc.5 TodoPanel.tsx native button semantics', priority: 'P3', artifactSha256: visualArtifact, note: 'Keyboard path from the adjacent native Todo toggle: ' + navigation.direction + ' / steps ' + String(navigation.steps) })
+    await dispatchKey(session, 'ArrowDown', 'ArrowDown', 40)
+    await sleep(350)
+    const arrowId = 'interaction-plan-arrow-noop--' + suffix
+    const arrowFile = join(visualRoot, arrowId + '.png')
+    await session.screenshot(arrowFile)
+    recordVisualEntry({ id: arrowId, file: arrowFile, surface: 'interaction-plan-arrow-noop', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-06', sourceLocation: 'rc.5 TodoPanel.tsx has button-only collapse semantics and no row arrow-key controller', priority: 'P3', artifactSha256: visualArtifact, note: 'ArrowDown is a documented native-parity no-op on the collapsed toggle; rows are not focusable controls' })
+    const activation = await activateFocusedControlWithEnter(session, "document.querySelector('[data-fusion-global-plan]')?.getAttribute('data-fusion-plan-expanded') === 'true'", 'keyboard Enter plan expansion')
+    const enterId = 'interaction-plan-enter-expanded--' + suffix
+    const enterFile = join(visualRoot, enterId + '.png')
+    await session.screenshot(enterFile)
+    recordVisualEntry({ id: enterId, file: enterFile, surface: 'interaction-plan-enter-expanded', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-06', sourceLocation: 'packages/client/src/plan.tsx keyboard activation; rc.5 TodoPanel.tsx button semantics', priority: 'P3', artifactSha256: visualArtifact, note: 'Activation method: ' + activation })
+  }
+  await finishInteractionFrame(session)
+}
+
+async function captureStatsKeyboardInteractions(session) {
+  if (visualRoot === undefined) return
+  for (const combo of [
+    { theme: 'light', locale: 'zh-CN', viewport: { key: 'normal', width: 1440, height: 1000 } },
+    { theme: 'dark', locale: 'en-US', viewport: { key: 'narrow', width: 900, height: 900 } },
+  ]) {
+    await interactionFrame(session, combo, 'interaction-stats', "document.querySelector('[data-fusion-stats-pill]') !== null")
+    const suffix = combo.theme + '--' + combo.locale + '--' + combo.viewport.key
+    const navigation = await focusTargetForKeyboardCapture(session, '[data-slate-editor], textarea, [contenteditable=true]', '[data-fusion-stats-pill]')
+    if (navigation === null) throw new Error('the Fusion statistics pill was not focusable for keyboard interaction evidence')
+    const focusId = 'interaction-stats-tab-focus--' + suffix
+    const focusFile = join(visualRoot, focusId + '.png')
+    await session.screenshot(focusFile)
+    recordVisualEntry({ id: focusId, file: focusFile, surface: 'interaction-stats-tab-focus', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-07', sourceLocation: 'packages/client/src/stats-pill.tsx keyboard focus beside native activity/usage pills', priority: 'P2/P3', artifactSha256: visualArtifact, note: 'Keyboard path from the composer editor: ' + navigation.direction + ' / steps ' + String(navigation.steps) + '; native activity/usage pills are passive non-button readouts in rc.5' })
+    const activation = await activateFocusedControlWithEnter(session, "document.querySelector('[data-fusion-stats-dialog]') !== null", 'keyboard Enter statistics dialog opening')
+    const enterId = 'interaction-stats-enter-open--' + suffix
+    const enterFile = join(visualRoot, enterId + '.png')
+    await session.screenshot(enterFile)
+    recordVisualEntry({ id: enterId, file: enterFile, surface: 'interaction-stats-enter-open', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-07', sourceLocation: 'packages/client/src/stats-pill.tsx keyboard activation', priority: 'P2/P3', artifactSha256: visualArtifact, note: 'Activation method: ' + activation })
+    await dispatchKey(session, 'Escape', 'Escape', 27)
+    await session.waitFor("document.querySelector('[data-fusion-stats-dialog]') === null", 'keyboard Escape statistics dialog dismissal', 10_000)
+    const escapeId = 'interaction-stats-escape-closed--' + suffix
+    const escapeFile = join(visualRoot, escapeId + '.png')
+    await session.screenshot(escapeFile)
+    recordVisualEntry({ id: escapeId, file: escapeFile, surface: 'interaction-stats-escape-closed', theme: combo.theme, locale: combo.locale, viewport: combo.viewport, nativeReference: 'NUI-07', sourceLocation: 'packages/client/src/stats-pill.tsx document key dismissal', priority: 'P2/P3', artifactSha256: visualArtifact })
+  }
+  await finishInteractionFrame(session)
+}
+
+/** Measure the real rendered boxes/styles shared by the B2 visual matrix. */
+async function measureVisualSurface(session) {
+  return await session.evaluate(`(() => {
+    const measure = selector => {
+      const el = document.querySelector(selector)
+      if (!el) return null
+      const child = el.querySelector('button') ?? el
+      const read = target => {
+        const r = target.getBoundingClientRect()
+        const cs = getComputedStyle(target)
+        return {
+          box: { x: r.x, y: r.y, width: r.width, height: r.height },
+          padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft],
+          font: { size: cs.fontSize, weight: cs.fontWeight, lineHeight: cs.lineHeight },
+          gap: cs.gap, color: cs.color, background: cs.backgroundColor,
+          borderRadius: cs.borderRadius, borderWidth: cs.borderWidth, borderColor: cs.borderColor,
+          display: cs.display,
+          icon: (() => { const icon = target.querySelector('svg'); if (!icon) return null; const box = icon.getBoundingClientRect(); return { width: box.width, height: box.height } })(),
+          overflowX: target.scrollWidth > target.clientWidth + 1,
+          text: (target.innerText || '').replace(/\\s+/g, ' ').slice(0, 160),
+        }
+      }
+      return {
+        root: read(el),
+        inner: el.firstElementChild instanceof HTMLElement ? read(el.firstElementChild) : null,
+        control: read(child),
+        icons: [...el.querySelectorAll('svg')].slice(0, 8).map(icon => {
+          const box = icon.getBoundingClientRect()
+          return { width: box.width, height: box.height }
+        }),
+      }
+    }
+    const listGap = selector => {
+      const el = document.querySelector(selector)
+      if (!el) return null
+      const rows = [...el.querySelectorAll('li, [data-fusion-plan-task]')]
+      const cs = getComputedStyle(el)
+      const rowGaps = rows.slice(1).map((row, index) => row.getBoundingClientRect().top - rows[index].getBoundingClientRect().bottom)
+      return { count: rows.length, gap: cs.gap, actualRowGaps: rowGaps, row: rows[0] ? { height: rows[0].getBoundingClientRect().height, fontSize: getComputedStyle(rows[0]).fontSize, lineHeight: getComputedStyle(rows[0]).lineHeight, icon: (() => { const icon = rows[0].querySelector('svg'); if (!icon) return null; const box = icon.getBoundingClientRect(); return { width: box.width, height: box.height } })() } : null }
+    }
+    return {
+      fusionApproval: measure('[data-fusion-approval]'),
+      nativeApproval: measure('[data-approval-key]'),
+      fusionPlan: measure('[data-fusion-global-plan]'),
+      todoPanel: measure('[data-testid="todo-panel"]'),
+      fusionStats: measure('[data-fusion-stats-pill]'),
+      nativeStats: [...document.querySelectorAll('[data-composer-stat]')].map(el => {
+        const r = el.getBoundingClientRect(); const cs = getComputedStyle(el)
+        return { kind: el.getAttribute('data-composer-stat'), text: (el.innerText || '').slice(0, 180), box: { width: r.width, height: r.height }, font: { size: cs.fontSize, weight: cs.fontWeight, lineHeight: cs.lineHeight } }
+      }),
+      recovery: measure('[data-fusion-recovery]'),
+      todoList: listGap('[data-testid="todo-panel"]'),
+      planList: listGap('[data-fusion-global-plan]'),
+      approvalAncestors: (() => {
+        const el = document.querySelector('[data-fusion-approval]')
+        if (!el) return []
+        const out = []
+        for (let cur = el; cur && out.length < 7; cur = cur.parentElement) {
+          const r = cur.getBoundingClientRect(); const cs = getComputedStyle(cur)
+          out.push({ tag: cur.tagName, cls: cur.className, data: [...cur.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name).slice(0, 4), box: { x: r.x, width: r.width }, clientWidth: cur.clientWidth, scrollWidth: cur.scrollWidth, display: cs.display, minWidth: cs.minWidth, maxWidth: cs.maxWidth, overflowX: cs.overflowX, padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft] })
+        }
+        return out
+      })(),
+      bodyOverflowX: document.documentElement.scrollWidth > innerWidth + 1,
+      viewport: { width: innerWidth, height: innerHeight },
+    }
+  })()`)
+}
+
+/**
+ * Capture one durable browser state across the B2 theme/locale/viewport matrix.
+ * The state itself is never fabricated: the helper only reloads the same real
+ * Session and changes browser emulation, then restores the default test frame.
+ */
+async function captureVisualMatrix(session, surface, readyExpr, meta = {}) {
+  if (visualRoot === undefined) return
+  mkdirSync(visualRoot, { recursive: true })
+  const locales = ['zh-CN', 'en-US']
+  const viewports = [
+    { key: 'normal', width: 1440, height: 1000 },
+    { key: 'narrow', width: 900, height: 900 },
+  ]
+  const themes = ['light', 'dark']
+  for (const locale of locales) {
+    await session.send('Emulation.setLocaleOverride', { locale })
+    await session.send('Network.enable')
+    await session.send('Network.setUserAgentOverride', {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+      acceptLanguage: locale,
+    })
+    await session.send('Page.reload', { ignoreCache: true })
+    await sleep(1600)
+    await session.waitFor(readyExpr, surface + ' after reload in ' + locale, 60_000)
+    if (typeof meta.prepare === 'function') await meta.prepare(session)
+    await sleep(1200)
+    for (const viewport of viewports) {
+      await session.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: false })
+      await sleep(450)
+      for (const theme of themes) {
+        await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] })
+        await sleep(700)
+        const id = [surface, theme, locale, viewport.key].join('--')
+        const file = join(visualRoot, id + '.png')
+        await session.screenshot(file)
+        const measurement = await measureVisualSurface(session)
+        const entry = {
+          id, file, surface, theme, locale, viewport,
+          nativeReference: meta.nativeReference ?? 'none',
+          sourceLocation: meta.sourceLocation ?? 'unspecified',
+          priority: meta.priority ?? 'P3',
+          artifactSha256: visualArtifact,
+          note: meta.note ?? null,
+        }
+        appendFileSync(join(visualRoot, 'index.jsonl'), JSON.stringify(entry) + '\n')
+        appendFileSync(join(visualRoot, 'measurements.jsonl'), JSON.stringify({ ...entry, measurement }) + '\n')
+      }
+    }
+  }
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+  await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+  await session.send('Emulation.setLocaleOverride', { locale: 'zh-CN' })
+  await session.send('Network.setUserAgentOverride', {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+    acceptLanguage: 'zh-CN',
+  })
+  await session.send('Page.reload', { ignoreCache: true })
+  await sleep(1600)
+  await session.waitFor(readyExpr, surface + ' restored default frame', 60_000)
+  await sleep(900)
+}
+
 /** Click one element found by a page-side selector expression. */
 async function clickElement(session, expression) {
-  const rect = await session.evaluate(`(() => { const el = ${expression}; if (!el) return null; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })()`)
+  const measure = `(() => { const el = ${expression}; if (!el) return null; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })()`
+  const first = await session.evaluate(measure)
+  if (first === null) return false
+  // A projection update or a smooth scroll can still be moving the layout when
+  // the first box is read; measure again after the settle so the trusted mouse
+  // events land where the element really is.
+  await sleep(450)
+  const rect = await session.evaluate(measure) ?? first
   if (rect === null) return false
   await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y })
   await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 })
   await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 })
   return true
+}
+
+async function clickElementUntil(session, expression, readyExpr, label) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await clickElement(session, expression)
+    const ready = await session.waitFor(readyExpr, label, 1800).then(() => true, () => false)
+    if (ready) return
+    await sleep(500)
+  }
+  await session.evaluate(`(() => { const el = ${expression}; if (el instanceof HTMLElement) el.click() })()`)
+  const fallbackReady = await session.waitFor(readyExpr, label, 5000).then(() => true, () => false)
+  if (fallbackReady) return
+  throw new Error('trusted click and visual-state preparation fallback did not produce ' + label)
 }
 
 /** Click one visible button by its stable action attribute. */
@@ -81,7 +472,40 @@ async function clickRunControl(session, action, observations) {
   })()`)
   if (result.before === null) throw new Error('the ' + action + ' control disappeared before the click')
   try {
-    if (result.before.disabled || !(await clickElement(session, expression))) throw new Error('the ' + action + ' control was unavailable at click time')
+    // Hit-test the measured point before dispatching: a projection reflow or a
+    // duplicate slot copy can leave the first box stale, and only the point
+    // that really reaches the control is a trusted user click.
+    let delivered = false
+    let diagnostics = null
+    for (let attempt = 0; attempt < 6 && !delivered; attempt += 1) {
+      diagnostics = await session.evaluate(`(() => {
+        const buttons = [...document.querySelectorAll(${JSON.stringify(selector)})]
+        const button = buttons.find(candidate => candidate.getClientRects().length > 0) ?? buttons[0]
+        if (!button) return null
+        button.scrollIntoView({ block: 'center' })
+        return new Promise(resolve => setTimeout(() => {
+          const b = button.getBoundingClientRect()
+          const x = b.left + b.width / 2
+          const y = b.top + b.height / 2
+          const hit = document.elementFromPoint(x, y)
+          resolve({
+            count: buttons.length,
+            rects: buttons.map(candidate => { const r = candidate.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }),
+            x, y,
+            hitInside: hit !== null && (hit === button || button.contains(hit)),
+            hitDescription: hit === null ? null : (hit.tagName + '.' + String(hit.className).slice(0, 60) + ' action=' + (hit.closest('button')?.getAttribute('data-fusion-action') ?? 'null')),
+          })
+        }, 500))
+      })()`)
+      if (diagnostics === null) break
+      if (!diagnostics.hitInside) continue
+      await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: diagnostics.x, y: diagnostics.y })
+      await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: diagnostics.x, y: diagnostics.y, button: 'left', clickCount: 1 })
+      await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: diagnostics.x, y: diagnostics.y, button: 'left', clickCount: 1 })
+      delivered = true
+    }
+    result.diagnostics = diagnostics
+    if (result.before.disabled || !delivered) throw new Error('the ' + action + ' control was unavailable at click time — ' + JSON.stringify(diagnostics))
   } finally {
     result.events = await session.evaluate(`(() => {
       const state = window.__fusionRunControlClick
@@ -91,7 +515,7 @@ async function clickRunControl(session, action, observations) {
     })()`)
   }
   if (!result.events.some(event => event.type === 'click' && event.trusted && event.inControls && event.action === action)) {
-    throw new Error('Chromium did not deliver a trusted click to the ' + action + ' control')
+    throw new Error('Chromium did not deliver a trusted click to the ' + action + ' control — before ' + JSON.stringify(result.before) + ' events ' + JSON.stringify(result.events).slice(0, 600))
   }
 }
 
@@ -109,13 +533,20 @@ async function exerciseTargeted(session, observations) {
       complete: card.getAttribute('data-fusion-approval-complete'),
       incomplete: card.querySelector('[data-fusion-approval-incomplete]')?.innerText ?? null,
       operation: card.querySelector('[data-fusion-approval-operation]')?.innerText ?? null,
-      allow: card.querySelector('[data-fusion-action="approve"]:not([disabled])') !== null,
-      deny: card.querySelector('[data-fusion-action="deny"]:not([disabled])') !== null,
+      native: card.getAttribute('data-fusion-approval-native-presentation') === 'factory',
+      allow: card.querySelector('[data-fusion-action="approve"]:not([disabled])') !== null
+        || [...card.querySelectorAll('button')].some(button => /允许一次|Allow once/u.test(button.innerText || '') && !button.disabled),
+      deny: card.querySelector('[data-fusion-action="deny"]:not([disabled])') !== null
+        || [...card.querySelectorAll('button')].some(button => /拒绝|Reject/u.test(button.innerText || '') && !button.disabled),
       stop: document.querySelector('[data-fusion-action="stop"]:not([disabled])') !== null,
     }
   })()`)
   if (scenario.scenario === 'tc-pause') {
-    await waitFor(session, enabled('deny') + ' && ' + enabled('pause'), 'a held approval and the active Pause button', 120_000)
+    // Mapping A: a complete approval renders the native factory card whose
+    // Reject button carries no data-fusion-action; the deny affordance is the
+    // fallback attribute OR the native Reject button.
+    const denyAffordance = `(document.querySelector('[data-fusion-action="deny"]:not([disabled])') !== null || [...document.querySelectorAll('[data-fusion-approval] button')].some(button => /拒绝|Reject/u.test(button.innerText || '') && !button.disabled))`
+    await waitFor(session, denyAffordance + ' && ' + enabled('pause'), 'a held approval and the active Pause button', 120_000)
     observations.panelPending = await readPanel(session)
     observations.captureBeforePause = readLineCount(capturePath)
     await session.screenshot(`${outDir}/04-before-pause.png`)
@@ -129,11 +560,78 @@ async function exerciseTargeted(session, observations) {
     await waitFor(session, resumeOutcome, 'the Resume command outcome', 30_000)
     observations.resumeCommandError = await session.evaluate(`document.querySelector('[data-fusion-control-error]')?.innerText ?? null`)
     if (observations.resumeCommandError !== null) throw new Error('Resume was refused: ' + observations.resumeCommandError)
+  } else if (scenario.scenario === 'tc-multi-approval') {
+    // rc.5 PTC performs ordered pre-execute: a pending approval blocks the
+    // scheduler lane before the next subcall is dispatched. The real runtime
+    // therefore exposes independent approval occurrences sequentially even
+    // when the program submits both calls together; the oracle must not fake
+    // simultaneity that the upstream contract cannot produce.
+    await waitFor(session, "document.querySelectorAll('[data-fusion-approval]').length === 1", 'the first independent pending Fusion approval', 120_000)
+    await sleep(800)
+    const readCards = async () => await session.evaluate(`(() => [...document.querySelectorAll('[data-fusion-approval]')].map(card => ({
+      id: card.getAttribute('data-fusion-approval'),
+      token: card.getAttribute('data-fusion-approval-token'),
+      operation: card.querySelector('[data-fusion-approval-operation]')?.innerText ?? card.innerText,
+      native: card.getAttribute('data-fusion-approval-native-presentation') === 'factory',
+      buttons: [...card.querySelectorAll('button')].map(button => ({ text: button.innerText, disabled: button.disabled })),
+    })))()`)
+    const firstCard = (await readCards())[0]
+    if (firstCard === undefined) throw new Error('the first approval card was not rendered')
+    // rc.5 PTC runs ordered pre-execute in one driver lane: the approval wait
+    // of the first nested call prevents the second nested call from even
+    // entering pre-execute. Probe honestly for a simultaneous pair anyway so
+    // an upstream scheduling change is captured instead of assumed away.
+    const simultaneousVisible = await waitFor(session, "document.querySelectorAll('[data-fusion-approval]').length === 2", 'two simultaneous pending Fusion approvals', 5_000).then(() => true, () => false)
+    observations.multiApprovalSimultaneous = {
+      visible: simultaneousVisible,
+      upstreamConstraint: 'rc.5 PTC ordered pre-execute serializes nested approval waits in one driver lane; Fusion also permits only one effective Sidekick activation per domain',
+    }
+    if (simultaneousVisible) {
+      await session.screenshot(`${outDir}/04-simultaneous-approvals.png`)
+      await captureVisualMatrix(session, 'approval-fusion-nativecard-multi-simultaneous', "document.querySelectorAll('[data-fusion-approval]').length === 2", { nativeReference: 'NUI-04', sourceLocation: 'packages/client/src/approval.tsx simultaneous independent Fusion-held cards', priority: 'P1/P2' })
+    }
+    observations.captureBeforeDecision = readLineCount(capturePath)
+    await session.screenshot(`${outDir}/04-first-approval.png`)
+    await captureVisualMatrix(session, 'approval-fusion-nativecard-multi-first', "document.querySelector('[data-fusion-approval]') !== null", { nativeReference: 'NUI-04', sourceLocation: 'packages/client/src/approval.tsx + rc.5 conversation.approval.card factory', priority: 'P1/P2' })
+    if (!(await clickFusionApprovalAction(session, 'approve', firstCard.id))) throw new Error('the first Allow Once control was unavailable')
+    // Immediately try the contradicting decision on the same occurrence. The
+    // native card latches/disables its controls, so this trusted second click
+    // cannot become a second durable decision even if it lands on the old row.
+    await clickFusionApprovalAction(session, 'deny', firstCard.id).catch(() => false)
+    await waitFor(session, `document.querySelector('[data-fusion-approval="${firstCard.id}"]') === null`, 'the first independent approval to settle', 60_000)
+    await waitFor(session, "document.querySelectorAll('[data-fusion-approval]').length === 1", 'the second independent pending Fusion approval', 60_000)
+    const secondCard = (await readCards())[0]
+    if (secondCard === undefined) throw new Error('the second approval card was not rendered')
+    await session.screenshot(`${outDir}/05-second-approval.png`)
+    await captureVisualMatrix(session, 'approval-fusion-nativecard-multi-second', "document.querySelector('[data-fusion-approval]') !== null", { nativeReference: 'NUI-04', sourceLocation: 'packages/client/src/approval.tsx + rc.5 conversation.approval.card factory', priority: 'P1/P2' })
+    if (!(await clickFusionApprovalAction(session, 'deny', secondCard.id))) throw new Error('the second Reject control was unavailable')
+    await waitFor(session, "document.querySelectorAll('[data-fusion-approval]').length === 0", 'both independent approvals to settle', 60_000)
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the multi-approval final delivery', 120_000)
+    observations.captureAfterDecision = readLineCount(capturePath)
+    // A harness-sent stale contradicting command proves the Host remains the
+    // authority after the occurrence is terminal. The visible conversation is
+    // not the oracle; SQLite verifies that this command was not accepted.
+    await clearComposer(session)
+    await session.typeText('/fusion deny ' + firstCard.id + ' ' + firstCard.token)
+    await sleep(700)
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+    await session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter })
+    await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
+    const staleRefusalBody = await waitForBody(session, body => body.includes('no pending approval') || body.includes('the approval was already decided'), 'the stale approval refusal', 30_000)
+    observations.multiApproval = {
+      cards: [firstCard, secondCard],
+      staleCommandSent: true,
+      captureBeforeDecision: observations.captureBeforeDecision,
+      captureAfterDecision: observations.captureAfterDecision,
+      staleBody: staleRefusalBody.slice(-3000),
+    }
+    await session.screenshot(`${outDir}/06-multi-approval-settled.png`)
   } else if (scenario.scenario === 'tc-incomplete-approval') {
     await waitFor(session, enabled('deny'), 'the long native bash approval', 120_000)
     observations.nativeApproval = await approval()
     if (!observations.nativeApproval?.token) throw new Error('the live approval lacked an observation token')
     await session.screenshot(`${outDir}/04-incomplete-approval.png`)
+    await captureVisualMatrix(session, 'approval-fusion-deny-only-long-command', "document.querySelector('[data-fusion-approval]') !== null", { nativeReference: 'NUI-04', sourceLocation: 'packages/client/src/approval.tsx fallback deny-only card', priority: 'P3' })
     observations.captureBeforeRefusedAllow = readLineCount(capturePath)
     await clearComposer(session)
     await session.typeText('/fusion approve ' + observations.nativeApproval.id + ' ' + observations.nativeApproval.token)
@@ -145,16 +643,242 @@ async function exerciseTargeted(session, observations) {
     observations.captureAfterRefusedAllow = readLineCount(capturePath)
     observations.afterRefusedAllow = await approval()
     observations.markerAfterRefusedAllow = existsSync(scenario.markerPath)
-    if (!(await clickAction(session, 'deny'))) throw new Error('the Deny control disappeared before the click')
+    observations.connectionGating = await probeConnectionGating(session)
+    await waitFor(session, "document.querySelector('[data-fusion-approval][data-fusion-approval-decidable=true]') !== null", 'the incomplete approval decidable again after the reconnect', 60_000)
+    observations.afterReconnectIncomplete = await approval()
+    if (!(await clickFusionApprovalAction(session, 'deny'))) throw new Error('the Deny control disappeared before the click')
+  }
+  if (scenario.scenario === 'tc-mixed-plan') {
+    const readPlan = async () => await session.evaluate(`(() => {
+      const plan = document.querySelector('[data-fusion-global-plan]')
+      if (!plan) return null
+      return {
+        accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+        total: Number(plan.getAttribute('data-fusion-plan-total')),
+        revision: Number(plan.getAttribute('data-fusion-plan-revision')),
+        expanded: plan.getAttribute('data-fusion-plan-expanded'),
+        text: plan.innerText,
+      }
+    })()`)
+    await waitFor(session, "document.querySelector('[data-fusion-plan-total=\"3\"][data-fusion-plan-revision=\"1\"]') !== null", 'the initial three-task plan projection', 60_000)
+    observations.planInitial = await readPlan()
+    await submitPromptConfirmed(session, 'TC-MIXED-CONTINUE-IMPLEMENT: continue the existing plan without changing its scope.')
+    await waitForBody(session, body => body.includes('TC-MIXED-RUNNING-TURN-END'), 'the running Lead task turn boundary', 60_000)
+    if (visualRoot !== undefined) {
+      if (await session.evaluate("document.querySelector('[data-fusion-global-plan]')?.getAttribute('data-fusion-plan-expanded') !== 'true'")) {
+        await clickElement(session, "document.querySelector('[data-fusion-global-plan] [data-fusion-action=\"toggle-plan\"]')")
+      }
+      await waitFor(session, "document.querySelector('[data-fusion-plan-task=\"A\"][data-fusion-plan-task-status=\"running\"]') !== null", 'the running Lead task visual state', 20_000)
+      await capturePlanStateLive(session, 'plan-state-running-pending-live')
+    }
+    await submitPromptConfirmed(session, 'TC-MIXED-CONTINUE-IMPLEMENTATION-COMPLETE: finish the running Lead task without changing the plan scope.')
+    await waitForBody(session, body => body.includes('TC-MIXED-IMPLEMENTATION-TURN-END'), 'the implemented Lead task turn boundary', 60_000)
+    observations.planLeadImplemented = await readPlan()
+    await submitPromptConfirmed(session, 'TC-MIXED-CONTINUE-REVISE: continue the existing plan without changing its scope.')
+    await waitFor(session, "document.querySelector('[data-fusion-plan-accepted=\"1\"][data-fusion-plan-total=\"2\"][data-fusion-plan-revision=\"2\"]') !== null", 'the revised two-task plan projection', 90_000)
+    observations.planAfterRevision = await readPlan()
+    if (visualRoot !== undefined) {
+      if (await session.evaluate("document.querySelector('[data-fusion-global-plan]')?.getAttribute('data-fusion-plan-expanded') !== 'true'")) {
+        await clickElement(session, "document.querySelector('[data-fusion-global-plan] [data-fusion-action=\"toggle-plan\"]')")
+      }
+      // The blocked progress write is durable immediately, but rc.5 Fusion
+      // projection publication is boundary-driven: packages/host/src/service.ts
+      // publishes on turn/start, turn/end, model/selection and approval events,
+      // while packages/host/src/coordinator.ts taskProgress only refreshes the
+      // internal authority snapshot. A user message is not a neutral observer in
+      // this architecture: it is user steering and interrupts the active batch.
+      // Therefore no legal non-interfering in-batch boundary exists in this
+      // flow, and the live client honestly keeps showing `running` during the
+      // blocked hold. Synchronize on the real workspace marker written after
+      // the durable blocked transition and capture that truth rather than
+      // fabricating a blocked row.
+      if (typeof scenario.workspacePath !== 'string') throw new Error('the mixed-plan workspace path is required for the blocked-progress visual observation')
+      const blockedWindowMarker = join(scenario.workspacePath, 'tc-blocked-window-start.txt')
+      const outputDeadline = Date.now() + 30_000
+      while (!existsSync(blockedWindowMarker) && Date.now() < outputDeadline) await sleep(250)
+      if (!existsSync(blockedWindowMarker)) throw new Error('the workspace marker written after the blocked progress transition was not observed')
+      await waitFor(session, "document.querySelector('[data-fusion-plan-task=\"B\"][data-fusion-plan-task-status=\"running\"]') !== null", 'the running projection honestly visible during the blocked progress hold', 10_000)
+      observations.planBlockedProgressProjection = {
+        blockedWindowMarkerObserved: true,
+        visibleDuringBlockedWrite: await readPlan(),
+        finding: 'durable blocked progress is not republished to the live plan projection inside the batch; the visible status remains running because a user-observation turn would be user steering and would interrupt the batch',
+      }
+      await capturePlanStateLive(session, 'plan-state-accepted-running-during-blocked-write-live')
+    }
+    // While B is implemented but not yet accepted, the accepted numerator must
+    // not count the implementation. The trusted expansion also exposes the real
+    // task status; the probe itself closes the panel again.
+    const planAlreadyOpen = await session.evaluate("document.querySelector('[data-fusion-global-plan]')?.getAttribute('data-fusion-plan-expanded') === 'true'")
+    const openedForImplemented = planAlreadyOpen || await clickElement(session, 'document.querySelector(\'[data-fusion-global-plan] [data-fusion-action="toggle-plan"]\')')
+    if (!openedForImplemented) throw new Error('the plan toggle was unavailable before the implemented observation')
+    const captureBeforeHandoffStart = readLineCount(capturePath)
+    await waitFor(session, "document.querySelector('[data-fusion-plan-task=\"B\"][data-fusion-plan-task-status=\"implemented\"]') !== null", 'the implemented but unaccepted Sidekick task', 90_000)
+    // The handoff-processing Lead request starts asynchronously. Wait until
+    // that real request is already inside its scripted observation hold before
+    // measuring UI-only expansion; otherwise the request start is incorrectly
+    // attributed to the fold interaction.
+    const handoffRequestDeadline = Date.now() + 30_000
+    while (readLineCount(capturePath) === captureBeforeHandoffStart && Date.now() < handoffRequestDeadline) await sleep(250)
+    observations.planImplementedProbe = {
+      captureBefore: readLineCount(capturePath),
+      open: await session.evaluate(`(() => {
+        const plan = document.querySelector('[data-fusion-global-plan]')
+        return {
+          accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+          total: Number(plan.getAttribute('data-fusion-plan-total')),
+          revision: Number(plan.getAttribute('data-fusion-plan-revision')),
+          tasks: [...plan.querySelectorAll('[data-fusion-plan-task]')].map(row => ({ id: row.getAttribute('data-fusion-plan-task'), status: row.getAttribute('data-fusion-plan-task-status'), text: (row.innerText || '').slice(0, 120) })),
+        }
+      })()`),
+    }
+    if (visualRoot !== undefined) await capturePlanStateLive(session, 'plan-state-implemented-live')
+    await clickElement(session, 'document.querySelector(\'[data-fusion-global-plan] [data-fusion-action="toggle-plan"]\')')
+    await sleep(500)
+    observations.planImplementedProbe.captureAfter = readLineCount(capturePath)
+    await waitFor(session, "document.querySelector('[data-fusion-plan-accepted=\"2\"][data-fusion-plan-total=\"2\"][data-fusion-plan-revision=\"2\"]') !== null", 'the all-task-accepted revised plan projection', 90_000)
+    await waitFor(session, "document.querySelector('[data-fusion-global-plan]')?.innerText.includes('所有任务已验收，整体验收仍待完成')", 'the global-acceptance-pending plan text', 30_000)
+    observations.planGlobalPending = await readPlan()
+    await submitPromptConfirmed(session, 'TC-MIXED-CONTINUE-GLOBAL: complete the existing verified plan without changing its scope.')
   }
   await waitForBody(session, body => body.includes(scenario.finalText), 'the scripted Lead final delivery', 120_000)
   if (scenario.scenario === 'tc-mixed-plan') {
-    await waitFor(session, `document.querySelector('[data-fusion-plan-accepted="2"][data-fusion-plan-total="2"]') !== null`, 'the accepted mixed plan projection', 30_000)
+    await waitFor(session, `document.querySelector('[data-fusion-plan-accepted="2"][data-fusion-plan-total="2"][data-fusion-plan-revision="2"]') !== null`, 'the accepted mixed plan projection', 30_000)
+    observations.planAfterCompletion = await session.evaluate(`document.querySelector('[data-fusion-global-plan]')?.innerText ?? null`)
+    observations.planPanel = await probePlanPanel(session)
+    await session.screenshot(`${outDir}/08-plan-panel.png`)
+    observations.todoCoexistence = await probeTodoCoexistence(session)
+    await session.screenshot(`${outDir}/08b-todo-plan-coexistence.png`)
+    await capturePlanKeyboardInteractions(session)
+    await captureVisualMatrix(session, 'plan-todo-coexistence-final', "document.querySelector('[data-fusion-global-plan]') !== null && document.querySelector('[data-testid=todo-panel]') !== null", { nativeReference: 'NUI-06', sourceLocation: 'rc.5 dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx; packages/client/src/plan.tsx', priority: 'P3' })
+    await captureVisualMatrix(session, 'plan-todo-expanded', "document.querySelector('[data-fusion-global-plan]') !== null && document.querySelector('[data-testid=todo-panel]') !== null", { nativeReference: 'NUI-06', sourceLocation: 'rc.5 dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx; packages/client/src/plan.tsx', priority: 'P3', prepare: async visualSession => {
+      await clickElementUntil(visualSession, "document.querySelector('[data-testid=todo-panel] button')", "document.querySelector('[data-testid=todo-panel] button[aria-expanded=true]') !== null", 'the native Todo dock expansion')
+      await clickElementUntil(visualSession, "document.querySelector('[data-fusion-global-plan] [data-fusion-action=toggle-plan]')", "document.querySelector('[data-fusion-global-plan][data-fusion-plan-expanded=true]') !== null", 'the Fusion plan dock expansion')
+      await visualSession.waitFor("document.querySelector('[data-fusion-global-plan][data-fusion-plan-expanded=true]') !== null && document.querySelector('[data-testid=todo-panel] button[aria-expanded=true]') !== null", 'both plan docks expanded', 10_000)
+    } })
   }
   observations.panelFinal = await readPanel(session)
   observations.captureAfterAction = readLineCount(capturePath)
   observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
   await session.screenshot(`${outDir}/09-final.png`)
+}
+
+/**
+ * Probe the real native Todo dock beside the Fusion Global Plan dock. The
+ * harness slash command writes a real `todo/write` Session event through the
+ * public command/session-append seam; the assertions below never call the
+ * Fusion plan a native todo and never inject projection state into the page.
+ * @param session - CDP page session.
+ * @returns dock ordering, isolation and provider-request observations.
+ */
+async function probeTodoCoexistence(session) {
+  const capturePath = process.env.FUSION_CAPTURE_PATH
+  const captureBefore = capturePath === undefined ? 0 : readLineCount(capturePath)
+  await submitSlashCommand(session, '/e2e-todo')
+  await waitFor(session, `document.querySelector('[data-testid="todo-panel"]') !== null && document.querySelector('[data-fusion-global-plan]') !== null`, 'the native Todo and Fusion Plan docks together', 30_000)
+  const readDocks = async () => await session.evaluate(`(() => {
+    const todo = document.querySelector('[data-testid="todo-panel"]')
+    const plan = document.querySelector('[data-fusion-global-plan]')
+    if (!todo || !plan) return null
+    const todoButton = todo.querySelector('button')
+    return {
+      todoPresent: true,
+      planPresent: true,
+      order: (todo.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? 'todo-before-plan' : 'other',
+      todoExpanded: todoButton?.getAttribute('aria-expanded') ?? null,
+      todoHeader: todoButton?.innerText ?? null,
+      todoItems: [...todo.querySelectorAll('li')].map(item => ({ text: item.innerText, status: item.getAttribute('data-status') })),
+      todoInputs: todo.querySelectorAll('input,textarea,select').length,
+      planExpanded: plan.getAttribute('data-fusion-plan-expanded'),
+      planAccepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+      planTotal: Number(plan.getAttribute('data-fusion-plan-total')),
+      planRevision: Number(plan.getAttribute('data-fusion-plan-revision')),
+      planInputs: plan.querySelectorAll('input,textarea,select').length,
+    }
+  })()`)
+  const initial = await readDocks()
+  const todoToggle = `document.querySelector('[data-testid="todo-panel"] button')`
+  const planToggle = `document.querySelector('[data-fusion-global-plan] [data-fusion-action="toggle-plan"]')`
+  const todoOpened = await clickElement(session, todoToggle)
+  await sleep(700)
+  const afterTodoOpen = await readDocks()
+  const todoClosed = await clickElement(session, todoToggle)
+  await sleep(700)
+  const afterTodoClose = await readDocks()
+  const planOpened = await clickElement(session, planToggle)
+  await sleep(700)
+  const afterPlanOpen = await readDocks()
+  const planClosed = await clickElement(session, planToggle)
+  await sleep(700)
+  const afterPlanClose = await readDocks()
+  const captureAfter = capturePath === undefined ? 0 : readLineCount(capturePath)
+  return { commandSent: true, initial, afterTodoOpen, afterTodoClose, afterPlanOpen, afterPlanClose, toggles: { todoOpened, todoClosed, planOpened, planClosed }, captureBefore, captureAfter }
+}
+
+/**
+ * Hover the warning tag of the live Fusion approval card with real pointer
+ * events and read the body text while the nonmodal detail card is open.
+ * @param session - CDP page session.
+ * @returns the hover-open body text, or null without a warning tag.
+ */
+async function probeApprovalWarningDetail(session) {
+  const target = await session.evaluate(`(() => {
+    const card = document.querySelector('[data-fusion-approval]')
+    if (!card) return null
+    const button = [...card.querySelectorAll('button')].find(candidate => !/允许一次|Allow once|拒绝|Reject/u.test(candidate.innerText || ''))
+    if (!button) return null
+    const rect = button.getBoundingClientRect()
+    if (rect.width === 0) return null
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+  })()`)
+  if (target === null) return null
+  await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: target.x, y: target.y })
+  await sleep(1200)
+  const text = await session.evaluate('document.body.innerText')
+  // Move the pointer far away again so the hover card never swallows the
+  // decision click that follows.
+  await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
+  await sleep(400)
+  return text
+}
+
+/**
+ * Probe the read-only Global Plan panel with trusted toggles: the collapsed
+ * default, the expand/collapse round trip, the absence of input controls and
+ * whether the interaction issued any provider request.
+ * @param session - CDP page session.
+ * @returns the probe observations, or null without a plan panel.
+ */
+async function probePlanPanel(session) {
+  const capturePath = process.env.FUSION_CAPTURE_PATH
+  const before = capturePath === undefined ? 0 : readLineCount(capturePath)
+  const initial = await session.evaluate(`(() => {
+    const plan = document.querySelector('[data-fusion-global-plan]')
+    if (!plan) return null
+    return {
+      expanded: plan.getAttribute('data-fusion-plan-expanded'),
+      accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+      total: Number(plan.getAttribute('data-fusion-plan-total')),
+      revision: Number(plan.getAttribute('data-fusion-plan-revision')),
+      inputs: plan.querySelectorAll('input,textarea,select').length,
+      buttons: [...plan.querySelectorAll('button')].map(button => button.getAttribute('data-fusion-action') ?? (button.innerText || '').slice(0, 40)),
+    }
+  })()`)
+  if (initial === null) return null
+  const toggledOpen = await clickElement(session, 'document.querySelector(\'[data-fusion-global-plan] [data-fusion-action="toggle-plan"]\')')
+  await sleep(800)
+  const open = await session.evaluate(`(() => {
+    const plan = document.querySelector('[data-fusion-global-plan]')
+    if (!plan) return null
+    return {
+      expanded: plan.getAttribute('data-fusion-plan-expanded'),
+      tasks: [...plan.querySelectorAll('[data-fusion-plan-task]')].map(row => ({ id: row.getAttribute('data-fusion-plan-task'), status: row.getAttribute('data-fusion-plan-task-status'), text: (row.innerText || '').slice(0, 120) })),
+    }
+  })()`)
+  const toggledClosed = await clickElement(session, 'document.querySelector(\'[data-fusion-global-plan] [data-fusion-action="toggle-plan"]\')')
+  await sleep(800)
+  const closed = await session.evaluate(`document.querySelector('[data-fusion-global-plan]')?.getAttribute('data-fusion-plan-expanded') ?? null`)
+  const after = capturePath === undefined ? 0 : readLineCount(capturePath)
+  return { initial, open, closed, toggledOpen, toggledClosed, captureBefore: before, captureAfter: after }
 }
 
 /** Click the allow-once button of the shipped native approval card. */
@@ -166,14 +890,35 @@ async function clickNativeApprovalAllow(session) {
   })()`)
 }
 
+
+/** Click the real decision control of the Fusion-held approval card. */
+async function clickFusionApprovalAction(session, action, approvalId) {
+  const label = action === 'approve' ? '/允许一次|Allow once/u' : '/拒绝|Reject/u'
+  const fallback = action === 'approve' ? 'buttons.at(-1) ?? null' : 'buttons[0] ?? null'
+  const selector = approvalId === undefined ? '[data-fusion-approval]' : '[data-fusion-approval="' + approvalId + '"]'
+  return await clickElement(session, `(() => {
+    const card = document.querySelector(${JSON.stringify(selector)})
+    if (!card) return null
+    if (card.getAttribute('data-fusion-approval-native-presentation') === 'factory') {
+      const buttons = [...card.querySelectorAll('button')].filter(button => !button.disabled)
+      const labelled = buttons.find(button => ${label}.test(button.innerText || ''))
+      if (labelled !== undefined) return labelled
+      // The shipped native decision row is Reject followed by Allow once. Use
+      // that public visual order rather than re-implementing the authorization.
+      return ${fallback}
+    }
+    return card.querySelector('[data-fusion-action="${action}"]:not([disabled])')
+  })()`)
+}
+
 /** Read one Fusion panel observation. */
 async function readPanel(session) {
   return await session.evaluate(`(() => {
     const panel = document.querySelector('[data-fusion-panel]')
     if (!panel) return null
-    const approval = panel.querySelector('[data-fusion-approval]')
-    const plan = panel.querySelector('[data-fusion-plan]')
-    const stats = panel.querySelector('[data-fusion-stats]')
+    const approval = document.querySelector('[data-fusion-approval]')
+    const plan = document.querySelector('[data-fusion-global-plan]')
+    const stats = document.querySelector('[data-fusion-stats]')
     const controls = document.querySelector('[data-fusion-controls]')
     const header = document.querySelector('[data-fusion-workbench-header]')
     const button = (root, action) => {
@@ -191,17 +936,17 @@ async function readPanel(session) {
       offline: panel.getAttribute('data-fusion-offline') === 'true',
       status: panel.querySelector('[data-fusion-status]')?.innerText ?? null,
       onlineText: panel.innerText,
-      recovery: panel.querySelector('[data-fusion-recovery]')?.getAttribute('data-fusion-recovery') ?? null,
+      recovery: document.querySelector('[data-fusion-recovery]')?.getAttribute('data-fusion-recovery') ?? null,
       approvalId: approval?.getAttribute('data-fusion-approval') ?? null,
       approvalToken: approval?.getAttribute('data-fusion-approval-token') ?? null,
       approvalDecidable: approval?.getAttribute('data-fusion-approval-decidable') ?? null,
-      approvalOperation: panel.querySelector('[data-fusion-approval-operation]')?.innerText ?? null,
-      approvalReason: panel.querySelector('[data-fusion-approval-reason]')?.innerText ?? null,
+      approvalOperation: approval?.querySelector('[data-fusion-approval-operation]')?.innerText ?? null,
+      approvalReason: approval?.querySelector('[data-fusion-approval-reason]')?.innerText ?? null,
       plan: plan === null ? null : {
         accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
         total: Number(plan.getAttribute('data-fusion-plan-total')),
         revision: Number(plan.getAttribute('data-fusion-plan-revision')),
-        tasks: [...panel.querySelectorAll('[data-fusion-plan-task]')].map(x => ({
+        tasks: [...plan.querySelectorAll('[data-fusion-plan-task]')].map(x => ({
           id: x.getAttribute('data-fusion-plan-task'),
           status: x.getAttribute('data-fusion-plan-task-status'),
           text: x.innerText,
@@ -217,7 +962,7 @@ async function readPanel(session) {
         tokens: stats.getAttribute('data-fusion-stats-tokens'),
         tokensNumber: stats.getAttribute('data-fusion-stats-tokens') === '' ? null : Number(stats.getAttribute('data-fusion-stats-tokens')),
         sidekickSessions: Number(stats.getAttribute('data-fusion-stats-sidekick-sessions')),
-        roles: [...stats.querySelectorAll('[data-fusion-stats-role]')].map(role => role.textContent),
+        roles: [...stats.ownerDocument.querySelectorAll('[data-fusion-stats-role]')].map(role => role.textContent),
         text: stats.innerText,
       },
       controls: controls === null ? null : {
@@ -225,7 +970,7 @@ async function readPanel(session) {
         stop: button(controls, 'stop'),
         pause: button(controls, 'pause'),
         resume: button(controls, 'resume'),
-        model: button(controls, 'model'),
+        model: (() => { const trigger = ${NATIVE_MODEL_TRIGGER}; return trigger === null ? null : { disabled: trigger.disabled === true } })(),
       },
       workbench: header === null ? null : {
         viewingHistory: header.getAttribute('data-fusion-viewing-history') === 'true',
@@ -238,13 +983,13 @@ async function readPanel(session) {
         const notice = panel.querySelector('[data-fusion-offline-notice]')
         return notice === null ? null : { readiness: notice.getAttribute('data-fusion-readiness'), text: notice.innerText }
       })(),
-      recoveryObserved: panel.querySelector('[data-fusion-recovery-observed]')?.getAttribute('data-fusion-recovery-observed') ?? null,
-      recoveryStale: panel.querySelector('[data-fusion-recovery-stale]')?.getAttribute('data-fusion-recovery-stale') ?? null,
+      recoveryObserved: document.querySelector('[data-fusion-recovery-observed]')?.getAttribute('data-fusion-recovery-observed') ?? null,
+      recoveryStale: document.querySelector('[data-fusion-recovery-stale]')?.getAttribute('data-fusion-recovery-stale') ?? null,
       message: panel.querySelector('[data-fusion-message]')?.innerText ?? null,
-      recover: panel.querySelector('[data-fusion-recovery]') === null ? null : {
-        confirm: button(panel, 'recover'),
-        refresh: button(panel, 'recover-refresh'),
-        manualVersionInput: panel.querySelector('[data-fusion-recovery-version]') !== null || panel.querySelectorAll('[data-fusion-recovery] input').length > 0,
+      recover: document.querySelector('[data-fusion-recovery]') === null ? null : {
+        confirm: button(document, 'recover'),
+        refresh: button(document, 'recover-refresh'),
+        manualVersionInput: document.querySelector('[data-fusion-recovery-version]') !== null || document.querySelectorAll('[data-fusion-recovery] input').length > 0,
       },
       text: panel.innerText,
     }
@@ -293,7 +1038,10 @@ async function probeConnectionGating(session) {
   }
   const offlineBody = await session.evaluate('document.body.innerText')
   await session.screenshot(outDir + '/05c-transport-lost.png')
-  if (!(await waitFile(restored, 30_000))) return { available: true, before, offlinePanel, offlineBody, error: 'the transport was not restored' }
+  const offlineSurface = 'approval-offline-' + String(scenario.scenario ?? 'fusion').replace(/[^a-z0-9-]+/giu, '-') + '-live'
+  await captureOfflineVisual(session, offlineSurface)
+  const offlineMenu = await probeNativeModelMenu(session, false)
+  if (!(await waitFile(restored, 30_000))) return { available: true, before, offlinePanel, offlineBody, offlineMenu, error: 'the transport was not restored' }
   let onlinePanel = null
   for (let attempt = 0; attempt < 90; attempt += 1) {
     await sleep(500)
@@ -303,10 +1051,11 @@ async function probeConnectionGating(session) {
   // The reconnect must re-confirm the same authoritative projection and must not
   // queue or replay any command; only real requests/commands can change these.
   await sleep(800)
+  const onlineMenu = await probeNativeModelMenu(session, false)
   const captureAfter = capturePath === undefined ? 0 : readLineCount(capturePath)
   return {
     available: true, before, diagnostics,
-    offlinePanel, offlineBody: offlineBody.slice(0, 1200), onlinePanel,
+    offlinePanel, offlineBody: offlineBody.slice(0, 1200), onlinePanel, offlineMenu, onlineMenu,
     captureBefore, captureAfter,
     stateVersionBefore: before?.stateVersion ?? null,
     stateVersionOffline: offlinePanel?.stateVersion ?? null,
@@ -314,6 +1063,13 @@ async function probeConnectionGating(session) {
   }
 }
 
+
+/**
+ * Page expression of the native Model Selector trigger (rc.5 owns it; Fusion
+ * only contributes Sidekick rows to its options slot). Matches the same visible
+ * trigger the B1 real-Host driver uses.
+ */
+const NATIVE_MODEL_TRIGGER = `[...document.querySelectorAll('button')].find(b => b.getClientRects().length > 0 && b.getAttribute('aria-haspopup') === 'menu' && /选择模型|Select model|模型|Model/u.test((b.getAttribute('aria-label') || '') + ' ' + (b.innerText || ''))) ?? null`
 
 /** Parse the provider capture file into records. */
 function readCapture(path) {
@@ -326,7 +1082,7 @@ function readCapture(path) {
 
 /** Read the menuitem rows currently rendered by the native menu. */
 async function readMenuItems(session) {
-  return await session.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(x => ({ text: x.innerText, disabled: x.disabled === true, popup: x.getAttribute('aria-haspopup') }))")
+  return await session.evaluate("[...document.querySelectorAll('[role=menuitem],[role=menuitemradio],[role=option]')].map(x => ({ text: x.innerText, disabled: x.disabled === true || x.getAttribute('aria-disabled') === 'true', popup: x.getAttribute('aria-haspopup') }))")
 }
 
 
@@ -346,18 +1102,72 @@ async function waitForMenuRole(session, labelPrefix, expected, timeoutMs = 25_00
   throw new Error('timed out waiting for the menu row "' + labelPrefix + '" to show ' + expected)
 }
 
-/** Open the two-layer model menu and read its first layer. */
+/** Open the native Model Selector and read its first layer. */
 async function openModelMenu(session) {
-  const opened = await clickAction(session, 'model')
-  if (!opened) throw new Error('the model menu trigger was not found')
-  await waitFor(session, "document.querySelectorAll('[role=menuitem]').length >= 3", 'the model menu first layer', 20_000)
+  const opened = await clickElement(session, NATIVE_MODEL_TRIGGER)
+  if (!opened) throw new Error('the native model menu trigger was not found')
+  await waitFor(session, "document.querySelectorAll('[role=menuitem],[role=menuitemradio],[role=option]').length >= 1", 'the native model menu first layer', 20_000)
   await sleep(500)
   return await readMenuItems(session)
 }
 
+/**
+ * Read the Fusion Sidekick rows the native Model Selector currently renders.
+ * A row is a write affordance only while it is not marked disabled.
+ */
+async function readSidekickRows(session) {
+  return await session.evaluate(`(() => {
+    const vis = el => el.getClientRects().length > 0
+    const rows = [...document.querySelectorAll('[data-fusion-sidekick-model],[data-fusion-sidekick-effort],[data-fusion-sidekick-reset]')].filter(vis).map(el => ({
+      kind: el.hasAttribute('data-fusion-sidekick-model') ? 'model' : el.hasAttribute('data-fusion-sidekick-effort') ? 'effort' : 'reset',
+      text: (el.innerText || '').trim().slice(0, 160),
+      disabled: el.getAttribute('data-fusion-sidekick-disabled') === 'true',
+      value: el.querySelector('[data-fusion-sidekick-value]') === null ? null : (el.querySelector('[data-fusion-sidekick-value]').innerText || '').trim(),
+    }))
+    const native = [...document.querySelectorAll('[role=menuitem],[role=menuitemradio],[role=option]')].filter(vis)
+      .filter(el => el.closest('[data-fusion-sidekick-model],[data-fusion-sidekick-effort],[data-fusion-sidekick-reset]') === null)
+      .map(el => (el.innerText || '').trim().slice(0, 120))
+    return { rows, native }
+  })()`)
+}
+
+/**
+ * Probe the native Model Selector composition without choosing anything:
+ * native root rows, the Fusion Sidekick rows and their enablement, and (when
+ * the Sidekick model row is enabled) the second-level catalog list.
+ * @param session - CDP page session.
+ * @param openSecondLevel - whether to open the second-level model list.
+ * @returns the observation, or { error } when the menu could not be opened.
+ */
+async function probeNativeModelMenu(session, openSecondLevel) {
+  try {
+    await closeMenusIfOpen(session)
+    await openModelMenu(session)
+    const root = await readSidekickRows(session)
+    let models = null
+    const modelRow = root.rows.find(row => row.kind === 'model')
+    if (openSecondLevel && modelRow !== undefined && !modelRow.disabled) {
+      const clicked = await clickElement(session, "[...document.querySelectorAll('[data-fusion-sidekick-model]')].find(el => el.getClientRects().length > 0)?.querySelector('button,[role=menuitem]') ?? null")
+      if (clicked) {
+        await waitFor(session, "document.querySelectorAll('.fusion-sidekick-menu [role=menuitem]').length > 0", 'the Sidekick model second-level menu', 20_000)
+        // The loading placeholder row satisfies the presence wait long before
+        // the Host catalog arrives; only a real (or a failed) catalog row ends
+        // this wait, never the placeholder itself.
+        await waitFor(session, "[...document.querySelectorAll('.fusion-sidekick-menu [role=menuitem]')].some(el => !/正在读取|Reading/u.test(el.innerText || ''))", 'the Sidekick model catalog rows beyond the loading placeholder', 20_000)
+        models = await session.evaluate("[...document.querySelectorAll('.fusion-sidekick-menu [role=menuitem]')].map(el => (el.innerText || '').trim())")
+      }
+    }
+    await closeMenusIfOpen(session)
+    return { root, models }
+  } catch (error) {
+    await closeMenusIfOpen(session).catch(() => undefined)
+    return { error: String(error && error.message).slice(0, 300) }
+  }
+}
+
 /** Click one submenu parent and read the resulting menu rows. */
 async function openMenuSubmenu(session, labelPrefix) {
-  const opened = await clickElement(session, `[...document.querySelectorAll('[role=menuitem]')].find(x => (x.innerText || '').startsWith(${JSON.stringify(labelPrefix)}))`)
+  const opened = await clickElement(session, `[...document.querySelectorAll('[role=menuitem],[role=menuitemradio],[role=option]')].find(x => (x.innerText || '').startsWith(${JSON.stringify(labelPrefix)}) && !x.innerText.startsWith('协作'))`)
   if (!opened) throw new Error('the submenu parent was not found: ' + labelPrefix)
   await sleep(700)
   return await readMenuItems(session)
@@ -368,10 +1178,22 @@ async function selectMenuEntry(session, label, exact = false) {
   const predicate = exact
     ? `(x.innerText || '').trim() === ${JSON.stringify(label)}`
     : `(x.innerText || '').includes(${JSON.stringify(label)})`
-  const clicked = await clickElement(session, `[...document.querySelectorAll('[role=menuitem]')].find(x => ${predicate})`)
+  const clicked = await clickElement(session, `[...document.querySelectorAll('[role=menuitem],[role=menuitemradio],[role=option]')].find(x => ${predicate})`)
   if (!clicked) throw new Error('the menu entry was not found: ' + label)
   await sleep(800)
   return clicked
+}
+
+/**
+ * Close every open menu, sending Escape only while a menu is really open: the
+ * native approval card also reacts to Escape, so a stray key must never reach it.
+ */
+async function closeMenusIfOpen(session) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const open = await session.evaluate("[...document.querySelectorAll('[role=menu],[role=menuitem],[role=menuitemradio],[role=option]')].some(el => el.getClientRects().length > 0)")
+    if (!open) return
+    await closeMenu(session)
+  }
 }
 
 /** Close the open native menu with Escape. */
@@ -591,6 +1413,17 @@ async function submitPrompt(session, text) {
   await sleep(600)
 }
 
+/** Submit one slash command through the real composer keyboard path. */
+async function submitSlashCommand(session, text) {
+  await clearComposer(session)
+  await session.typeText(text)
+  await sleep(700)
+  const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+  await session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter })
+  await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
+  await sleep(800)
+}
+
 /** Wait until a predicate over the visible conversation body holds. */
 async function waitForBody(session, predicate, label, timeoutMs) {
   const deadline = Date.now() + timeoutMs
@@ -705,7 +1538,7 @@ try {
 
   // Phase 2 of the settings scenario only reads the persisted settings and
   // creates one new Session; it must not replay the phase-1 baseline task.
-  const skipBaselineTask = scenario.scenario === 'settings' && drivePhase === '2'
+  const skipBaselineTask = (scenario.scenario === 'settings' || scenario.scenario === 'stats' || scenario.scenario === 'tc-mixed-plan') && drivePhase === '2'
   observations.hero = skipBaselineTask
     ? { skipped: 'phase-2' }
     : scenario.scenario === 'nonfusion-approval'
@@ -722,13 +1555,33 @@ try {
   }
 
   if (scenario.targeted) {
-    await exerciseTargeted(session, observations)
+    if (scenario.scenario === 'tc-mixed-plan' && drivePhase === '2') {
+      await openSessionRow(session, scenario.leadSessionId ?? null)
+      await waitFor(session, "document.querySelector('[data-fusion-plan-accepted=\"2\"][data-fusion-plan-total=\"2\"][data-fusion-plan-revision=\"2\"]') !== null", 'the rebuilt revised plan after the Host restart', 90_000)
+      await sleep(2000)
+      observations.panelFinal = await readPanel(session)
+      observations.planAfterRestart = await session.evaluate(`(() => {
+        const plan = document.querySelector('[data-fusion-global-plan]')
+        return plan === null ? null : {
+          accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
+          total: Number(plan.getAttribute('data-fusion-plan-total')),
+          revision: Number(plan.getAttribute('data-fusion-plan-revision')),
+          text: plan.innerText,
+        }
+      })()`)
+      observations.captureAfterAction = readLineCount(String(process.env.FUSION_CAPTURE_PATH))
+      observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
+      await session.screenshot(`${outDir}/11-plan-after-host-restart.png`)
+    } else {
+      await exerciseTargeted(session, observations)
+    }
   } else if (scenario.scenario === 'nonfusion-approval') {
     // An ordinary Session must keep the shipped native approval card and must
     // never create a Fusion panel, Sidekick pane or Fusion approval row.
     await waitFor(session, "document.querySelector('[data-approval-key]') !== null", 'the native non-Fusion approval card', 120_000)
     observations.nativeApprovalBody = await session.evaluate('document.body.innerText')
     await session.screenshot(`${outDir}/04-nonfusion-native-approval.png`)
+    await captureVisualMatrix(session, 'approval-native-reference', "document.querySelector('[data-approval-key]') !== null", { nativeReference: 'NUI-04', sourceLocation: 'rc.5 native approval card (conversation approval surface)', priority: 'P1' })
     const nativeClicked = await clickNativeApprovalAllow(session)
     if (!nativeClicked) throw new Error('the native approval allow-once button was not found')
     await waitForBody(session, body => body.includes(scenario.finalText), 'the non-Fusion native approval completion', 120_000)
@@ -779,38 +1632,51 @@ try {
       error: await session.evaluate("document.querySelector('[data-fusion-model-error]')?.innerText ?? null"),
     }
     await closeMenu(session)
-    // Layer two of both role rows comes from the native catalog.
+    // Layer two of both role rows comes from the native catalog. Mapping A:
+    // the Lead rows are the native 模型/推理等级 rows and the Fusion Sidekick
+    // rows are the 协作* rows; the native second level lists the catalog.
     await openModelMenu(session)
-    observations.menuLayerModels = await openMenuSubmenu(session, '主导 ·')
-    await closeMenu(session)
+    observations.menuLayerModels = await openMenuSubmenu(session, '模型')
+    await closeMenusIfOpen(session)
     await openModelMenu(session)
-    observations.menuLayerEfforts = await openMenuSubmenu(session, '主导推理强度')
-    await closeMenu(session)
+    observations.menuLayerEfforts = await openMenuSubmenu(session, '推理等级')
+    await closeMenusIfOpen(session)
 
     // A different Lead model: the next Lead request must use it.
     await openModelMenu(session)
-    await openMenuSubmenu(session, '主导 ·')
+    await openMenuSubmenu(session, '模型')
     await selectMenuEntry(session, tasks.modelLabel)
     await sleep(1200)
-    observations.menuAfterModel = await waitForMenuRole(session, '主导 ·', 'mock/mock-sidekick')
+    observations.menuAfterModel = await waitForMenuRole(session, '模型', tasks.modelLabel)
     await submitPrompt(session, tasks.secondTaskText)
     await waitForBody(session, body => body.includes(tasks.secondFinalText), 'the second menu task completion', 120_000)
     await sleep(1000)
 
     // An independent Lead effort: the next Lead request must carry it.
     await openModelMenu(session)
-    observations.menuLeadEfforts = await openMenuSubmenu(session, '主导推理强度')
+    observations.menuLeadEfforts = await openMenuSubmenu(session, '推理等级')
     await selectMenuEntry(session, tasks.effortLabel, true)
     await sleep(1200)
-    observations.menuAfterEffort = await waitForMenuRole(session, '主导推理强度', 'high')
+    observations.menuAfterEffort = await waitForMenuRole(session, '推理等级', tasks.effortLabel)
     await submitPrompt(session, tasks.thirdTaskText)
     await waitForBody(session, body => body.includes(tasks.thirdFinalText), 'the third menu task completion', 120_000)
     await sleep(1000)
 
-    // Reset copies the deployment defaults into the Session configuration.
+    // Mapping A retired the one-click Session reset row for the Lead: the
+    // user-level equivalent is re-selecting the deployment default model and
+    // effort through the same native rows, which must return the next request
+    // to the frozen deployment default. The one-click reset affordance now
+    // exists only for the Sidekick rows (重置协作模型, proven by B1 evidence).
     await openModelMenu(session)
-    await selectMenuEntry(session, tasks.resetLabel, true)
-    observations.menuAfterReset = await waitForMenuRole(session, '主导 ·', tasks.deploymentLeadModel)
+    await openMenuSubmenu(session, '模型')
+    await selectMenuEntry(session, 'Mock Lead')
+    await sleep(1200)
+    await openModelMenu(session)
+    await openMenuSubmenu(session, '推理等级')
+    await selectMenuEntry(session, 'Medium', true)
+    await sleep(1200)
+    observations.menuAfterReset = await waitForMenuRole(session, '模型', 'Mock Lead')
+    observations.menuSidekickRows = (await probeNativeModelMenu(session))?.root ?? null
     await submitPrompt(session, tasks.fourthTaskText)
     await waitForBody(session, body => body.includes(tasks.fourthFinalText), 'the fourth menu task completion', 120_000)
     await sleep(1500)
@@ -820,6 +1686,17 @@ try {
     observations.capture = readCapture(process.env.FUSION_CAPTURE_PATH)
     await session.screenshot(`${outDir}/06-menu-final.png`)
   } else if (scenario.scenario === 'stats') {
+    if (drivePhase === '2') {
+      // Phase 2 runs after a real Host restart: open the existing Lead Session
+      // and compare the rebuilt fold without submitting any new task.
+      await openSessionRow(session, scenario.leadSessionId ?? null)
+      await waitFor(session, "document.querySelector('[data-fusion-stats]') !== null", 'the rebuilt statistics pill after the Host restart', 90_000)
+      await sleep(2500)
+      observations.panelAfterRestart = await readPanel(session)
+      observations.statsAfterRestart = observations.panelAfterRestart?.stats ?? null
+      observations.captureAfterRestart = readLineCount(process.env.FUSION_CAPTURE_PATH)
+      await session.screenshot(`${outDir}/10-stats-after-restart.png`)
+    } else {
     // E3-RF-04: the folded statistics of a real Lead + two Sidekick turns.
     await waitFor(session, "document.querySelector('[data-fusion-panel]') !== null", 'the Fusion control strip', Number(process.env.M7_PANEL_TIMEOUT_MS ?? 60_000))
     await waitFor(session, "(() => { const p = document.querySelector('[data-fusion-panel]'); return p !== null && (p.getAttribute('data-fusion-sidekick') || '') !== '' })()", 'the delegated Sidekick identity', 90_000)
@@ -837,6 +1714,58 @@ try {
     observations.handoffCards = await session.evaluate("[...document.querySelectorAll('[data-fusion-handoff-card]')].map(x => ({ id: x.getAttribute('data-fusion-handoff-id'), kind: x.getAttribute('data-fusion-handoff-kind'), phase: x.getAttribute('data-fusion-handoff-phase') }))")
     observations.capture = readCapture(process.env.FUSION_CAPTURE_PATH)
     await session.screenshot(`${outDir}/06-stats-final.png`)
+    await captureVisualMatrix(session, 'stats-composer-dock-row', "document.querySelector('[data-fusion-stats-pill]') !== null", { nativeReference: 'NUI-07', sourceLocation: 'packages/client/src/stats-pill.tsx beside rc.5 native activity/usage pills', priority: 'P2/P3' })
+
+    // Change only the current Sidekick configuration before reading the
+    // historical statistics. The command is a real trusted Fusion control and
+    // must not rewrite the historical request model used by completed turns.
+    const capturePathStats = process.env.FUSION_CAPTURE_PATH
+    observations.captureBeforeStatsDialog = capturePathStats === undefined ? 0 : readLineCount(capturePathStats)
+    await submitSlashCommand(session, '/fusion route sidekick mock mock-sidekick medium')
+    observations.sidekickRouteChange = await waitForBody(session, body => body.includes('Session sidekick configuration saved: mock/mock-sidekick'), 'the current Sidekick route change', 30_000)
+    // The pill dialog is a pure read surface: a trusted click opens the scope
+    // caption and the per-role rows, the native usage/activity pills keep their
+    // Lead-only meaning beside it, and neither open nor close issues a request.
+    await captureStatsKeyboardInteractions(session)
+    const pillClicked = await clickElement(session, "document.querySelector('[data-fusion-stats-pill]')")
+    if (!pillClicked) throw new Error('the Fusion statistics pill was not clickable')
+    await waitFor(session, "document.querySelector('[data-fusion-stats-dialog]') !== null", 'the statistics dialog', 10_000)
+    observations.statsDialog = await session.evaluate(`(() => {
+      const dialog = document.querySelector('[data-fusion-stats-dialog]')
+      return {
+        scope: dialog.querySelector('[data-fusion-stats-scope]')?.innerText ?? null,
+        text: (dialog.innerText || '').slice(0, 600),
+        roles: [...dialog.querySelectorAll('[data-fusion-stats-role]')].map(el => ({ role: el.getAttribute('data-fusion-stats-role'), text: el.innerText })),
+      }
+    })()`)
+    observations.nativePills = await session.evaluate(`[...document.querySelectorAll('[data-composer-stat]')].map(el => ({ kind: el.getAttribute('data-composer-stat'), text: (el.innerText || '').slice(0, 160) }))`)
+    await session.screenshot(`${outDir}/07-stats-dialog.png`)
+    await captureVisualMatrix(session, 'stats-dialog-open', "document.querySelector('[data-fusion-stats-pill]') !== null", { nativeReference: 'NUI-07', sourceLocation: 'packages/client/src/stats-pill.tsx dialog', priority: 'P2/P3', prepare: async visualSession => {
+      if (!(await visualSession.evaluate("document.querySelector('[data-fusion-stats-dialog]') !== null"))) await clickElementUntil(visualSession, "document.querySelector('[data-fusion-stats-pill]')", "document.querySelector('[data-fusion-stats-dialog]') !== null", 'the visual statistics dialog')
+      await visualSession.waitFor("document.querySelector('[data-fusion-stats-dialog]') !== null", 'visual statistics dialog', 10_000)
+    } })
+    if (!(await session.evaluate("document.querySelector('[data-fusion-stats-dialog]') !== null"))) {
+      await clickElementUntil(session, "document.querySelector('[data-fusion-stats-pill]')", "document.querySelector('[data-fusion-stats-dialog]') !== null", 'the statistics dialog restored for dismissal evidence')
+    }
+    // Escape closes the dialog; reopening it and clicking outside closes it
+    // through the real document-level dismissal path.
+    const escapeKey = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 }
+    await session.send('Input.dispatchKeyEvent', { type: 'keyDown', ...escapeKey })
+    await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...escapeKey })
+    await waitFor(session, "document.querySelector('[data-fusion-stats-dialog]') === null", 'the statistics dialog to close with Escape', 10_000)
+    observations.statsDialogClosedEscape = true
+    await clickElementUntil(session, "document.querySelector('[data-fusion-stats-pill]')", "document.querySelector('[data-fusion-stats-dialog]') !== null", 'the statistics dialog reopening')
+    await waitFor(session, "document.querySelector('[data-fusion-stats-dialog]') !== null", 'the statistics dialog to reopen', 10_000)
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 500 })
+    await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 700, y: 500, button: 'left', clickCount: 1 })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 700, y: 500, button: 'left', clickCount: 1 })
+    await waitFor(session, "document.querySelector('[data-fusion-stats-dialog]') === null", 'the statistics dialog to close after an outside click', 10_000)
+    observations.statsDialogClosedOutside = true
+    observations.statsDialogClosed = true
+    await sleep(600)
+    observations.captureAfterStatsDialog = capturePathStats === undefined ? 0 : readLineCount(capturePathStats)
+    await session.screenshot(`${outDir}/08-stats-dialog-closed.png`)
+    }
   } else if (scenario.scenario === 'settings') {
     // E3-RF-02: the native plugins.bundle.config page is the only product entry
     // that writes deployment defaults, and the preference it stores is durable.
@@ -952,6 +1881,7 @@ try {
     observations.rowsPending = await readRows(session)
     observations.treeDot = hasWarningDot(observations.rowsPending)
     await session.screenshot(`${outDir}/05-approval-pending.png`)
+    await captureVisualMatrix(session, 'approval-fusion-nativecard-normal', "document.querySelector('[data-fusion-approval]') !== null", { nativeReference: 'NUI-04', sourceLocation: 'packages/client/src/approval.tsx + rc.5 conversation.approval.card factory', priority: 'P1/P2' })
 
     // The stale-state and connection-gating affordance is observed while a real
     // approval is pending: a decision must be disabled while disconnected.
@@ -959,25 +1889,10 @@ try {
     await session.screenshot(`${outDir}/05b-after-reconnect-pending.png`)
     await waitFor(session, "document.querySelector('[data-fusion-approval][data-fusion-approval-decidable=true]') !== null", 'the approval decidable again after the reconnect', 60_000)
 
-    // Two-layer model menu Probe: role -> model -> effort, from the native
-    // catalog. No selection is made here, so the scenario state is unchanged.
-    try {
-      // The native first layer renders one row per role ("主导 · <model>"),
-      // never a bare role label, so open the role submenu by its real prefix
-      // through the same helpers the dedicated menu scenario uses.
-      const top = await openModelMenu(session)
-      const roleItem = top.find(item => /^(主导|Lead)\s*·/u.test(item.text))
-      const leadItem = roleItem !== undefined
-      let models = []
-      if (roleItem !== undefined) {
-        const prefix = roleItem.text.startsWith('主导') ? '主导 ·' : 'Lead'
-        models = (await openMenuSubmenu(session, prefix)).map(item => item.text)
-        await closeMenu(session)
-      }
-      observations.modelMenu = { top: top.map(item => item.text), leadItem, models }
-    } catch (error) {
-      observations.modelMenu = { error: String(error && error.message).slice(0, 300) }
-    }
+    // Native Model Selector composition (ADR-0037 / Mapping A): the native
+    // menu owns the Lead Model/Effort; Fusion contributes the Sidekick rows.
+    // No selection is made here, so the scenario state is unchanged.
+    observations.modelMenu = await probeNativeModelMenu(session, true)
 
     // The Files pane was opened before the delegation; the Sidekick pane must
     // have split beside it instead of replacing it.
@@ -1015,12 +1930,21 @@ try {
 
     const capturePath = process.env.FUSION_CAPTURE_PATH
     observations.captureBeforeDecision = capturePath === undefined ? 0 : readLineCount(capturePath)
+    observations.approvalDecisionButtons = await session.evaluate(`(() => { const card = document.querySelector('[data-fusion-approval]'); return card === null ? null : { native: card.getAttribute('data-fusion-approval-native-presentation'), count: card.querySelectorAll('button').length, buttons: [...card.querySelectorAll('button')].map(button => ({ text: button.innerText, disabled: button.disabled, visible: button.getBoundingClientRect().width > 0 })) } })()`)
+    // The operation facts must be visible card text without any hover: the
+    // visible innerText is compared with the hidden fact/reason mirror spans.
+    observations.approvalCardSurface = await session.evaluate(`(() => { const card = document.querySelector('[data-fusion-approval]'); return card === null ? null : { visible: card.innerText || '', facts: card.querySelector('[data-fusion-approval-operation]')?.textContent ?? null, reason: card.querySelector('[data-fusion-approval-reason]')?.textContent ?? null } })()`)
+    // A real pointer hover over the warning tag opens the nonmodal detail card;
+    // the model reason lives there, separately from the visible facts.
+    observations.approvalWarningDetail = await probeApprovalWarningDetail(session)
     if (scenario.scenario === 'deny') {
-      await clickAction(session, 'deny')
+      if (!(await clickFusionApprovalAction(session, 'deny'))) throw new Error('the Fusion Deny control was unavailable')
     } else if (scenario.scenario === 'stop') {
       await clickAction(session, 'stop')
     } else {
-      await clickAction(session, 'approve')
+      const approvalKeyboardProvenance = scenario.scenario === 'allow' ? await captureApprovalInteractions(session) : 'not-applicable'
+      observations.approvalKeyboardProvenance = approvalKeyboardProvenance
+      if (approvalKeyboardProvenance !== 'enter-key' && !(await clickFusionApprovalAction(session, 'approve'))) throw new Error('the Fusion Allow Once control was unavailable')
     }
     await sleep(1200)
     observations.panelAfterDecision = await readPanel(session)
@@ -1043,7 +1967,7 @@ try {
       return { online: controls?.getAttribute('data-fusion-online') === 'true', stop: read('stop'), pause: read('pause'), resume: read('resume') }
     })()`)
     observations.planFinal = await session.evaluate(`(() => {
-      const plan = document.querySelector('[data-fusion-plan]')
+      const plan = document.querySelector('[data-fusion-global-plan]')
       return plan === null ? null : {
         accepted: Number(plan.getAttribute('data-fusion-plan-accepted')),
         total: Number(plan.getAttribute('data-fusion-plan-total')),

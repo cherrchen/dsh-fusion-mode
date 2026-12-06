@@ -93,7 +93,7 @@ describe('M7 client surfaces (E1)', () => {
     const empty = figuresOf(null, null, null)
     expect(empty.hasData).toBe(false)
     expect(empty.turns).toBeUndefined()
-    expect(cacheHitRatioOf(empty.cacheReadTokens, empty.inputTokens)).toBeNull()
+    expect(cacheHitRatioOf(empty.cacheReadTokens, empty.inputTokens, empty.cacheWriteTokens)).toBeNull()
     expect(generationRateOf(empty.decodeTokens, empty.decodeMs)).toBeNull()
 
     const figures = figuresOf(
@@ -118,7 +118,7 @@ describe('M7 client surfaces (E1)', () => {
     const overall = foldFigures(lead, sidekick)
     // cache read 400 over (400 + 1000) input tokens: the raw-counter ratio, not
     // the mean of 75% and 10%.
-    expect(cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens)).toBeCloseTo(400 / 1400, 10)
+    expect(cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens, overall.cacheWriteTokens)).toBeCloseTo(400 / 1400, 10)
     // 400 decoded tokens over 2000 ms, not (100/s + 300/s).
     expect(generationRateOf(overall.decodeTokens, overall.decodeMs)).toBeCloseTo(200, 10)
     expect(overall.turns).toBe(3)

@@ -67,3 +67,4 @@ Use lowercase kebab-case, for example:
 ```text
 <topic>.md
 ```
+- [m8-b2-native-ui-runtime-seams.en.md](./m8-b2-native-ui-runtime-seams.en.md) — durable rc.5 native-UI runtime seam facts from M8-B2: ApprovalCard Enter/Escape provenance, ordered-PTC approval serialization, projection publication boundaries, Todo/Stats semantics, and nested-sandbox limits.

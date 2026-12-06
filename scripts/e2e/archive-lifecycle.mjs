@@ -30,7 +30,8 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
 import { DatabaseSync } from 'node:sqlite'
 import { TASK_TEXT, buildStopScript, prepareWorkspace } from './m6-scenario.mjs'
@@ -800,4 +801,13 @@ export async function runArchiveLifecycle(options) {
   }
   console.log('[M7-ARCHIVE] ' + String(checksRun - failures.length) + '/' + String(checksRun) + ' archive checks passed, ' + String(notApplicableRun) + ' not applicable; evidence in ' + evidence)
   return { checks: checksRun, failures, notApplicable: notApplicableRun, evidence }
+}
+
+// Direct execution is the archive-only runner. The module remains importable by
+// m7-uninstall.mjs, which passes the artifact identity of its own packed pass.
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const repo = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+  const dsh = join(repo, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+  const result = await runArchiveLifecycle({ repo, dsh })
+  if (result.failures.length > 0) process.exitCode = 1
 }

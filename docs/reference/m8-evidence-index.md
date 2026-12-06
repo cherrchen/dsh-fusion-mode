@@ -462,3 +462,22 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 | 中间受干扰 run | `5f88e22a-5f11-4548-ad6d-85a32dba04f5` | 与并发命令重叠，`verify-all`/pack 结果不一致；仅诊断，不作为正式证据 |
 
 证据为 gitignored 本机保存；移交时整体复制最终 run 目录（含 `coverage/`）、历史失败 run、`.work/m8-b1-bce/fr-B1/` 与最终 tarball，并重算 SHA-256。
+
+## 21. M8-B2 证据导航（2026-12-06）
+
+结论：**M8-B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**。Canonical evidence report = [m8-b2-verification-report.md](./m8-b2-verification-report.md)。
+
+| 项 | 路径 / 身份 | 说明 |
+| --- | --- | --- |
+| Closure formal run | `evidence/m8-b2/fr-formal/2026-12-06T09-43-26Z/` | sealed run `9ed0bdee-3e38-40ae-8f78-46786232bc91`；四门 PASS；101 files / 941 tests / 940 passed / 0 failed / 1 skipped；Incremental 232/232·273/273·66/66·185/185；Cumulative 732/732·662/662·155/155·569/569；Historical Regression PASS（0/0/0）；工程门禁 PASS |
+| 实施候选 formal run（保留） | `evidence/m8-b2/fr-formal/2026-12-06T09-13-48Z/` | sealed run `00c95c24-c4d5-4f02-8d9d-805c48d878a1`；101 files / 940 tests / 939 passed / 1 skipped；四门 PASS |
+| 历史失败 formal run（保留） | `evidence/m8-b2/fr-formal/2026-12-06T08-50-20Z/` | sealed run `13517457-22f8-4cfa-a3b9-0219c967dfa5`；stats resize 2 statements / 2 branches / 2 functions UNCOVERED；不删除、不重新挂接 |
+| 最终 packed artifact | `76848bfd22c92a7f7a9dbc230ec80cf64b28b9559cf7aa38e8a9b51b04af93c4` | 509,888 B / 120 members；真实 `pnpm pack`；零真实付费 provider |
+| 最终视觉矩阵 | `evidence/m8-b2/visual/b2-visual-final-20261206T075210/` | 119 deduplicated entries / 151 raw records / 119 PNG / 27 surfaces / 78 measurement rows / 56 comparison groups / 0 deviations；全部 final artifact |
+| 最终 E3 矩阵 | `.work/m8-b2/final-e3-summary.txt`；`.work/m8-b2/evidence-logs/final-*.log` | M6/M7/B1 全家族；`tc-mixed-plan` 51/0、archive-lifecycle 97/0+1 N/A residual rerun；B1 108/0 |
+| Changed-code 诊断与正式闸门 | `.work/m8-b2/diff-{incremental,cumulative}-stats-resize.log`；closure run 的 `diff-*.log`、`coverage-check.log` | exact 100%×4；Historical Regression 0/0/0 |
+| 维护者决策 | [m8-b2-design-decisions.md](./m8-b2-design-decisions.md) | DEC-B2-01～06；DEC-B2-03 Native Todo authority；DEC-B2-04 projection boundary；DEC-B2-05 approval concurrency；DEC-B2-06 deferred remediation |
+| 延期整改 Finding | [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) | **M8B2-D-F01 = OPEN / M8-B3 强制整改**；Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED |
+| 其他 B3 强制义务 | [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md)；roadmap | M8B1-D-F01 OPEN；Agent Team TeamBoard = NOT RUN |
+
+证据为 gitignored 本机保存；移交时整体复制 closure formal run 目录、历史失败 run、最终 visual root、最终 E3 日志与 tarball，并重算 SHA-256。

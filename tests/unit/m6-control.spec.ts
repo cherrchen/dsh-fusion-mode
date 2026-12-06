@@ -481,6 +481,110 @@ describe('M6 approval decisions (E1)', () => {
   })
 })
 
+describe('M6 approval decision negative matrix (E1, M8-B2 supplement)', () => {
+  async function pendingApproval(world: Mounted, lead: string, seed: string): Promise<{ token: string; epoch: number; batch: { batchId: string; sessionId: string; activationId: string } }> {
+    const userTaskId = openTask(world, lead)
+    const batch = await delegateBatch(world, lead, seed)
+    const epoch = world.coordinator.authorityOf(lead)!.epoch
+    const record = approvalRecord(lead, batch.sessionId, seed, epoch, {
+      batchId: batch.batchId,
+      activationId: batch.activationId,
+      userTaskId,
+    })
+    expect(world.coordinator.recordApprovalRequest(record).registered).toBe(true)
+    return { token: world.coordinator.observationTokenOf(record)!, epoch, batch }
+  }
+
+  function decision(world: Mounted, lead: string, seed: string, token: string, epoch: number, action: 'allow-once' | 'deny', commandId: string) {
+    return world.coordinator.beginApprovalDecision({
+      actor: leadActor(world, lead),
+      approvalId: 'approval-' + seed,
+      observationToken: token,
+      nativeRequestId: 'request-' + seed,
+      decision: action,
+      expectedState: 'pending',
+      expectedEpoch: epoch,
+      command: { commandId, payloadHash: hashPayload({ commandId }) },
+    })
+  }
+
+  it('refuses the contradicting decision of an Allow/Deny race exactly once', async () => {
+    const world = mount()
+    const lead = 'lead-race'
+    const pending = await pendingApproval(world, lead, 'race')
+
+    const allow = decision(world, lead, 'race', pending.token, pending.epoch, 'allow-once', 'cmd-race-allow')
+    expect(allow.settle).toBe(true)
+    // A contradicting Deny of the same occurrence can never race the Allow the
+    // user already gave: the row is resolving, then terminally allowed.
+    const deny = decision(world, lead, 'race', pending.token, pending.epoch, 'deny', 'cmd-race-deny')
+    expect(deny.settle).toBe(false)
+    expect(deny.replayed).toBe(false)
+    world.coordinator.finishApprovalDecision(brandAs<'LeadSessionId'>(lead), 'approval-race', 'allowed', 'native settle')
+    const lateDeny = decision(world, lead, 'race', pending.token, pending.epoch, 'deny', 'cmd-race-late-deny')
+    expect(lateDeny.settle).toBe(false)
+    const lateAllow = decision(world, lead, 'race', pending.token, pending.epoch, 'allow-once', 'cmd-race-late-allow')
+    expect(lateAllow.settle).toBe(false)
+    expect(lateAllow.replayed).toBe(true)
+    // The durable row is the single outcome the native audit recorded.
+    expect(world.store.listApprovals(brandAs<'LeadSessionId'>(lead)).find(row => row.approvalId === 'approval-race')?.state).toBe('allowed')
+  })
+
+  it('refuses every approval decision after the domain was stopped', async () => {
+    const world = mount()
+    const lead = 'lead-stop-decision'
+    const pending = await pendingApproval(world, lead, 'stopdec')
+    world.coordinator.stop(brandAs<'NativeSessionId'>(lead), 'user stop', { commandId: 'cmd-stop-decision', payloadHash: hashPayload({ action: 'stopdec' }) })
+    const after = world.coordinator.authorityOf(lead)!.epoch
+    // Both the epoch the user observed and the post-Stop epoch are refused.
+    const stale = decision(world, lead, 'stopdec', pending.token, pending.epoch, 'allow-once', 'cmd-stopdec-allow')
+    expect(stale.settle).toBe(false)
+    const current = decision(world, lead, 'stopdec', pending.token, after, 'allow-once', 'cmd-stopdec-allow-2')
+    expect(current.settle).toBe(false)
+    expect(world.store.listApprovals(brandAs<'LeadSessionId'>(lead)).find(row => row.approvalId === 'approval-stopdec')?.state).not.toBe('allowed')
+  })
+
+  it('keeps a settled decision terminal across a coordinator restart and never replays it as a second success', async () => {
+    const world = mount()
+    const lead = 'lead-restart-decision'
+    const pending = await pendingApproval(world, lead, 'restartdec')
+    const valid = decision(world, lead, 'restartdec', pending.token, pending.epoch, 'deny', 'cmd-restartdec-deny')
+    expect(valid.settle).toBe(true)
+    world.coordinator.finishApprovalDecision(brandAs<'LeadSessionId'>(lead), 'approval-restartdec', 'denied', 'native settle')
+
+    // A process restart rebuilds the coordinator over the same durable store.
+    let counter = 1000
+    const restarted = new FusionCoordinator({
+      store: world.store,
+      nextSessionId: () => 'sk-' + String(++counter),
+      generateId: prefix => prefix + '-' + String(++counter),
+    })
+    const rows = world.store.listApprovals(brandAs<'LeadSessionId'>(lead))
+    const row = rows.find(entry => entry.approvalId === 'approval-restartdec')!
+    expect(row.state).toBe('denied')
+    // The observation token is a pure function of the durable row: it is stable
+    // across the restart, and the same decision can never be applied twice.
+    expect(restarted.observationTokenOf(row)).toBe(pending.token)
+    const replay = restarted.beginApprovalDecision({
+      actor: {
+        leadSessionId: brandAs<'LeadSessionId'>(lead),
+        sessionId: brandAs<'NativeSessionId'>(lead),
+        role: 'lead',
+        epoch: pending.epoch,
+      },
+      approvalId: 'approval-restartdec',
+      observationToken: pending.token,
+      nativeRequestId: 'request-restartdec',
+      decision: 'allow-once',
+      expectedState: 'pending',
+      expectedEpoch: pending.epoch,
+      command: { commandId: 'cmd-restartdec-after-restart', payloadHash: hashPayload({ restart: true }) },
+    })
+    expect(replay.settle).toBe(false)
+    expect(world.store.listApprovals(brandAs<'LeadSessionId'>(lead)).find(entry => entry.approvalId === 'approval-restartdec')?.state).toBe('denied')
+  })
+})
+
 describe('M6-PF11 real convergence and Resume eligibility (E1)', () => {
   it('refuses Resume until the withdrawn generation has really cancelled', async () => {
     const world = mount()

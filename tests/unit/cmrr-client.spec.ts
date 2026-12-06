@@ -241,12 +241,12 @@ describe('CMRR UI-DEF-03 — the real rc.5 token wire is read, not an invented s
 
   it('computes the cache ratio and decode rate only over matched raw coverage', () => {
     const figures = figuresOf(sessionStats(2), { uncachedInputTokens: 30, outputTokens: 10, cacheReadTokens: 10, cacheWriteTokens: 0 }, null)
-    expect(cacheHitRatioOf(figures.cacheReadTokens, figures.inputTokens)).toBeCloseTo(10 / 40)
+    expect(cacheHitRatioOf(figures.cacheReadTokens, figures.inputTokens, figures.cacheWriteTokens)).toBeCloseTo(10 / 40)
     // 2 turns carry 20 decode tokens over 200 ms of decode time.
     expect(generationRateOf(figures.decodeTokens, figures.decodeMs)).toBeCloseTo(100)
     // A missing raw counter makes the rate unknown instead of zero.
     const partial = figuresOf(null, { uncachedInputTokens: 30 }, null)
-    expect(cacheHitRatioOf(partial.cacheReadTokens, partial.inputTokens)).toBeNull()
+    expect(cacheHitRatioOf(partial.cacheReadTokens, partial.inputTokens, partial.cacheWriteTokens)).toBeNull()
   })
 })
 

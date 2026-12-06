@@ -8,6 +8,10 @@
 - 采集脚本：`scripts/e2e/a03-visual-baseline.mjs`（运行器）、`scripts/e2e/drive-a03.mjs`（浏览器驱动）
 - 生成索引：`evidence/m8-a/native-ui/build-manifest.mjs`
 
+## 0. M8-B2 final matrix addendum（2026-12-06）
+
+本文件保留 M8-A/A-03 原生视觉基线与 D-01～D-11 初始差异矩阵。M8-B2 的最终单 artifact 视觉证据不重复保存在这里，权威入口为 [m8-b2-verification-report](./m8-b2-verification-report.md) §10：final artifact `76848bfd…`、119 deduplicated entries / 151 raw records / 119 PNG、27 surfaces、78 measurement rows、56 comparison groups、0 deviations。最终矩阵仍存在限制：无 simultaneous multi-approval capture（DEC-B2-05 批准该边界）；同一 batch 内未跨合法发布边界的 blocked 不产生 live projection frame（DEC-B2-04；跨边界 blocked 已由 E2 Oracle 补证）；G8-03/最终 UI 验收未通过。**M8B2-D-F01 = OPEN / M8-B3 强制整改**，Final M8-B UI Acceptance = BLOCKED。
+
 ## 1. 基线与环境
 
 | 项 | 值 |
@@ -180,6 +184,7 @@
 | 证据 | `fusion/fusion-06-running.png` — Fusion `▶ 统计: 整体 · 0 会话 · 缓存命中 0% · 7000 tok/s` 与原生 pill `1 轮 2 步 · 7000 tok/s` / `28 tok · 缓存命中 0%` 同时出现且部分重叠；`fusion-m7/05` 同样 |
 | 原生参考 | `native/nui-07-stats-completed.png` — 原生只有底部 pill 一处 |
 | M8-B 动作 | 用 `conversation.composer.dock` 的 pill 机制承载 Fusion 聚合（UI-C03），不另起一段文本统计 |
+| M8-B2 结果 / Finding | **PARTIAL / DEFERRED**：旧大段文本统计已移除，Fusion 改用 `fusion-stats` composer-dock pill；但 Native Lead-only 与 Fusion overall 指标仍可能重复。**M8B2-D-F01 = OPEN / DEFERRED / NOT FULLY CONFORMANT**（DEC-B2-06，M8-B3 强制整改）；见 [Finding](./m8b2-d-f01-statistics-information-architecture.md) |
 
 ### D-06 Held Approval 呈开发调试面板
 
@@ -191,6 +196,7 @@
 | Fusion 现状 | `fusion-m7/05-approval-pending.png` — `需要审批: Sidekick requests m6_approval_probe` / `实际操作` / `Tool: m6_approval_probe` / `Arguments: {"marker":"/var/folders/…","label":"M6 approval scenario"}`（原始 JSON）/ `模型提供的理由` / `允许一次` `拒绝` |
 | 判定 | 操作事实是**已接受的安全合同**（必须展示真实操作），但呈现层级是调试风格；rc.5 的原生卡片是 `conversation.approval.card` **SlotFactory**（"caller owns authorization and persistence"），可在保留 Fusion 授权合同的前提下复用其视觉 |
 | M8-B 动作 | 用原生卡片工厂渲染；操作事实折叠为一行摘要，详情按原生 `conversation.approval.detail` 层级展开（UI-C02） |
+| M8-B2 结果 | Approval = COMPLETED / PASS；原生 factory 呈现 + deny-only 视觉适配；见 [B2 验证报告](./m8-b2-verification-report.md) |
 
 ### D-07 Sidekick 内部委派合同以大段文本呈现
 

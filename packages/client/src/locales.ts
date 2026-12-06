@@ -219,6 +219,10 @@ export interface FusionStrings {
   /** Statistics coverage notice. */
   statsPartial: string
   statsSessions: string
+  /** Scope caption atop the statistics dialog; `{count}` is the Sidekick session count. */
+  statsScopeNote: string
+  /** Compact Sidekick session count inside the pill; `{count}` is the count. */
+  statsSidekickCount: string
   /** Recovery observation copy. */
   recoveryObserved: string
   recoveryStale: string
@@ -320,7 +324,7 @@ export const en: FusionStrings = {
   planSuperseded: 'superseded',
   planAwaitingGlobal: 'All tasks are accepted; the overall acceptance is still pending',
   stats: 'Statistics',
-  statsOverall: 'Overall',
+  statsOverall: 'Fusion overall',
   statsByRole: 'By role',
   turns: 'turns',
   steps: 'steps',
@@ -364,6 +368,8 @@ export const en: FusionStrings = {
   settingsDshSupport: 'Supported DSH release',
   statsPartial: 'partial coverage',
   statsSessions: 'sessions',
+  statsScopeNote: 'Folds this Lead and all {count} Sidekick sessions. The native Activity and Usage pills show this Lead only.',
+  statsSidekickCount: '{count} Sidekick',
   recoveryObserved: 'You observed this case at state version',
   recoveryStale: 'The collaboration state changed after you observed this case. Review the refreshed state and confirm again.',
   recoveryRefresh: 'Review refreshed state',
@@ -460,7 +466,7 @@ export const zh: FusionStrings = {
   planSuperseded: '已被替代',
   planAwaitingGlobal: '所有任务已验收，整体验收仍待完成',
   stats: '统计',
-  statsOverall: '整体',
+  statsOverall: 'Fusion 整体',
   statsByRole: '分角色',
   turns: '轮',
   steps: '步',
@@ -504,6 +510,8 @@ export const zh: FusionStrings = {
   settingsDshSupport: '支持的 DSH 版本',
   statsPartial: '部分覆盖',
   statsSessions: '会话',
+  statsScopeNote: '汇总当前 Lead 与全部 {count} 个 Sidekick 会话；原生 Activity 与 Usage 仅展示当前 Lead。',
+  statsSidekickCount: '{count} 个 Sidekick',
   recoveryObserved: '你观察到的状态版本为',
   recoveryStale: '该恢复项在你观察后状态已变化。请查看刷新后的状态并重新确认。',
   recoveryRefresh: '查看刷新后的状态',

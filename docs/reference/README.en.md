@@ -85,6 +85,13 @@ Only established, relatively stable factual reference content belongs here.
 - [M8 technical design](../architecture/m8-technical-design.md) — M8-B–G, G8-01–09, and the maintainer decision list.
 - [M8 Native UI Conformance requirements](../requirements/m8-native-ui-conformance.md) / [M8 test coverage and quality requirements](../requirements/m8-test-coverage-quality.md) — acceptance requirements for M8-B and M8-E.
 
+## M8-B2 Documentation Navigation (2026-12-06)
+
+- [m8-b2-verification-report.md](./m8-b2-verification-report.md) — the **canonical M8-B2 verification report**: implementation evidence for Approval / Recovery / Plan / Statistics, final artifact identity, the E3 matrix, visual matrix, coverage, the original B2E-01–40 acceptance reconciliation, DEC-B2-04/05 supplemental oracles, real limitations, and the final acceptance. Current state = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**.
+- [m8-b2-design-decisions.md](./m8-b2-design-decisions.md) — the formal location for DEC-B2-01–06: Global Plan / Statistics pill boundaries, Native Todo Authority Separation, Projection Boundary, Approval Concurrency, and Statistics Deferred Remediation.
+- [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) — **M8B2-D-F01 = OPEN / DEFERRED / NOT FULLY CONFORMANT**; mandatory M8-B3 remediation and final visual acceptance obligation.
+- Plan: [2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](../plans/completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) (completed and archived).
+
 ## M8-B1-A Documentation Navigation (2026-12-05)
 
 - [m8-b1-a-verification-report.md](./m8-b1-a-verification-report.md) — the original B1-A consolidated verification and acceptance entry.

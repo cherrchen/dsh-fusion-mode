@@ -242,7 +242,7 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | 依赖闭包 | **VERIFIED WITH LIMITATIONS**（A 30/4,961；B-core ≈9,081 行） | [依赖闭包审计](./m8-b1-preflight-dependency-closure.md) |
 | 架构裁决项 | ARCH-01/02 **NOT APPLICABLE / AVOIDED BY SELECTED ARCHITECTURE**（原 ADR-0036 历史下仍 OPEN）；ARCH-03 原合同 **SUPERSEDED BY APPROVED ROLE AUTHORITY CONTRACT**；Production Remediation = **COMPLETED FOR B1-A AUTHORITY SCOPE** | ADR-0037 §3/§12；[报告 §16](./m8-b1-preflight-mapping-a.md) |
 | B1-A Readiness | **READY WITH CONDITIONS** | [报告 §1.2](./m8-b1-preflight-report.md#12-b1-a-条件进入实施前必须满足) |
-| B1-A | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**；M8-B2～G = **NOT STARTED** | [B1-A report](./m8-b1-a-verification-report.md)；[B1-B/C/D/E report](./m8-b1-b-e-verification-report.md) |
+| B1-A | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**；M8-B2 = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（2026-12-06）；M8-B3～G = **NOT STARTED / NOT AUTHORIZED** | [B1-A report](./m8-b1-a-verification-report.md)；[B1-B/C/D/E report](./m8-b1-b-e-verification-report.md)；[M8-B2 report](./m8-b2-verification-report.md) |
 
 
 
@@ -266,7 +266,7 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | B1-E | **COMPLETED WITH RECORDED LIMITATIONS**（TeamBoard NOT RUN；最终 UI 视觉待 M8-B3） | 同上 |
 | M8-B1 阶段性签收 | **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS** | [FR report](./m8-b1-fr-final-closure-report.md)；[archived plan](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md) |
 | FR-B1 / Historical Regression | **PASS**（sealed run `91427446…`；regressions=0、unverified=0、anomalies=0） | [FR report §2.4](./m8-b1-fr-final-closure-report.md) |
-| M8-B3 强制义务 | **D-F01 整改、原生 Subagent 控制实现专项参考与验证、TeamBoard 验收；最终 UI 验收前关闭** | 同上；[roadmap](../roadmap/README.md) |
+| M8-B3 强制义务 | **M8B1-D-F01、M8B2-D-F01、原生 Subagent 控制实现专项参考与验证、TeamBoard 验收；最终 UI 验收前关闭** | 同上；[M8B2-D-F01](./m8b2-d-f01-statistics-information-architecture.md)；[roadmap](../roadmap/README.md) |
 
 ## M8-B1-PRE AUTH 补充调查（2026-12-04）
 
@@ -313,3 +313,23 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | BA-R03 interrupted initialization recovery | **CLOSED / VERIFIED**（完整 abrupt-process-crash 矩阵留 B1-B） | [Closeout 报告 §3](./m8-b1-a-closeout-report.md#3-fr-02--interrupted-initialization-recovery) |
 | Durable initialization intent/completion | **IMPLEMENTED / ACCEPTED**；Schema v12 不变，语义已记录 | [M2 Schema §3A](./m2-state-schema.md#3a-初始化恢复审计事件schema-v12-内语义)；[Closeout 报告 §4](./m8-b1-a-closeout-report.md#4-fr-03--durable-intent-integrity) |
 | B1-A-Closeout | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS** | [Closeout 报告](./m8-b1-a-closeout-report.md)；[plan](../plans/completed/2026-12-05-m8-b1-a-closeout.md) |
+
+## M8-B2 追踪（2026-12-06）
+
+| 项 | 状态 | 权威入口 |
+| --- | --- | --- |
+| B2-A Approval | **COMPLETED / PASS** | [M8-B2 verification report](./m8-b2-verification-report.md) |
+| B2-B Recovery | **COMPLETED / PASS** | 同上 |
+| B2-C Global Plan | **COMPLETED / PASS WITH APPROVED EVIDENCE BOUNDARY**（DEC-B2-01/03/04） | 同上 |
+| B2-D Statistics | **COMPLETED WITH DEFERRED REMEDIATION**（DEC-B2-02/06；M8B2-D-F01 OPEN） | 同上；[Finding](./m8b2-d-f01-statistics-information-architecture.md) |
+| B2-E Integration | **COMPLETED WITH EXPLICIT DEFERRED OBLIGATIONS** | 同上 |
+| M8-B2 阶段性签收 | **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS** | [verification report](./m8-b2-verification-report.md)；[archived plan](../plans/completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) |
+| DEC-B2-01～06 | **RECORDED**（01/02/03/05 = APPROVED；04 = APPROVED WITH EXPLICIT REQUIREMENT；06 = DEFERRED REMEDIATION APPROVED） | [DEC-B2](./m8-b2-design-decisions.md) |
+| Native Todo authority | **PRESERVED**；Fusion Lead `todo_write` = NOT PROVIDED BY DESIGN；composition = VERIFIED | [DEC-B2](./m8-b2-design-decisions.md) §DEC-B2-03 |
+| Projection boundary | 持续到合法发布边界的 blocked = **VERIFIED**；瞬时未跨边界 blocked 不显示 = 非缺陷 | [verification report](./m8-b2-verification-report.md) §12 |
+| Approval concurrency | occurrence isolation / sequential real execution = VERIFIED；simultaneous two-card E3 = NOT CAPTURED（approved boundary） | 同上 §13 |
+| Formal Coverage | **PASS**：四门 PASS、Changed-code exact 100%×4、Historical Regression 0/0/0 | 同上 §15；sealed run `9ed0bdee-3e38-40ae-8f78-46786232bc91` |
+| UI-C04 Native Control Placement | `M8B1-D-F01` 仍 DEFERRED / NOT CONFORMANT；M8-B3 强制整改 | [UI conformance](../requirements/m8-native-ui-conformance.md) |
+| UI-C03 Statistics layout | `M8B2-D-F01` = OPEN / DEFERRED / NOT FULLY CONFORMANT；M8-B3 强制整改 | [Finding](./m8b2-d-f01-statistics-information-architecture.md) |
+| Agent Team TeamBoard | **NOT RUN / MANDATORY M8-B3 VERIFICATION** | [roadmap](../roadmap/README.md) |
+| UI-C05 / M8-B3 | NOT STARTED / NOT AUTHORIZED | [roadmap](../roadmap/README.md) |

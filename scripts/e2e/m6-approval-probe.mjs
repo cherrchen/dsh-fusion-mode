@@ -17,7 +17,15 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 
 export const name = 'fusion-m6-approval-probe'
 
-export const inject = ['tools']
+export const inject = ['tools', 'commands']
+
+
+/** Fixed list whose contents cannot be confused with Fusion plan task titles. */
+export const E2E_TODOS = Object.freeze([
+  Object.freeze({ content: 'E2E native todo independent active item', status: 'in_progress' }),
+  Object.freeze({ content: 'E2E native todo independent pending item', status: 'pending' }),
+  Object.freeze({ content: 'E2E native todo independent completed item', status: 'completed' }),
+])
 
 /** Marker text the probe writes once it is authorized. */
 export const MARKER_TEXT = 'M6-APPROVAL-ALLOWED'
@@ -34,6 +42,10 @@ const probe = defineTool({
     schema: { type: 'string' },
     render: (_args, value) => [{ type: 'text', text: value }],
   },
+  // Distinct probe invocations write distinct caller-selected marker paths;
+  // scheduling them concurrently is exactly what the multi-approval oracle
+  // exercises. The approval gate, not the scheduler, remains the authority.
+  isConcurrencySafe: () => true,
   execute(args) {
     writeFileSync(args.marker, MARKER_TEXT + '\n')
     return Promise.resolve('wrote ' + args.marker + ' ' + MARKER_TEXT)
@@ -81,10 +93,22 @@ const slowProbe = defineTool({
 /**
  * Install the probes and the approval gate.
  * @param ctx - host context.
+ * @param config - isolated-profile probe options.
  */
-export function apply(ctx) {
+export function apply(ctx, config) {
   ctx.tools.register(probe)
   ctx.tools.register(slowProbe)
+  if (config?.todoProbe === true) {
+    ctx.commands.register({
+      name: 'e2e-todo',
+      description: 'Write the fixed native todo list used by the Fusion coexistence oracle',
+      recordInput: false,
+      handler(invocation) {
+        invocation.agent.session.append('todo/write', { todos: E2E_TODOS.map(todo => ({ ...todo })) })
+        return { kind: 'success', text: 'E2E native todo list written through the Session log' }
+      },
+    })
+  }
   ctx.on('tools/pre-execute', (exec, next) => {
     if (exec.name !== 'm6_approval_probe') return next()
     return {

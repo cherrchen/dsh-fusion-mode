@@ -287,11 +287,12 @@ export function foldFigures(left: FusionRoleFigures, right: FusionRoleFigures): 
  * Compute a cache hit ratio from raw counters.
  * @param cacheRead - cache read tokens.
  * @param uncachedInput - uncached input tokens.
+ * @param cacheWrite - cache-write tokens, part of the native billed-input denominator.
  * @returns the ratio in [0, 1], or null when no denominator exists.
  */
-export function cacheHitRatioOf(cacheRead: number | undefined, uncachedInput: number | undefined): number | null {
-  if (cacheRead === undefined || uncachedInput === undefined) return null
-  const denominator = cacheRead + uncachedInput
+export function cacheHitRatioOf(cacheRead: number | undefined, uncachedInput: number | undefined, cacheWrite: number | undefined): number | null {
+  if (cacheRead === undefined || uncachedInput === undefined || cacheWrite === undefined) return null
+  const denominator = cacheRead + uncachedInput + cacheWrite
   return denominator === 0 ? null : cacheRead / denominator
 }
 
@@ -662,7 +663,8 @@ export class FusionStatsStore {
       && usableAggregate.counted === usableAggregate.sessions
       && (usableAggregate.sessions === 0 || (usableAggregate.tokensComplete
         && usableAggregate.totals.inputTokens !== null
-        && usableAggregate.totals.cacheReadTokens !== null))
+        && usableAggregate.totals.cacheReadTokens !== null
+        && usableAggregate.totals.cacheWriteTokens !== null))
     const cacheScopeComplete = aggregateTokenScope
       && lead.tokensComplete
       && historyReads.every(read => read.tokensComplete)
@@ -686,7 +688,7 @@ export class FusionStatsStore {
       // Live Sidekicks are read locally, durable ones come from the aggregate.
       sidekickSessions: historyReads.length + (usableAggregate?.sessions ?? 0),
       models,
-      cacheHitRatio: cacheScopeComplete ? cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens) : null,
+      cacheHitRatio: cacheScopeComplete ? cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens, overall.cacheWriteTokens) : null,
       generationRate: generationScopeComplete ? generationRateOf(overall.decodeTokens, overall.decodeMs) : null,
       coverage,
       partial: coverage === 'partial',

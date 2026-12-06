@@ -67,3 +67,87 @@ export function recoveryDecisionOf(
   const stale = observed.caseId !== caseId || observed.stateVersion !== stateVersion
   return { observation: observed, stale, canConfirm: canDecide && !stale }
 }
+
+/**
+ * Module-level frozen recovery observations, keyed by Fusion Lead Session.
+ *
+ * The observation is user-facing evidence, not component state: the dock may
+ * unmount the card whenever the projection is momentarily absent, and a fresh
+ * component must never silently re-observe a newer state version for the same
+ * case. The store keeps one observation per Lead across remounts, replaces it
+ * only for a different case or an explicit user refresh, and drops it when the
+ * case itself is gone.
+ */
+export class RecoveryObservationStore {
+  private readonly entries = new Map<string, FusionRecoveryObservation>()
+
+  private readonly listeners = new Set<() => void>()
+
+  /**
+   * Subscribe to observation changes.
+   * @param listener - called after every accepted change.
+   * @returns the unsubscribe function.
+   */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /**
+   * Read the frozen observation of one Lead.
+   * @param leadSessionId - Fusion Lead Session identity.
+   * @returns the frozen observation, or null.
+   */
+  getSnapshot = (leadSessionId: string): FusionRecoveryObservation | null => this.entries.get(leadSessionId) ?? null
+
+  /**
+   * Advance the observation of one Lead with the observation rules.
+   *
+   * The same case keeps its frozen version; a different case starts a fresh
+   * observation; no case clears the entry so a later independent case can never
+   * inherit a stale freeze.
+   * @param leadSessionId - Fusion Lead Session identity.
+   * @param caseId - current recovery case identity, or null when none is open.
+   * @param stateVersion - aggregate state version of the current projection.
+   */
+  observe(leadSessionId: string, caseId: string | null, stateVersion: number): void {
+    if (caseId === null) {
+      if (!this.entries.delete(leadSessionId)) return
+      this.notify()
+      return
+    }
+    // A non-null case always yields an observation, so the entry is written
+    // unless it already carries exactly this freeze.
+    const next = nextRecoveryObservation(caseId, stateVersion, this.entries.get(leadSessionId) ?? null) as FusionRecoveryObservation
+    const current = this.entries.get(leadSessionId)
+    if (current !== undefined && current.caseId === next.caseId && current.stateVersion === next.stateVersion) return
+    this.entries.set(leadSessionId, next)
+    this.notify()
+  }
+
+  /**
+   * Re-freeze the observation of one case at the version the user just reviewed.
+   * @param leadSessionId - Fusion Lead Session identity.
+   * @param caseId - recovery case the user reviewed.
+   * @param stateVersion - aggregate state version the user reviewed.
+   */
+  refresh(leadSessionId: string, caseId: string, stateVersion: number): void {
+    const current = this.entries.get(leadSessionId)
+    if (current !== undefined && current.caseId === caseId && current.stateVersion === stateVersion) return
+    this.entries.set(leadSessionId, { caseId, stateVersion })
+    this.notify()
+  }
+
+  /** Discard every observation; used when the owning plugin unmounts. */
+  dispose(): void {
+    this.entries.clear()
+    this.listeners.clear()
+  }
+
+  private notify(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+/** Plugin-wide frozen recovery observations. */
+export const recoveryObservationStore = new RecoveryObservationStore()

@@ -47,6 +47,8 @@ active:
 
 completed:
 
+- [2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](./completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) — M8-B2: Native Approval / Recovery / Global Plan / Statistics integration (B2-A–E); M8-B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS; M8B2-D-F01 OPEN (M8-B3 mandatory remediation); archived.
+- [2026-12-05-m8-b1-b-e-native-integration.md](./completed/2026-12-05-m8-b1-b-e-native-integration.md) — M8-B1-B/C/D/E: Native Fusion Integration & Lifecycle Completion (B1-B/C/D/E + F1-Closure + FR + CRG-01–07; M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS; M8B1-D-F01 deferred / M8-B3 mandatory remediation). Archived.
 - [2026-12-05-m8-b1-a-closeout.md](./completed/2026-12-05-m8-b1-a-closeout.md) — M8-B1-A-Closeout: Initialization Correctness & Persistence Recovery (COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS).
 - [2026-12-04-m8-b1-a-native-lead-authority.md](./completed/2026-12-04-m8-b1-a-native-lead-authority.md) — M8-B1-A: Native Lead Authority & Persistence implementation; B1-A = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS; B1-B–E = NOT STARTED / NOT AUTHORIZED. Archived.
 - [2026-12-04-m8-b1-preflight.md](./completed/2026-12-04-m8-b1-preflight.md) — M8-B1-PRE: Composer-fork feasibility plus the AUTH/MSF/MSF-10b/MSF-14 supplements and the final Mapping A architecture selection; M8-B1-PRE = COMPLETED / PASS WITH LIMITATIONS; Mapping A = ACCEPTED (ADR-0037, DEC-A1–A7); B1-A–E = NOT STARTED. Archived.

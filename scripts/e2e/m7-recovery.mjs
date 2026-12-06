@@ -17,7 +17,7 @@
 
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,6 +51,52 @@ function freePort() {
       server.close(() => resolvePort(port))
     })
   })
+}
+
+/**
+ * Real transport breaker used by the visual/offline Recovery probe. Stopping
+ * the proxy closes the browser's established sockets; restarting it on the same
+ * port lets the native client reconnect to the same Host and token.
+ */
+function createTcpProxy(targetPort) {
+  const sockets = new Set()
+  let server = null
+  let listening = 0
+  const start = () => new Promise((resolveStart, rejectStart) => {
+    server = createServer(client => {
+      sockets.add(client)
+      const upstream = connect(targetPort, '127.0.0.1')
+      sockets.add(upstream)
+      client.on('error', () => { upstream.destroy() })
+      upstream.on('error', () => { client.destroy() })
+      client.on('close', () => sockets.delete(client))
+      upstream.on('close', () => sockets.delete(upstream))
+      client.pipe(upstream)
+      upstream.pipe(client)
+    })
+    server.once('error', rejectStart)
+    server.listen(listening === 0 ? 0 : listening, '127.0.0.1', () => {
+      listening = server.address().port
+      resolveStart(listening)
+    })
+  })
+  const stop = () => new Promise(resolveStop => {
+    for (const socket of sockets) socket.destroy()
+    sockets.clear()
+    if (server === null) { resolveStop(undefined); return }
+    const closing = server
+    server = null
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      resolveStop(undefined)
+    }
+    closing.close(finish)
+    closing.closeAllConnections?.()
+    setTimeout(finish, 1000).unref()
+  })
+  return { start, stop, get port() { return listening } }
 }
 
 function runDsh(args) {
@@ -112,7 +158,7 @@ async function stopHost(handle) {
 }
 
 /** Run one recovery browser phase on a parent-owned browser. */
-async function runDriver(url, phase, scenarioPath) {
+async function runDriver(url, phase, scenarioPath, extraEnv = {}) {
   const browser = await browsers.launchBrowser('drive-' + phase, { profileDir: join(HOME, 'chrome-' + phase) })
   try {
     const drive = await runChildProcess(browsers, {
@@ -120,7 +166,7 @@ async function runDriver(url, phase, scenarioPath) {
       command: process.execPath,
       args: [join(REPO, 'scripts', 'e2e', 'drive-m7-recovery.mjs'), url, EVIDENCE, phase, scenarioPath],
       cwd: REPO,
-      env: { FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, ...browsers.envForBrowser(browser) },
+      env: { FUSION_CAPTURE_PATH: capturePath, FUSION_SCRIPT_PATH: scriptPath, ...extraEnv, ...browsers.envForBrowser(browser) },
       timeoutMs: 30 * 60 * 1000,
     })
     if (drive.code !== 0) throw new Error('the recovery browser drive exited ' + String(drive.code))
@@ -221,9 +267,37 @@ try {
   await stopHost(first)
   await sleep(3000)
   second = await startHost(overlayPath)
-  await runDriver(second.url, '2', scenarioPath).catch((error) => {
-    check(false, 'phase 2 settled the durable Recovery Case through the Fusion presenter', String(error && error.message).slice(0, 400))
-  })
+  const secondPort = Number(new URL(second.url).port)
+  const transport = createTcpProxy(secondPort)
+  await transport.start()
+  const transportDir = join(HOME, 'transport-control')
+  rmSync(transportDir, { recursive: true, force: true })
+  mkdirSync(transportDir, { recursive: true })
+  const transportWatcher = (async () => {
+    const deadline = Date.now() + 20 * 60 * 1000
+    while (Date.now() < deadline) {
+      if (existsSync(join(transportDir, 'done'))) return
+      if (existsSync(join(transportDir, 'disconnect.request'))) {
+        await transport.stop()
+        writeFileSync(join(transportDir, 'disconnect.killed'), String(Date.now()))
+        await sleep(8000)
+        await transport.start()
+        writeFileSync(join(transportDir, 'disconnect.restored'), String(Date.now()))
+        return
+      }
+      await sleep(200)
+    }
+  })()
+  try {
+    const proxiedUrl = second.url.replace('127.0.0.1:' + String(secondPort), '127.0.0.1:' + String(transport.port))
+    await runDriver(proxiedUrl, '2', scenarioPath, { FUSION_TRANSPORT_DIR: transportDir }).catch((error) => {
+      check(false, 'phase 2 settled the durable Recovery Case through the Fusion presenter', String(error && error.message).slice(0, 400))
+    })
+  } finally {
+    writeFileSync(join(transportDir, 'done'), String(Date.now()))
+    await transportWatcher
+    await transport.stop()
+  }
   const phase2 = readJson(join(EVIDENCE, 'phase2.json'))
   const before = phase2?.before ?? null
   check(phase2 !== null, 'phase 2 recorded the Recovery presenter observations', JSON.stringify(phase2 === null ? null : { observed: phase2.observed }))
@@ -234,9 +308,30 @@ try {
   check(before?.recoveryStale === 'false', 'the freshly observed Case is not stale', String(before?.recoveryStale))
   check(before?.confirm?.disabled === false, 'the observed Case offers an enabled confirmation', JSON.stringify(before?.confirm))
   check(before?.refresh === null, 'no refresh action is offered while the observation is current', JSON.stringify(before?.refresh))
+  if (phase2?.offlineRecovery !== null && phase2?.offlineRecovery !== undefined) {
+    check(phase2.offlineRecovery.available === true && phase2.offlineRecovery.offlinePanel?.offline === true &&
+      phase2.offlineRecovery.offlinePanel?.confirm?.disabled === true,
+    'the disconnected Recovery Case is visibly offline and its confirmation is disabled', JSON.stringify({ available: phase2.offlineRecovery.available, offline: phase2.offlineRecovery.offlinePanel }))
+    check(phase2.offlineRecovery.restored === true && phase2.offlineRecovery.onlinePanel?.offline === false &&
+      phase2.offlineRecovery.onlinePanel?.recovery === before?.recovery,
+    'the real reconnect restores the same unresolved Recovery Case without replaying it', JSON.stringify({ restored: phase2.offlineRecovery.restored, online: phase2.offlineRecovery.onlinePanel }))
+  }
+  check(Number(phase2?.stale?.stateVersion) > Number(before?.recoveryObserved), 'a legal route control write advanced the aggregate after the observation', JSON.stringify({ observed: before?.recoveryObserved, stale: phase2?.stale?.stateVersion }))
+  check(phase2?.stale?.recoveryStale === 'true' && typeof phase2?.stale?.staleNotice === 'string' && phase2.stale.staleNotice.length > 0, 'the stale observation is shown with its stale hint', JSON.stringify({ stale: phase2?.stale?.recoveryStale, notice: phase2?.stale?.staleNotice }))
+  check(phase2?.stale?.confirm?.disabled === true && phase2?.stale?.refresh?.disabled === false, 'the stale observation disables confirmation and offers explicit re-observation', JSON.stringify({ confirm: phase2?.stale?.confirm, refresh: phase2?.stale?.refresh }))
+  check(String(phase2?.staleRefusalBody ?? '').includes('the confirmation targets a stale aggregate version'), 'the Host visibly refuses the stale recovery command', String(phase2?.staleRefusalBody ?? '').slice(0, 500))
+  check(phase2?.staleAfterRefusal?.recovery === before?.recovery && phase2?.staleAfterRefusal?.phase === phase2?.stale?.phase && Number(phase2?.staleAfterRefusal?.stateVersion) === Number(phase2?.stale?.stateVersion), 'the refused stale command leaves the case, phase and runtime state unchanged', JSON.stringify({ before: phase2?.stale, after: phase2?.staleAfterRefusal }))
+  check(Number(phase2?.refreshed?.recoveryObserved) === Number(phase2?.refreshed?.stateVersion) && phase2?.refreshed?.recoveryStale === 'false', 'explicit re-observation freezes the current aggregate version', JSON.stringify(phase2?.refreshed))
+  check(phase2?.refreshed?.confirm?.disabled === false, 'the re-observed Case offers an enabled confirmation', JSON.stringify(phase2?.refreshed?.confirm))
   check(phase2?.after?.recovery === null, 'the confirmed Case leaves the presenter', String(phase2?.after?.recovery))
   check(phase2?.after?.phase === 'lead-active', 'the confirmed domain returns to a legal Lead generation', String(phase2?.after?.phase))
-  check(phase2?.after?.message !== null && /recovery confirmed/u.test(String(phase2?.after?.message)), 'the user sees the confirmation result', String(phase2?.after?.message).slice(0, 200))
+  // M8 presentation migration: the shipped client has no success-message
+  // channel (no locale key, feedback renders failures only); the user-visible
+  // confirmation result is the case leaving the presenter, the strip returning
+  // to a legal Lead generation and the absence of error feedback — the same
+  // positive signal the retired transient message carried.
+  check(phase2?.after?.message === null && phase2?.after?.recovery === null && phase2?.after?.phase === 'lead-active',
+    'the user sees the confirmation result as the case leaving the presenter with no error feedback', String(phase2?.after?.message).slice(0, 200))
   check(phase2?.afterReload?.recovery === null, 'a page refresh keeps the settled Case settled', String(phase2?.afterReload?.recovery))
   check(phase2?.afterReload?.phase === 'lead-active', 'the reloaded projection stays at a legal Lead generation', String(phase2?.afterReload?.phase))
   check(phase2?.capture?.beforeDecision === phase2?.capture?.afterDecision, 'the recovery decision issued no model request', String(phase2?.capture?.beforeDecision) + ' -> ' + String(phase2?.capture?.afterDecision))
@@ -263,8 +358,8 @@ try {
   // confirmation is one durable write from that version, so the freshly observed
   // projection is observed + 1. A stale or fabricated version would have been
   // refused instead.
-  check(Number(phase2?.after?.stateVersion) === Number(before?.recoveryObserved) + 1, 'the confirmation advanced exactly the observed aggregate version', JSON.stringify({ observed: before?.recoveryObserved, after: phase2?.after?.stateVersion }))
-  check(collaboration !== undefined && Number(collaboration.state_version) >= Number(before?.recoveryObserved) + 1, 'the durable aggregate advanced from the observed version', JSON.stringify({ observed: before?.recoveryObserved, durable: collaboration?.state_version }))
+  check(Number(phase2?.after?.stateVersion) === Number(phase2?.refreshed?.recoveryObserved) + 1, 'the confirmation advanced exactly the re-observed aggregate version', JSON.stringify({ observed: phase2?.refreshed?.recoveryObserved, after: phase2?.after?.stateVersion }))
+  check(collaboration !== undefined && Number(collaboration.state_version) >= Number(phase2?.refreshed?.recoveryObserved) + 1, 'the durable aggregate advanced from the re-observed version', JSON.stringify({ observed: phase2?.refreshed?.recoveryObserved, durable: collaboration?.state_version }))
   check(recovery !== undefined && recovery.confirmation_command_id !== null && recovery.confirmation_command_id !== undefined, 'the durable Case records the trusted command that confirmed it', String(recovery?.confirmation_command_id))
   check(collaboration !== undefined && String(collaboration.convergence) === 'uncertain', 'unknown native work stays honestly uncertain after the confirmation', String(collaboration?.convergence))
   check(domain?.approvals?.every(row => ['uncertain', 'cancelled'].includes(String(row.state))), 'the old approval is never replayed as decidable', JSON.stringify(domain?.approvals?.map(row => row.state)))

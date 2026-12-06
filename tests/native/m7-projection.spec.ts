@@ -255,3 +255,65 @@ describe('M7 projection is log-only, never model context (E2)', () => {
     }
   })
 })
+
+describe('Persistent blocked task at a projection boundary (M8-B2 DEC-B2-04, E2)', () => {
+  it('publishes a task that really entered blocked and stayed blocked until the legal publication', async () => {
+    const leadProgram = [
+      'const plan = await tools.collab_plan_set({',
+      "  objective: 'persist a blocked task across a projection boundary',",
+      '  constraints: [],',
+      "  criteria: [{ criterionId: 'C1', description: 'the blocker is recorded', required: true, evidenceRequired: false }],",
+      "  tasks: [{ taskId: 'T1', title: 'blocked task', description: 'report the blocker', assignee: 'sidekick', dependsOn: [], criteria: [] }],",
+      "  reason: 'blocked projection oracle',",
+      '})',
+      'const batch = await tools.collab_batch_define({',
+      '  planRevision: plan.revision,',
+      "  taskIds: ['T1'],",
+      "  objective: 'produce the blocked status',",
+      "  criteria: [{ criterionId: 'B1', description: 'the blocker is recorded', required: true, evidenceRequired: false }],",
+      "  reason: 'blocked projection batch',",
+      '})',
+      "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', batchId: batch.batchId, message: 'report the blocker' })",
+    ].join('\n')
+    const sidekickProgram = [
+      "await tools.collab_task_progress({ taskId: 'T1', status: 'blocked', expectedBatchRevision: 1 })",
+      "return await tools.collab_handoff({ kind: 'complete', message: 'the blocker is reported and the batch is finished' })",
+    ].join('\n')
+    const harness = await mountFusionHarness({
+      script: [
+        toolCallResponse('call-plan-blocked', 'run_code', { code: leadProgram, description: 'plan and delegate' }),
+        toolCallResponse('call-report-blocked', 'run_code', { code: sidekickProgram, description: 'report the blocker' }),
+        textResponse('the blocked report arrived'),
+      ],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+    })
+    try {
+      const lead = await harness.createLead('lead-projection-blocked')
+      ask(lead, 'record a blocked task')
+      // Step 1/2: the real business tool wrote `blocked`, and no later business
+      // fact replaced it before the publication below.
+      await until(() => harness.service.snapshot('lead-projection-blocked')?.planTasks.some(task => task.status === 'blocked') === true, 'durable blocked task', 30_000)
+      const before = harness.service.snapshot('lead-projection-blocked')!
+      const blocked = before.planTasks.find(task => task.status === 'blocked')!
+      expect(blocked.status).toBe('blocked')
+      // The legal publication boundary the Host really exposes; the blocked
+      // state is already durable and is not mutated by publishing.
+      harness.service.publishProjection('lead-projection-blocked')
+      const after = harness.service.snapshot('lead-projection-blocked')!
+      expect(after.planTasks.find(task => task.status === 'blocked')).toBeDefined()
+      // Step 3: the Host projection itself carries the blocked status.
+      const view = harness.service.projectionOf('lead-projection-blocked')!
+      expect(view.plan?.tasks.map(task => [task.taskId, task.status])).toEqual([['T1', 'blocked']])
+      expect(view.plan?.accepted).toBe(0)
+      expect(view.plan?.total).toBe(1)
+      // The durable published record is the same value the browser folds.
+      const records = harness.eventsOf('lead-projection-blocked').filter(event => event.type === 'plugin:fusion/projection')
+      expect(records.length).toBeGreaterThan(0)
+      const published = records.at(-1)!.data as { readonly plan: { readonly tasks: readonly { readonly taskId: string; readonly status: string }[] } }
+      expect(published.plan.tasks).toContainEqual(expect.objectContaining({ taskId: 'T1', status: 'blocked' }))
+    } finally {
+      await harness.dispose()
+    }
+  })
+})
