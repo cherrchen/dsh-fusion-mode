@@ -1028,4 +1028,48 @@ describe('M7 statistics scope races and coverage honesty (E1)', () => {
     expect(lead.stats.listenerCount()).toBe(0)
     expect(sidekick.stats.listenerCount()).toBe(0)
   })
+
+  it('reads, folds and compares optional timing counters without turning absence into zero', () => {
+    const timed = figuresOf(
+      { turns: 0, steps: 0, decodeTokens: 0, decodeMs: 0, llmMs: 0, toolMs: 14, ttftMs: 25, ttftSteps: 2 },
+      tokenUsage(0, 0, 0, 0),
+      null,
+    )
+    expect(timed.llmMs).toBe(0)
+    expect(timed.toolMs).toBe(14)
+    expect(timed.ttftMs).toBe(25)
+    expect(timed.ttftSteps).toBe(2)
+
+    // A half-paired TTFT sample is not a partial total: both halves stay unknown.
+    const halfPair = figuresOf({ ttftMs: 25 }, null, null)
+    expect(halfPair.ttftMs).toBeUndefined()
+    expect(halfPair.ttftSteps).toBeUndefined()
+
+    const legacy = figuresOf({ turns: 1, steps: 1, decodeTokens: 1, decodeMs: 1 }, null, null)
+    const folded = foldFigures(timed, legacy)
+    expect(folded.llmMs).toBe(0)
+    expect(folded.toolMs).toBe(14)
+    expect(folded.ttftMs).toBe(25)
+    expect(folded.ttftSteps).toBe(2)
+    const empty = foldFigures(figuresOf(null, null, null), figuresOf(null, null, null))
+    expect(empty.llmMs).toBeUndefined()
+    expect(empty.toolMs).toBeUndefined()
+    expect(empty.ttftMs).toBeUndefined()
+    expect(empty.ttftSteps).toBeUndefined()
+  })
+
+  it('reads only actual-used model identities from projection and summary fallback values', () => {
+    expect(figuresOf(null, null, { provider: 'mock', model: 'summary-model' }).model).toBe('mock/summary-model')
+    expect(figuresOf(null, null, {
+      lastUsed: { provider: 'mock', model: 'used-model' },
+      next: { provider: 'mock', model: 'pending-model' },
+    }).model).toBe('mock/used-model')
+    expect(figuresOf(null, null, {
+      lastUsed: null,
+      pending: { provider: 'mock', model: 'pending-model' },
+    }).model).toBeNull()
+    expect(figuresOf(null, null, { lastUsed: { model: 'providerless' } }).model).toBe('providerless')
+    expect(figuresOf(null, null, { lastUsed: { provider: 'mock' } }).model).toBeNull()
+    expect(figuresOf(null, null, null).model).toBeNull()
+  })
 })

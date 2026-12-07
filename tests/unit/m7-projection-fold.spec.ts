@@ -111,6 +111,55 @@ describe('M7 projection fold (E1)', () => {
     } as never))).toBe(complete)
   })
 
+  it('reads legacy wire-v2 records without task decision facts', () => {
+    const legacy: Record<string, unknown> = { ...view('lead-fold-legacy-decision', 1) }
+    const folded = apply(initial('lead-fold-legacy-decision'), legacy)
+    expect(folded.projectionRevision).toBe(1)
+    expect(folded.taskDecision).toBeUndefined()
+  })
+
+  it('accepts bounded task decision facts including the admitted head case', () => {
+    const base = apply(initial('lead-fold-decision'), view('lead-fold-decision', 1))
+    const waiting = apply(base, view('lead-fold-decision', 2, {
+      stopRequested: true,
+      phase: 'stopped',
+      taskDecision: { status: 'awaiting', admittedOccurrenceIds: ['new-1', 'new-2'], blockingOccurrenceId: 'old-1' },
+    }))
+    expect(waiting.taskDecision).toEqual({ status: 'awaiting', admittedOccurrenceIds: ['new-1', 'new-2'], blockingOccurrenceId: 'old-1' })
+    const admittedHead = apply(waiting, view('lead-fold-decision', 3, {
+      taskDecision: { status: 'awaiting', admittedOccurrenceIds: ['new-1'], blockingOccurrenceId: null },
+    }))
+    expect(admittedHead.taskDecision?.blockingOccurrenceId).toBeNull()
+    const selected = apply(admittedHead, view('lead-fold-decision', 4, {
+      stopRequested: false,
+      phase: 'lead-active',
+      taskDecision: { status: 'selected', admittedOccurrenceIds: ['new-1'], blockingOccurrenceId: null },
+    }))
+    expect(selected.taskDecision?.status).toBe('selected')
+  })
+
+  it('rejects malformed and contradictory task decision facts', () => {
+    const base = apply(initial('lead-fold-decision-guard'), view('lead-fold-decision-guard', 1))
+    const invalid: unknown[] = [
+      null,
+      {},
+      { status: 'running', admittedOccurrenceIds: [], blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: 'new-1', blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: [1], blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: [''], blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: ['new-1', 'new-1'], blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: [], blockingOccurrenceId: '' },
+      { status: 'awaiting', admittedOccurrenceIds: [], blockingOccurrenceId: 'x'.repeat(257) },
+      { status: 'awaiting', admittedOccurrenceIds: [], blockingOccurrenceId: 1 },
+      { status: 'awaiting', admittedOccurrenceIds: ['x'.repeat(257)], blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: Array.from({ length: 33 }, (_, index) => `new-${index}`), blockingOccurrenceId: null },
+      { status: 'awaiting', admittedOccurrenceIds: ['old-1'], blockingOccurrenceId: 'old-1' },
+    ]
+    for (const taskDecision of invalid) {
+      expect(apply(base, view('lead-fold-decision-guard', 2, { taskDecision } as never))).toBe(base)
+    }
+  })
+
   it('rejects malformed nested approvals and recovery values', () => {
     const base = apply(initial('lead-fold-nested'), view('lead-fold-nested', 1))
     const malformedApproval = view('lead-fold-nested', 2, {
@@ -144,5 +193,18 @@ describe('M7 projection fold (E1)', () => {
       recovery: { caseId: 'case', stateVersion: -1 } as never,
     })
     expect(apply(base, malformedRecovery)).toBe(base)
+  })
+
+  it('keeps legacy completion absence and rejects malformed or active-task completion facts', () => {
+    const base = apply(initial('lead-fold-completion'), view('lead-fold-completion', 1))
+    expect(base.userTaskCompleted).toBeUndefined()
+    const completed = apply(base, view('lead-fold-completion', 2, { userTaskCompleted: true }))
+    expect(completed.userTaskCompleted).toBe(true)
+    for (const userTaskCompleted of [false, 'yes', 1]) {
+      expect(apply(base, view('lead-fold-completion', 3, { userTaskCompleted } as never))).toBe(base)
+    }
+    expect(apply(base, view('lead-fold-completion', 3, {
+      userTaskId: 'task-active', userTaskCompleted: true,
+    } as never))).toBe(base)
   })
 })

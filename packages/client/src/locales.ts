@@ -17,6 +17,10 @@ export const FUSION_NS = 'fusion'
 export interface FusionStrings {
   /** Name of the mode. */
   modeLabel: string
+  /** Hero chip hint: the run mode applies to a new session and is fixed after its first turn. */
+  heroSeatHint: string
+  /** Menu-row fallback when a preset ships no description. */
+  heroNoDescription: string
   /** Lead role label. */
   leadLabel: string
   /** Sidekick role label. */
@@ -40,6 +44,10 @@ export interface FusionStrings {
   statusHandoffPending: string
   /** The Sidekick finished and the Lead must accept. */
   statusWaitingAcceptance: string
+  /** The user task remains open but no role is currently executing. */
+  statusTaskPending: string
+  /** The user task completed authoritatively. */
+  statusTaskCompleted: string
   /** The domain is paused. */
   statusPaused: string
   /** A cancellation is converging. */
@@ -60,6 +68,10 @@ export interface FusionStrings {
   offlineNotice: string
   /** The transport reconnected and the Session projection is being confirmed. */
   syncingNotice: string
+  /** Heading for an older queued occurrence blocking task admission. */
+  queueWaitingTitle: string
+  /** Explains that queue order is preserved while an older occurrence waits. */
+  queueWaitingBody: string
 
   /** Sidekick pane title. */
   sidekickPaneTitle: string
@@ -114,6 +126,9 @@ export interface FusionStrings {
 
   /** Stop action. */
   stop: string
+  /** Stop the entire Fusion collaboration. */
+  stopFusion: string
+  stopFusionHint: string
   /** Pause action. */
   pause: string
   /** Resume action. */
@@ -162,6 +177,8 @@ export interface FusionStrings {
 
   /** Statistics heading. */
   stats: string
+  /** Overview tab label. */
+  statsOverview: string
   /** Overall statistics row. */
   statsOverall: string
   /** Per-role statistics row. */
@@ -180,6 +197,46 @@ export interface FusionStrings {
   unavailable: string
   /** Model an actual request used. */
   modelInUse: string
+  /** Activity and performance section of a role dialog. */
+  statsActivityPerformance: string
+  /** Token usage section of a role dialog. */
+  statsTokenUsage: string
+  /** Return from a role dialog to the Fusion summary. */
+  statsBack: string
+  /** Model execution time. */
+  statsLlmTime: string
+  /** Tool execution time. */
+  statsToolTime: string
+  /** Average first-token latency. */
+  statsTtft: string
+  /** Uncached input tokens. */
+  statsInput: string
+  /** Cache read tokens. */
+  statsCacheRead: string
+  /** Cache write tokens. */
+  statsCacheWrite: string
+  /** Output tokens. */
+  statsOutput: string
+  /** Total billed tokens. */
+  statsTotal: string
+  /** Millisecond unit for performance readings. */
+  statsMs: string
+  /** Second unit for performance readings. */
+  statsSeconds: string
+  /** Minute unit for performance readings. */
+  statsMinutes: string
+  /** Current Lead Session scope. */
+  statsLeadScope: string
+  /** All historical Sidekick identity scope. */
+  statsSidekickScope: string
+  /** Context occupancy label. */
+  contextUsed: string
+  /** System-prompt context bucket. */
+  contextSystem: string
+  /** Tool-schema context bucket. */
+  contextTools: string
+  /** Conversation context bucket. */
+  contextMessages: string
 
   /** Model menu role headings and effort labels. */
   leadEffort: string
@@ -221,8 +278,8 @@ export interface FusionStrings {
   statsSessions: string
   /** Scope caption atop the statistics dialog; `{count}` is the Sidekick session count. */
   statsScopeNote: string
-  /** Compact Sidekick session count inside the pill; `{count}` is the count. */
-  statsSidekickCount: string
+  /** Exact Fusion pill label; `{count}` is the Sidekick count. */
+  statsPill: string
   /** Recovery observation copy. */
   recoveryObserved: string
   recoveryStale: string
@@ -242,8 +299,6 @@ export interface FusionStrings {
   handoffRejected: string
   handoffCancelled: string
   handoffUncertain: string
-  /** A complete handoff waits for the Lead acceptance. */
-  handoffAwaitingAcceptance: string
   /** Fallback handoff heading. */
   handoffOther: string
 }
@@ -251,6 +306,8 @@ export interface FusionStrings {
 /** English dictionary. */
 export const en: FusionStrings = {
   modeLabel: 'Fusion',
+  heroSeatHint: "Choose this new session's run mode; it is fixed once the first turn starts",
+  heroNoDescription: 'No description',
   leadLabel: 'Lead',
   sidekickLabel: 'Sidekick',
   panelTitle: 'Fusion',
@@ -262,6 +319,8 @@ export const en: FusionStrings = {
   statusWaitingApproval: 'Waiting for your approval',
   statusHandoffPending: 'Handing over',
   statusWaitingAcceptance: 'Waiting for the Lead review',
+  statusTaskPending: 'Task awaiting continuation',
+  statusTaskCompleted: 'Task completed',
   statusPaused: 'Paused',
   statusInterrupting: 'Stopping',
   statusStopped: 'Stopped',
@@ -272,6 +331,8 @@ export const en: FusionStrings = {
   archivedNotice: 'This conversation is archived — restore it, then resume the collaboration to continue.',
   offlineNotice: 'Disconnected — showing the last known state; decisions are disabled until the connection returns.',
   syncingNotice: 'Reconnected — confirming the authoritative state before any decision is offered.',
+  queueWaitingTitle: 'Queued input is waiting',
+  queueWaitingBody: 'An earlier message is ahead of the admitted input. Queue order is preserved; no message will be released automatically.',
 
   sidekickPaneTitle: 'Fusion Sidekick',
   readOnlyNotice: 'Fusion Sidekick — read-only',
@@ -298,6 +359,8 @@ export const en: FusionStrings = {
   confirmRecovery: 'Confirm',
   recoveryHint: 'This confirms the case exactly as you observed it. If the collaboration state changes first, the confirmation is refused and you must review the refreshed state.',
   stop: 'Stop',
+  stopFusion: 'Stop Fusion',
+  stopFusionHint: 'Stop the entire Fusion collaboration, including the Lead and Sidekick.',
   pause: 'Pause',
   resume: 'Resume',
   showSidekick: 'Show Sidekick',
@@ -324,6 +387,7 @@ export const en: FusionStrings = {
   planSuperseded: 'superseded',
   planAwaitingGlobal: 'All tasks are accepted; the overall acceptance is still pending',
   stats: 'Statistics',
+  statsOverview: 'Overview',
   statsOverall: 'Fusion overall',
   statsByRole: 'By role',
   turns: 'turns',
@@ -333,6 +397,26 @@ export const en: FusionStrings = {
   rate: 'tok/s',
   unavailable: 'unavailable',
   modelInUse: 'model',
+  statsActivityPerformance: 'Activity & performance',
+  statsTokenUsage: 'Token usage',
+  statsBack: 'Back to Fusion',
+  statsLlmTime: 'LLM time',
+  statsToolTime: 'Tool time',
+  statsTtft: 'Avg. first token',
+  statsInput: 'Input',
+  statsCacheRead: 'Cache read',
+  statsCacheWrite: 'Cache write',
+  statsOutput: 'Output',
+  statsTotal: 'Total',
+  statsMs: 'ms',
+  statsSeconds: 's',
+  statsMinutes: 'm',
+  statsLeadScope: 'Current Lead Session only.',
+  statsSidekickScope: 'All legal historical Sidekick identities; independent of Workbench selection.',
+  contextUsed: 'context used',
+  contextSystem: 'System prompt',
+  contextTools: 'Tools',
+  contextMessages: 'Conversation',
   leadEffort: 'Lead effort',
   sidekickEffort: 'Sidekick effort',
   sidekickModelLabel: 'Sidekick model',
@@ -369,15 +453,15 @@ export const en: FusionStrings = {
   statsPartial: 'partial coverage',
   statsSessions: 'sessions',
   statsScopeNote: 'Folds this Lead and all {count} Sidekick sessions. The native Activity and Usage pills show this Lead only.',
-  statsSidekickCount: '{count} Sidekick',
+  statsPill: 'Fusion - {count} Sidekicks',
   recoveryObserved: 'You observed this case at state version',
   recoveryStale: 'The collaboration state changed after you observed this case. Review the refreshed state and confirm again.',
   recoveryRefresh: 'Review refreshed state',
   handoffDelegate: 'Delegated to the Sidekick',
-  handoffEscalate: 'Sidekick asked the Lead to decide',
+  handoffEscalate: 'Sidekick requested a decision',
   handoffReturn: 'Sidekick continues the batch',
   handoffRework: 'Returned to the Sidekick for rework',
-  handoffComplete: 'Sidekick delivered its work',
+  handoffComplete: 'Sidekick completed',
   handoffInterrupt: 'Execution interrupted',
   handoffForced: 'Runtime handoff after an abnormal end',
   handoffPrepared: 'preparing',
@@ -386,13 +470,14 @@ export const en: FusionStrings = {
   handoffRejected: 'rejected',
   handoffCancelled: 'cancelled',
   handoffUncertain: 'outcome unknown',
-  handoffAwaitingAcceptance: 'the Sidekick reported completion — acceptance is a separate Lead decision',
   handoffOther: 'Collaboration event',
 }
 
 /** Chinese dictionary. */
 export const zh: FusionStrings = {
   modeLabel: '融合',
+  heroSeatHint: '选择新会话的运行模式；首轮开始后固定',
+  heroNoDescription: '无说明',
   leadLabel: '主导智能体',
   sidekickLabel: '协作智能体',
   panelTitle: '融合',
@@ -404,6 +489,8 @@ export const zh: FusionStrings = {
   statusWaitingApproval: '等待你的审批',
   statusHandoffPending: '正在交接',
   statusWaitingAcceptance: '等待主导智能体验收',
+  statusTaskPending: '任务尚未结束，等待继续',
+  statusTaskCompleted: '任务已完成',
   statusPaused: '已暂停',
   statusInterrupting: '正在中断',
   statusStopped: '已停止',
@@ -414,6 +501,8 @@ export const zh: FusionStrings = {
   archivedNotice: '该会话已归档 — 请先恢复会话，再恢复协作以继续。',
   offlineNotice: '连接已断开 — 当前显示上次已知状态；连接恢复前不提供决议操作。',
   syncingNotice: '已重新连接 — 正在确认权威状态，确认前不提供决议操作。',
+  queueWaitingTitle: '排队输入等待中',
+  queueWaitingBody: '较早的消息排在后进入的输入之前。系统保留队列顺序，不会自动放行任何消息。',
 
   sidekickPaneTitle: '融合协作智能体',
   readOnlyNotice: '融合协作智能体 — 只读',
@@ -440,6 +529,8 @@ export const zh: FusionStrings = {
   confirmRecovery: '确认',
   recoveryHint: '该确认只作用于你观察到的这个恢复项。若状态先发生变化，确认会被拒绝，需要查看刷新后的状态再确认。',
   stop: '停止',
+  stopFusion: '停止 Fusion 协作',
+  stopFusionHint: '停止整个 Fusion 协作，包括 Lead 与 Sidekick。',
   pause: '暂停',
   resume: '恢复',
   showSidekick: '显示协作智能体',
@@ -466,6 +557,7 @@ export const zh: FusionStrings = {
   planSuperseded: '已被替代',
   planAwaitingGlobal: '所有任务已验收，整体验收仍待完成',
   stats: '统计',
+  statsOverview: '概览',
   statsOverall: 'Fusion 整体',
   statsByRole: '分角色',
   turns: '轮',
@@ -475,6 +567,26 @@ export const zh: FusionStrings = {
   rate: 'tok/s',
   unavailable: '不可用',
   modelInUse: '模型',
+  statsActivityPerformance: '活动与性能',
+  statsTokenUsage: 'Token 用量',
+  statsBack: '返回 Fusion 汇总',
+  statsLlmTime: '模型耗时',
+  statsToolTime: '工具耗时',
+  statsTtft: '平均首 Token 延迟',
+  statsInput: '输入',
+  statsCacheRead: '缓存读取',
+  statsCacheWrite: '缓存写入',
+  statsOutput: '输出',
+  statsTotal: '总计',
+  statsMs: '毫秒',
+  statsSeconds: '秒',
+  statsMinutes: '分',
+  statsLeadScope: '仅当前 Lead 会话。',
+  statsSidekickScope: '覆盖全部合法历史 Sidekick 身份，不随工作台选择变化。',
+  contextUsed: '上下文已用',
+  contextSystem: '系统提示',
+  contextTools: '工具',
+  contextMessages: '对话',
   leadEffort: '主导推理强度',
   sidekickEffort: '协作推理强度',
   sidekickModelLabel: '协作模型',
@@ -511,15 +623,15 @@ export const zh: FusionStrings = {
   statsPartial: '部分覆盖',
   statsSessions: '会话',
   statsScopeNote: '汇总当前 Lead 与全部 {count} 个 Sidekick 会话；原生 Activity 与 Usage 仅展示当前 Lead。',
-  statsSidekickCount: '{count} 个 Sidekick',
+  statsPill: 'Fusion - {count}个Sidekick',
   recoveryObserved: '你观察到的状态版本为',
   recoveryStale: '该恢复项在你观察后状态已变化。请查看刷新后的状态并重新确认。',
   recoveryRefresh: '查看刷新后的状态',
   handoffDelegate: '已委派给协作智能体',
-  handoffEscalate: '协作智能体请求主导决策',
+  handoffEscalate: '协作智能体请求决策',
   handoffReturn: '协作智能体继续执行',
   handoffRework: '已交回协作智能体返工',
-  handoffComplete: '协作智能体已交接执行结果',
+  handoffComplete: '协作智能体已完成',
   handoffInterrupt: '当前执行已中断',
   handoffForced: '异常结束后由运行时交接',
   handoffPrepared: '准备中',
@@ -528,7 +640,6 @@ export const zh: FusionStrings = {
   handoffRejected: '已拒绝',
   handoffCancelled: '已取消',
   handoffUncertain: '结果未知',
-  handoffAwaitingAcceptance: '协作智能体已报告完成 — 验收由主导智能体独立决定',
   handoffOther: '协作事件',
 }
 

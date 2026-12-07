@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "kind": "historical-unverified-exceptions",
+  "decision": "DEC-B3-15",
+  "status": "ACCEPTED",
+  "description": "Maintainer-approved one-time exception for the exact historical comparison identities that the accepted baseline (run caa03602-b465-453f-a352-ac8f347dba6a, base 21d0272fd6a2beeba0c150e9f38083a86e1f9590) cannot represent in the current provider map. These 11 tuples are the translated comparison keys emitted by buildComparisonPlane/compareCoverageObjects; each is derived by exact line translation from a covered baseline object whose source identity is preserved. They are invalid as current comparison identities because line-only translation cannot carry branch location indices or statement end lines across inserted operands. The exception is bound to the exact baseline artefact, run id, base revision, accepted source and scope fingerprints, per-file source digest and historical object universe fingerprint; it applies to no other file, metric or key and never suppresses a regression, anomaly or a newly observed unverified object.",
+  "baseline": {
+    "label": "ACCEPTED",
+    "path": "scripts/coverage/baseline.accepted.json",
+    "sha256": "38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459",
+    "runId": "caa03602-b465-453f-a352-ac8f347dba6a",
+    "baseRevision": "21d0272fd6a2beeba0c150e9f38083a86e1f9590",
+    "coverageSourceFingerprint": "57c7b3752ed42e3c3923505b9b00c22f4dddae2792f4e14572fb0b9ba80ac913",
+    "scopeManifestFingerprint": "f13792f5da2e211df5bf8140bfdbc25bacd17c556aa48a7268c26121b87bdf69",
+    "historicalObjectUniverseFingerprint": "417318a9cc4f9a641e847f9ab125be8d93b4dd2636f7b37ff090eae996bb0dc6",
+    "fileSha256": {
+      "packages/client/src/stats.ts": "b30acb3af4d9b566c859cd23e8f8e78cd6a6518de6f189306a40728a9046c101"
+    }
+  },
+  "counts": {
+    "exceptions": 11
+  },
+  "exceptions": [
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "statements",
+      "key": "252:2:258:null",
+      "baselineKey": "206:2:212:null",
+      "classification": "translated-end-line-insertion-boundary",
+      "baselineAnchor": "hasAnyData's return expression (base 206:2 -> 212:null, the last || condition)",
+      "currentProviderKey": "252:2:262:null",
+      "evidence": "The accepted baseline covers statement 206:2:212:null. Pure line translation maps the expression to 252:2:258:null, but the candidate provider owns the same expression as 252:2:262:null: four new || conditions were inserted at base line 212 (hunk @@ -212,0 +259,4 @@), so the statement end moved with the inserted operands while the translated end line stopped before them. The tuple is an invalid comparison identity; the baseline object itself is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "445:binary-expr:8:457:7",
+      "baselineKey": "370:binary-expr:8:378:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameFigures operand 8: left.model === right.model (base 378)",
+      "currentProviderKey": "445:binary-expr:12:457:7",
+      "evidence": "The accepted baseline covers the sameFigures chain location index 8 at base line 378. Line translation moves the location to the correct candidate line 457, but the candidate chain inserts four sameOptional operands before the model comparison, so the candidate provider owns the identical line under location index 12. The untranslated historical index makes the tuple absent from the candidate map; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "445:binary-expr:9:458:7",
+      "baselineKey": "370:binary-expr:9:379:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameFigures operand 9: left.hasData === right.hasData (base 379)",
+      "currentProviderKey": "445:binary-expr:13:458:7",
+      "evidence": "Same sameFigures renumbering as index 8: the hasData comparison stays on candidate line 458 but moves from location index 9 to 13 after four operands are inserted ahead of it. The translated tuple keeps index 9 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:4:488:7",
+      "baselineKey": "389:binary-expr:4:393:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 4: left.sidekickSessions === right.sidekickSessions (base 393)",
+      "currentProviderKey": "478:binary-expr:10:488:7",
+      "evidence": "The accepted baseline covers sameSnapshot location index 4. The candidate chain inserts six new comparisons before sidekickSessions (sidekickIdentityCount, samePerformanceCoverage and four roleCoverage comparisons), so the identical comparison on candidate line 488 is provider location index 10. Line translation is correct; the historical index is not represented."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:5:489:7",
+      "baselineKey": "389:binary-expr:5:394:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 5: sameStrings(left.models, right.models) (base 394)",
+      "currentProviderKey": "478:binary-expr:11:489:7",
+      "evidence": "sameSnapshot location index 5 maps to candidate line 489; six inserted comparisons ahead of it make the candidate provider index 11. The translated tuple keeps index 5 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:6:491:7",
+      "baselineKey": "389:binary-expr:6:395:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 6: left.cacheHitRatio === right.cacheHitRatio (base 395)",
+      "currentProviderKey": "478:binary-expr:13:491:7",
+      "evidence": "sameSnapshot location index 6 maps to candidate line 491; six inserted comparisons plus the inserted sidekickModels comparison move the identical comparison to candidate index 13. The translated tuple keeps index 6 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:7:492:7",
+      "baselineKey": "389:binary-expr:7:396:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 7: left.generationRate === right.generationRate (base 396)",
+      "currentProviderKey": "478:binary-expr:14:492:7",
+      "evidence": "Line translation yields 492; the candidate chain index for the identical generationRate comparison is 14 after the inserted comparisons. The translated tuple keeps index 7 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:8:493:7",
+      "baselineKey": "389:binary-expr:8:397:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 8: left.coverage === right.coverage (base 397)",
+      "currentProviderKey": "478:binary-expr:15:493:7",
+      "evidence": "Line translation yields 493; the candidate chain index for the identical coverage comparison is 15 after the inserted comparisons. The translated tuple keeps index 8 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:9:494:7",
+      "baselineKey": "389:binary-expr:9:398:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 9: left.partial === right.partial (base 398)",
+      "currentProviderKey": "478:binary-expr:16:494:7",
+      "evidence": "Line translation yields 494; the candidate chain index for the identical partial comparison is 16 after the inserted comparisons. The translated tuple keeps index 9 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:10:495:7",
+      "baselineKey": "389:binary-expr:10:399:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 10: left.missing.sessions === right.missing.sessions (base 399)",
+      "currentProviderKey": "478:binary-expr:17:495:7",
+      "evidence": "Line translation yields 495; the candidate chain index for the identical missing-session comparison is 17 after the inserted comparisons. The translated tuple keeps index 10 and is absent; the baseline object is valid."
+    },
+    {
+      "file": "packages/client/src/stats.ts",
+      "metric": "branches",
+      "key": "478:binary-expr:11:496:7",
+      "baselineKey": "389:binary-expr:11:400:7",
+      "classification": "translated-branch-location-index-drift",
+      "baselineAnchor": "sameSnapshot operand 11: sameStrings(left.missing.metrics, right.missing.metrics) (base 400)",
+      "currentProviderKey": "478:binary-expr:18:496:7",
+      "evidence": "Line translation yields 496; the candidate chain index for the identical missing-metrics comparison is 18 after the inserted comparisons. The translated tuple keeps index 11 and is absent; the baseline object is valid."
+    }
+  ]
+}

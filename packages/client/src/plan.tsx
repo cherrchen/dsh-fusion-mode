@@ -30,7 +30,7 @@ export type FusionPlanProps =
 
 type Translate = PropsLocale<'fusion'>['t']
 
-const rootStyle: CSSProperties = {
+export const inputDockPanelStyle: CSSProperties = {
   boxSizing: 'border-box',
   flex: 'none',
   overflow: 'hidden',
@@ -80,7 +80,7 @@ export function FusionGlobalPlanPanel({ view, t }: {
   return (
     <section data-fusion-global-plan="" data-fusion-plan-accepted={String(plan.accepted)}
       data-fusion-plan-total={String(plan.total)} data-fusion-plan-revision={String(plan.revision)}
-      data-fusion-plan-expanded={String(expanded)} style={rootStyle}>
+      data-fusion-plan-expanded={String(expanded)} style={inputDockPanelStyle}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '6px 12px' }}>
         <button type="button" data-fusion-action="toggle-plan" aria-expanded={expanded}
           onClick={() => { setExpanded(current => !current) }}

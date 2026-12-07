@@ -222,3 +222,13 @@ M8-A 已获维护者最终签收（**MAINTAINER ACCEPTED WITH RECORDED LIMITATIO
 - **M8A-V10-F1 = CLOSED**（真实 packed Host + Chromium trusted click + 下一真实请求 + M6 pause 收敛）。
 - **Native Control Placement = DEFERRED / NOT CONFORMANT**（M8B1-D-F01）：Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED；M8-B3 必须完成合法原生接缝整改、原生 Subagent 控制实现专项参考与真实视觉验证，并关闭 TeamBoard 延期验收。
 - 本签收不改变 AC-01～24、S-01～10、UI-01～31 的业务与安全合同；不进入 M8-B2/B3、M8-C～G、M9。
+
+### M8-B 最终签收（2026-12-07）
+
+- **M8-B3-FR-Closeout = COMPLETED；M8-B3 = COMPLETED；M8-B = COMPLETED（含已记录限制）；Final M8-B UI Acceptance = ACCEPTED（维护者最终视觉审查，2026-12-07）。**
+- Hero 模式选择器、Sidekick Handoff 报告块、Fusion Status Dock 三项整改 = **ACCEPTED**；【DEC-B3-19】角色级 Native Subagent 封禁保持；已批准的等效安全验证策略继续有效；已冻结的产品与架构决定不重开。
+- **M8B1-D-F01 = CLOSED**（DEC-B3-05 取代旧严格相邻义务；DEC-B3-10 FALLBACK_EXPLICIT_FUSION_STOP 经视觉签收）；**M8B2-D-F01 = CLOSED**（DEC-B3-11 FALLBACK_C 经视觉签收）。两项均未归类为 Unavoidable Upstream Limitation。
+- 正式证据：packed candidate `2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6`（543,027 B / 122 members）；formal-7 `e66ea645-aea1-45c8-8b4a-84174e808bd0` 四门 PASS；Incremental / Cumulative exact 100%×4；Historical PASS（0/0/0/0，11 精确映射）；`verify:all` EXIT 0；capability 113/113；crash/race 7-case（S03 等效安全闭合）；visual 109/109 ACCEPTED；Interrupt 35/35；M4 headless 118/118；m5 lock 33/33；m7-uninstall 159/159。完整证据见 [FR-Closeout 最终报告](../reference/m8-b3-fr-closeout-report.md) 与 [COE 账本](../reference/m8-b3-fr-closeout-ledger.md)。
+- 保留限制：S03 原始 late-delivery / S03-AFTER-NEW-SEND = NOT RUN；S04-LOCK-REVOKED = N/A；S04-UNLOAD 精确 headless 观测 = NOT RUN；SA-11 / SA-12-plugin-reload = NOT RUN。
+- **G8 = NOT RUN，G8-03 = NOT PASSED**：本次签收是 M8-B 产品与 UI 验收，不替代 G8 正式验收运行。M8-C Readiness = **READY**；M8-C～G = NOT STARTED；M9 = NOT AUTHORIZED；版本保持 `v0.0.0`。
+- 本签收不改变 AC-01～24、S-01～10、UI-01～31 的业务与安全合同；Commit / Push 已按维护者 2026-12-07 授权执行，未 tag / Release / publish。

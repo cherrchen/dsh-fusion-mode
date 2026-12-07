@@ -50,6 +50,14 @@ export interface FusionRoleFigures {
   readonly decodeTokens: number | undefined
   /** Decode time in milliseconds. */
   readonly decodeMs: number | undefined
+  /** Model execution time in milliseconds, when the native counter exists. */
+  readonly llmMs?: number | undefined
+  /** Tool execution time in milliseconds, when the native counter exists. */
+  readonly toolMs?: number | undefined
+  /** Total first-token latency in milliseconds, present only with its paired step count. */
+  readonly ttftMs?: number | undefined
+  /** Number of first-token latency observations, present only with its paired duration. */
+  readonly ttftSteps?: number | undefined
   /** Model the Session's latest request used, when the native data exposes it. */
   readonly model: string | null
   /** True when at least one real counter was available for this role. */
@@ -74,6 +82,25 @@ export interface FusionStatsMissing {
   readonly metrics: readonly string[]
 }
 
+/** Per-role completeness of the optional timing counters. */
+interface FusionPerformanceRoleCoverage {
+  readonly llmMs: boolean
+  readonly toolMs: boolean
+  readonly ttft: boolean
+}
+
+/** Completeness of the optional timing counters by role. */
+interface FusionPerformanceCoverage {
+  readonly lead: FusionPerformanceRoleCoverage
+  readonly sidekick: FusionPerformanceRoleCoverage
+}
+
+/** Whether derived Token and decode readings are complete for one role. */
+interface FusionRoleCoverage {
+  readonly tokens: boolean
+  readonly decode: boolean
+}
+
 /** One frozen statistics snapshot. */
 export interface FusionStatsSnapshot {
   /** Lead Session identity this snapshot belongs to. */
@@ -84,10 +111,18 @@ export interface FusionStatsSnapshot {
   readonly sidekick: FusionRoleFigures
   /** Overall figures folded over the Lead and every Sidekick. */
   readonly overall: FusionRoleFigures
+  /** Exact durable Sidekick identity count published by the Host, when the wire provides it. */
+  readonly sidekickIdentityCount?: number | undefined
+  /** Completeness of the optional timing counters, independently of the old statistics families. */
+  readonly performanceCoverage: FusionPerformanceCoverage
+  /** Completeness of each role's Token and decode scope for derived readings. */
+  readonly roleCoverage: Readonly<Record<'lead' | 'sidekick', FusionRoleCoverage>>
   /** Number of Sidekick Native Sessions the fold covers. */
   readonly sidekickSessions: number
   /** Unique model ids observed in the folded requests. */
   readonly models: readonly string[]
+  /** Actual-used model ids observed across all legal historical Sidekick identities. */
+  readonly sidekickModels: readonly string[]
   /** Cache hit ratio over raw counters, or null when the covered scope mismatches. */
   readonly cacheHitRatio: number | null
   /** Weighted generation rate in tokens per second, or null without complete timing data. */
@@ -120,6 +155,10 @@ function emptyFigures(): FusionRoleFigures {
     cacheWriteTokens: undefined,
     decodeTokens: undefined,
     decodeMs: undefined,
+    llmMs: undefined,
+    toolMs: undefined,
+    ttftMs: undefined,
+    ttftSteps: undefined,
     model: null,
     hasData: false,
   }
@@ -186,6 +225,9 @@ function usageTotalsOf(value: unknown): NormalizedTokenTotals | null {
 export function figuresOf(sessionStats: unknown, tokenUsage: unknown, modelSelection: unknown): FusionRoleFigures {
   const stats = isPlainRecord(sessionStats) ? sessionStats : null
   const totals = usageTotalsOf(tokenUsage)
+  const ttftMs = readCount(stats, 'ttftMs')
+  const ttftSteps = readCount(stats, 'ttftSteps')
+  const validTtft = ttftMs !== undefined && ttftSteps !== undefined
   const figures: FusionRoleFigures = {
     turns: readCount(stats, 'turns'),
     steps: readCount(stats, 'steps'),
@@ -195,6 +237,10 @@ export function figuresOf(sessionStats: unknown, tokenUsage: unknown, modelSelec
     cacheWriteTokens: totals === null ? undefined : totals.cacheWriteTokens,
     decodeTokens: readCount(stats, 'decodeTokens'),
     decodeMs: readCount(stats, 'decodeMs'),
+    llmMs: readCount(stats, 'llmMs'),
+    toolMs: readCount(stats, 'toolMs'),
+    ttftMs: validTtft ? ttftMs : undefined,
+    ttftSteps: validTtft ? ttftSteps : undefined,
     model: modelOf(modelSelection),
     hasData: false,
   }
@@ -210,6 +256,10 @@ function hasAnyData(figures: FusionRoleFigures): boolean {
     || figures.cacheReadTokens !== undefined
     || figures.cacheWriteTokens !== undefined
     || figures.decodeTokens !== undefined
+    || figures.llmMs !== undefined
+    || figures.toolMs !== undefined
+    || figures.ttftMs !== undefined
+    || figures.ttftSteps !== undefined
 }
 
 /** Whether every `sessionStats` counter was exposed for one Session. */
@@ -228,6 +278,19 @@ function tokensCompleteOf(figures: FusionRoleFigures): boolean {
     && figures.cacheWriteTokens !== undefined
 }
 
+/**
+ * Whether the optional timing counters are present for one directly read Session.
+ * @param figures - one Session's raw figures.
+ * @returns independent completeness facts; TTFT is true only for its native pair.
+ */
+function performanceCoverageOf(figures: FusionRoleFigures): FusionPerformanceRoleCoverage {
+  return {
+    llmMs: figures.llmMs !== undefined,
+    toolMs: figures.toolMs !== undefined,
+    ttft: figures.ttftMs !== undefined && figures.ttftSteps !== undefined,
+  }
+}
+
 /** Sum two optional counters; both undefined stays undefined. */
 function addOptional(left: number | undefined, right: number | undefined): number | undefined {
   if (left === undefined && right === undefined) return undefined
@@ -235,8 +298,8 @@ function addOptional(left: number | undefined, right: number | undefined): numbe
 }
 
 /** Read one Host-folded nullable total as an optional counter. */
-function optionalCount(value: number | null): number | undefined {
-  return value === null ? undefined : value
+function optionalCount(value: number | null | undefined): number | undefined {
+  return value ?? undefined
 }
 
 /**
@@ -246,6 +309,9 @@ function optionalCount(value: number | null): number | undefined {
  */
 function aggregateFiguresOf(aggregate: FusionStatsAggregate): FusionRoleFigures {
   const totals: FusionStatsTotals = aggregate.totals
+  const ttftMs = optionalCount(totals.ttftMs)
+  const ttftSteps = optionalCount(totals.ttftSteps)
+  const validTtft = ttftMs !== undefined && ttftSteps !== undefined
   const figures: FusionRoleFigures = {
     turns: optionalCount(totals.turns),
     steps: optionalCount(totals.steps),
@@ -255,6 +321,10 @@ function aggregateFiguresOf(aggregate: FusionStatsAggregate): FusionRoleFigures 
     cacheWriteTokens: optionalCount(totals.cacheWriteTokens),
     decodeTokens: optionalCount(totals.decodeTokens),
     decodeMs: optionalCount(totals.decodeMs),
+    llmMs: optionalCount(totals.llmMs),
+    toolMs: optionalCount(totals.toolMs),
+    ttftMs: validTtft ? ttftMs : undefined,
+    ttftSteps: validTtft ? ttftSteps : undefined,
     model: null,
     hasData: false,
   }
@@ -277,6 +347,10 @@ export function foldFigures(left: FusionRoleFigures, right: FusionRoleFigures): 
     cacheWriteTokens: addOptional(left.cacheWriteTokens, right.cacheWriteTokens),
     decodeTokens: addOptional(left.decodeTokens, right.decodeTokens),
     decodeMs: addOptional(left.decodeMs, right.decodeMs),
+    llmMs: addOptional(left.llmMs, right.llmMs),
+    toolMs: addOptional(left.toolMs, right.toolMs),
+    ttftMs: addOptional(left.ttftMs, right.ttftMs),
+    ttftSteps: addOptional(left.ttftSteps, right.ttftSteps),
     model: right.model ?? left.model,
     hasData: false,
   }
@@ -376,6 +450,10 @@ function sameFigures(left: FusionRoleFigures, right: FusionRoleFigures): boolean
     && sameOptional(left.cacheWriteTokens, right.cacheWriteTokens)
     && sameOptional(left.decodeTokens, right.decodeTokens)
     && sameOptional(left.decodeMs, right.decodeMs)
+    && sameOptional(left.llmMs, right.llmMs)
+    && sameOptional(left.toolMs, right.toolMs)
+    && sameOptional(left.ttftMs, right.ttftMs)
+    && sameOptional(left.ttftSteps, right.ttftSteps)
     && left.model === right.model
     && left.hasData === right.hasData
 }
@@ -385,14 +463,31 @@ function sameStrings(left: readonly string[], right: readonly string[]): boolean
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
+/** Whether two optional performance-coverage values carry exactly the same facts. */
+function samePerformanceCoverage(left: FusionPerformanceCoverage, right: FusionPerformanceCoverage): boolean {
+  return left.lead.llmMs === right.lead.llmMs
+    && left.lead.toolMs === right.lead.toolMs
+    && left.lead.ttft === right.lead.ttft
+    && left.sidekick.llmMs === right.sidekick.llmMs
+    && left.sidekick.toolMs === right.sidekick.toolMs
+    && left.sidekick.ttft === right.sidekick.ttft
+}
+
 /** Whether two snapshots carry exactly the same content. */
 function sameSnapshot(left: FusionStatsSnapshot, right: FusionStatsSnapshot): boolean {
   return left.leadSessionId === right.leadSessionId
     && sameFigures(left.lead, right.lead)
     && sameFigures(left.sidekick, right.sidekick)
     && sameFigures(left.overall, right.overall)
+    && left.sidekickIdentityCount === right.sidekickIdentityCount
+    && samePerformanceCoverage(left.performanceCoverage, right.performanceCoverage)
+    && left.roleCoverage.lead.tokens === right.roleCoverage.lead.tokens
+    && left.roleCoverage.lead.decode === right.roleCoverage.lead.decode
+    && left.roleCoverage.sidekick.tokens === right.roleCoverage.sidekick.tokens
+    && left.roleCoverage.sidekick.decode === right.roleCoverage.sidekick.decode
     && left.sidekickSessions === right.sidekickSessions
     && sameStrings(left.models, right.models)
+    && sameStrings(left.sidekickModels, right.sidekickModels)
     && left.cacheHitRatio === right.cacheHitRatio
     && left.generationRate === right.generationRate
     && left.coverage === right.coverage
@@ -415,6 +510,8 @@ export class FusionStatsStore {
   private history: readonly string[] = []
 
   private aggregate: FusionStatsAggregate | null = null
+  /** Exact durable Sidekick identity count published by the Host, when known. */
+  private sidekickIdentityCount: number | undefined
   /** Lifecycle state the projection last reported for each history identity. */
   private states = new Map<string, string>()
 
@@ -477,6 +574,7 @@ export class FusionStatsStore {
     const history = [...identities].sort()
     this.history = history
     this.aggregate = view.present ? view.statsAggregate : null
+    this.sidekickIdentityCount = view.present ? view.sidekickIdentityCount : undefined
     this.reconcile()
     this.publish()
   }
@@ -571,8 +669,9 @@ export class FusionStatsStore {
       }
     }
     const models: string[] = []
-    const addModel = (model: string | null): void => {
-      if (model !== null && !models.includes(model)) models.push(model)
+    const sidekickModels: string[] = []
+    const addModel = (model: string | null, target: string[] = models): void => {
+      if (model !== null && !target.includes(model)) target.push(model)
     }
     const lead = readOf(this.leadSessionId)
     addModel(lead.figures.model)
@@ -601,11 +700,14 @@ export class FusionStatsStore {
       if (foldedByAggregate.has(sessionId)) continue
       const read = readOf(sessionId)
       historyReads.push(read)
-      addModel(read.figures.model)
+      addModel(read.figures.model, sidekickModels)
       sidekick = foldFigures(sidekick, read.figures)
     }
     if (usableAggregate !== null) {
-      for (const model of usableAggregate.models) addModel(model)
+      for (const model of usableAggregate.models) {
+        addModel(model)
+        addModel(model, sidekickModels)
+      }
       sidekick = foldFigures(sidekick, aggregateFiguresOf(usableAggregate))
     }
     const overall = foldFigures(lead.figures, sidekick)
@@ -659,35 +761,59 @@ export class FusionStatsStore {
     }
     // The cache ratio needs one numerator and one denominator over the same
     // sessions; a scope where some Session lacks either counter stays null.
-    const aggregateTokenScope = usableAggregate !== null
+    const sidekickTokenScopeComplete = usableAggregate !== null
       && usableAggregate.counted === usableAggregate.sessions
       && (usableAggregate.sessions === 0 || (usableAggregate.tokensComplete
         && usableAggregate.totals.inputTokens !== null
         && usableAggregate.totals.cacheReadTokens !== null
         && usableAggregate.totals.cacheWriteTokens !== null))
-    const cacheScopeComplete = aggregateTokenScope
+    const cacheScopeComplete = sidekickTokenScopeComplete
       && lead.tokensComplete
       && historyReads.every(read => read.tokensComplete)
     // The generation rate is a weighted tokens-over-time total, so every
     // contributing Session must expose both halves of its decode pair.
     const decodePairDefined = (figures: FusionRoleFigures): boolean =>
       figures.decodeTokens !== undefined && figures.decodeMs !== undefined
-    const aggregateDecodeScope = usableAggregate !== null
+    const sidekickDecodeScopeComplete = usableAggregate !== null
       && usableAggregate.counted === usableAggregate.sessions
       && (usableAggregate.sessions === 0 || (usableAggregate.statsComplete
         && usableAggregate.totals.decodeTokens !== null
         && usableAggregate.totals.decodeMs !== null))
-    const generationScopeComplete = aggregateDecodeScope
+    const generationScopeComplete = sidekickDecodeScopeComplete
       && decodePairDefined(lead.figures)
       && historyReads.every(read => decodePairDefined(read.figures))
+    const sidekickPerformanceComplete = (metric: keyof FusionPerformanceRoleCoverage): boolean => {
+      const identityCount = this.sidekickIdentityCount
+      if (identityCount === undefined) return false
+      if (identityCount === 0) return true
+      if (usableAggregate === null) return false
+      if (identityCount !== historyReads.length + usableAggregate.sessions) return false
+      if (!historyReads.every(read => performanceCoverageOf(read.figures)[metric])) return false
+      return usableAggregate.sessions === 0 || usableAggregate.timingCoverage?.[metric] === usableAggregate.sessions
+    }
+    const performanceCoverage: FusionPerformanceCoverage = {
+      lead: performanceCoverageOf(lead.figures),
+      sidekick: {
+        llmMs: sidekickPerformanceComplete('llmMs'),
+        toolMs: sidekickPerformanceComplete('toolMs'),
+        ttft: sidekickPerformanceComplete('ttft'),
+      },
+    }
     return {
       leadSessionId: this.leadSessionId,
       lead: lead.figures,
       sidekick,
       overall,
+      sidekickIdentityCount: this.sidekickIdentityCount,
+      performanceCoverage,
+      roleCoverage: {
+        lead: { tokens: lead.tokensComplete, decode: decodePairDefined(lead.figures) },
+        sidekick: { tokens: sidekickTokenScopeComplete, decode: sidekickDecodeScopeComplete },
+      },
       // Live Sidekicks are read locally, durable ones come from the aggregate.
       sidekickSessions: historyReads.length + (usableAggregate?.sessions ?? 0),
       models,
+      sidekickModels,
       cacheHitRatio: cacheScopeComplete ? cacheHitRatioOf(overall.cacheReadTokens, overall.inputTokens, overall.cacheWriteTokens) : null,
       generationRate: generationScopeComplete ? generationRateOf(overall.decodeTokens, overall.decodeMs) : null,
       coverage,

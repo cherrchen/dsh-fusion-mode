@@ -7,8 +7,9 @@
  * - the Lead conversation keeps its native composer and gains a compact status
  *   strip, native held-approval and Recovery cards, the read-only Global Plan
  *   dock entry, the aggregate statistics pill and Sidekick model options;
- * - overall Stop, Pause and Resume are compact controls before the native submit
- *   action, so Send and Stop stay independent operations;
+ * - the explicit Fusion Global Stop lives in the legal input-dock status region;
+ *   Pause and Resume have no regular user-visible control, and the native
+ *   Composer remains untouched;
  * - the Sidekick is a right-Sidebar pane backed by the native Conversation
  *   factory, a read-only composer takeover and the history selector;
  * - the Hero chip hides the internal Sidekick preset while keeping every other
@@ -51,7 +52,6 @@ import { FusionRecoveryDock } from './recovery-card.tsx'
 import { recoveryObservationStore } from './recovery.ts'
 import { FusionGlobalPlanDock } from './plan.tsx'
 import { FusionStatsPill } from './stats-pill.tsx'
-import { FusionControls } from './controls.tsx'
 import { SidekickOptions, sidekickMenuStore } from './model-options.tsx'
 import {
   clientSessions, installPendingInteractions, installSidekickWorkspace, returnToCurrentSidekick,
@@ -210,7 +210,7 @@ export function apply(ctx: ClientContext): void {
             (lead, sidekick) => selectSidekickHistory(ctx, lead, sidekick),
           ),
         }),
-      } as never, FusionSidekickTab as never))
+      }, FusionSidekickTab))
       scope.slots.inject('fusion.sidekick.conversation', () => scope.slots.register({
         name: 'fusion.sidekick.conversation',
         locale: FUSION_NS,
@@ -234,7 +234,7 @@ export function apply(ctx: ClientContext): void {
     execute: executor(String(sessionId)),
     readiness,
     setSidekickVisible: (sidekickSessionId: string, visible: boolean) => setSidekickVisible(ctx, String(sessionId), sidekickSessionId, visible),
-    returnToCurrent: (currentSidekickSessionId: string | null) => returnToCurrentSidekick(ctx, String(sessionId), currentSidekickSessionId),
+    openHistory: (sidekickSessionId: string) => selectSidekickHistory(ctx, String(sessionId), sidekickSessionId),
     openTabs: ctx.sidebarRight.openTabs,
   })
 
@@ -272,23 +272,10 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock',
     id: 'fusion-stats',
-    order: 2,
+    order: -1,
     locale: FUSION_NS,
     inject: () => ({ sessions }),
   }, FusionStatsPill))
-
-  ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
-    name: 'conversation.input.right',
-    id: 'fusion-controls',
-    order: 5,
-    locale: FUSION_NS,
-    inject: (sessionId: SessionId) => ({
-      sessions,
-      execute: executor(String(sessionId)),
-      readiness,
-      catalog: loadCatalog,
-    }),
-  }, FusionControls))
 
   // Native Model Selector composition: the Sidekick rows ride the public
   // options list slot the native selector renders inside its root pane. The

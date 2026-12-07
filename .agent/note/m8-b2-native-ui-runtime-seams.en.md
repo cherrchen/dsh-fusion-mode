@@ -33,3 +33,9 @@ This note preserves long-lived rc.5 runtime facts learned during M8-B2 that are 
 - rc.5 `TodoPanel` exists in source but is not exported from the package entrypoint and has no content-replacement API. Fusion Plan may only register its own `conversation.input.dock` entry and replicate the visual structure within the authorized P3 boundary; it must not write the native Todo store.
 - The rc.5 StatsPills cache-hit denominator is `uncachedInputTokens + cacheReadTokens + cacheWriteTokens`; do not use output tokens or total tokens.
 - Nested sandbox environments may deny process inspection or long browser/e2e commands. Formal evidence must run in an allowed non-nested/maintainer context; background-agent auto-denial is not a product failure.
+
+## 5. Fusion Status Dock DOM seams (2026-12-07)
+
+- The FR-Closeout Status Dock rework removed the old `[data-fusion-controls]` / `data-fusion-online` hooks; the only stable probe today is `[data-fusion-panel][data-fusion-phase][data-fusion-offline][data-fusion-archived-notice]`.
+- E2E/visual harnesses must query the current product seam. The old M7 archive harness kept querying the removed controls attribute and produced four false failures; reading `data-fusion-offline` from the panel and rerunning the real lane gave 159/159.
+- Only `data-fusion-offline === 'false'` means online; `sessionArchived` is represented by the presence of `[data-fusion-archived-notice]`. Do not equate “the panel exists” with “online” or “not archived”.

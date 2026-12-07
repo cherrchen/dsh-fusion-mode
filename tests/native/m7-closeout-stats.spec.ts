@@ -80,9 +80,15 @@ function installFakeDurableScope(harness: FusionHarness): FakeDurableScope {
 }
 
 /** One readable native projection value block for the fake cache. */
-function readableValues(model: string, turns: number): Record<string, unknown> {
+function readableValues(model: string, turns: number, timed = false): Record<string, unknown> {
   return {
-    sessionStats: { turns, steps: turns, decodeTokens: turns * 10, decodeMs: turns * 100 },
+    sessionStats: {
+      turns,
+      steps: turns,
+      decodeTokens: turns * 10,
+      decodeMs: turns * 100,
+      ...(timed ? { llmMs: 70, toolMs: 14, ttftMs: 25, ttftSteps: 2 } : {}),
+    },
     // The real rc.5 durable projection wire is the flattened totals object
     // (`wire: state => state.totals`), not the nested projection state. A fixture
     // with the nested wrapper made the fold look correct while the shipped wire
@@ -125,6 +131,7 @@ describe('FC-03 Host statistics scope fencing (E2)', () => {
       const fake = installFakeDurableScope(harness)
       // The initial empty fold must be committed before the race starts.
       await until(() => harness.service.projectionOf(leadId)?.statsAggregate?.sessions === 0, 'the initial empty aggregate', 30_000)
+      expect(harness.service.projectionOf(leadId)?.sidekickIdentityCount).toBe(0)
 
       ask(lead, 'delegate the statistics race batch')
       await firstHold.started
@@ -135,6 +142,7 @@ describe('FC-03 Host statistics scope fencing (E2)', () => {
       // A new aggregate is being folded: the Host publishes no stale value, so
       // the client reports partial coverage instead of mixing two scopes.
       await until(() => harness.service.projectionOf(leadId)?.statsAggregate === null, 'the pending aggregate', 30_000)
+      expect(harness.service.projectionOf(leadId)?.sidekickIdentityCount).toBe(1)
 
       await until(() => harness.service.snapshot(leadId)!.handoffs.some(handoff => handoff.kind === 'escalate' && handoff.phase === 'delivered'),
         'the escalation delivered', 30_000)
@@ -146,6 +154,7 @@ describe('FC-03 Host statistics scope fencing (E2)', () => {
       ask(lead, 'continue the same batch')
       await secondHold.started
       await until(() => harness.service.projectionOf(leadId)?.statsAggregate?.sessions === 0, 'the live-scope aggregate', 30_000)
+      expect(harness.service.projectionOf(leadId)?.sidekickIdentityCount).toBe(1)
       expect(fake.reads).toHaveLength(1)
 
       // The resumed Sidekick settles again, so the current scope is retained
@@ -154,7 +163,7 @@ describe('FC-03 Host statistics scope fencing (E2)', () => {
       secondHold.release()
       await until(() => fake.reads.length === 2, 'the settled-scope fold', 30_000)
       // Let the newer fold resolve first.
-      fake.cacheValues.push(readableValues('new-model', 7))
+      fake.cacheValues.push(readableValues('new-model', 7, true))
       fake.reads[1]!.settle()
       await until(() => harness.service.projectionOf(leadId)?.statsAggregate?.totals.turns === 7, 'the newer aggregate commits', 30_000)
       // The superseded fold resolves last with different figures. Without the
@@ -166,6 +175,12 @@ describe('FC-03 Host statistics scope fencing (E2)', () => {
       expect(settled.sessions).toBe(1)
       expect(settled.counted).toBe(1)
       expect(settled.totals.turns).toBe(7)
+      expect(settled.totals.llmMs).toBe(70)
+      expect(settled.totals.toolMs).toBe(14)
+      expect(settled.totals.ttftMs).toBe(25)
+      expect(settled.totals.ttftSteps).toBe(2)
+      expect(settled.timingCoverage).toEqual({ llmMs: 1, toolMs: 1, ttft: 1 })
+      expect(harness.service.projectionOf(leadId)?.sidekickIdentityCount).toBe(1)
       expect(settled.models).toEqual(['mock/new-model'])
       expect(settled.statsComplete).toBe(true)
       expect(settled.tokensComplete).toBe(true)

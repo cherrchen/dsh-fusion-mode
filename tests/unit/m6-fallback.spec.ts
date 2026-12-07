@@ -135,6 +135,12 @@ describe('M6-F fault classification (E1)', () => {
     expect(classifyFault({ ...base, approvalPending: true, lastErrorText: '429 too many requests' })).toBe('awaiting-approval')
   })
 
+  it('never turns a native local cancellation or internal refusal into a forced handoff', () => {
+    expect(classifyFault({ ...base, stopReason: 'aborted', lastErrorText: 'unexpected assertion' })).toBe('user-control')
+    expect(classifyFault({ ...base, stopReason: 'refusal', lastErrorText: 'ECONNRESET' })).toBe('user-control')
+    expect(classifyFault({ ...base, stopReason: 'interrupted' })).toBe('abnormal-end')
+  })
+
   it('separates external resource faults from an unexplained end', () => {
     expect(classifyFault({ ...base, lastErrorText: 'provider returned 429 rate limit' })).toBe('rate-limit')
     expect(classifyFault({ ...base, lastErrorText: 'fetch failed: ECONNRESET' })).toBe('network')

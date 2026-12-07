@@ -43,10 +43,11 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- None.
+- None (the next single-task plan has not been created).
 
 completed:
 
+- [2026-12-06-m8-b3-native-workbench-handoff-final-ui.md](./completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md) — M8-B3: native workbench, trusted internal delegation, seven handoff kinds, mandatory M8B1-D-F01 / M8B2-D-F01 remediation, real Agent Team TeamBoard compatibility, and the final UI / coverage / engineering-gate integration; M8-B3-FR-Closeout = COMPLETED, Final M8-B UI Acceptance = ACCEPTED (2026-12-07), M8B1-D-F01 / M8B2-D-F01 = CLOSED, and the authorized commit/push was executed; archived.
 - [2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](./completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) — M8-B2: Native Approval / Recovery / Global Plan / Statistics integration (B2-A–E); M8-B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS; M8B2-D-F01 OPEN (M8-B3 mandatory remediation); archived.
 - [2026-12-05-m8-b1-b-e-native-integration.md](./completed/2026-12-05-m8-b1-b-e-native-integration.md) — M8-B1-B/C/D/E: Native Fusion Integration & Lifecycle Completion (B1-B/C/D/E + F1-Closure + FR + CRG-01–07; M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS; M8B1-D-F01 deferred / M8-B3 mandatory remediation). Archived.
 - [2026-12-05-m8-b1-a-closeout.md](./completed/2026-12-05-m8-b1-a-closeout.md) — M8-B1-A-Closeout: Initialization Correctness & Persistence Recovery (COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS).

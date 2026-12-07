@@ -290,6 +290,8 @@ export function buildReportIdentityFromManifest({ manifest, scope, repoRoot = RE
     engineeringSourceFingerprint: identity.engineeringSourceFingerprint,
     testHarnessFingerprint: identity.testHarnessFingerprint,
     scopeManifestFingerprint: identity.scopeManifestFingerprint,
+    scopePolicyFingerprint: identity.scopePolicyFingerprint ?? null,
+    scopeResolvedFingerprint: identity.scopeResolvedFingerprint ?? null,
     coverageConfigurationFingerprint: identity.coverageConfigurationFingerprint,
     lockfileFingerprint: identity.lockfileFingerprint,
     provider: transformation.provider ?? 'unknown',

@@ -40,6 +40,8 @@
         "scripts/m3/lock-phase.ts",
         "scripts/e2e/m6-crash-child.mjs",
         "scripts/e2e/m7-recovery-child.mjs",
+        "scripts/e2e/m8-b3-task-crash-child.mjs",
+        "scripts/e2e/m8-b3-task-crash-recovery.mjs",
         "scripts/e2e/drive-a03.mjs",
         "scripts/e2e/a03-visual-baseline.mjs",
         "scripts/coverage/layers/*.mjs"
@@ -168,6 +170,22 @@
         {
           "pattern": "scripts/poc/sp01/**",
           "reason": "Isolated feasibility verification program for SP-01 (native model-selector PoC). It is a scenario program, not reusable engineering source."
+        },
+        {
+          "pattern": "scripts/e2e/m8-b3-closeout-crash.mjs",
+          "reason": "Scenario driver: launches a real Host, drives SIGKILL recovery assertions and tears down. Its behaviour is the assertion it performs, not reusable engineering logic."
+        },
+        {
+          "pattern": "scripts/e2e/m8-b3-closeout-crash-child.mjs",
+          "reason": "Scenario driver child: boots the real Host composition for one crash-lane scenario. Its behaviour is the assertion it performs, not reusable engineering logic."
+        },
+        {
+          "pattern": "scripts/e2e/m8-b3-closeout-capabilities.mjs",
+          "reason": "Scenario driver: boots a real Host and captures role-scoped tool surfaces and refusal evidence. Its behaviour is the assertion it performs, not reusable engineering logic."
+        },
+        {
+          "pattern": "scripts/e2e/m8-b3-closeout-visual.mjs",
+          "reason": "Scenario driver: launches the real packed Host and Chromium, captures the representative visual matrix and builds the review index. Its behaviour is the assertion it performs, not reusable engineering logic."
         }
       ]
     }
@@ -433,7 +451,11 @@
           "scripts/e2e/drive-m7.mjs",
           "scripts/e2e/drive-m7-archive.mjs",
           "scripts/e2e/drive-m7-closeout.mjs",
-          "scripts/e2e/drive-m7-recovery.mjs"
+          "scripts/e2e/drive-m7-recovery.mjs",
+          "scripts/e2e/m8-b3-closeout-crash.mjs",
+          "scripts/e2e/m8-b3-closeout-crash-child.mjs",
+          "scripts/e2e/m8-b3-closeout-capabilities.mjs",
+          "scripts/e2e/m8-b3-closeout-visual.mjs"
         ],
         "statisticalDomain": {
           "domain": "engineering",
@@ -461,6 +483,8 @@
           "scripts/m3/lock-phase.ts",
           "scripts/e2e/m6-crash-child.mjs",
           "scripts/e2e/m7-recovery-child.mjs",
+          "scripts/e2e/m8-b3-task-crash-child.mjs",
+          "scripts/e2e/m8-b3-task-crash-recovery.mjs",
           "scripts/e2e/drive-a03.mjs",
           "scripts/e2e/a03-visual-baseline.mjs",
           "scripts/coverage/layers/*.mjs"

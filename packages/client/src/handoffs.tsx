@@ -15,21 +15,37 @@
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { ConversationNodeDefinitionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DisclosureRow, IconApiOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useState } from 'react'
 import type { FusionHandoffEvent } from '@dsh-fusion-mode/contracts'
 import { FUSION_NS, type FusionStrings } from './locales.ts'
 
 /** Chat node kind owned by this plugin. */
 export const FUSION_HANDOFF_NODE_KIND = 'fusion-handoff'
 
+declare module '@deepseek-ai/dsh-client-ui-chat/client' {
+  interface ChatNodeDataMap {
+    /** Independent Fusion handoff occurrence payload. */
+    'fusion-handoff': FusionHandoffEvent
+  }
+}
+
 /** Slot name the Chat flow dispatches one node kind through. */
 const CHAT_NODE_SLOT = 'conversation.chat.node'
 
-/** One card's folded state. */
-interface HandoffCardState {
-  readonly event: FusionHandoffEvent
+/** Whether one value is a contract handoff kind. */
+function isHandoffKind(value: unknown): value is FusionHandoffEvent['kind'] {
+  return value === 'delegate' || value === 'escalate' || value === 'return_to_batch'
+    || value === 'rework' || value === 'complete' || value === 'interrupt' || value === 'forced'
+}
+
+/** Whether one value is a contract handoff phase. */
+function isHandoffPhase(value: unknown): value is FusionHandoffEvent['phase'] {
+  return value === 'prepared' || value === 'committed' || value === 'delivered'
+    || value === 'rejected' || value === 'cancelled' || value === 'uncertain'
 }
 
 /** Narrow one plugin record payload to the handoff contract. */
@@ -38,18 +54,26 @@ function parseHandoffEvent(value: unknown): FusionHandoffEvent | null {
   const record = value as Record<string, unknown>
   if (record.schemaVersion !== 1) return null
   if (typeof record.handoffId !== 'string' || record.handoffId.length === 0) return null
-  if (typeof record.kind !== 'string' || typeof record.phase !== 'string') return null
+  if (!isHandoffKind(record.kind) || !isHandoffPhase(record.phase)) return null
   if (record.batchId !== null && typeof record.batchId !== 'string') return null
   if (record.userTaskId !== null && typeof record.userTaskId !== 'string') return null
   if (typeof record.summary !== 'string' || typeof record.createdAt !== 'string' || typeof record.updatedAt !== 'string') return null
-  return value as FusionHandoffEvent
+  return {
+    schemaVersion: 1,
+    handoffId: record.handoffId,
+    kind: record.kind,
+    phase: record.phase,
+    batchId: record.batchId,
+    userTaskId: record.userTaskId,
+    summary: record.summary,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  }
 }
 
-/** Read the card payload from a rendered node. */
-function cardEventOf(node: unknown): FusionHandoffEvent | null {
-  if (typeof node !== 'object' || node === null) return null
-  const data = (node as { readonly data?: unknown }).data
-  return parseHandoffEvent(data)
+/** Parse only the log-only ignorable plugin record owned by the Host projection. */
+function handoffRecordOf(event: { readonly type: string; readonly data: unknown; readonly ignorable?: true }): FusionHandoffEvent | null {
+  return event.type === 'plugin:fusion/handoff' && event.ignorable === true ? parseHandoffEvent(event.data) : null
 }
 
 /** Localized title of one contract handoff kind. */
@@ -62,7 +86,6 @@ function handoffTitle(event: FusionHandoffEvent, t: PropsLocale<'fusion'>['t']):
     case 'complete': return t('handoffComplete')
     case 'interrupt': return t('handoffInterrupt')
     case 'forced': return t('handoffForced')
-    default: return t('handoffOther')
   }
 }
 
@@ -75,7 +98,6 @@ function handoffPhaseLabel(event: FusionHandoffEvent, t: PropsLocale<'fusion'>['
     case 'rejected': return t('handoffRejected')
     case 'cancelled': return t('handoffCancelled')
     case 'uncertain': return t('handoffUncertain')
-    default: return event.phase
   }
 }
 
@@ -89,35 +111,48 @@ function handoffTone(event: FusionHandoffEvent): 'success' | 'warning' | 'neutra
 
 /**
  * Render one independent handoff event card.
- * @param props - Chat node renderer props plus localized copy.
- * @returns the card, or null when the payload is unreadable.
+ * @param root0 - typed Chat node plus localized copy.
+ * @param root0.node - final Chat node carrying the folded handoff occurrence.
+ * @param root0.t - localized copy.
+ * @returns the native disclosure card.
  */
-export function FusionHandoffCard(props: { readonly node?: unknown } & Partial<PropsLocale<'fusion'>>) {
-  const event = cardEventOf(props.node)
-  const t = props.t
-  if (event === null || t === undefined) return null
-  const title = handoffTitle(event, t)
+export function FusionHandoffCard({ node, t }: {
+  readonly node: ChatNode<typeof FUSION_HANDOFF_NODE_KIND>
+} & PropsLocale<'fusion'>) {
+  const event = node.data
+  const [open, setOpen] = useState(false)
   return (
     <div data-fusion-handoff-card="" data-fusion-handoff-id={event.handoffId}
       data-fusion-handoff-kind={event.kind} data-fusion-handoff-phase={event.phase}
-      style={{
-        display: 'grid', gap: 4, padding: '8px 10px', margin: '2px 0',
-        border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))',
-        borderRadius: 10, fontSize: 12,
-      }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span aria-hidden style={{ color: 'var(--dsw-alias-text-secondary)' }}>⇄</span>
-        <strong style={{ color: 'var(--dsw-alias-text-primary)' }}>{title}</strong>
-        <Tag tone={handoffTone(event)} data-fusion-handoff-state="">{handoffPhaseLabel(event, t)}</Tag>
-      </div>
-      {event.summary === '' ? null : (
-        <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{event.summary}</span>
-      )}
-      {event.kind === 'complete' && event.phase === 'delivered' ? (
-        <span data-fusion-handoff-acceptance="separate-decision" style={{ color: 'var(--dsw-alias-text-secondary)' }}>
-          {t('handoffAwaitingAcceptance')}
-        </span>
-      ) : null}
+      style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <DisclosureRow
+        icon={<IconApiOutlineRegular size={14} aria-hidden="true" />}
+        title={handoffTitle(event, t)}
+        open={open}
+        expandable={event.summary !== ''}
+        expandOnRowClick
+        keepContentWhenOpen
+        onToggle={() => { setOpen(value => !value) }}
+        collapsedContent={(
+          <>
+            <span data-fusion-handoff-separator="" aria-hidden="true" style={{
+              flex: 'none', width: 2, height: 2, margin: '0 8px', borderRadius: 1,
+              background: 'var(--dsw-alias-label-caption)',
+            }} />
+            <span data-fusion-handoff-state="" data-fusion-handoff-tone={handoffTone(event)} style={{
+              flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              fontSize: 'var(--dsh-content-font-size-secondary, 13px)',
+              lineHeight: 'calc(24px + var(--dsh-content-font-delta, 0px))',
+            }}>
+              {handoffPhaseLabel(event, t)}
+            </span>
+          </>
+        )}
+      >
+        {event.summary === '' ? null : (
+          <div style={{ padding: '2px 0 4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{event.summary}</div>
+        )}
+      </DisclosureRow>
     </div>
   )
 }
@@ -128,55 +163,51 @@ export function FusionHandoffCard(props: { readonly node?: unknown } & Partial<P
  * @returns a disposer that removes both contributions.
  */
 export function installFusionHandoffs(ctx: ClientContext): () => void {
-  const conversation = ctx.get('uiConversation') as unknown as {
-    events: {
-      register(definition: unknown): () => void
-    }
-  }
-  const disposeNode = conversation.events.register({
+  const definition: ConversationNodeDefinitionInput = {
     kind: FUSION_HANDOFF_NODE_KIND,
     target: 'chat',
-    match: (event: { readonly type: string; readonly data: unknown }) => {
-      if (event.type !== 'plugin:fusion/handoff') return null
-      const parsed = parseHandoffEvent(event.data)
+    match: (event) => {
+      const parsed = handoffRecordOf(event)
       return parsed === null ? null : { id: parsed.handoffId, role: 'start' }
     },
-    start: (_context: unknown, match: { readonly event: { readonly data: unknown } }): HandoffCardState => {
-      const parsed = parseHandoffEvent(match.event.data)
-      if (parsed === null) throw new Error('a Fusion handoff record is not readable')
-      return { event: parsed }
+    start: (_context, match) => handoffRecordOf(match.event),
+    update: (context, match) => {
+      const current = parseHandoffEvent(context.state)
+      const next = handoffRecordOf(match.event)
+      if (current === null || next === null || current.kind !== next.kind || current.createdAt !== next.createdAt
+        || current.batchId !== next.batchId || current.userTaskId !== next.userTaskId) return context.state
+      if (current.phase === next.phase || next.phase === 'prepared'
+        || (next.phase === 'committed' && current.phase !== 'prepared')) return current
+      if (current.phase !== 'prepared' && current.phase !== 'committed'
+        && !(current.phase === 'delivered' && next.phase === 'uncertain')) return current
+      return next
     },
-    update: (_context: unknown, match: { readonly event: { readonly data: unknown } }): HandoffCardState => {
-      const parsed = parseHandoffEvent(match.event.data)
-      if (parsed === null) throw new Error('a Fusion handoff record is not readable')
-      return { event: parsed }
-    },
-    buildViewNode: (context: {
-      readonly key: string
-      readonly state?: HandoffCardState
-      readonly matches: readonly { readonly event: { readonly seq: number }; readonly location: unknown }[]
-    }) => {
-      const event = context.state?.event
-      if (event === undefined) return null
-      const match = context.matches.at(-1)
+    buildViewNode: (context) => {
+      const event = parseHandoffEvent(context.state)
+      const first = context.start
+      if (event === null || first === undefined) return null
       return {
         key: context.key,
         kind: FUSION_HANDOFF_NODE_KIND,
         id: event.handoffId,
         target: 'chat',
         data: event,
-        anchorSeq: match?.event.seq ?? 0,
-        location: match?.location ?? { kind: 'session' },
+        anchorSeq: first.event.seq,
+        location: first.location,
         visibility: 'visible',
-      }
+      } satisfies ChatNode<typeof FUSION_HANDOFF_NODE_KIND>
     },
-  })
-  ctx.slots.inject(CHAT_NODE_SLOT as never, () => ctx.slots.register({
-    name: CHAT_NODE_SLOT as never,
-    key: FUSION_HANDOFF_NODE_KIND as never,
+  }
+  const disposeNode = ctx.uiConversation.events.register(definition)
+  const disposeRenderer = ctx.slots.inject(CHAT_NODE_SLOT, () => ctx.slots.register({
+    name: CHAT_NODE_SLOT,
+    key: FUSION_HANDOFF_NODE_KIND,
     locale: FUSION_NS,
-  } as never, FusionHandoffCard as never))
-  return disposeNode
+  }, FusionHandoffCard))
+  return () => {
+    disposeRenderer()
+    disposeNode()
+  }
 }
 
 /** Re-export the string keys the card mapping uses, for the traceability docs. */

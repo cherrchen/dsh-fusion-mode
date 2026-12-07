@@ -33,3 +33,9 @@
 - rc.5 `TodoPanel` 源码存在但未从包入口导出，也没有内容替换接口；Fusion Plan 只能注册自己的 `conversation.input.dock` entry 并做有限 P3 视觉复刻，不能写 native Todo store。
 - rc.5 StatsPills 的 cache-hit denominator 是 `uncachedInputTokens + cacheReadTokens + cacheWriteTokens`；不要误用 output 或 total tokens。
 - 本机 nested sandbox 可能拒绝进程侦察或长 browser/e2e 命令；形式化证据必须在允许的非嵌套/维护者上下文运行，后台 agent 的 auto-deny 不是产品失败。
+
+## 5. Fusion Status Dock DOM 接缝（2026-12-07）
+
+- FR-Closeout 的 Status Dock 整改删除了旧的 `[data-fusion-controls]` / `data-fusion-online` 钩子；当前唯一稳定探针是 `[data-fusion-panel][data-fusion-phase][data-fusion-offline][data-fusion-archived-notice]`。
+- e2e/visual harness 必须查询当前产品接缝；旧 M7 archive harness 因仍查询已删除的 controls 属性，产生 4 项假失败。修正为读取 panel 的 `data-fusion-offline` 后真实重跑 159/159。
+- `data-fusion-offline` 为 `'false'` 才表示在线；`sessionArchived` 由 `[data-fusion-archived-notice]` 的存在表示。不要把“面板存在”误当成“在线”或“未归档”。

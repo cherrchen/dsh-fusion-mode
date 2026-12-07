@@ -323,6 +323,11 @@ export interface FaultClassificationInput {
  */
 export function classifyFault(input: FaultClassificationInput): RuntimeFaultClass {
   if (input.stopRequested || input.pauseRequested || input.steering) return 'user-control'
+  // A native Turn cancellation is not a trusted Global Stop and never proves
+  // domain-wide convergence. It is nevertheless a non-failure terminal fact:
+  // neither the browser's local Cancel nor an internal business cancellation
+  // may manufacture a forced handoff and wake the Lead.
+  if (input.stopReason === 'aborted' || input.stopReason === 'refusal') return 'user-control'
   if (input.approvalPending) return 'awaiting-approval'
   const text = input.lastErrorText ?? ''
   if (/\b(429|rate[\s-]?limit|too many requests)\b/iu.test(text)) return 'rate-limit'

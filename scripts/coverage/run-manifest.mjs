@@ -110,6 +110,8 @@ export const STRICT_IDENTITY_FIELDS = [
   'coverageSourceFingerprint',
   'testHarnessFingerprint',
   'scopeManifestFingerprint',
+  'scopePolicyFingerprint',
+  'scopeResolvedFingerprint',
   'coverageConfigurationFingerprint',
   'lockfileFingerprint',
   'transformationContract',
@@ -234,6 +236,140 @@ export function captureGitState(repoRoot = REPO_ROOT) {
 }
 
 /**
+ * Canonical policy view of one scope manifest.
+ *
+ * This is the identity of the coverage *rules*: which roots, include and
+ * exclude patterns, categories, planned declarations and ignore obligations the
+ * manifest declares. It deliberately excludes nothing policy-relevant, so two
+ * manifests with different rules never share a policy fingerprint; file bytes
+ * or ordering of unrelated metadata cannot stand in for it.
+ * @param manifest - parsed scope manifest.
+ * @returns the canonical policy view.
+ */
+export function scopePolicyView(manifest) {
+  const auditEntry = entry => ({
+    id: entry.id ?? null,
+    kind: entry.kind ?? null,
+    patterns: [...(entry.patterns ?? [])],
+    plannedPatterns: [...(entry.plannedPatterns ?? [])],
+    statisticalDomain: entry.statisticalDomain ?? null,
+    reason: entry.reason ?? null,
+  })
+  return {
+    manifestVersion: manifest.manifestVersion ?? null,
+    measurement: manifest.measurement ?? null,
+    domains: (manifest.domains ?? []).map(domain => ({
+      id: domain.id,
+      label: domain.label ?? null,
+      roots: [...(domain.roots ?? [])],
+      includes: [...(domain.includes ?? [])],
+      excludes: (domain.excludes ?? []).map(entry => ({ pattern: entry.pattern, reason: entry.reason ?? null })),
+    })),
+    outOfLanguageScope: (manifest.outOfLanguageScope ?? []).map(entry => ({ pattern: entry.pattern, language: entry.language ?? null, reason: entry.reason ?? null })),
+    nonSourceContent: (manifest.nonSourceContent ?? []).map(entry => ({ pattern: entry.pattern, reason: entry.reason ?? null })),
+    plannedScopeDeclarations: (manifest.plannedScopeDeclarations ?? []).map(entry => ({ kind: entry.kind, domain: entry.domain ?? null, pattern: entry.pattern, reason: entry.reason ?? null })),
+    ignoreDirectivePolicy: {
+      approved: (manifest.ignoreDirectivePolicy?.approved ?? []).map(entry => ({ file: entry.file ?? null, directive: entry.directive ?? null })),
+      directivePatterns: [...(manifest.ignoreDirectivePolicy?.directivePatterns ?? [])],
+    },
+    wholeRepositoryAudit: {
+      executableExtensions: [...(manifest.wholeRepositoryAudit?.executableExtensions ?? [])],
+      exclusions: (manifest.wholeRepositoryAudit?.exclusions ?? []).map(auditEntry),
+      categories: (manifest.wholeRepositoryAudit?.categories ?? []).map(auditEntry),
+    },
+    outOfScopeRoots: [...(manifest.outOfScopeRoots ?? [])],
+  }
+}
+
+/**
+ * Fingerprint the coverage policy of one scope manifest.
+ * @param manifest - parsed scope manifest.
+ * @returns the sha256 digest of the canonical policy view.
+ */
+export function scopePolicyFingerprint(manifest) {
+  return sha256(JSON.stringify(scopePolicyView(manifest)))
+}
+
+/** Resolve the measurable file set of one scope manifest. */
+function includedFilesByDomain(scope) {
+  const domains = {}
+  for (const domain of scope.domains) {
+    domains[domain.id] = {
+      included: [...domain.included].sort(),
+      excluded: [...new Set(domain.excluded.map(entry => entry.file))].sort(),
+    }
+  }
+  return domains
+}
+
+/**
+ * Fingerprint the resolved scope of one target: which concrete files the current
+ * policy measures in each domain.
+ *
+ * The policy fingerprint proves the rules; this fingerprint proves the resolved
+ * file set the rules selected. A legal new file changes this fingerprint while a
+ * historical comparison only needs the baseline's own file universe.
+ * @param options - resolution inputs.
+ * @param options.manifest - parsed scope manifest.
+ * @param options.repoRoot - repository root.
+ * @param options.scope - already resolved scope, when the caller has one.
+ * @returns the resolved fingerprint, the per-domain file sets and scope problems.
+ */
+export function resolveScopeIdentity({ manifest, repoRoot = REPO_ROOT, scope = undefined } = {}) {
+  const resolved = scope ?? resolveScope({ manifest, repoRoot })
+  const domains = includedFilesByDomain(resolved)
+  const fileCounts = {
+    product: domains.product?.included.length ?? 0,
+    engineering: domains.engineering?.included.length ?? 0,
+  }
+  return {
+    fingerprint: sha256(JSON.stringify({ domains })),
+    domains,
+    fileCounts: { ...fileCounts, coverageSource: fileCounts.product + fileCounts.engineering },
+    problems: resolved.problems,
+  }
+}
+
+/** Coverage metrics recorded in a baseline object universe. */
+const OBJECT_UNIVERSE_METRICS = ['statements', 'branches', 'functions', 'lines']
+
+/**
+ * Fingerprint the exact historical coverage-object universe of one baseline.
+ *
+ * The digest covers every measured file, its recorded source digest and every
+ * covered object key of every metric, in a canonical order. It changes when a
+ * baseline gains or loses an object or file, so a historical exception ledger
+ * can name exactly the universe it was approved against.
+ * @param baseline - parsed accepted baseline.
+ * @returns the sha256 digest.
+ */
+export function historicalObjectUniverseFingerprint(baseline) {
+  const hash = createHash('sha256')
+  const domains = baseline?.domains ?? {}
+  for (const domainId of Object.keys(domains).sort()) {
+    const files = domains[domainId]?.files ?? {}
+    for (const file of Object.keys(files).sort()) {
+      const entry = files[file]
+      hash.update(domainId)
+      hash.update('\u0000')
+      hash.update(file)
+      hash.update('\u0000')
+      hash.update(String(entry.sourceSha256 ?? ''))
+      hash.update('\u0000')
+      for (const metric of OBJECT_UNIVERSE_METRICS) {
+        for (const key of [...(entry.objects?.covered?.[metric] ?? [])].sort()) {
+          hash.update(metric)
+          hash.update('\u0000')
+          hash.update(key)
+          hash.update('\u0000')
+        }
+      }
+    }
+  }
+  return hash.digest('hex')
+}
+
+/**
  * Build the identity of one coverage target.
  *
  * @param options - identity inputs.
@@ -252,12 +388,15 @@ export function computeRunIdentity({ repoRoot = REPO_ROOT, manifest = undefined,
   const configurationFiles = CONFIGURATION_FILES.filter(file => existsSync(join(repoRoot, file)))
   const harnessFiles = [...HARNESS_FILES.filter(file => existsSync(join(repoRoot, file))), ...walkRelativeRoot(HARNESS_ROOT, repoRoot)]
   const measurement = resolvedManifest.measurement ?? {}
+  const scopeIdentity = resolveScopeIdentity({ manifest: resolvedManifest, repoRoot, scope })
   return {
     productSourceFingerprint: fingerprintFiles(productFiles, repoRoot),
     engineeringSourceFingerprint: fingerprintFiles(engineeringFiles, repoRoot),
     coverageSourceFingerprint: fingerprintFiles(coverageFiles, repoRoot),
     testHarnessFingerprint: fingerprintFiles(harnessFiles, repoRoot),
     scopeManifestFingerprint: sha256(readFileSync(actualManifestPath)),
+    scopePolicyFingerprint: scopePolicyFingerprint(resolvedManifest),
+    scopeResolvedFingerprint: scopeIdentity.fingerprint,
     coverageConfigurationFingerprint: fingerprintFiles(configurationFiles, repoRoot),
     lockfileFingerprint: existsSync(join(repoRoot, 'pnpm-lock.yaml')) ? sha256(readFileSync(join(repoRoot, 'pnpm-lock.yaml'))) : 'missing',
     transformationContract: {
@@ -703,6 +842,8 @@ export function describeIdentity(identity) {
     'coverage source: ' + String(identity.coverageSourceFingerprint),
     'test harness: ' + String(identity.testHarnessFingerprint),
     'scope manifest: ' + String(identity.scopeManifestFingerprint),
+    'scope policy: ' + String(identity.scopePolicyFingerprint),
+    'scope resolved: ' + String(identity.scopeResolvedFingerprint),
     'coverage configuration: ' + String(identity.coverageConfigurationFingerprint),
     'lockfile: ' + String(identity.lockfileFingerprint),
     'transformation: ' + JSON.stringify(identity.transformationContract),

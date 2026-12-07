@@ -34,12 +34,19 @@
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { REPO_ROOT, loadManifest, resolveScope, scanIgnoreDirectives } from './scope.mjs'
+import { REPO_ROOT, globToRegExp, loadManifest, resolveScope, scanIgnoreDirectives } from './scope.mjs'
 import { buildReport, loadProviderReport, parseArgs as parseCollectArgs } from './collect.mjs'
-import { sha256, verifyRunManifest, runManifestPath } from './run-manifest.mjs'
+import {
+  historicalObjectUniverseFingerprint,
+  runManifestPath,
+  scopePolicyFingerprint,
+  sha256,
+  verifyRunManifest,
+} from './run-manifest.mjs'
 import { COVERAGE_METRICS, compareCoverageObjects } from './coverage-objects.mjs'
+import { applyExactHistoricalMappings } from './historical-mapping.mjs'
 import { WORKTREE, collectSourceChanges, mapBaseLineToCandidate } from './source-diff.mjs'
 import {
   ACCEPTED_BASELINE_FILENAME, CANDIDATE_BASELINE_FILENAME, prepareCoverage, readBaselineFile, validateReportConsistency,
@@ -102,7 +109,12 @@ export function parseArgs(argv) {
     }
     forwarded.push(argument)
   }
-  return { ...parseCollectArgs(forwarded), json: options.json, baseRevision: options.baseRevision, baselinePath: options.baselinePath }
+  return {
+    ...parseCollectArgs(forwarded),
+    json: options.json,
+    baseRevision: options.baseRevision,
+    baselinePath: options.baselinePath,
+  }
 }
 
 // The ignore scan is owned by scope.mjs so a documented or quoted directive is
@@ -201,6 +213,180 @@ function revisionFileDigest(repoRoot, revision, file) {
   }
 }
 
+/** Read the scope manifest bytes at one revision; null when the revision has none. */
+function readManifestAtRevision(repoRoot, revision, manifestRelativePath) {
+  try {
+    const bytes = execFileSync('git', ['show', revision + ':' + manifestRelativePath], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 })
+    return { bytes, error: null }
+  } catch (error) {
+    return { bytes: null, error: error.message }
+  }
+}
+
+/** The scope-manifest fingerprint a baseline records for the run it measured. */
+export function baselineScopeManifestFingerprint(baseline) {
+  return baseline?.sourceIdentity?.scopeManifestFingerprint
+    ?? baseline?.measurementContext?.identity?.scopeManifestFingerprint
+    ?? baseline?.scope?.scopeManifestFingerprint
+    ?? null
+}
+
+/** The scope-policy fingerprint a baseline records, when its run format carries one. */
+export function baselineScopePolicyFingerprint(baseline) {
+  return baseline?.sourceIdentity?.scopePolicyFingerprint
+    ?? baseline?.measurementContext?.identity?.scopePolicyFingerprint
+    ?? baseline?.scope?.scopePolicyFingerprint
+    ?? null
+}
+
+/** Find one measured file entry in one baseline. */
+export function findBaselineFileEntry(baseline, file) {
+  for (const domain of Object.values(baseline.domains ?? {})) {
+    const entry = domain.files?.[file]
+    if (entry !== undefined) return { domain, entry }
+  }
+  return null
+}
+
+/** The sorted measured file paths of one baseline domain. */
+function baselineDomainFiles(baseline, domainId) {
+  return Object.keys(baseline.domains?.[domainId]?.files ?? {}).sort()
+}
+
+/**
+ * Compare the historical object universe of an accepted baseline with the
+ * current scope policy.
+ *
+ * DEC-B3-16 splits the old single scope-manifest fingerprint into three
+ * identities: the policy rules (what the manifest declares), the resolved file
+ * set (what the current worktree measures) and the historical object universe
+ * (the exact baseline files and their recorded source digests). A legal new
+ * file changes the resolved identity but never the historical universe; a rule
+ * that no longer covers a historical file, a new exclusion that hides one, a
+ * newly approved ignore directive or a removed historical file is reported as
+ * an identity problem instead of being absorbed by a byte-level fingerprint
+ * mismatch.
+ * @param options - analysis inputs.
+ * @param options.baseline - parsed accepted baseline.
+ * @param options.baselineManifest - scope manifest as it was at the baseline revision.
+ * @param options.currentManifest - current scope manifest.
+ * @param options.currentScope - current resolved scope.
+ * @param options.sourceChanges - collected base-to-candidate source changes, when known.
+ * @returns the problems, notes, policy identities and historical universe facts.
+ */
+export function analyzeHistoricalScope({ baseline, baselineManifest, currentManifest, currentScope, sourceChanges = null }) {
+  const problems = []
+  const notes = []
+  const baselinePolicy = scopePolicyFingerprint(baselineManifest)
+  const currentPolicy = scopePolicyFingerprint(currentManifest)
+  const changes = sourceChanges?.files ?? new Map()
+  const renameTargets = new Map()
+  for (const [candidateFile, change] of changes) {
+    if (change.status === 'renamed' && typeof change.basePath === 'string') renameTargets.set(change.basePath, candidateFile)
+  }
+  const includedByFile = new Map()
+  for (const domain of currentScope.domains) for (const file of domain.included) includedByFile.set(file, domain.id)
+  const excludedByFile = new Map()
+  for (const domain of currentScope.domains) for (const entry of domain.excluded) excludedByFile.set(entry.file, domain.id)
+  const historical = {
+    universeFingerprint: historicalObjectUniverseFingerprint(baseline),
+    files: 0,
+    present: 0,
+    provenDeleted: [],
+    provenRenamed: [],
+    missing: [],
+  }
+  for (const domainId of Object.keys(baseline.domains ?? {})) {
+    for (const file of baselineDomainFiles(baseline, domainId)) {
+      historical.files += 1
+      const change = changes.get(file)
+      if (change?.status === 'deleted') {
+        historical.provenDeleted.push(file)
+        continue
+      }
+      const renameTarget = renameTargets.get(file)
+      const candidateFile = renameTarget ?? file
+      if (renameTarget !== undefined) historical.provenRenamed.push({ from: file, to: renameTarget })
+      if (includedByFile.get(candidateFile) === domainId) {
+        historical.present += 1
+        continue
+      }
+      historical.missing.push({ domain: domainId, file })
+      if (excludedByFile.has(candidateFile)) {
+        problems.push({ code: 'historical-file-excluded', domain: domainId, file, detail: 'the current scope policy excludes a file the accepted baseline measured' })
+      } else {
+        problems.push({ code: 'historical-file-out-of-scope', domain: domainId, file, detail: 'the current scope policy no longer includes a file the accepted baseline measured' })
+      }
+    }
+  }
+  const additive = { includes: [], excludes: [], planned: [], audit: [], ignore: [] }
+  const provenDeleted = new Set(historical.provenDeleted)
+  if (baselinePolicy !== currentPolicy) {
+    for (const domain of baselineManifest.domains ?? []) {
+      const currentDomain = (currentManifest.domains ?? []).find(entry => entry.id === domain.id)
+      // A rule may legitimately disappear together with every historical file it
+      // covered; it is only a removed obligation while a still-present
+      // historical file depended on it.
+      const historicalFiles = baselineDomainFiles(baseline, domain.id).filter(file => !provenDeleted.has(file))
+      for (const pattern of domain.includes ?? []) {
+        const regExp = globToRegExp(pattern)
+        const matched = historicalFiles.filter(file => regExp.test(file))
+        if (matched.length === 0) continue
+        if (currentDomain === undefined || !(currentDomain.includes ?? []).includes(pattern)) {
+          problems.push({ code: 'scope-policy-rule-removed', domain: domain.id, pattern, matchedFiles: matched.length, detail: 'the include rule that covered historical files is no longer declared' })
+        }
+      }
+      for (const pattern of currentDomain?.includes ?? []) {
+        if (!(domain.includes ?? []).includes(pattern)) additive.includes.push({ domain: domain.id, pattern })
+      }
+      for (const entry of currentDomain?.excludes ?? []) {
+        if (!(domain.excludes ?? []).some(base => base.pattern === entry.pattern)) additive.excludes.push({ domain: domain.id, pattern: entry.pattern })
+      }
+    }
+    for (const entry of currentManifest.plannedScopeDeclarations ?? []) {
+      const known = (baselineManifest.plannedScopeDeclarations ?? []).some(base => base.kind === entry.kind && (base.domain ?? null) === (entry.domain ?? null) && base.pattern === entry.pattern)
+      if (!known) additive.planned.push(entry.pattern)
+    }
+    const baselineApproved = baselineManifest.ignoreDirectivePolicy?.approved ?? []
+    for (const entry of currentManifest.ignoreDirectivePolicy?.approved ?? []) {
+      if (!baselineApproved.some(base => base.file === entry.file && base.directive === entry.directive)) {
+        problems.push({ code: 'scope-ignore-policy-expanded', file: entry.file, directive: entry.directive, detail: 'a newly approved coverage ignore weakens the historical coverage obligation' })
+      }
+    }
+    const currentPatterns = new Set(currentManifest.ignoreDirectivePolicy?.directivePatterns ?? [])
+    for (const pattern of baselineManifest.ignoreDirectivePolicy?.directivePatterns ?? []) {
+      if (!currentPatterns.has(pattern)) problems.push({ code: 'scope-ignore-pattern-removed', pattern, detail: 'the ignore directive detection contract lost a directive pattern' })
+    }
+    const baselineAuditPatterns = new Set((baselineManifest.wholeRepositoryAudit?.categories ?? []).flatMap(entry => entry.patterns ?? []))
+    for (const entry of currentManifest.wholeRepositoryAudit?.categories ?? []) {
+      for (const pattern of entry.patterns ?? []) if (!baselineAuditPatterns.has(pattern)) additive.audit.push(pattern)
+    }
+    if (problems.length === 0) {
+      notes.push({
+        code: 'scope-policy-additive-change',
+        baselinePolicyFingerprint: baselinePolicy,
+        currentPolicyFingerprint: currentPolicy,
+        addedIncludes: additive.includes.length,
+        addedExcludes: additive.excludes.length,
+        addedPlannedDeclarations: additive.planned.length,
+        addedAuditPatterns: additive.audit.length,
+        detail: 'the scope policy gained declarations for new files but lost no declaration that covered a historical file',
+      })
+    }
+  }
+  return {
+    problems,
+    notes,
+    policy: {
+      baselineFingerprint: baselinePolicy,
+      currentFingerprint: currentPolicy,
+      same: baselinePolicy === currentPolicy,
+      additive,
+    },
+    historical,
+  }
+}
+
 /**
  * Verify that a baseline may be compared with the current run.
  *
@@ -216,7 +402,15 @@ function revisionFileDigest(repoRoot, revision, file) {
  * @param options.baseRevision - explicit base revision override.
  * @returns the pairing verdict.
  */
-export function verifyBaselinePairing({ baseline, manifest, repoRoot = REPO_ROOT, baseRevision = undefined }) {
+export function verifyBaselinePairing({
+  baseline,
+  manifest,
+  repoRoot = REPO_ROOT,
+  baseRevision = undefined,
+  scopeManifest = undefined,
+  scopeManifestPath = undefined,
+  currentScope = undefined,
+}) {
   const problems = []
   const notes = []
   const fileProblems = new Map()
@@ -230,30 +424,27 @@ export function verifyBaselinePairing({ baseline, manifest, repoRoot = REPO_ROOT
   if (diagnostic) {
     notes.push({ code: 'baseline-diagnostic', detail: 'the baseline was not derived from a formal-baseline-eligible run: test execution gate ' + String(baseContext.execution?.testExecutionGate) + ', formal baseline eligibility ' + String(baseContext.execution?.formalBaselineEligibility) + '; a comparison is diagnostic only and can never be PASS' })
   }
-  if (baseIdentity.scopeManifestFingerprint !== currentIdentity.scopeManifestFingerprint) {
-    problems.push({ code: 'scope-manifest-drift', expected: baseIdentity.scopeManifestFingerprint, actual: currentIdentity.scopeManifestFingerprint })
-  }
   if (JSON.stringify(baseIdentity.transformationContract) !== JSON.stringify(currentIdentity.transformationContract)) {
     problems.push({ code: 'mapping-contract-drift', expected: baseIdentity.transformationContract, actual: currentIdentity.transformationContract })
   }
-  if (problems.length > 0) return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+  if (problems.length > 0) return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   if (baseIdentity.coverageSourceFingerprint === currentIdentity.coverageSourceFingerprint) {
-    return { mode: 'strict', verified: true, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+    return { mode: 'strict', verified: true, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   const requested = baseRevision ?? baseContext.git?.commit
   if (typeof requested !== 'string' || requested.length === 0) {
     problems.push({ code: 'baseline-base-unknown', detail: 'the source changed but the baseline records no Git commit to diff against; pass --base <rev>' })
-    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   const resolved = gitText(repoRoot, ['rev-parse', '--verify', requested + '^{commit}'])
   if (resolved === null) {
     problems.push({ code: 'base-unresolvable', revision: requested })
-    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   const head = gitText(repoRoot, ['rev-parse', 'HEAD'])
   if (head === null) {
     problems.push({ code: 'git-unavailable', detail: 'cannot resolve HEAD to prove the base revision belongs to the current lineage' })
-    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   let ancestor = false
   try {
@@ -264,14 +455,14 @@ export function verifyBaselinePairing({ baseline, manifest, repoRoot = REPO_ROOT
   }
   if (!ancestor) {
     problems.push({ code: 'base-not-ancestor', base: resolved, head, detail: 'the baseline base is not an ancestor of the current HEAD; the pairing would compare unrelated source lineages' })
-    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   let sourceChanges
   try {
     sourceChanges = collectSourceChanges({ repoRoot, base: resolved, candidate: WORKTREE })
   } catch (error) {
     problems.push({ code: 'source-diff-unavailable', detail: error instanceof Error ? error.message : String(error) })
-    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null }
+    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   for (const domain of Object.values(baseline.domains)) {
     for (const [file, entry] of Object.entries(domain.files)) {
@@ -287,7 +478,49 @@ export function verifyBaselinePairing({ baseline, manifest, repoRoot = REPO_ROOT
       }
     }
   }
-  return { mode: 'changed', verified: true, problems, notes, diagnostic, base: resolved, fileProblems, changes: sourceChanges }
+  const manifestRelativePath = scopeManifestPath === undefined
+    ? 'scripts/coverage/scope.manifest.json'
+    : relative(repoRoot, scopeManifestPath).split(sep).join(posix.sep)
+  const recordedScopeManifest = baselineScopeManifestFingerprint(baseline)
+  const recordedPolicy = baselineScopePolicyFingerprint(baseline)
+  const effectiveManifestPath = scopeManifestPath === undefined ? join(repoRoot, 'scripts', 'coverage', 'scope.manifest.json') : scopeManifestPath
+  const effectiveManifest = scopeManifest ?? loadManifest(effectiveManifestPath)
+  const currentManifestDigest = existsSync(effectiveManifestPath) ? sha256(readFileSync(effectiveManifestPath)) : null
+  const baseManifestRead = readManifestAtRevision(repoRoot, resolved, manifestRelativePath)
+  let scopeAnalysis = null
+  let baseManifest = null
+  if (recordedScopeManifest === null) {
+    problems.push({ code: 'baseline-scope-identity-unproven', detail: 'the baseline records no scope-manifest fingerprint, so its historical scope obligations cannot be bound' })
+  } else if (baseManifestRead.bytes !== null && sha256(baseManifestRead.bytes) !== recordedScopeManifest) {
+    problems.push({ code: 'baseline-scope-manifest-tampered', expected: recordedScopeManifest, actual: sha256(baseManifestRead.bytes), revision: resolved })
+  } else if (baseManifestRead.bytes !== null) {
+    try {
+      baseManifest = JSON.parse(baseManifestRead.bytes.toString('utf8'))
+    } catch (error) {
+      problems.push({ code: 'baseline-scope-manifest-unreadable', revision: resolved, detail: error.message })
+    }
+  } else if (currentManifestDigest === recordedScopeManifest) {
+    // The revision does not carry the manifest (for example when a local
+    // ignore rule kept it untracked), but the current bytes reproduce the
+    // fingerprint the baseline measured: the policy provably did not change.
+    baseManifest = effectiveManifest
+    notes.push({ code: 'baseline-scope-manifest-proven-by-current-bytes' })
+  } else {
+    problems.push({ code: 'baseline-scope-manifest-missing', revision: resolved, manifest: manifestRelativePath, detail: 'the baseline revision contains no scope manifest and the current bytes do not reproduce the recorded policy fingerprint', error: baseManifestRead.error })
+  }
+  if (baseManifest !== null) {
+    if (recordedPolicy !== null && scopePolicyFingerprint(baseManifest) !== recordedPolicy) {
+      problems.push({ code: 'baseline-scope-policy-unproven', expected: recordedPolicy, actual: scopePolicyFingerprint(baseManifest), detail: 'the baseline records a scope-policy fingerprint that its revision manifest does not reproduce' })
+    }
+    const effectiveScope = currentScope ?? resolveScope({ manifest: effectiveManifest, repoRoot })
+    scopeAnalysis = analyzeHistoricalScope({ baseline, baselineManifest: baseManifest, currentManifest: effectiveManifest, currentScope: effectiveScope, sourceChanges })
+    appendPairingProblems(problems, scopeAnalysis.problems)
+    appendPairingNotes(notes, scopeAnalysis.notes)
+  }
+  if (problems.length > 0) {
+    return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: scopeAnalysis }
+  }
+  return { mode: 'changed', verified: true, problems, notes, diagnostic, base: resolved, fileProblems, changes: sourceChanges, scope: scopeAnalysis }
 }
 
 /** Whether one base line range intersects a rewritten (non-insertion) hunk. */
@@ -474,6 +707,16 @@ export function buildComparisonPlane({ baseline, currentObjects, pairing, curren
   }
 }
 
+/** Append pairing problems without changing their order. */
+function appendPairingProblems(target, source) {
+  for (const problem of source) target.push({ ...problem })
+}
+
+/** Append pairing notes without changing their order. */
+function appendPairingNotes(target, source) {
+  for (const note of source) target.push({ ...note })
+}
+
 /** Merge findings lists without changing their order. */
 function appendFindings(target, source) {
   for (const finding of source) target.push(finding)
@@ -612,7 +855,15 @@ export function runCheck({
       observedApprovedIgnores: ignore.observedApproved,
     })
   }
-  const pairing = verifyBaselinePairing({ baseline, manifest: sealed, repoRoot, baseRevision })
+  const pairing = verifyBaselinePairing({
+    baseline,
+    manifest: sealed,
+    repoRoot,
+    baseRevision,
+    scopeManifest: manifest,
+    scopeManifestPath: manifestPath,
+    currentScope: scope,
+  })
   const currentTotals = currentTotalsByFile(report)
   const plane = buildComparisonPlane({ baseline, currentObjects, pairing, currentTotals })
   appendFindings(findings, plane.findings)
@@ -632,6 +883,7 @@ export function runCheck({
         problems: pairing.problems,
         unverifiedFiles: [...pairing.fileProblems.keys()],
         unverified: 0,
+        scope: pairing.scope ?? null,
       },
       coverage: emptyCoverageFacts(),
       report,
@@ -641,7 +893,14 @@ export function runCheck({
       formal: verification.formal === true,
     })
   }
-  const comparison = compareCoverageObjects({ baseline: plane.comparable, current: currentObjects, changes: plane.changes })
+  const raw = compareCoverageObjects({ baseline: plane.comparable, current: currentObjects, changes: plane.changes })
+  const rawUnverifiedCount = plane.unverified.length + raw.unverified.length
+  const unverifiedBeforeMapping = plane.unverified.length
+  const historicalMappings = selection.accepted
+    ? applyExactHistoricalMappings({ repoRoot, baseline, baselinePath: selection.path, pairing, plane, currentObjects, translateObjectKey })
+    : []
+  const comparison = historicalMappings.length === 0 && plane.unverified.length === unverifiedBeforeMapping ? raw
+    : compareCoverageObjects({ baseline: plane.comparable, current: currentObjects, changes: plane.changes })
   // The baseline stores covered keys only, so unchanged files always "add" their
   // uncovered objects. Only additions in changed or added files are informative.
   const changedFiles = new Set(plane.changes.keys())
@@ -674,9 +933,16 @@ export function runCheck({
       }
     }
   }
+  coverage.rawUnverifiedCount = rawUnverifiedCount
   const unverifiedCount = coverage.unverified.length
   const formal = verification.formal === true && pairing.diagnostic !== true
-  const verdict = decideVerdict({ identityProblems, findings, formal, unverifiedCount, accepted: selection.accepted === true })
+  const verdict = decideVerdict({
+    identityProblems,
+    findings,
+    formal,
+    unverifiedCount,
+    accepted: selection.accepted === true,
+  })
   return buildResult({
     verdict,
     baseline: selection,
@@ -688,8 +954,10 @@ export function runCheck({
       verified: pairing.verified,
       base: pairing.base,
       problems: pairing.problems,
+      notes: pairing.notes,
       unverifiedFiles: [...pairing.fileProblems.keys()],
       unverified: unverifiedCount,
+      scope: pairing.scope ?? null,
     },
     coverage,
     report,
@@ -697,6 +965,7 @@ export function runCheck({
     baselineRunId: baseline.measurementContext.runId,
     baselineLabel: selection.accepted ? 'ACCEPTED' : selection.label,
     formal,
+    historicalMappings,
   })
 }
 
@@ -726,7 +995,8 @@ export function decideVerdict({ identityProblems, findings, formal, unverifiedCo
   if (identityProblems.length > 0) return 'IDENTITY-FAIL'
   if (scopeFailed) return 'SCOPE-FAIL'
   if (regressionFailed) return 'REGRESSION-FAIL'
-  if (!formal || unverifiedCount > 0) return 'DIAGNOSTIC-ONLY'
+  if (!formal) return 'DIAGNOSTIC-ONLY'
+  if (unverifiedCount > 0) return 'DIAGNOSTIC-ONLY'
   return accepted ? 'PASS' : 'PASS-CANDIDATE'
 }
 
@@ -744,7 +1014,21 @@ function emptyCoverageFacts() {
  * @param options - result inputs.
  * @returns the verdict object.
  */
-export function buildResult({ verdict, baseline, identityProblems, findings, verification, pairing, coverage, report, observedApprovedIgnores, baselineRunId = null, baselineLabel = null, formal = false }) {
+export function buildResult({
+  verdict,
+  baseline,
+  identityProblems,
+  findings,
+  verification,
+  pairing,
+  coverage,
+  report,
+  observedApprovedIgnores,
+  baselineRunId = null,
+  baselineLabel = null,
+  formal = false,
+  historicalMappings = [],
+}) {
   const execution = verification.manifest?.execution ?? {}
   return {
     verdict,
@@ -765,11 +1049,16 @@ export function buildResult({ verdict, baseline, identityProblems, findings, ver
         deletedObjects: coverage.deletedObjects.length,
         addedObjects: coverage.addedObjects.length,
         unverified: coverage.unverified.length,
+        rawUnverified: coverage.rawUnverifiedCount ?? coverage.unverified.length,
+        exactHistoricalMappings: historicalMappings.length,
+        acceptedInvalidHistoricalAnchors: 0,
+        unresolvedHistoricalObjects: coverage.unverified.length,
         anomalies: coverage.anomalies.length,
         deletedFiles: coverage.deletedFiles.length,
         addedFiles: coverage.addedFiles.length,
       },
     },
+    historicalMappings,
     testExecutionGate: {
       status: execution.testExecutionGate ?? 'NOT_RUN',
       exitCode: execution.exitCode ?? null,
@@ -825,9 +1114,18 @@ export function renderVerdict(result) {
       + (result.pairing.base === null ? '' : ' base=' + String(result.pairing.base))
       + (result.pairing.unverifiedFiles.length === 0 ? '' : ' unverifiedFiles=' + String(result.pairing.unverifiedFiles.length)))
   }
+  if (result.pairing && result.pairing.scope !== undefined && result.pairing.scope !== null) {
+    const scope = result.pairing.scope
+    lines.push('scope policy identity: ' + (scope.policy.same ? 'UNCHANGED' : 'ADDITIVE CHANGE') + '  policy=' + String(scope.policy.currentFingerprint) + '  historicalUniverse=' + String(scope.historical.universeFingerprint))
+    lines.push('historical object universe: files=' + String(scope.historical.files) + ' present=' + String(scope.historical.present) + ' deleted=' + String(scope.historical.provenDeleted.length) + ' renamed=' + String(scope.historical.provenRenamed.length) + ' missing=' + String(scope.historical.missing.length))
+  }
   if (result.coverage.unverified.length > 0) {
     lines.push('UNVERIFIED objects: ' + String(result.coverage.unverified.length) + ' (cannot be reliably mapped; a PASS is not possible)')
     for (const entry of result.coverage.unverified.slice(0, 20)) lines.push('  unverified ' + entry.file + ' ' + entry.metric + ' ' + entry.key + ' (' + entry.reason + ')')
+  }
+  if (result.historicalMappings?.length > 0) {
+    lines.push('exact historical mappings: ' + String(result.historicalMappings.length))
+    for (const item of result.historicalMappings) lines.push('  ' + item.file + ' ' + item.metric + ' ' + item.baselineKey + ' -> ' + item.targetKey + ' hits=' + String(item.count))
   }
   for (const entry of result.coverage.deletedFiles.slice(0, 20)) lines.push('recorded deletion: file ' + entry.file)
   if (result.coverage.deletedObjects.length > 0) lines.push('recorded deleted/rewritten objects: ' + String(result.coverage.deletedObjects.length))
@@ -850,15 +1148,28 @@ export function renderJson(result) {
     identity: result.identity,
     pairing: result.pairing,
     coverageCounts: result.coverageGate.recorded,
+    unverified: result.coverage.unverified,
+    acceptedInvalidHistoricalAnchors: [],
+    historicalMappings: result.historicalMappings,
     findings: result.findings,
   }, null, 2)
 }
 
-/** Entry point. */
-function main() {
+/**
+ * Run the coverage check command line.
+ *
+ * The exit code is recorded on `process.exitCode` exactly as the CLI guard
+ * expects; `argv` and `repoRoot` exist so the command path can be exercised
+ * against a synthetic tree.
+ * @param argv - process arguments after the script path.
+ * @param options - execution overrides.
+ * @param options.repoRoot - repository root; defaults to the module root.
+ * @param options.manifestPath - scope manifest path override; defaults to the repository manifest.
+ */
+export function main(argv = process.argv.slice(2), { repoRoot = REPO_ROOT, manifestPath = undefined } = {}) {
   let options
   try {
-    options = parseArgs(process.argv.slice(2))
+    options = parseArgs(argv)
   } catch (error) {
     console.error('coverage check refused: ' + (error instanceof Error ? error.message : String(error)))
     process.exitCode = 2
@@ -867,6 +1178,8 @@ function main() {
   let result
   try {
     result = runCheck({
+      repoRoot,
+      manifestPath,
       reportDir: options.reportDir,
       baselinePath: options.baselinePath,
       baseRevision: options.baseRevision,

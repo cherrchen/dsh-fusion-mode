@@ -16,24 +16,38 @@ import type { en } from './locales.ts'
 export type FusionTranslate = (key: keyof typeof en) => string
 
 /**
+ * Canonical status key of the collaboration domain.
+ *
+ * Wording and the StateDot both derive from this single precedence chain, so
+ * they can never describe two different states.
+ * @param view - validated projection.
+ * @returns the localization key of the current status.
+ */
+export function statusKeyOf(view: FusionProjectionView): keyof typeof en {
+  if (view.convergence === 'uncertain' || view.phase === 'uncertain' || view.recovery !== null) return 'statusUncertain'
+  if (view.phase === 'stopping' || view.phase === 'interrupting' || (view.stopRequested && view.convergence === 'cancel-requested')) return 'statusInterrupting'
+  if (view.stopRequested || view.phase === 'stopped') return 'statusStopped'
+  if (view.phase === 'paused') return 'statusPaused'
+  if (view.approvals.length > 0 || view.phase === 'waiting-approval' || view.sidekickActivity === 'waiting-approval') return 'statusWaitingApproval'
+  if (view.phase === 'handoff-pending') return 'statusHandoffPending'
+  if (view.sidekickActivity === 'running') return 'statusSidekickActive'
+  if (view.leadActivity === 'running') return 'statusLeadActive'
+  if (view.userTaskId !== null) {
+    if (view.leadActivity === 'unknown' || view.sidekickActivity === 'unknown') return 'statusUnknown'
+    if (view.plan !== null && view.plan.total > 0 && view.plan.accepted === view.plan.total) return 'statusWaitingAcceptance'
+    return 'statusTaskPending'
+  }
+  return view.userTaskCompleted === true ? 'statusTaskCompleted' : 'statusIdle'
+}
+
+/**
  * Localized one-line state of the collaboration domain.
  * @param view - validated projection.
  * @param t - localized copy.
  * @returns the user-facing state line.
  */
 export function statusTextOf(view: FusionProjectionView, t: FusionTranslate): string {
-  if (view.stopRequested || view.phase === 'stopped') return t('statusStopped')
-  if (view.convergence === 'uncertain' || view.phase === 'uncertain') return t('statusUncertain')
-  if (view.phase === 'paused') return t('statusPaused')
-  if (view.phase === 'stopping' || view.phase === 'interrupting') return t('statusInterrupting')
-  if (view.approvals.length > 0) return t('statusWaitingApproval')
-  if (view.recovery !== null) return t('statusUncertain')
-  if (view.phase === 'handoff-pending') return t('statusHandoffPending')
-  if (view.phase === 'waiting-approval') return t('statusWaitingApproval')
-  if (view.phase === 'sidekick-active') return t('statusSidekickActive')
-  if (view.phase === 'lead-active') return t('statusLeadActive')
-  if (view.plan !== null && view.plan.total > 0 && view.plan.accepted === view.plan.total) return t('statusWaitingAcceptance')
-  return t('statusIdle')
+  return t(statusKeyOf(view))
 }
 
 /**
@@ -42,9 +56,10 @@ export function statusTextOf(view: FusionProjectionView, t: FusionTranslate): st
  * @returns the native state dot semantic.
  */
 export function dotStateOf(view: FusionProjectionView): 'done' | 'warning' | 'ongoing' | 'error' | 'idle' {
-  if (view.stopRequested || view.phase === 'uncertain' || view.convergence === 'uncertain') return 'error'
-  if (view.approvals.length > 0 || view.recovery !== null) return 'warning'
-  if (view.phase === 'lead-active' || view.phase === 'sidekick-active' || view.phase === 'handoff-pending') return 'ongoing'
+  const key = statusKeyOf(view)
+  if (key === 'statusLeadActive' || key === 'statusSidekickActive' || key === 'statusHandoffPending' || key === 'statusInterrupting') return 'ongoing'
+  if (key === 'statusWaitingApproval' || key === 'statusUncertain' || key === 'statusUnknown') return 'warning'
+  if (key === 'statusTaskCompleted') return 'done'
   return 'idle'
 }
 

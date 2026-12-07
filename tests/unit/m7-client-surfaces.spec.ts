@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import type { FusionProjectionView } from '../../packages/contracts/src/index.ts'
 import { connectionAllowsDecisions } from '../../packages/client/src/connection.ts'
 import { cacheHitRatioOf, figuresOf, foldFigures, generationRateOf } from '../../packages/client/src/stats.ts'
-import { statusTextOf } from '../../packages/client/src/view.ts'
+import { dotStateOf, statusKeyOf, statusTextOf } from '../../packages/client/src/view.ts'
 import { en } from '../../packages/client/src/locales.ts'
 
 /** Build one projection with the fields a status test needs. */
@@ -80,13 +80,52 @@ describe('M7 client surfaces (E1)', () => {
   })
 
   it('never lets a stop latch read as an ordinary approval wait', () => {
-    expect(statusTextOf(view({ stopRequested: true, approvals: [APPROVAL] }), t)).toBe(en.statusStopped)
+    expect(statusTextOf(view({ stopRequested: true, convergence: 'settled', approvals: [APPROVAL] }), t)).toBe(en.statusStopped)
     expect(statusTextOf(view({ phase: 'stopped' }), t)).toBe(en.statusStopped)
     expect(statusTextOf(view({ convergence: 'uncertain' }), t)).toBe(en.statusUncertain)
     expect(statusTextOf(view({ phase: 'paused' }), t)).toBe(en.statusPaused)
     expect(statusTextOf(view({ approvals: [APPROVAL] }), t)).toBe(en.statusWaitingApproval)
-    expect(statusTextOf(view({ phase: 'sidekick-active' }), t)).toBe(en.statusSidekickActive)
+    expect(statusTextOf(view({ phase: 'sidekick-active', sidekickActivity: 'running' }), t)).toBe(en.statusSidekickActive)
     expect(statusTextOf(view(), t)).toBe(en.statusIdle)
+  })
+
+  it('orders stop convergence before settled stop and uncertainty before both', () => {
+    expect(statusKeyOf(view({ stopRequested: true, convergence: 'cancel-requested' }))).toBe('statusInterrupting')
+    expect(statusKeyOf(view({ stopRequested: true, convergence: 'settled' }))).toBe('statusStopped')
+    expect(statusKeyOf(view({ stopRequested: true, convergence: 'uncertain' }))).toBe('statusUncertain')
+    expect(statusKeyOf(view({ phase: 'stopping', convergence: 'uncertain' }))).toBe('statusUncertain')
+  })
+
+  it('uses observed role activity instead of phase-only activity', () => {
+    const handoff = view({ phase: 'handoff-pending', leadActivity: 'running' })
+    expect(statusKeyOf(handoff)).toBe('statusHandoffPending')
+    expect(dotStateOf(handoff)).toBe('ongoing')
+    expect(statusKeyOf(view({ phase: 'sidekick-active', sidekickActivity: 'running', leadActivity: 'running' }))).toBe('statusSidekickActive')
+    expect(statusKeyOf(view({ phase: 'lead-active', leadActivity: 'running' }))).toBe('statusLeadActive')
+    expect(statusKeyOf(view({ phase: 'sidekick-active', sidekickActivity: 'idle' }))).toBe('statusIdle')
+    expect(statusKeyOf(view({ phase: 'lead-active', leadActivity: 'ended' }))).toBe('statusIdle')
+  })
+
+  it('distinguishes approval, pending continuation, acceptance and authoritative completion', () => {
+    expect(statusKeyOf(view({ approvals: [APPROVAL], sidekickActivity: 'running' }))).toBe('statusWaitingApproval')
+    expect(statusKeyOf(view({ userTaskId: 'task-1' }))).toBe('statusTaskPending')
+    expect(statusKeyOf(view({
+      userTaskId: 'task-1',
+      plan: { planId: 'plan-1', revision: 1, accepted: 1, total: 1, tasks: [] },
+    }))).toBe('statusWaitingAcceptance')
+    expect(statusKeyOf(view({ userTaskCompleted: true }))).toBe('statusTaskCompleted')
+    expect(statusTextOf(view({ userTaskId: 'task-1' }), t)).toBe(en.statusTaskPending)
+    expect(statusTextOf(view({ userTaskCompleted: true }), t)).toBe(en.statusTaskCompleted)
+  })
+
+  it('reports unknown role activity only inside an open task and derives the dot from the same key', () => {
+    const unknown = view({ userTaskId: 'task-1', leadActivity: 'unknown' })
+    expect(statusKeyOf(unknown)).toBe('statusUnknown')
+    expect(dotStateOf(unknown)).toBe('warning')
+    expect(dotStateOf(view({ userTaskId: 'task-1', leadActivity: 'running' }))).toBe('ongoing')
+    expect(dotStateOf(view({ userTaskCompleted: true }))).toBe('done')
+    expect(dotStateOf(view({ userTaskId: 'task-1' }))).toBe('idle')
+    expect(statusKeyOf(view({ userTaskId: 'task-1', leadActivity: 'running', sidekickActivity: 'unknown' }))).toBe('statusLeadActive')
   })
 
   it('keeps missing native counters unavailable instead of zero', () => {

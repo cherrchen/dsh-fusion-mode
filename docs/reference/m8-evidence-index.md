@@ -429,7 +429,7 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 | FR-B2 SIGKILL 权威 run（修复后） | `evidence/m8-b1-bce/kill/2026-12-05T10-54-03-025Z/run.json` | 7/7 PASS（6 REAL_SIGKILL + 1 FAULT_INJECTION reused）；每 window marker/kill/pre-state/resume/post-resume/DB/JSONL |
 | FR-B2 装置 | `.work/m8-b1-bce/kill/{runner,specs,lib,vitest.kill.config.mts}` + `RESULT.md` | 父进程拥有 ChildProcess、SIGKILL exit signal、changed deployment defaults、真实 resume |
 | Maintainer decisions DEC-B1-01～03 | `docs/reference/m8-b1-final-acceptance-decisions.md` | 维护者 2026-12-05 最终验收限定合同调整；正式 COMPLETED/ACCEPTED 待 FR-B1 正式外部门禁；DEC-B1-01 → M8B1-D-F01、DEC-B1-02 → Blank Hero 边界、DEC-B1-03 → Agent Team/TeamBoard M8-B3 |
-| Native Control Placement Finding | `docs/reference/m8b1-d-f01-native-control-placement.md`；`evidence/m8-b1-bce/2026-12-05T11-31-31-766Z/fr/fr-placement-boot.png` | **M8B1-D-F01 = DEFERRED / NOT CONFORMANT**（DEC-B1-01）：Pause/Stop/Send 真实 rect、Stop→Send 185 px、原生 Model/Effort seat 位置；当前功能验证保留；M8-B3 强制整改；Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED |
+| Native Control Placement Finding | `docs/reference/m8b1-d-f01-native-control-placement.md`；`evidence/m8-b1-bce/2026-12-05T11-31-31-766Z/fr/fr-placement-boot.png` | 历史 DEC-B1-01 证据；该义务已由 DEC-B3-05 取代、DEC-B3-10 替代方案经维护者视觉签收，**Finding = CLOSED（2026-12-07，见 §23）**。原始记录：**M8B1-D-F01 = DEFERRED / NOT CONFORMANT**（DEC-B1-01）：Pause/Stop/Send 真实 rect、Stop→Send 185 px、原生 Model/Effort seat 位置；当前功能验证保留；M8-B3 强制整改；Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED |
 | FR-B1 非嵌套执行包（最终候选） | `.work/m8-b1-bce/fr-B1/{HANDOFF.md,FORMAL_VERIFY.sh,attempt-log.md}` | 七指纹、artifact `1696e79f…`（492,310 B / 116）、879 tests 预期、Changed-code 指标、四门命令；Test Harness `a127d66c…`；历史失败 run `298657a4…` 保留 |
 | 最终 packed artifact | `1696e79f2f541faeb80b265e2b2af3a9507d872047fe65bfc86edb403af80dd6` | 真实 `pnpm pack`（packages/bundle），0 真实付费请求 |
 | 最终 sealed coverage run | `91427446-4e0e-40a4-a92d-dd0259a6fdb7`（`coverage/run-manifest.json`） | 94 files / 879 tests / 878 passed / 0 failed / 1 skipped；四门 PASS；Incremental 335/335、250/250、70/70、251/251；Cumulative 502/502、389/389、89/89、384/384；Historical Regression PASS（§20）。`e51b3fe5…` / `5f88e22a…` 为历史/受干扰诊断，不作为正式证据 |
@@ -477,7 +477,33 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 | 最终 E3 矩阵 | `.work/m8-b2/final-e3-summary.txt`；`.work/m8-b2/evidence-logs/final-*.log` | M6/M7/B1 全家族；`tc-mixed-plan` 51/0、archive-lifecycle 97/0+1 N/A residual rerun；B1 108/0 |
 | Changed-code 诊断与正式闸门 | `.work/m8-b2/diff-{incremental,cumulative}-stats-resize.log`；closure run 的 `diff-*.log`、`coverage-check.log` | exact 100%×4；Historical Regression 0/0/0 |
 | 维护者决策 | [m8-b2-design-decisions.md](./m8-b2-design-decisions.md) | DEC-B2-01～06；DEC-B2-03 Native Todo authority；DEC-B2-04 projection boundary；DEC-B2-05 approval concurrency；DEC-B2-06 deferred remediation |
-| 延期整改 Finding | [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) | **M8B2-D-F01 = OPEN / M8-B3 强制整改**；Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED |
-| 其他 B3 强制义务 | [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md)；roadmap | M8B1-D-F01 OPEN；Agent Team TeamBoard = NOT RUN |
+| 延期整改 Finding | [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) | 历史：M8B2-D-F01 = OPEN / M8-B3 强制整改。后续 DEC-B3-11 FALLBACK_C 经维护者视觉签收，**Finding = CLOSED（2026-12-07，见 §23）**；G8-03 仍 NOT PASSED |
+| 其他 B3 强制义务 | [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md)；roadmap | 历史：M8B1-D-F01 OPEN、Agent Team TeamBoard = NOT RUN；M8B1-D-F01 已于 2026-12-07 CLOSED，TeamBoard 114/114 为历史保留证据（见 §23） |
 
 证据为 gitignored 本机保存；移交时整体复制 closure formal run 目录、历史失败 run、最终 visual root、最终 E3 日志与 tarball，并重算 SHA-256。
+
+## 22. M8-B3-R4 证据导航（2026-12-07）
+
+- **合同权威**：[ADR-0038](../decisions/ADR-0038-native-presentation-and-stop-generation-semantics.md) DEC-B3-13/14；[ADR-0039](../decisions/ADR-0039-coverage-governance-historical-exception-scope-identity-and-crash-harness.md) DEC-B3-15/16/17；已归档计划 `plans/completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md` 的 R4 节。
+- **最终报告**：[m8-b3-r4-final-report.md](./m8-b3-r4-final-report.md)（A–H 分节、R4E-01～32 总账、最终 verdict）。
+- **最终 packed candidate**：`3e2089fe6956b3f8496aaef5728cdebed1142272e1560132d2324b5fb4328c28`（537,709 B / 121 members），位于 `.work/m8-b3/r4/final-candidate/`；真实安装/运行由 Queue lane 与 Recovery lane 使用。
+- **Formal sealed run**：`efd21be5-8b5b-4e83-8c92-e743ab0f4afd`；四门 PASS；Incremental / Cumulative exact 100%×4；Historical = PASS WITH EXPLICIT HISTORICAL EXCEPTION（raw 11 / accepted 11 / unresolved 0）。
+- **Queue Release browser lane**：`.work/m8-b3/r4/queue-probe/evidence/2026-12-07T08-43-36-140Z/`（run-report、checks、provider-capture、domain、observations、5 张 PNG）；摘要索引 [evidence/m8-b3/r4-review/index.html](../../evidence/m8-b3/r4-review/index.html)。
+- **真实 SIGKILL**：`evidence/m8-b3/task-crash-recovery/2026-12-07T08-45-41-428Z/run.json`（8/8，realParentSigkill=true）。
+- **Recovery browser lane**：`evidence/m7/recovery-web`（runId `m7-recovery-mxd0ztvf-27305-d044fd09`，43/43 checks）。
+- **历史账本**：[m8-b3-r4-historical-object-ledger.md](./m8-b3-r4-historical-object-ledger.md)；机器可读精确例外：`scripts/coverage/historical-exceptions.json`。
+- **原生队列审计**：[m8-b3-r4-native-queue-send-audit.md](./m8-b3-r4-native-queue-send-audit.md)。
+- **保留的 R3 证据**：[m8-b3-r3-final-report.md](./m8-b3-r3-final-report.md) 与 [evidence/m8-b3/r3-review/index.html](../../evidence/m8-b3/r3-review/index.html)；R4 未全量重跑的 lane 在该报告中标为 RETAINED / PARTIAL。
+- **Cleanup**：Queue / Recovery lane 均记录 `VERIFIED_CLEAN`；未 commit / push / tag / Release / publish；Project Version `v0.0.0`。
+
+## 23. M8-B-FR-Closeout 最终复验证据导航（2026-12-07，当前权威）
+
+- **最终报告 / 账本**：[m8-b3-fr-closeout-report.md](./m8-b3-fr-closeout-report.md)（A–H 分节、UI 三项整改、真实 lane 摘要）；固定账本 [m8-b3-fr-closeout-ledger.md](./m8-b3-fr-closeout-ledger.md)（COE-01～32）。
+- **唯一权威候选**：packed SHA-256 `2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6`（543,027 B / 122 members），双 pack 与 `verify:all` 后复包均字节一致；`.work/m8-b3/fr-closeout/final-candidate-3/`。
+- **唯一权威 formal run**：`e66ea645-aea1-45c8-8b4a-84174e808bd0`（`.work/m8-b3/fr-closeout/formal-7`）四门 PASS、117 files / 1183 tests = 1182 passed / 1 skipped；Incremental / Cumulative CLEAN exact 100%×4（1596/1499/272/1267；2277/2088/411/1810）；Historical PASS（0/0/0/0，11 exact mappings）。formal-6 `729ce5a5…` 保留为 archive harness 修正前记录。
+- **UI 收口视觉证据**：运行 `2026-12-07T13-20-52-776Z`，109/109 checks **ACCEPTED**（维护者最终视觉审查，2026-12-07）、24 张 CURRENT PNG；统一索引 [evidence/m8-b3/fr-closeout-review/index.html](../../evidence/m8-b3/fr-closeout-review/index.html)。新增关键截图：`B-00`（Hero 关闭）、`B-00b`（Hero 打开菜单）、`B-00c`（390 en/dark 打开）、`B-03b`（handoff delivered 原生行）、`B-02`/`B-03`（status 审批/完成）。
+- **真实 Host 安全**：crash/race run `.work/m8-b3/fr-closeout/crash/2026-12-07T13-24-44-961Z/`（S01-A/B/C、S02、S04-DUP、S04-LOCK PASS；S03 物理不可达按等效安全证据闭合；S03-AFTER-NEW-SEND / S04-LOCK-REVOKED / S04-UNLOAD = NOT RUN / N/A 如实记录）。
+- **能力证据**：`.work/m8-b3/fr-closeout/capabilities/2026-12-07T13-37-41-897Z/`（113/113；SA-01～10、12～14 PASS；SA-11 NOT RUN）。
+- **Runtime lanes**：Interrupt `tc-pause` 35/35（`evidence/cmrr-cc-tc/tc-pause`）；`e2e:m4:headless` 118/118；`e2e:m5:lock` 33/33；`m7-uninstall` **159/159**（archive 97/97，1 N/A；首轮 155/159 为旧 harness 查询已删除的 `[data-fusion-controls]` 钩子，修正后真实重跑通过，日志 `.work/closeout/logs/e2e-uninstall-4.log`）。
+- **工程门禁**：`verify:all` EXIT 0（`.work/closeout/logs/verify-all-3.log`）；`compat:check` / `docs:check` / `coverage:scope --audit` / `git diff --check` PASS；Accepted Baseline `38f2d170…` 未变。
+- **状态**：**MAINTAINER ACCEPTED / COMMITTED / PUSHED（2026-12-07）**；Final M8-B UI Acceptance = **ACCEPTED**；M8-B3 = COMPLETED、M8-B = COMPLETED（含已记录限制）；M8B1-D-F01 / M8B2-D-F01 = CLOSED；M8-C Readiness = READY；G8 = NOT RUN、G8-03 = NOT PASSED；Commit / Push = EXECUTED per maintainer authorization（未 tag / Release / publish）。

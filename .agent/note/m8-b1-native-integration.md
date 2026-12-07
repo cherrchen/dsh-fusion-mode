@@ -54,5 +54,5 @@
 
 - M8-B1 已于 2026-12-05 正式阶段性签收：**B1-B = COMPLETED；B1-C = COMPLETED；B1-D = COMPLETED WITH DEFERRED REMEDIATION；B1-E = COMPLETED WITH RECORDED LIMITATIONS；M8-B1 = COMPLETED；Maintainer Acceptance = ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**。计划已归档至 `docs/plans/completed/2026-12-05-m8-b1-b-e-native-integration.md`。
 - 正式工程证据：sealed run `91427446-4e0e-40a4-a92d-dd0259a6fdb7`；四门 PASS、879 tests / 878 passed / 1 skipped、Historical Regression PASS、Changed-code 100%×4、完整工程门禁 PASS、artifact `1696e79f…`。历史失败 run `298657a4…` 保留。
-- **M8B1-D-F01 Native Control Placement = DEFERRED / NOT CONFORMANT**：Global Stop 与 Native Send 当前非严格相邻；M8-B3 必须参考精确 rc.5 原生 Subagent 控制实现（组件/Slot/Factory/控制权威/布局），通过合法原生接缝整改，禁止 Composer Fork、上游修改、Monkey Patch、DOM/CSS 绕过。
-- M8-B3 还须完成原生 Subagent 控制实现专项参考与真实验证、TeamBoard 延期验收；上述义务必须在 M8-B 最终 UI 验收前关闭。未关闭前 Final M8-B UI Acceptance = BLOCKED、G8-03 = NOT PASSED。
+- **M8B1-D-F01 Native Control Placement = CLOSED（2026-12-07）**：旧严格相邻义务由 DEC-B3-05 取代；DEC-B3-10 批准 **FALLBACK_EXPLICIT_FUSION_STOP**，唯一显式 Fusion Global Stop 保留在合法 `conversation.input.dock` Status 区域，原生 Composer/Editor/Draft/Attachment/SubmitMachine/Steering 保持；维护者最终视觉签收 = ACCEPTED。未归类为 Unavoidable Upstream Limitation，禁止 Composer Fork、上游修改、Monkey Patch、DOM/CSS 绕过。
+- **M8B2-D-F01 Statistics = CLOSED（2026-12-07）**：DEC-B3-11 **FALLBACK_C** 经维护者视觉签收。原生 Subagent 控制 = DEC-B3-19 角色级封禁；TeamBoard 114/114 为历史保留；M8-B3 / M8-B = COMPLETED（含已记录限制）。**G8 = NOT RUN、G8-03 = NOT PASSED**。

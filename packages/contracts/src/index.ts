@@ -151,6 +151,9 @@ export const COLLAB_TASK_ACCEPT_TOOL = 'collab_task_accept'
 /** Record the formal whole-task acceptance conclusion (Lead only). */
 export const COLLAB_GLOBAL_ACCEPT_TOOL = 'collab_global_accept'
 
+/** The Lead-only task selection admitted after a retained Stop. */
+export const COLLAB_TASK_SELECT_TOOL = 'collab_task_select'
+
 /** Every collaboration tool this plugin may register. */
 export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_COMMUNICATE_TOOL,
@@ -169,10 +172,29 @@ export const FUSION_COLLAB_TOOL_NAMES = [
   COLLAB_TASK_PROGRESS_TOOL,
   COLLAB_TASK_ACCEPT_TOOL,
   COLLAB_GLOBAL_ACCEPT_TOOL,
+  COLLAB_TASK_SELECT_TOOL,
 ] as const
 
 /** One collaboration tool name. */
 export type FusionCollabToolName = typeof FUSION_COLLAB_TOOL_NAMES[number]
+
+/** Lead choice after Stop: retain the current task or open a new one. */
+export interface CollabTaskSelectInput {
+  /** Keep the current UserTask/Plan or cancel unaccepted A and create B. */
+  readonly choice: 'continue-existing' | 'start-new'
+  /** Required non-empty objective when choice is start-new. */
+  readonly objective?: string
+}
+
+/** Result of the single authorized task-selection decision. */
+export interface CollabTaskSelectOutput {
+  /** The committed Lead choice. */
+  readonly choice: CollabTaskSelectInput['choice']
+  /** Current UserTask identity after the decision. */
+  readonly userTaskId: string
+  /** New execution generation; the stopped generation stays withdrawn. */
+  readonly epoch: number
+}
 
 /** Communication-pool write accepted by `collab_communicate`. */
 export interface CollabCommunicateInput {

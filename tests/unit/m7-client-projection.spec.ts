@@ -149,4 +149,55 @@ describe('M7 client projection store (E1)', () => {
       statsAggregate: { ...aggregate, statsComplete: 'yes' },
     } as never, 'lead-parse').view).toBeNull()
   })
+
+  it('validates optional timing counters, inclusion counts and the identity count', () => {
+    const aggregate = {
+      sessions: 1,
+      counted: 1,
+      sessionStats: true,
+      statsComplete: true,
+      tokensComplete: true,
+      totals: {
+        turns: 1, steps: 1, inputTokens: 1, outputTokens: 1,
+        cacheReadTokens: 1, cacheWriteTokens: 1, decodeTokens: 1, decodeMs: 1,
+        llmMs: 70, toolMs: 14, ttftMs: 25, ttftSteps: 2,
+      },
+      timingCoverage: { llmMs: 1, toolMs: 1, ttft: 1 },
+      models: [],
+    }
+    const parse = (statsAggregate: unknown, extra: Record<string, unknown> = {}) => parseFusionView({
+      ...view('lead-parse', 1),
+      ...extra,
+      statsAggregate,
+    }, 'lead-parse').view
+
+    expect(parse(aggregate)?.statsAggregate?.totals.llmMs).toBe(70)
+    expect(parse({ ...aggregate, counted: -1 })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: undefined })?.statsAggregate).not.toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: false })).toBeNull()
+    expect(parse({ ...aggregate, totals: { ...aggregate.totals, turns: -1 } })).toBeNull()
+    expect(parse({ ...aggregate, totals: { ...aggregate.totals, llmMs: Number.NaN } })).toBeNull()
+    expect(parse({ ...aggregate, totals: { ...aggregate.totals, toolMs: -1 } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { llmMs: 1.5, toolMs: 1, ttft: 1 } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { llmMs: 2, toolMs: 1, ttft: 1 } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { ...aggregate.timingCoverage, toolMs: 2 } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { ...aggregate.timingCoverage, ttft: 2 } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { llmMs: 1, toolMs: 1, ttft: 1 }, totals: { ...aggregate.totals, llmMs: null } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { llmMs: 1, toolMs: 1, ttft: 1 }, totals: { ...aggregate.totals, toolMs: null } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { llmMs: 1, toolMs: 1, ttft: 1 }, totals: { ...aggregate.totals, ttftMs: null } })).toBeNull()
+    expect(parse({ ...aggregate, timingCoverage: { llmMs: 1, toolMs: 1, ttft: 1 }, totals: { ...aggregate.totals, ttftSteps: null } })).toBeNull()
+
+    const unsafe = Number.MAX_SAFE_INTEGER + 1
+    const unsafeAggregate = {
+      ...aggregate,
+      sessions: unsafe,
+      counted: unsafe,
+      timingCoverage: { llmMs: unsafe, toolMs: 1, ttft: 1 },
+    }
+    expect(parse(unsafeAggregate)).toBeNull()
+    expect(parse(aggregate, { sidekickIdentityCount: 1 })?.sidekickIdentityCount).toBe(1)
+    expect(parse(aggregate, { sidekickIdentityCount: 1.5 })).toBeNull()
+    expect(parse(aggregate, { sidekickIdentityCount: unsafe })).toBeNull()
+    expect(parse(aggregate)?.sidekickIdentityCount).toBeUndefined()
+  })
 })

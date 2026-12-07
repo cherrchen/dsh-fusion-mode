@@ -18,6 +18,7 @@
 export { Button } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/Button.tsx'
 export { StateDot } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/StateDot.tsx'
 export { Tag } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/Tag.tsx'
+export { Menu } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/Menu.tsx'
 export { MenuSurface } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/MenuSurface.tsx'
 export { Tooltip } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/Tooltip.tsx'
 export {

@@ -18,6 +18,18 @@ const h = vi.hoisted(() => ({
   registrations: [] as { def: Record<string, unknown>; component: unknown }[],
   injections: [] as { name: string; cb: () => unknown }[],
   effects: [] as unknown[],
+  workspaceDependencies: null as readonly string[] | null,
+  workspaceRegistrations: [] as { def: Record<string, unknown>; component: unknown }[],
+  workspaceInjections: [] as { name: string; cb: () => unknown }[],
+  workspaceTabTypes: [] as Record<string, unknown>[],
+  resourceProviders: [] as unknown[],
+  controller: {
+    installPendingInteractions: vi.fn(() => () => undefined),
+    installSidekickWorkspace: vi.fn(() => () => undefined),
+    returnToCurrentSidekick: vi.fn(() => true),
+    selectSidekickHistory: vi.fn(() => true),
+    setSidekickVisible: vi.fn(() => true),
+  },
   catalog: { ok: true, value: { groups: [] } } as { ok: boolean; value?: unknown; error?: { code: string; message: string } },
 }))
 
@@ -34,7 +46,6 @@ vi.mock('../../packages/client/src/approval.tsx', () => ({ FusionApprovalsDock: 
 vi.mock('../../packages/client/src/recovery-card.tsx', () => ({ FusionRecoveryDock: () => null }))
 vi.mock('../../packages/client/src/plan.tsx', () => ({ FusionGlobalPlanDock: () => null }))
 vi.mock('../../packages/client/src/stats-pill.tsx', () => ({ FusionStatsPill: () => null }))
-vi.mock('../../packages/client/src/controls.tsx', () => ({ FusionControls: () => null }))
 vi.mock('../../packages/client/src/model-options.tsx', () => ({
   SidekickOptions: () => null,
   sidekickMenuStore: { dispose: () => { h.effects.push('menu-disposed') } },
@@ -44,11 +55,11 @@ vi.mock('../../packages/client/src/controller.ts', () => ({
     list: { getSnapshot: () => ({ ids: [] }), subscribe: () => () => undefined },
     binding: () => undefined,
   }),
-  installPendingInteractions: () => () => undefined,
-  installSidekickWorkspace: () => () => undefined,
-  returnToCurrentSidekick: () => true,
-  selectSidekickHistory: () => true,
-  setSidekickVisible: () => true,
+  installPendingInteractions: h.controller.installPendingInteractions,
+  installSidekickWorkspace: h.controller.installSidekickWorkspace,
+  returnToCurrentSidekick: h.controller.returnToCurrentSidekick,
+  selectSidekickHistory: h.controller.selectSidekickHistory,
+  setSidekickVisible: h.controller.setSidekickVisible,
 }))
 vi.mock('../../packages/client/src/connection.ts', () => ({
   FusionReadiness: class {
@@ -58,9 +69,12 @@ vi.mock('../../packages/client/src/connection.ts', () => ({
 }))
 vi.mock('../../packages/client/src/handoffs.tsx', () => ({ installFusionHandoffs: () => () => undefined }))
 vi.mock('../../packages/client/src/settings.tsx', () => ({ registerFusionSettings: () => undefined }))
-vi.mock('../../packages/client/src/workbench.tsx', () => ({ workbenchFace: () => ({}) }))
+vi.mock('../../packages/client/src/workbench.tsx', () => ({
+  workbenchFace: (sessions: unknown, returnToCurrent: unknown, openHistory: unknown) => ({ sessions, returnToCurrent, openHistory }),
+}))
 
 import { apply } from '../../packages/client/src/index.ts'
+import { fusionSidekickAddress } from '../../packages/client/src/address.ts'
 
 /** Minimal client context: the slots and locale seams apply() actually uses. */
 function stubContext(): Record<string, unknown> {
@@ -83,9 +97,33 @@ function stubContext(): Record<string, unknown> {
         select: async () => ({ ok: true }),
       },
     },
-    // The workspace-services scope registers sidebar tabs the B1-C change does
-    // not touch; the stub keeps that composed scope out of this wiring test.
-    inject: () => () => undefined,
+    // Workspace services arrive through the real top-level context injection
+    // call; this scope records exactly what that composed scope owns.
+    inject: (dependencies: readonly string[], callback: (scope: {
+      effect(callback: () => unknown, label?: string): void
+      resources: { register(provider: unknown): () => void }
+      sidebarRightTabs: { register(definition: Record<string, unknown>): () => void }
+      slots: {
+        inject(name: string, callback: () => unknown): () => void
+        register(def: Record<string, unknown>, component: unknown): () => void
+      }
+    }) => void) => {
+      h.workspaceDependencies = dependencies
+      callback({
+        effect: (effectCallback) => { effectCallback() },
+        resources: {
+          register: (provider) => { h.resourceProviders.push(provider); return () => undefined },
+        },
+        sidebarRightTabs: {
+          register: (definition) => { h.workspaceTabTypes.push(definition); return () => undefined },
+        },
+        slots: {
+          inject: (name, slotCallback) => { h.workspaceInjections.push({ name, cb: slotCallback }); return () => undefined },
+          register: (def, component) => { h.workspaceRegistrations.push({ def, component }); return () => undefined },
+        },
+      })
+      return () => undefined
+    },
     slots: {
       inject: (name: string, callback: () => unknown) => { h.injections.push({ name, cb: callback }); return () => undefined },
       register: (def: Record<string, unknown>, component: unknown) => { h.registrations.push({ def, component }); return () => undefined },
@@ -95,7 +133,7 @@ function stubContext(): Record<string, unknown> {
 }
 
 describe('M8-B1-C client apply wiring', () => {
-  it('registers the run controls and the Sidekick rows in the native slots', async () => {
+  it('registers the status, statistics and Sidekick rows without a separate control slot', async () => {
     h.registrations.length = 0
     h.injections.length = 0
     h.effects.length = 0
@@ -110,11 +148,10 @@ describe('M8-B1-C client apply wiring', () => {
     const dockResult = injectionOf('conversation.input.dock')() as Iterable<unknown>
     for (const _ of dockResult) void _
     injectionOf('conversation.composer.dock')()
-    injectionOf('conversation.input.right')()
     injectionOf('conversation.input.model.options')()
     injectionOf('conversation.hero.agentPreset')()
     const names = h.registrations.map(registration => registration.def.name)
-    expect(names).toContain('conversation.input.right')
+    expect(names).not.toContain('conversation.input.right')
     expect(names).toContain('conversation.input.model.options')
     expect(names).toContain('conversation.hero.agentPreset')
     expect(names.filter(name => name === 'conversation.input.dock')).toHaveLength(4)
@@ -127,23 +164,18 @@ describe('M8-B1-C client apply wiring', () => {
     const approvalFace = (approvals.def.inject as (sessionId: string) => {
       execute: unknown
       setSidekickVisible: (sidekickSessionId: string, visible: boolean) => boolean
-      returnToCurrent: (currentSidekickSessionId: string | null) => boolean
+      openHistory: (sidekickSessionId: string) => boolean
       openTabs: unknown
     })('session-1')
     expect(typeof approvalFace.execute).toBe('function')
     expect(approvalFace.setSidekickVisible('sidekick-1', true)).toBe(true)
-    expect(approvalFace.returnToCurrent('sidekick-1')).toBe(true)
+    expect(approvalFace.openHistory('sidekick-1')).toBe(true)
     expect(approvalFace.openTabs).toBeDefined()
     const stats = h.registrations.find(registration => registration.def.name === 'conversation.composer.dock')!
     expect((stats.def.inject as () => { sessions: unknown })().sessions).toBeDefined()
     const options = h.registrations.find(registration => registration.def.name === 'conversation.input.model.options')!
     expect(options.def.id).toBe('fusion-sidekick-options')
     expect(options.component).toBeTypeOf('function')
-    const controls = h.registrations.find(registration => registration.def.name === 'conversation.input.right')!
-    expect(controls.def.id).toBe('fusion-controls')
-    const controlsFace = (controls.def.inject as (sessionId: string) => { execute: unknown; catalog: unknown })('session-1')
-    expect(typeof controlsFace.execute).toBe('function')
-    expect(typeof controlsFace.catalog).toBe('function')
   })
 
   it('gives the Sidekick rows the trusted session, executor, readiness and native catalog face', async () => {
@@ -168,6 +200,67 @@ describe('M8-B1-C client apply wiring', () => {
     await expect(face.catalog()).resolves.toEqual({ groups: [] })
     h.catalog = { ok: false, error: { code: 'catalog/failed', message: 'unavailable' } }
     await expect(face.catalog()).rejects.toThrow(/catalog\/failed: unavailable/u)
+  })
+
+  it('installs the owned sidebar workspace through the real top-level injection', () => {
+    h.registrations.length = 0
+    h.injections.length = 0
+    h.effects.length = 0
+    h.workspaceDependencies = null
+    h.workspaceRegistrations.length = 0
+    h.workspaceInjections.length = 0
+    h.workspaceTabTypes.length = 0
+    h.resourceProviders.length = 0
+    for (const spy of Object.values(h.controller)) spy.mockClear()
+    const ctx = stubContext()
+    apply(ctx as never)
+
+    expect(h.workspaceDependencies).toEqual(['sidebarRight', 'sidebarRightTabs', 'resources'])
+    expect(h.resourceProviders).toHaveLength(1)
+    expect(h.workspaceTabTypes).toHaveLength(1)
+    const tabType = h.workspaceTabTypes[0]!
+    expect(tabType).toMatchObject({
+      id: 'fusion-sidekick',
+      kind: 'fusionchat',
+      patterns: ['dsh-resource://fusionchat/**'],
+      priority: 'builtin',
+    })
+    const canOpen = tabType.canOpen as (address: string) => boolean
+    expect(canOpen(fusionSidekickAddress('lead-1', 'sidekick-1'))).toBe(true)
+    expect(canOpen('dsh-resource://other/session/sidekick-1?lead=lead-1')).toBe(false)
+    expect((tabType.title as () => string)()).toBe('sidekickPaneTitle')
+    expect(h.controller.installSidekickWorkspace).toHaveBeenCalledTimes(1)
+
+    const sidebarInjection = h.workspaceInjections.find(injection => injection.name === 'sidebar.right.pane.tab')
+    const conversationInjection = h.workspaceInjections.find(injection => injection.name === 'fusion.sidekick.conversation')
+    expect(sidebarInjection).toBeDefined()
+    expect(conversationInjection).toBeDefined()
+    sidebarInjection!.cb()
+    conversationInjection!.cb()
+
+    const pane = h.workspaceRegistrations.find(registration => registration.def.name === 'sidebar.right.pane.tab')
+    expect(pane).toBeDefined()
+    expect(pane!.def.key).toBe('fusion-sidekick')
+    expect(pane!.def.children).toEqual({ 'fusion.sidekick.conversation': { kind: 'single', scope: 'session' } })
+    expect(h.registrations.some(registration => registration.def.name === 'sidebar.right.pane.tab')).toBe(false)
+    const conversation = h.workspaceRegistrations.find(registration => registration.def.name === 'fusion.sidekick.conversation')
+    expect(conversation).toBeDefined()
+    expect(conversation!.component).toBeTypeOf('function')
+
+    const face = (pane!.def.inject as () => {
+      workbench: {
+        sessions: unknown
+        returnToCurrent: (lead: string, current: string) => boolean
+        openHistory: (lead: string, sidekick: string) => boolean
+      }
+    })()
+    expect(face.workbench.sessions).toBeDefined()
+    expect(face.workbench.returnToCurrent('lead-1', 'sidekick-current')).toBe(true)
+    expect(h.controller.returnToCurrentSidekick).toHaveBeenCalledTimes(1)
+    expect(h.controller.returnToCurrentSidekick).toHaveBeenCalledWith(ctx, 'lead-1', 'sidekick-current')
+    expect(face.workbench.openHistory('lead-1', 'sidekick-old')).toBe(true)
+    expect(h.controller.selectSidekickHistory).toHaveBeenCalledTimes(1)
+    expect(h.controller.selectSidekickHistory).toHaveBeenCalledWith(ctx, 'lead-1', 'sidekick-old')
   })
 
   it('releases the Sidekick menu overlay when the plugin effect is disposed', () => {

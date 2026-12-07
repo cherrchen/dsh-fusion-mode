@@ -19,6 +19,7 @@ import {
   COLLAB_PLAN_GET_TOOL,
   COLLAB_PLAN_SET_TOOL,
   COLLAB_TASK_PROGRESS_TOOL,
+  COLLAB_TASK_SELECT_TOOL,
   COLLAB_TASK_ACCEPT_TOOL,
   type BatchDefineInput,
   type CollabBatchAcceptInput,
@@ -26,6 +27,7 @@ import {
   type CollabLeadTaskAcceptInput,
   type FusionRole,
   type PlanSetInput,
+  type CollabTaskSelectInput,
   type TaskProgressInput,
 } from '@dsh-fusion-mode/contracts'
 import { deriveOperationKey, hashPayload } from './domain/identity.ts'
@@ -62,6 +64,35 @@ const CRITERION_RESULT_INPUT = {
     explanation: { type: 'string' },
   },
 } as const
+
+/** The single Lead task-selection tool admitted after a retained Stop. */
+function taskSelectTool(service: DshFusionModeService): ToolDefinition {
+  return defineTool({
+    name: COLLAB_TASK_SELECT_TOOL,
+    description: 'After Global Stop and a new user message, choose whether to continue the retained UserTask and Plan or start a new task. This is the only action allowed in the task-decision request; it never starts execution.',
+    parameters: {
+      choice: { type: 'string', required: true, enum: ['continue-existing', 'start-new'] },
+      objective: { type: 'string', description: 'Required non-empty objective when choice is start-new.' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false,
+        properties: { choice: { type: 'string', required: true }, userTaskId: { type: 'string', required: true }, epoch: { type: 'number', required: true } },
+      },
+      render: (_args, value) => [{ type: 'text', text: value.choice + ' task ' + value.userTaskId + ' in generation ' + String(value.epoch) }],
+    },
+    async execute(rawArgs, exec) {
+      const agent = requireAgent(exec)
+      const actor = service.actorOf(agent, 'lead')
+      const choice = rawArgs.choice
+      const input: CollabTaskSelectInput = choice === 'start-new'
+        ? { choice, objective: requiredString(rawArgs.objective, 'objective') }
+        : { choice }
+      const operationKey = deriveOperationKey({ kind: 'task-select', leadSessionId: String(actor.leadSessionId), sourceSessionId: String(actor.sessionId), rootCallId: String(exec.rootCallId), callId: String(exec.callId) })
+      return service.taskSelect(actor, input, { operationKey, payloadHash: hashPayload(input), rootCallId: String(exec.rootCallId), callId: String(exec.callId) })
+    },
+  })
+}
 
 /** The read-only plan tool. */
 function planGetTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
@@ -446,6 +477,7 @@ export function planAndAcceptanceTools(service: DshFusionModeService, declaredRo
       batchAcceptTool(service, declaredRole),
       taskAcceptTool(service, declaredRole),
       globalAcceptTool(service, declaredRole),
+      taskSelectTool(service),
     )
   }
   return definitions

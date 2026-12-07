@@ -14,6 +14,7 @@
  * @module tests/native/support/fusion-harness
  */
 
+import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +22,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
@@ -119,6 +120,13 @@ export interface FusionHarnessOptions {
    * and only the compaction evidence tier opts in.
    */
   readonly compaction?: boolean
+  /**
+   * Physical encoding of the durable Session log.
+   *
+   * A crash-snapshot experiment needs a byte-exact file copy, which the default
+   * checksummed Zstandard framing does not guarantee while a handle is open.
+   */
+  readonly sessionCompression?: 'zstd' | 'none'
   /** Provider route the compaction summarizer runs under; defaults to the scripted adapter. */
   readonly compactionProvider?: string
   /** Model the compaction summarizer runs under. */
@@ -196,7 +204,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     workspaceRoot,
   })
   await ctx.plugin(NodeRuntime, { executionMode: 'per-call', timeoutMs: 30_000, maxTimeoutMs: 30_000 })
-  await ctx.plugin(JsonlSessionPersistence, { root: join(workspaceRoot, 'sessions') })
+  await ctx.plugin(JsonlSessionPersistence, { root: join(workspaceRoot, 'sessions'), ...options.sessionCompression === undefined ? {} : { compression: options.sessionCompression } })
   await ctx.plugin(ApprovalService, { policy: 'ask' })
   await ctx.plugin(SubagentRuntime, {})
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
@@ -332,6 +340,19 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
 }
 
 /**
+ * Create one message carrying the native prompt request identity of a real user send.
+ *
+ * The native prompt Remote stamps every accepted user prompt with its client
+ * request identity; production authorisation at the queue boundary requires it.
+ * @param text - user text.
+ * @returns a user message a trusted native send would insert.
+ */
+export function nativeUserMessage(text: string): UserMessage {
+  const message = createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+  return { ...message, source: { ...message.source, rpcId: `rpc-${randomUUID()}` } }
+}
+
+/**
  * Queue one ordinary user turn on an Agent.
  * @param agent - target Agent.
  * @param text - user text.
@@ -346,7 +367,10 @@ export function ask(agent: Agent, text: string): void {
  * @param label - failure label.
  */
 export async function until(predicate: () => boolean, label = 'condition'): Promise<void> {
-  for (let index = 0; index < 6000 && !predicate(); index += 1) await new Promise(resolve => setTimeout(resolve, 1))
+  // 6000 one-millisecond polls are only ~6 s of wall clock; V8 coverage
+  // instrumentation can push a real two-domain admission wait past that.
+  // The loop still returns immediately once the predicate holds.
+  for (let index = 0; index < 30000 && !predicate(); index += 1) await new Promise(resolve => setTimeout(resolve, 1))
   if (!predicate()) throw new Error('timed out waiting for ' + label)
 }
 

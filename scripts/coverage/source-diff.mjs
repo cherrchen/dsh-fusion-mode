@@ -121,8 +121,9 @@ export function parseUnifiedHunks(diffText) {
 /**
  * Map a base line number into candidate coordinates through the hunks.
  *
- * A line inside a hunk is either modified or deleted and has no reliable
- * candidate position; every line after a hunk shifts by the hunk's line delta.
+ * A line inside a non-empty hunk is either modified or deleted and has no
+ * reliable candidate position. A zero-count hunk inserts after its old-start
+ * line, so that line stays put and later lines shift by the insertion size.
  * @param hunks - the file's hunks in reading order.
  * @param baseLine - the base line number.
  * @returns the candidate line number, or null when the line cannot be mapped.
@@ -131,6 +132,11 @@ export function mapBaseLineToCandidate(hunks, baseLine) {
   let offset = 0
   for (const hunk of hunks) {
     if (baseLine < hunk.oldStart) return baseLine + offset
+    if (hunk.oldCount === 0) {
+      if (baseLine === hunk.oldStart) return baseLine + offset
+      offset += hunk.newCount
+      continue
+    }
     if (baseLine < hunk.oldStart + hunk.oldCount) return null
     offset += hunk.newCount - hunk.oldCount
   }

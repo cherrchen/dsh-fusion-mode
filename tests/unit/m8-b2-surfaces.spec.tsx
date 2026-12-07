@@ -46,6 +46,15 @@ function statsFixture(): FusionStatsSnapshot {
     overall: { ...figures, turns: 4, steps: 8, inputTokens: 20, outputTokens: 40, cacheReadTokens: 60, cacheWriteTokens: 10, decodeTokens: 80, model: null },
     sidekickSessions: 1,
     models: ['mock/model-a', 'mock/model-b'],
+    sidekickModels: ['mock/model-b'],
+    performanceCoverage: {
+      lead: { llmMs: false, toolMs: false, ttft: false },
+      sidekick: { llmMs: false, toolMs: false, ttft: false },
+    },
+    roleCoverage: {
+      lead: { tokens: true, decode: true },
+      sidekick: { tokens: true, decode: true },
+    },
     cacheHitRatio: 60 / 90,
     generationRate: 40,
     coverage: 'partial',
@@ -326,12 +335,12 @@ it('presents aggregate statistics in a Fusion-owned composer pill with explicit 
   } as DOMRect)
   await render(createElement(FusionStatsPillView, { stats, t }))
   const pill = container.querySelector<HTMLButtonElement>('[data-fusion-stats-pill]')!
-  expect(pill.textContent).toContain(en.statsOverall)
-  expect(pill.textContent).toContain('Fusion')
+  expect(pill.textContent).toBe('Fusion - 1 Sidekicks')
+  expect(pill.getAttribute('aria-label')).toBe('Fusion - 1 Sidekicks')
   expect(pill.getAttribute('data-fusion-stats-coverage')).toBe('partial')
   await act(async () => pill.click())
   const dialog = document.body.querySelector('[data-fusion-stats-dialog]')!
-  expect(dialog.textContent).toContain(en.statsByRole)
+  expect(dialog.textContent).toContain(en.statsOverview)
   expect(dialog.textContent).toContain(en.statsPartial)
   expect(dialog.textContent).toContain('mock/model-a')
   expect(dialog.textContent).toContain('mock/model-b')
@@ -421,7 +430,12 @@ it('labels the aggregate statistics scope as Fusion-owned in both shipped locale
 it('does not invent an aggregate pill when the statistics snapshot is unavailable', async () => {
   await render(createElement(FusionStatsPillView, { stats: null, t }))
   expect(container.querySelector('[data-fusion-stats-pill]')).toBeNull()
-  expect(container.querySelector('[data-fusion-stats-unavailable]')).not.toBeNull()
+  expect(document.body.querySelector('[data-fusion-stats-dialog]')).toBeNull()
+  const marker = container.querySelector<HTMLSpanElement>('[data-fusion-stats-unavailable]')!
+  expect(marker).not.toBeNull()
+  expect(marker.childElementCount).toBe(0)
+  expect(marker.textContent).toBe('')
+  expect(marker.style.display).toBe('none')
 })
 
 it('surfaces a failed execute as feedback and rejects so the native card unlatches', async () => {

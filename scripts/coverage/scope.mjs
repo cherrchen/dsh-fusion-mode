@@ -618,7 +618,8 @@ function isAuditExcludedPath(file) {
  * not ignore. Directory trees that are never repository content (.git,
  * node_modules) are removed defensively, and Git itself already excludes
  * gitignored artifacts, so generated or installed output can never enter the
- * audit through the filesystem.
+ * audit through the filesystem. Tracked paths deleted in the working tree are
+ * omitted until Git stages the deletion; they are not current repository content.
  *
  * @param options - listing inputs.
  * @param options.repoRoot - Git working-tree root.
@@ -641,7 +642,7 @@ export function listRepositoryFiles({ repoRoot = REPO_ROOT } = {}) {
   const split = text => text.split('\u0000').filter(Boolean)
   const files = new Set()
   for (const file of [...split(tracked), ...split(untracked)]) {
-    if (!isAuditExcludedPath(file)) files.add(file)
+    if (!isAuditExcludedPath(file) && existsSync(join(repoRoot, file))) files.add(file)
   }
   return [...files].sort()
 }

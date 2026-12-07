@@ -442,7 +442,7 @@ async function clickAction(session, action) {
 }
 
 /** Check where Chromium actually delivered the input during a run-control click. */
-async function clickRunControl(session, action, observations) {
+async function _clickRunControl(session, action, observations) {
   const selector = '[data-fusion-controls] [data-fusion-action="' + action + '"]'
   const expression = 'document.querySelector(' + JSON.stringify(selector) + ')'
   const result = { before: null, events: [] }
@@ -542,24 +542,29 @@ async function exerciseTargeted(session, observations) {
     }
   })()`)
   if (scenario.scenario === 'tc-pause') {
-    // Mapping A: a complete approval renders the native factory card whose
-    // Reject button carries no data-fusion-action; the deny affordance is the
-    // fallback attribute OR the native Reject button.
+    // DEC-B3-05/10 supersession: the current product renders no regular Pause or
+    // Resume control. A trusted `/fusion pause` / `/fusion resume` drives the same
+    // durable control transaction; the Fusion Status Dock, the independent Global
+    // Stop and the native Composer are the current user-visible contract.
     const denyAffordance = `(document.querySelector('[data-fusion-action="deny"]:not([disabled])') !== null || [...document.querySelectorAll('[data-fusion-approval] button')].some(button => /拒绝|Reject/u.test(button.innerText || '') && !button.disabled))`
-    await waitFor(session, denyAffordance + ' && ' + enabled('pause'), 'a held approval and the active Pause button', 120_000)
+    await waitFor(session, denyAffordance + ` && document.querySelector('[data-fusion-panel]') !== null && document.querySelector('[data-fusion-status]') !== null && document.querySelector('[data-fusion-action="stop"]:not([disabled])') !== null`, 'a held approval beside the Fusion Status Dock and independent Global Stop', 120_000)
     observations.panelPending = await readPanel(session)
     observations.captureBeforePause = readLineCount(capturePath)
     await session.screenshot(`${outDir}/04-before-pause.png`)
-    await clickRunControl(session, 'pause', observations)
-    await waitFor(session, "document.querySelector('[data-fusion-phase=paused]') !== null && " + enabled('resume'), 'durable Pause with legal Resume', 30_000)
+    await submitSlashCommand(session, '/fusion pause')
+    await waitFor(session, "document.querySelector('[data-fusion-phase=paused]') !== null && !document.querySelector('[data-fusion-approval]')", 'durable Pause withdraws the held approval', 30_000)
     observations.paused = await readPanel(session)
     observations.captureBeforeResume = readLineCount(capturePath)
     await session.screenshot(`${outDir}/05-paused.png`)
-    await clickRunControl(session, 'resume', observations)
+    await submitSlashCommand(session, '/fusion resume')
     const resumeOutcome = `document.querySelector('[data-fusion-control-error]') !== null || document.body.innerText.includes('collaboration resumed')`
     await waitFor(session, resumeOutcome, 'the Resume command outcome', 30_000)
     observations.resumeCommandError = await session.evaluate(`document.querySelector('[data-fusion-control-error]')?.innerText ?? null`)
     if (observations.resumeCommandError !== null) throw new Error('Resume was refused: ' + observations.resumeCommandError)
+    // The resumed generation must really finish the batch before the browser
+    // reads its final projection; a fixed sleep is not evidence.
+    await waitForBody(session, body => body.includes(scenario.finalText), 'the post-resume final delivery', 120_000)
+    observations.captureAfterAction = readLineCount(capturePath)
   } else if (scenario.scenario === 'tc-multi-approval') {
     // rc.5 PTC performs ordered pre-execute: a pending approval blocks the
     // scheduler lane before the next subcall is dispatched. The real runtime
@@ -965,6 +970,12 @@ async function readPanel(session) {
         roles: [...stats.ownerDocument.querySelectorAll('[data-fusion-stats-role]')].map(role => role.textContent),
         text: stats.innerText,
       },
+      statusDock: panel.querySelector('[data-fusion-status]') !== null,
+      composer: document.querySelector('[contenteditable=true]') !== null || document.querySelector('textarea') !== null,
+      // The current product renders no data-fusion-controls wrapper: the only
+      // run control is the independent Global Stop inside the Status Dock.
+      stop: button(panel, 'stop'),
+      pauseResumeControls: panel.ownerDocument.querySelectorAll('[data-fusion-action="pause"], [data-fusion-action="resume"]').length,
       controls: controls === null ? null : {
         online: controls.getAttribute('data-fusion-online') === 'true',
         stop: button(controls, 'stop'),

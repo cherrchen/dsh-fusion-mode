@@ -468,12 +468,12 @@ try {
   const settleDeadline = Date.now() + 10_000
   while (Date.now() < settleDeadline) {
     const state = await session.evaluate(`(() => {
-      const controls = document.querySelector('[data-fusion-controls]')
       const panel = document.querySelector('[data-fusion-panel]')
+      const offline = panel === null ? null : panel.getAttribute('data-fusion-offline')
       return {
         at: new Date().toISOString(),
         notice: document.querySelectorAll('[data-fusion-archived-notice]').length,
-        online: controls === null ? null : controls.getAttribute('data-fusion-online'),
+        online: offline === null ? null : String(offline === 'false'),
         phase: panel === null ? null : panel.getAttribute('data-fusion-phase'),
       }
     })()`)

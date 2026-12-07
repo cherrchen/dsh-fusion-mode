@@ -26,13 +26,15 @@
 | 能力 | 源码存在 | 公开导出 | 可直接复用 | 合法入口 / 说明 |
 | --- | --- | --- | --- | --- |
 | 原生 `TodoPanel` | 是 | **否** | **否**（无内容替换接口） | `conversation.input.dock` 的 `id: 'todo'` 条目；P3 按源码复刻 |
-| `ActivityPill` / `UsagePill` | 是 | 否（组件） | 部分：按 id 的 `conversation.composer.dock` 条目可替换/新增单个 pill（P2） | 不是组件级复用 |
+| `ActivityPill` / `UsagePill` | 是 | 否（组件） | 部分：`conversation.composer.dock` 可新增条目；同 id 可整体 shadow，不能按 Session 回退到原生项 | B3 用独立条目，不覆盖原生组件 |
 | `ModelSelect` | 是 | **否** | 否 | 角色子面板 P3 按源码复刻 |
 | `ModelDirectory` / `ModelDirectoryResolver` | 是 | **是** | 是 | 与 `/model` 弹窗共用同一目录 |
 | `conversation.input.model.options` | 是 | 是（slot 类型） | 是（list 追加；上游 Agent Team 已在用） | P2 |
 | `conversation.approval.card` | 是 | 是（SlotFactory） | 是（"caller owns authorization and persistence"） | P1/P2 |
 | `conversation.approval.detail` | 是 | 是（slot） | 是 | 审批详情子槽 |
 | `conversation.chat.turnTail` | 是 | 是（list） | 是 | 类型安全的加法式入口 |
+| `conversation.chat.node` | 是 | 是（keyed） | 是 | B3 通过公开 `ChatNodeDataMap` 扩展 `ChatNodeKind`，用于独立 Handoff 节点 |
+| `conversation.chat.user.before` | 是 | 是（chain） | 仅行前装饰 | 不携带持久消息 ID，也不能折叠原生气泡 |
 | 原生 Subagent 面板 | 是 | **否** | 否 | 右栏 tab 机制可复用（P2），面板内部视觉 P3 |
 | File Change Summary 卡片 | **否** | 否 | 否 | rc.5 无对应物 → `Unavoidable Upstream Limitation` |
 | `ContextMeter` / 每 Turn 用量 | 是 | — | 否（硬编码） | 不扩展 |
@@ -51,7 +53,7 @@
 | `conversation.input.model.options` | **list** | session | `dsh-client-ui-model-selection` | 原生模型菜单**根面板**追加项（在 Model / Effort 行之后） |
 | `conversation.input.model.label` | single（inline） | session | `dsh-client-ui-model-selection` | 非交互模型标签徽章 |
 | `conversation.input.permission` | single | session | `dsh-client-ui-conversation` | 原生权限选择器 |
-| `conversation.input.right` | **list** | session | `dsh-client-ui-conversation` | 工具行右侧扩展（Fusion 当前控件位置） |
+| `conversation.input.right` | **list** | session | `dsh-client-ui-conversation` | 工具行右侧扩展（B1 历史 Fusion 控件位置；R3 控制 fallback 不使用） |
 | `conversation.input.left` | list | session | `dsh-client-ui-conversation` | 工具行左侧扩展 |
 | `conversation.input.activity` | single | session | `dsh-client-ui-conversation` | 模型选择器之后的紧凑动作区 |
 | `conversation.input.dock` | list | session | `dsh-client-ui-conversation` | Composer 上方停靠区；**原生 TodoPanel 就是这里的 `id: 'todo'` 条目**（`skeleton/TodoPanel.tsx`，读 `todos` 投影） |
@@ -242,6 +244,8 @@ Native Model Selector (原生入口，唯一)
 
 **SP-04 判定：VERIFIED WITH LIMITATIONS** —— 面板与 Chat Renderer 均有合法接缝；「内部委派默认折叠」需要在 `conversation.chat.node` 上以可信身份分派，具体身份来源须在 M8-B3 用真实事件证明。
 
+> **R2 当前裁决（2026-12-06）**：以上折叠身份要求保留为历史调查，**已被 DEC-B3-04 取代为 ACCEPTED AS NATIVE PRESENTATION**。默认折叠 = NOT PROVIDED；不重开上游，不使用启发式，R1-ID/R1-RENDER 的 PARTIAL 证据不升级为 PASS。
+
 ### 4.5 SP-05 — Handoff 与运行控制原生样式
 
 **实测能力**：
@@ -249,11 +253,11 @@ Native Model Selector (原生入口，唯一)
 - `dsh-client-ui-action-cards` **不声明任何 Slot/Factory**：它是 `ctx.actionCards` 注册服务（按 action 注册 `Body`，重复注册抛错）+ 两个 slot 条目（`conversation.chat.turnTail`、`tool.call.toolview` 的 `propose_action`）。且它只被可选 profile 组合，**不在 web 主 roster**。
 - **rc.5 不存在 "File Change Summary" 卡片**：全部 64 个 client-ui 包中 `FileChange|ChangeSummary|filesChanged` 零匹配。因此"参考原生 File Change Summary"这一要求在上游没有对应物——Handoff 卡片只能按原生通用 Action Card / `turnTail` 的视觉惯例复刻，并在差异矩阵中标注为 `Unavoidable Upstream Limitation`。
 - `conversation.chat.node` 的 key 是**封闭的** `ChatNodeKind` 联合；新增节点类型需要 `ChatNodeDataMap` 声明合并 + renderer，否则只能类型逃逸。Fusion 当前正是以 `as never` 注册（`handoffs.tsx:174-178`），属于 M8 必须消除的脆弱点。类型安全的加法式入口是 `conversation.chat.turnTail`（list）。
-- 运行控制（Pause / Resume / Stop）位置保持 `[Pause / Resume] [Global Stop] [Native Send]`，使用原生图标替代 Unicode 文字符号。
+- 运行控制（Pause / Resume / Stop）位置保持 `[Pause / Resume] [Global Stop] [Native Send]`，使用原生图标替代 Unicode 文字符号。**此布局为 DEC-B1-01 历史要求，已由 DEC-B3-05/10 取代；R3 当前控制目标见 §11。**
 
-**SP-05 判定：VERIFIED WITH LIMITATIONS** —— 接缝与视觉参考都存在；具体图标与交互复刻留 M8-B3。
+**SP-05 判定：VERIFIED WITH LIMITATIONS（能力层面）** —— 接缝与视觉参考都存在；具体图标与交互复刻留 M8-B3。旧控制布局不是当前验收要求。
 
-### 4.6 B1-C / B1-D 生产实现（2026-12-05）
+### 4.6 B1-C / B1-D 生产实现（2026-12-05 历史；控制布局的 R3 替代见 §11）
 
 **B1-C 原生 Model Selector 组合 = IMPLEMENTED / VERIFIED WITH LIMITATIONS。**
 
@@ -271,17 +275,17 @@ Native Model Selector (原生入口，唯一)
 - 真实证据：trusted CDP click Pause→Resume→Pause、Global Stop domain 隔离；M6 Pause→Resume 43/43。
 - 未导出 `IconButton`：使用公开 `Button size="sm"` 组合，属 P1（组件）+ P3（最终视觉微调）。
 
-## 5. UI-C 能力矩阵
+## 5. UI-C 能力矩阵（B1/B2 历史状态；R3 当前合同与 pending 项见 §11）
 
 | ID | 要求 | 当前 Fusion 实现 | 原生参考 | 包 / 版本 | 导出状态 | 合法入口 | 复用优先级 | 证据 | 可行性 | 真实限制 | M8-B 动作 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | UI-C01 | 原生组件、Slot、主题与视觉基准 | `dsh-client-ui-primitives` 部分使用 | `dsh-client-ui-primitives` / `-theme` | 0.2.2-rc.5 | 公开 | 直接 import | P1 | E0 | VERIFIED | 主题 token 可用但布局仍为 Fusion 自有 | 建立原生基准截图与差异矩阵 |
 | UI-C02 | Approval 与 Recovery | Fusion 自有卡片 | `conversation.approval.card` Factory | 0.2.2-rc.5 | Factory 公开 | SlotFactory | P1→P2 | E0 | VERIFIED | 原生卡片不承担授权 | M8-B2 用原生工厂渲染 held approval |
-| UI-C03 | Global Plan 与 Statistics | `fusion-global-plan` 原生风格只读折叠条 + `fusion-stats` 聚合 pill | **原生 `TodoPanel`**（`conversation.input.dock` 的 `id:'todo'` 条目）+ 原生 `ActivityPill`/`UsagePill`（`composer.dock` 的 `id:'activity'/'usage'`） | 0.2.2-rc.5 | TodoPanel 存在但未导出、不可直接复用；pill 组件未导出，按 id 条目可扩展（P2） | `conversation.input.dock` / `conversation.composer.dock` | P3（视觉）+ P2（pill 按 id） | E3（真实 packed Host + Chromium；119 entries / 27 surfaces / 78 measurement rows） | **B2 = COMPLETED WITH DEFERRED REMEDIATION**：Global Plan = PASS WITH APPROVED EVIDENCE BOUNDARY；Statistics = COMPLETED WITH DEFERRED REMEDIATION | TodoPanel 未导出且无替换接口；ContextMeter 硬编码；Native Lead-only 与 Fusion overall 指标仍可能重复 | **M8B2-D-F01 = OPEN / M8-B3 强制整改**；持续到合法边界的 blocked 已由 E2 Oracle 补证 |
-| UI-C04 | Native Composer Conformance（Mapping A） | 原生 Composer + 原生 Model Selector + Sidekick options 行 | 原生 Composer/ModelSelect/ModelDirectory + `conversation.input.model.options` | 0.2.2-rc.5 | 原生组件完整保留；options slot 与 ModelDirectory 公开；ModelSelect 未导出但无需替换 | 直接使用原生入口 + options slot | P1 + P2 | E3（真实 packed Host + Chromium） | **VERIFIED WITH LIMITATIONS（B1-C = COMPLETED；B1-D = COMPLETED WITH DEFERRED REMEDIATION；M8B1-D-F01 / M8-B3 强制整改）**：原生 Composer/Selector 保留；Sidekick 行经 options slot；旧独立菜单移除；packed run `2026-12-05T07-50-11-301Z` 70/0；M6 pause 43/43、M7 simple 23/23 | GD-B 原生全局默认副作用按 ADR-0037 接受；**Native Control Placement = DEFERRED / NOT CONFORMANT（M8B1-D-F01，DEC-B1-01：Global Stop 与 Native Send 非严格相邻不被接受为最终设计；M8-B3 强制通过合法原生接缝整改；UI-C04/UI-04/UI-05/UI-24 不降低；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED）**；深色/英文/完整 `/model` 键盘矩阵待维护者视觉复核 | B2/B3 与维护者视觉签收 |
-| UI-C05 | Sidekick Workbench | 右栏 pane（已接受 A2 布局） | `dsh-client-ui-subagent` + `sidebar.right.pane.tab` | 0.2.2-rc.5 | 右栏 tab slot 公开；原生 Subagent 面板组件未导出 | keyed slot | P1/P2 | E0 | VERIFIED | 原生面板未导出为可复用组件，面板内部视觉 P3 | M8-B3 对齐头部/历史/只读底栏 |
+| UI-C03 | Global Plan 与 Statistics | `fusion-global-plan` 原生风格只读折叠条 + R3 目标单一 Fusion 胶囊（Lead 原生 pills 保留） | **原生 `TodoPanel`**（`conversation.input.dock` 的 `id:'todo'` 条目）+ 原生 `ActivityPill`/`UsagePill`（`composer.dock` 的 `id:'activity'/'usage'`） | 0.2.2-rc.5 | TodoPanel 存在但未导出、不可直接复用；pill 组件未导出，按 id 条目可扩展（P2） | `conversation.input.dock` / `conversation.composer.dock` | P3（视觉）+ P2（pill 按 id） | E3（真实 packed Host + Chromium；119 entries / 27 surfaces / 78 measurement rows） | **B2 = COMPLETED WITH DEFERRED REMEDIATION；R3 = FALLBACK_C APPROVED / IMPLEMENTATION IN PROGRESS**：Global Plan = PASS WITH APPROVED EVIDENCE BOUNDARY；Statistics 当前目标 = 单 Fusion 胶囊 + Overview/Lead/Sidekick 互斥页面 | TodoPanel 未导出且无替换接口；ContextMeter 硬编码；Primary A 无合法 scoped native fallback | **M8B2-D-F01 = CLOSED（2026-12-07）**；DEC-B3-11 FALLBACK_C 经维护者最终视觉签收；见 §11/§12 |
+| UI-C04 | Native Composer Conformance（Mapping A） | 原生 Composer + 原生 Model Selector + Sidekick options 行；R3 目标合法 dock 中唯一明确 Fusion Global Stop | 原生 Composer/ModelSelect/ModelDirectory + `conversation.input.model.options`；控制 fallback 用 `conversation.input.dock` | 0.2.2-rc.5 | 原生组件完整保留；options slot 与 ModelDirectory 公开；ModelSelect 未导出但无需替换 | 直接使用原生入口 + options slot / input.dock | P1 + P2 | E3（真实 packed Host + Chromium） | **B1-C = COMPLETED；B1-D = COMPLETED WITH DEFERRED REMEDIATION；R3 = FALLBACK_EXPLICIT_FUSION_STOP APPROVED / IMPLEMENTATION IN PROGRESS**：原生 Composer/Selector 保留；Sidekick 行经 options slot；旧独立菜单移除；历史 packed run `2026-12-05T07-50-11-301Z` 70/0；M6 pause 43/43、M7 simple 23/23 | GD-B 原生全局默认副作用按 ADR-0037 接受；**M8B1-D-F01 旧严格相邻义务 = SUPERSEDED BY DEC-B3-05**（185 px / 176.4375 px 与 R2-A/B/C 保留）；删除常规 Pause/Resume 控件，内部机制保留；Fusion Global Stop 不冒充 Native Cancel；sentinel 不 shipped；**维护者最终视觉签收 = ACCEPTED（2026-12-07）** | DEC-B3-10 替代路径经真实 Chromium 证据签收；Finding = CLOSED；见 §11/§12 |
+| UI-C05 | Sidekick Workbench | 右栏 pane（已接受 A2 布局）；R3 接受原生 root width transient | `dsh-client-ui-subagent` + `sidebar.right.pane.tab` | 0.2.2-rc.5 | 右栏 tab slot 公开；原生 Subagent 面板组件未导出 | keyed slot | P1/P2 | E0 | VERIFIED | 原生面板未导出为可复用组件，面板内部视觉 P3；R1-ID/R1-RENDER 仅 PARTIAL | R2：内部委派 ACCEPTED AS NATIVE PRESENTATION / folding NOT PROVIDED / 无启发式；原生活动；DEC-B3-12 resize parity ACCEPTED，无第二宽度权威；R3/FR-Closeout 同候选生命周期与视觉 = ACCEPTED（2026-12-07） |
 | UI-C06 | 七类 Handoff | 自有卡片（有自定义痕迹），且以 `as never` 注册 `conversation.chat.node` | `conversation.chat.node`（keyed，封闭 union）/ `conversation.chat.turnTail`（list） | 0.2.2-rc.5 | chat slot 公开；**rc.5 无 File Change Summary 卡片** | keyed / list slot | P3 | E0 | VERIFIED (P3) | **rc.5 无 File Change Summary 卡片 → Unavoidable Upstream Limitation** | M8-B3 改用类型安全入口并复刻通用卡片视觉 |
-| UI-C07 | 主题、布局、国际化、视觉验收 | 部分 | 原生 locale + theme | 0.2.2-rc.5 | 公开 | locale 命名空间 | P1 | E0 | VERIFIED | 需真实截图验收 | M8-B3 + G8-03 |
+| UI-C07 | 主题、布局、国际化、视觉验收 | 部分；DEC-B3-12 resize parity 已接受 | 原生 locale + theme | 0.2.2-rc.5 | 公开 | locale 命名空间 | P1 | E0 | VERIFIED | 需真实截图验收；resize 接受不免除其他义务 | 维护者最终视觉签收 = ACCEPTED（2026-12-07）；G8 = NOT RUN、G8-03 = NOT PASSED |
 
 ## 6. 视觉基线（A-03）状态
 
@@ -310,13 +314,13 @@ Native Model Selector (原生入口，唯一)
 
 未捕获：Fusion 暂停/Recovery、Sidekick 历史、插件设置页、原生 Team Board（NUI-08）、原生 Plugin Settings（NUI-10）——已逐条列明，未以任何方式伪造。
 
-## 7. 原生语义纠正（冻结）
+## 7. 原生语义纠正（M7→M8 历史冻结；控制布局的当前替代见 §11）
 
-维护者对 M7 交付后的纠正，作为 M8-B 的硬约束：
+维护者对 M7 交付后的纠正，作为 M8-B 的历史硬约束；第 3、4 项的旧控制布局已于 2026-12-07 被 DEC-B3-10 取代，当前要求见 §11：
 
 1. 截图中 `Fusion Probe` 是**原生权限选择器**显示的当前测试权限配置——它不是 Fusion Mode 选择器，也不是 Fusion 模型选择器；**不得改变其语义**。
 2. 独立「模型」文字按钮是 Fusion 自有入口，**M8-B 必须删除**；其右侧的原生图标才是 DSH 原生模型选择器。
-3. 控制按钮位置正确：`[Pause / Resume] [Global Stop] [Native Send]`，**不得**移到权限选择器附近。
+3. 历史布局要求为 `[Pause / Resume] [Global Stop] [Native Send]`；**该严格相邻义务已由 DEC-B3-05 取代，R3 当前控制目标由 DEC-B3-10 规定**：合法 dock 中唯一明确 Fusion Global Stop、删除常规 Pause/Resume 控件、内部机制保留、sentinel 不 shipped，不冒充 Native Cancel。替代路径实际域级效果与 R3 同候选视觉验证仍 NOT YET VERIFIED。
 4. Pause 与 Resume 共享同一位置，可用性完全由 Host 权威状态决定。
 5. 唯一模型入口是强制产品合同（G8-03 必要条件）。
 6. 部署默认、UI 偏好与 About 仍在 `plugins.bundle.config`，**不得**重新放入模型菜单。
@@ -346,6 +350,37 @@ M8-A Foundation Closure（FC-01～09 + FC-Final）已完成最终独立验证并
 
 （2026-12-03 证据身份治理补记：本文件历史计数与截图口径保留不覆盖；43/45/51 的对账与 M8-A 证据身份维度见[证据索引 §8](./m8-evidence-index.md)。）
 
-## 9. M8-B2 implementation evidence update（2026-12-06）
+## 9. M8-B2 implementation evidence update（2026-12-06 历史；R3 当前状态见 §11）
 
 M8-B2 Approval / Recovery / Plan / Statistics 已在真实 packed Host + Chromium 中完成实施验证并获维护者阶段性签收（B2-A/B = PASS；B2-C = PASS WITH APPROVED EVIDENCE BOUNDARY；B2-D = COMPLETED WITH DEFERRED REMEDIATION；B2-E = COMPLETED WITH EXPLICIT DEFERRED OBLIGATIONS）；canonical evidence = [m8-b2-verification-report](./m8-b2-verification-report.md)。本矩阵中的能力维度仍有效：`conversation.approval.card` 是公开 Factory 接缝；`TodoPanel` 源码存在但不可直接复用，Fusion 只做 P3 视觉复刻；统计使用 `conversation.composer.dock` pill 机制而不是覆盖 native pills。长期保留的事实：ordered PTC 单 lane 会序列化审批暴露，不能用单 Sidekick/单 lane 证明两审批卡同时堆叠（DEC-B2-05）；Fusion projection 只在合法边界发布，未跨边界的瞬时 blocked 不显示不是缺陷，而持续到合法边界的 blocked 已由 E2 Oracle 证明可见（DEC-B2-04）。Statistics Information Layout 仍为 **DEFERRED / NOT FULLY CONFORMANT**，由 [M8B2-D-F01](./m8b2-d-f01-statistics-information-architecture.md) 在 M8-B3 强制整改。
+
+## 10. R2 能力与裁决更新（2026-12-06 历史；当前替代见 §11）
+
+[ADR-0038](../decisions/ADR-0038-native-presentation-and-stop-generation-semantics.md) 与 [B3 active plan §R2](../plans/completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md#m8-b3-r2-治理裁决与验收总账2026-12-06) 是 DEC-B3-04～09 的当前权威：
+
+- UI-C05：内部委派 **ACCEPTED AS NATIVE PRESENTATION**；默认折叠 **NOT PROVIDED**；R1-ID/R1-RENDER PARTIAL 历史保留；无启发式、无上游重开。协作活动采用原生 collaboration activity 惯例，不另建重复活动区。
+- UI-C04：旧 Global Stop / Native Send 严格相邻义务 **SUPERSEDED BY DEC-B3-05**；移除 Fusion 自定义 Pause/Resume/Global Stop UI，使用原生 primary action；内部 Pause/Resume 保留。**原生 Global Stop / 替代整改 NOT YET VERIFIED / OPEN**。
+- Lead Stop = Global Stop；Stop 永久撤回执行代际，保留 UserTask/Batch/Sidekick 逻辑身份、Lead、Plan 与历史；显式新输入后由 Lead 选择 Continue A（同 UserTask A ID、新代际；旧 Batch 不自动复活）或 New B，Host 唯一权威且无关键词/时间/inbox 机械选择。独立排队发生不得静默删除/重排；无法无损保留时提供最小决策包。
+- ADR-0038 仅部分取代 ADR-0027 的身份终止与永久域 Latch 语义；generation withdrawal、Stop 优先、真实收敛、unknown effect、幂等与恢复不重放继续有效。
+
+## 11. R3 当前能力与裁决更新（2026-12-07）
+
+[ADR-0038](../decisions/ADR-0038-native-presentation-and-stop-generation-semantics.md) DEC-B3-10～12 与 [B3 active plan §R3](../plans/completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md#m8-b3-r3-实施总账2026-12-07) 是当前权威。§4～§10 的 R1/R2/B1/B2 记录保留为历史；下列合同取代其当前整改方向，不代表这些历史测量或失败已被抹除。
+
+- **UI-C04 / DEC-B3-10**：Native Stop Primary 的有限源码门禁未通过；采用 **FALLBACK_EXPLICIT_FUSION_STOP**。保留原生 Composer，删除常规 Pause/Resume 用户控件，在合法 `conversation.input.dock` Fusion Status 区域保留唯一、明确标识的 Fusion Global Stop；不要求与 Native Send 严格相邻，不冒充 Native Cancel，**Native Activity Sentinel = NOT SHIPPED**。唯一 Host `/fusion stop` authority 与 DEC-B3-07～09 安全合同保持。内部 Pause/Resume 命令与 durable 状态不因 UI 删除而删除。R3 同候选 Runtime/视觉验证与维护者签收 = PENDING。
+- **UI-C03 / DEC-B3-11**：Primary A 所需的按 Session 原生 Activity/Usage 替换及普通 Session fallback 在 rc.5 无合法公开装配，采用 **FALLBACK_C**，不实现方案 B。Lead 保留原生 ActivityPill / UsagePill / ContextMeter，仅增加 `Fusion - N个Sidekick` / `Fusion - N Sidekicks` 单胶囊；Dialog 使用 Overview（默认）/ Lead / Sidekick 互斥页面，Overview 仅显示两角色的轮、步、实际模型与 Token；所选 Sidekick 保持单 Session P3 Footer。旧统计聚合与完整性合同保持；M8B2-D-F01 保持 OPEN，维护者签收 PENDING。
+- **UI-C05 / DEC-B3-12**：接受原生右栏 root width 的 transient 行为；Files/Fusion 同类测量一致时不建立独立 Layout Manager、DOM resize persistence、私有 Native Layout Store 或第二套宽度权威。A2、Files/Preview 共存、历史浏览与资源隔离义务保持；R3 同候选复验 PENDING。Native Subagent resize 的阻塞不是 Fusion 缺陷，也不宣称其已验收。
+
+**当前总状态（2026-12-07 最终）：DEC-B3-10～12 = APPROVED / IMPLEMENTED；M8-B3 / M8-B = COMPLETED；Final M8-B UI Acceptance = ACCEPTED；M8B1-D-F01 / M8B2-D-F01 = CLOSED；M8-C Readiness = READY；G8 = NOT RUN、G8-03 = NOT PASSED。**
+
+## 12. FR-Closeout 最终 UI 复验（2026-12-07，当前权威）
+
+[closeout ledger](./m8-b3-fr-closeout-ledger.md) COE-01～32 与 [closeout report](./m8-b3-fr-closeout-report.md) §D 是本轮 UI 收口的当前权威；§1～§11 的历史测量与失败保留，但其“当前状态”描述以本节为准。
+
+| 面 | 合同 | 实现 | 原生参考 | 证据 | 状态 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Hero 模式选择器 | 必须与 shipped rc.5 原生 AgentPresetSeat 的结构/交互/视觉层级一致；保留原生 Menu、agentPresets Remote 与 blank-Session 选择语义 | 精确视觉映射：16px 模式图标 + 13/20/500 标签 + 14px chevron；28px 高、0 8px、radius-sm、透明底、hover/`[aria-expanded]` 原生 token、标签省略号；菜单名称 13/20 + 描述 12/16；anchor min-width 54 | `packages/client/ui-agent-preset/src/client/AgentPresetSeat.tsx` + `AgentPresetSeat.module.css` | visual `B-00` / `B-00b` / `B-00c`；unit `m8-b3-fr-hero-seat` | **ACCEPTED**（native visual mapping，维护者最终视觉签收 2026-12-07） |
+| Sidekick 交接报告块 | 只点名 handoff 状态，禁止“交给 Lead 审核/由 Lead 独立决定”语义；保留 durable identity/kind/phase | 单条原生 `DisclosureRow`（24px，图标 14 + 标题 13/24 + 圆点 + 状态 13/20；摘要折叠保留）；标题“协作智能体已完成 / Sidekick completed”、状态“已交付 / delivered”；无 acceptance 节点 | `conversation.chat.node` 的原生 DisclosureRow 语言（CommandStatusRow/ToolRow 同类） | visual `B-03b`；unit 全七类 | **ACCEPTED**（native disclosure row，维护者最终视觉签收 2026-12-07） |
+| Fusion Status Dock | 原生 compact dock 行而非裸文本；不新增 Pause/Resume；保留唯一显式 Fusion Global Stop | 原生 Todo/Queue 行语言：16px 图标 + “融合”13/24/500 + 状态 13/20/400 + ghost Stop；body 6/12、gap 8、header gap 10；无 StateDot | `TodoPanel.module.css` / `QueueDock.module.css` | visual `A-02`/`A-07`/`A-08`/`B-02`/`B-03` | **ACCEPTED**（native dock row，维护者最终视觉签收 2026-12-07） |
+
+**视觉总账**：真实 packed Host + Chromium，当前候选 `2656ad2c…`，**109/109 checks ACCEPTED、24 张 CURRENT 截图**；索引 `evidence/m8-b3/fr-closeout-review/index.html`。**Final M8-B UI Acceptance = ACCEPTED（维护者，2026-12-07）；G8 = NOT RUN、G8-03 = NOT PASSED。**

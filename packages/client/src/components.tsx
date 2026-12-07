@@ -23,11 +23,14 @@ import type {
   PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, Menu,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-mode/contracts'
 import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import { resolveFusionSidekickTarget } from './resource.ts'
 import { FusionWorkbenchHeader, type FusionWorkbenchInjected } from './workbench.tsx'
+import { SidekickFooter } from './sidekick-footer.tsx'
 
 /** Resource value retained by one Sidekick pane occurrence. */
 export interface FusionChatResource {
@@ -130,19 +133,22 @@ export type ReadOnlyComposerProps =
   & ReadOnlyComposerInjected
 
 /**
- * Render the read-only notice that replaces a Sidekick composer.
+ * Render the read-only notice and selected-Session statistics footer that replace a Sidekick composer.
  * @param props - composed slot props.
  * @returns the bar.
  */
-export function ReadOnlyComposer({ t, label }: ReadOnlyComposerProps) {
+export function ReadOnlyComposer({ t, label, useProjection }: ReadOnlyComposerProps) {
   return (
-    <div data-fusion-readonly="" style={{
-      display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
-      border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))',
-      borderRadius: 10, color: 'var(--dsw-alias-text-secondary)', fontSize: 12,
+    <div data-fusion-readonly="" role="status" style={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
+      margin: '0 24px 20px', minHeight: 54, padding: '10px 16px',
+      border: '0.5px solid var(--dsw-alias-border-l4)', borderRadius: 'var(--dsw-radius-lg)',
+      background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-tertiary)',
+      fontSize: 13, lineHeight: '20px',
     }}>
-      <strong style={{ color: 'var(--dsw-alias-text-primary)' }}>{label}</strong>
-      <span>{t('readOnlyHint')}</span>
+      <strong style={{ color: 'var(--dsw-alias-label-primary)', fontWeight: 510, flexShrink: 0 }}>{label}</strong>
+      <span style={{ minWidth: 0 }}>{t('readOnlyHint')}</span>
+      <SidekickFooter useProjection={useProjection} t={t} />
     </div>
   )
 }
@@ -168,7 +174,7 @@ export function FusionSidekickTab({ useResource, useTabInfo, SessionProvider, re
     <div data-fusion-sidekick-pane="" data-fusion-pane-address={tab.contentId}
       data-fusion-pane-lead={parsed?.leadSessionId ?? ''} data-fusion-pane-sidekick={parsed?.sidekickSessionId ?? ''}
       style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
-      {parsed === undefined ? null : (
+      {parsed === undefined || resource.value === undefined ? null : (
         <FusionWorkbenchHeader leadSessionId={parsed.leadSessionId} sidekickSessionId={parsed.sidekickSessionId}
           sessions={workbench.sessions} returnToCurrent={workbench.returnToCurrent} openHistory={workbench.openHistory} t={t} />
       )}
@@ -198,6 +204,27 @@ export function SidekickConversation({ renderFactorySlot }: SidekickConversation
     slots: { views: FixedChatConversationView },
   })
 }
+
+/**
+ * Hero seat stylesheet: exact visual mapping of the shipped rc.5
+ * `AgentPresetSeat` (MIT) — chip geometry, hover/expanded surface, label
+ * ellipsis and the two-line menu rows use the pinned release's own tokens and
+ * declarations. Inline styles cannot express the hover and `[aria-expanded]`
+ * states, so they ride one scoped style element rather than a second look.
+ */
+const HERO_SEAT_STYLES = [
+  '.fusion-hero-menu-anchor{min-width:54px;max-width:100%}',
+  '.fusion-hero-seat{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:min(100%,240px);min-height:28px;padding:0 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;font-weight:500;white-space:nowrap;cursor:pointer}',
+  '.fusion-hero-seat[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover)}',
+  '@media (hover:hover){.fusion-hero-seat:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+  '.fusion-hero-seat:disabled{cursor:default;color:var(--dsw-alias-label-quaternary)}',
+  '.fusion-hero-seat-icon{flex:none;color:var(--dsw-alias-label-primary)}',
+  '.fusion-hero-seat-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.fusion-hero-seat-chevron{flex:none;color:var(--dsw-alias-label-caption)}',
+  '.fusion-hero-item{display:flex;flex-direction:column;gap:2px;max-width:280px}',
+  '.fusion-hero-item-name{font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary)}',
+  '.fusion-hero-item-desc{font-size:12px;line-height:16px;color:var(--dsw-alias-label-caption);white-space:normal}',
+].join('')
 
 /** One selectable preset the Hero chip shows. */
 export interface HeroPresetOption {
@@ -300,45 +327,44 @@ export function HeroPreset({
   const current = staged ?? (typeof projected === 'string' ? projected : fallback)
   const currentOption = options.find(option => option.id === current)
   const label = currentOption?.name ?? current
+  const ready = options.length > 0 && current !== ''
   return (
     <>
-      <Menu
-        open={open && options.length > 0}
-        onClose={() => { setOpen(false) }}
-        items={options.map(option => ({
-          id: option.id,
-          label: (
-            <span style={{ display: 'grid', gap: 1 }}>
-              <span>{option.name ?? option.id}</span>
-              <span style={{ fontSize: 11, color: 'var(--dsw-alias-text-secondary)' }}>{option.description ?? ''}</span>
-            </span>
-          ),
-        }))}
-        selectedId={current}
-        onSelect={(id) => {
-          setOpen(false)
-          setError(null)
-          setStaged(id)
-        }}
-        align="start"
-        portal
-        anchor={(
-          <button type="button" data-fusion-hero-preset="" aria-haspopup="menu" aria-expanded={open}
-            onClick={() => {
-              setOpen(value => !value)
-              if (options.length === 0) loadRoster()
-            }}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', cursor: 'pointer',
-              background: 'transparent', color: 'inherit', fontSize: 13,
-              border: '1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-border))', borderRadius: 999,
-            }}>
-            <span style={{ color: 'var(--dsw-alias-text-secondary)' }}>{t('modeLabel')}</span>
-            <strong>{label}</strong>
-            <span aria-hidden>⌄</span>
-          </button>
-        )}
-      />
+      <style>{HERO_SEAT_STYLES}</style>
+      {ready ? (
+        <Menu
+          open={open && options.length > 0}
+          onClose={() => { setOpen(false) }}
+          items={options.map(option => ({
+            id: option.id,
+            label: (
+              <span className="fusion-hero-item">
+                <span className="fusion-hero-item-name">{option.name ?? option.id}</span>
+                <span className="fusion-hero-item-desc">{option.description ?? t('heroNoDescription')}</span>
+              </span>
+            ),
+          }))}
+          selectedId={current}
+          onSelect={(id) => {
+            setOpen(false)
+            setError(null)
+            setStaged(id)
+          }}
+          align="start"
+          portal
+          className="fusion-hero-menu-anchor"
+          anchor={(
+            <button type="button" data-fusion-hero-preset="" className="fusion-hero-seat"
+              aria-haspopup="menu" aria-expanded={open} title={t('heroSeatHint')}
+              disabled={staged !== null}
+              onClick={() => { setOpen(value => !value) }}>
+              <IconAgentPresetOutlineRegular className="fusion-hero-seat-icon" />
+              <span className="fusion-hero-seat-label">{label}</span>
+              <IconChevronDownOutlineRegular className="fusion-hero-seat-chevron" />
+            </button>
+          )}
+        />
+      ) : null}
       {error === null ? null : <span data-fusion-hero-error="" style={{ marginLeft: 6, fontSize: 12, color: 'var(--dsw-alias-text-secondary)' }}>{error}</span>}
     </>
   )

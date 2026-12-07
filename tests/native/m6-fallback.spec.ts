@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { assembledText, ask, mountFusionHarness, until } from './support/fusion-harness.ts'
+import { assembledText, ask, holdingProbeTool, mountFusionHarness, until } from './support/fusion-harness.ts'
 import { textResponse, toolCallResponse } from './support/mock-adapter.ts'
 
 /** A fixture tool that always fails with the same stable error. */
@@ -36,6 +36,35 @@ const CAUGHT_FAILURE = [
 ].join('\n')
 
 describe('M6-F runtime fallback (E2)', () => {
+  it('does not wake the Lead or forge a Global Stop after native local cancellation', async () => {
+    const hold = holdingProbeTool('fixture_hold')
+    const harness = await mountFusionHarness({
+      script: [
+        toolCallResponse('call-delegate', 'run_code', { code: "return await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'hold the Sidekick' })", description: 'delegate' }),
+        toolCallResponse('call-hold', 'run_code', { code: "return await tools.fixture_hold({})", description: 'hold until native cancel' }),
+        textResponse('this response must never be requested'),
+      ],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+      fixtureTools: [hold.tool],
+    })
+    try {
+      const lead = await harness.createLead('lead-native-local-cancel')
+      ask(lead, 'delegate then hold the Sidekick')
+      await until(() => harness.adapter.requests.some(request => request.sessionId !== 'lead-native-local-cancel'), 'Sidekick request')
+      await hold.started
+      const child = harness.service.snapshot('lead-native-local-cancel')!.bindings.find(binding => binding.role === 'sidekick')!
+      harness.ctx.get('agents')!.get(child.nativeSessionId)!.cancel({ kind: 'user' }, { keepInbox: true })
+      await until(() => harness.service.snapshot('lead-native-local-cancel')!.batches[0]?.status === 'awaiting-decision', 'native cancellation settled')
+      expect(hold.wasAborted()).toBe(true)
+      expect(harness.service.snapshot('lead-native-local-cancel')!.collaboration?.stopRequested).toBe(false)
+      expect(harness.service.snapshot('lead-native-local-cancel')!.handoffs.some(handoff => handoff.kind === 'forced')).toBe(false)
+      expect(harness.adapter.requests.filter(request => request.sessionId === 'lead-native-local-cancel')).toHaveLength(1)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
   it('nudges the same Session once after repeated equivalent failures, without an extra request', async () => {
     const probe = { calls: 0 }
     const harness = await mountFusionHarness({

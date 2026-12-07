@@ -2,11 +2,13 @@
 
 | 属性 | 内容 |
 | :--- | :--- |
-| Status | Accepted（M6 实施期决策） |
+| Status | **Accepted（M6 实施期决策）；部分语义已被 [ADR-0038](./ADR-0038-native-presentation-and-stop-generation-semantics.md) 取代** |
 | Date | 2026-11-29 |
 | Scope | 用户控制动作对执行代际的作用、原生取消与实际收敛的诚实区分 |
 | 关联需求 | REQ-005、REQ-009、REQ-013、REQ-015 |
 | 关联决策 | DEC-016、DEC-017、DEC-041、DEC-042、DEC-045 |
+
+> **2026-12-06 当前权威说明**：本 ADR 的原文与 M6 历史证据保留。ADR-0038 仅取代 Decision 1 中 Stop 终止 UserTask/Batch/Sidekick 逻辑身份的语句，以及 Decision 2 中使整个协作域永久关闭的 Stop Latch 语义。当前 Stop 永久撤回执行代际，保留业务身份与历史；只有用户显式新输入经 Host 验证并由 Lead 选择 Continue A / New B 后才建立新代际。代际撤回、停止优先、真实收敛、未知结果、幂等、恢复不重放与迟到回执隔离要求继续有效。
 
 ## Context
 
@@ -42,6 +44,7 @@ M2 的 Stop 只写不可恢复的 Latch 并冻结 owner/epoch；M3 的取消是�
 
 ## Related Documents
 
+- [ADR-0038 — Native Presentation and Stop Execution-generation Semantics](./ADR-0038-native-presentation-and-stop-generation-semantics.md)（部分取代本 ADR 的两处旧 Stop 语义）
 - [ADR-0026](./ADR-0026-user-control-seam-and-approval-holding.md)
 - [M6 状态参考](../reference/m6-state-schema.md)
 - [ADD §7.3](../architecture/dsh-fusion-mode.md)

@@ -199,10 +199,25 @@ export function verifyTargeted({ name, ui, ui2, domain, sessions, sidekicks, cap
     'the scripted requests belong to the same two native Sessions', JSON.stringify(requests.map(entry => entry.sessionId)))
   const collab = domain?.collaboration[0]
   if (name === 'tc-pause') {
-    check(ui.panelPending?.phase === 'waiting-approval' && ui.panelPending?.controls?.pause?.disabled === false &&
-      ui.panelPending?.controls?.resume === null, 'Pause is available during the live Sidekick wait and Resume is absent')
-    check(ui.paused?.phase === 'paused' && ui.paused?.approvals === 0 && ui.paused?.controls?.resume?.disabled === false &&
-      ui.paused?.controls?.pause === null, 'Pause removes the held approval and exposes Resume after convergence')
+    // DEC-B3-05/10 supersession: the current product renders no regular Pause or
+    // Resume control. A trusted `/fusion pause` / `/fusion resume` drives the same
+    // durable control transaction, and the current user-visible contract is the
+    // Fusion Status Dock, the independent Global Stop and the native Composer.
+    check(ui.panelPending?.phase === 'waiting-approval' && ui.panelPending?.statusDock === true &&
+      typeof ui.panelPending?.status === 'string' && ui.panelPending.status.length > 0 &&
+      ui.panelPending?.composer === true,
+    'the Fusion Status Dock and native Composer are present during the live Sidekick wait',
+    JSON.stringify({ phase: ui.panelPending?.phase, statusDock: ui.panelPending?.statusDock, status: ui.panelPending?.status, composer: ui.panelPending?.composer }))
+    check(ui.panelPending?.pauseResumeControls === 0,
+      'no regular Pause or Resume user control is rendered', String(ui.panelPending?.pauseResumeControls))
+    check(ui.panelPending?.stop !== null && ui.panelPending?.stop !== undefined && ui.panelPending?.stop?.disabled === false,
+      'the independent Fusion Global Stop is available while the approval is held', JSON.stringify(ui.panelPending?.stop))
+    check(ui.paused?.phase === 'paused' && ui.paused?.approvals === 0 && ui.paused?.statusDock === true &&
+      ui.paused?.composer === true,
+    'the trusted Pause withdraws the held approval and keeps the Status Dock and Composer',
+    JSON.stringify({ phase: ui.paused?.phase, approvals: ui.paused?.approvals, statusDock: ui.paused?.statusDock, composer: ui.paused?.composer }))
+    check(ui.paused?.pauseResumeControls === 0,
+      'the paused generation exposes no regular Pause or Resume user control', String(ui.paused?.pauseResumeControls))
     check(ui.captureBeforePause === ui.captureBeforeResume && ui.captureAfterAction > ui.captureBeforeResume,
       'Pause issues no model request and Resume continues the collaboration',
       JSON.stringify([ui.captureBeforePause, ui.captureBeforeResume, ui.captureAfterAction]))

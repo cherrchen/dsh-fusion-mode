@@ -9,8 +9,9 @@ import { runCollection } from '../../scripts/coverage/collect.mjs'
 import {
   acceptCandidateBaseline, buildCandidateBaseline, diffBaselines, renderBaselineDiff, validateBaseline, writeCandidateBaseline,
 } from '../../scripts/coverage/baseline.mjs'
-import { CANDIDATE_BASELINE_LABEL, runCheck, selectBaseline, translateObjectKey } from '../../scripts/coverage/check.mjs'
+import { CANDIDATE_BASELINE_LABEL, renderJson, runCheck, selectBaseline, translateObjectKey } from '../../scripts/coverage/check.mjs'
 import { loadManifest, resolveScope } from '../../scripts/coverage/scope.mjs'
+import { mapBaseLineToCandidate, parseUnifiedHunks } from '../../scripts/coverage/source-diff.mjs'
 
 const temporary: string[] = []
 const MANIFEST_PATH = 'scripts/coverage/scope.manifest.json'
@@ -272,6 +273,31 @@ describe('FC-01 run identity lifecycle', () => {
     const tampered = verifyRunManifest({ repoRoot: tree, reportDir: 'coverage' })
     expect(tampered.ok).toBe(false)
     expect(tampered.problems.map(problem => problem.code)).toContain('report-digest-mismatch')
+  })
+
+  it('records the scope policy and resolved scope identities and detects policy drift during a run', () => {
+    const { tree } = createTree({ 'src/a.ts': 'export const a = 1\n' })
+    const started = startRun({ repoRoot: tree, reportDir: 'coverage', command: 'synthetic vitest', argv: ['run', '--coverage'] })
+    expect(started.identity.scopePolicyFingerprint).toMatch(/^[0-9a-f]{64}$/u)
+    expect(started.identity.scopeResolvedFingerprint).toMatch(/^[0-9a-f]{64}$/u)
+    expect(started.identity.scopePolicyFingerprint).not.toBe(started.identity.scopeResolvedFingerprint)
+
+    // An additive policy change while the provider is running moves the policy
+    // identity; the seal must invalidate the run instead of accepting the report.
+    const manifest = JSON.parse(readFileSync(join(tree, MANIFEST_PATH), 'utf8')) as { domains: Array<{ includes: string[] }> }
+    manifest.domains[0].includes.push('src/b.ts')
+    write(tree, 'src/b.ts', 'export const b = 1\n')
+    write(tree, MANIFEST_PATH, JSON.stringify(manifest, null, 2))
+    const files = { 'src/a.ts': fileCoverage({ statements: [{ span: span(1), count: 1 }] }) }
+    writeReports(join(tree, 'coverage'), tree, files)
+    writeTestResults(join(tree, 'coverage'))
+    const sealed = sealRun({ repoRoot: tree, reportDir: 'coverage', exitCode: 0, counts: DEFAULT_COUNTS })
+    expect(sealed.status).toBe('invalidated')
+    expect(sealed.invalidatedReason.code).toBe('identity-drift')
+    const fields = (sealed.invalidatedReason.changes as Array<{ field: string }>).map(change => change.field)
+    expect(fields).toContain('scopeManifestFingerprint')
+    expect(fields).toContain('scopePolicyFingerprint')
+    expect(fields).toContain('scopeResolvedFingerprint')
   })
 
   it('invalidates a run whose measured source moves during execution', async () => {
@@ -593,6 +619,18 @@ describe('FC-02 object-level anti-regression', () => {
     expect(result.pairing.unverifiedFiles).toContain('src/a.ts')
     expect(result.coverage.unverified.length).toBeGreaterThan(0)
     expect(result.coverage.unverified[0].reason).toBe('baseline-source-not-proven-at-base')
+    const rendered = JSON.parse(renderJson(result))
+    expect(rendered.unverified).toEqual(result.coverage.unverified)
+    expect(rendered.unverified[0]).toEqual({
+      domain: 'product',
+      file: 'src/a.ts',
+      metric: 'statements',
+      key: '1:0:1:10',
+      reason: 'baseline-source-not-proven-at-base',
+    })
+    expect(rendered.coverageCounts.unverified).toBe(rendered.unverified.length)
+    expect(rendered.verdict).toBe(result.verdict)
+    expect(rendered.exitCode).toBe(result.exitCode)
   })
 
   it('never passes without a baseline or with a failed test execution gate', () => {
@@ -602,6 +640,10 @@ describe('FC-02 object-level anti-regression', () => {
     const missing = check(tree)
     expect(missing.verdict).toBe('REGRESSION-FAIL')
     expect(missing.findings.map(finding => finding.code)).toContain('baseline-missing')
+    const missingJson = JSON.parse(renderJson(missing))
+    expect(missingJson.unverified).toEqual([])
+    expect(missingJson.coverageCounts.unverified).toBe(0)
+    expect(missingJson.exitCode).toBe(1)
 
     const withBaseline = createTree({ 'src/a.ts': 'alpha\n' })
     const manifest = sealTreeRun(withBaseline.tree, { 'src/a.ts': entry })
@@ -706,12 +748,40 @@ describe('FC-02 object-level anti-regression', () => {
 })
 
 describe('baseline object translation', () => {
+  it('maps real unified-diff insertions after their anchor and before later lines', () => {
+    const afterFourth = parseUnifiedHunks([
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -4,0 +5,2 @@',
+      '+insert one',
+      '+insert two',
+    ].join('\n')).get('src/a.ts')!
+    expect(afterFourth.hunks).toEqual([{ oldStart: 4, oldCount: 0, newStart: 5, newCount: 2 }])
+    expect(mapBaseLineToCandidate(afterFourth.hunks, 4)).toBe(4)
+    expect(mapBaseLineToCandidate(afterFourth.hunks, 5)).toBe(7)
+
+    const beforeFirst = parseUnifiedHunks([
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -0,0 +1,2 @@',
+      '+insert one',
+      '+insert two',
+    ].join('\n')).get('src/a.ts')!
+    expect(mapBaseLineToCandidate(beforeFirst.hunks, 1)).toBe(3)
+  })
+
   it('maps a statement key through an insertion while refusing rewritten regions', () => {
     const hunks = [{ oldStart: 4, oldCount: 0, newStart: 4, newCount: 2 }]
     expect(translateObjectKey('2:0:2:10', 'statements', hunks)).toEqual({ mapped: true, key: '2:0:2:10' })
     expect(translateObjectKey('5:0:5:10', 'statements', hunks)).toEqual({ mapped: true, key: '7:0:7:10' })
-    // A pure insertion before base line 4 shifts base line 4 by two lines.
-    expect(translateObjectKey('4:0:4:10', 'statements', hunks)).toEqual({ mapped: true, key: '6:0:6:10' })
+    // A zero-count hunk inserts after its old-start line; that line stays put.
+    expect(translateObjectKey('4:0:4:10', 'statements', hunks)).toEqual({ mapped: true, key: '4:0:4:10' })
+    expect(mapBaseLineToCandidate(hunks, 3)).toBe(3)
+    expect(mapBaseLineToCandidate(hunks, 4)).toBe(4)
+    expect(mapBaseLineToCandidate(hunks, 5)).toBe(7)
+    expect(mapBaseLineToCandidate(hunks, 6)).toBe(8)
     const rewrite = [{ oldStart: 2, oldCount: 1, newStart: 2, newCount: 1 }]
     expect(translateObjectKey('2:0:2:10', 'statements', rewrite)).toMatchObject({ mapped: false, rewritten: true })
     expect(translateObjectKey('2:if:0:2:0', 'branches', rewrite).rewritten).toBe(true)

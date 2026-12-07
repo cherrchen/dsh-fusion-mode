@@ -98,6 +98,14 @@ export interface FusionStatsTotals {
   readonly decodeTokens: number | null
   /** Decode time in milliseconds. */
   readonly decodeMs: number | null
+  /** Model execution time in milliseconds, when the native counter exists. */
+  readonly llmMs?: number | null
+  /** Tool execution time in milliseconds, when the native counter exists. */
+  readonly toolMs?: number | null
+  /** Total first-token latency in milliseconds, when its paired step count exists. */
+  readonly ttftMs?: number | null
+  /** Number of first-token latency observations, when its paired duration exists. */
+  readonly ttftSteps?: number | null
 }
 
 /**
@@ -131,12 +139,37 @@ export interface FusionStatsAggregate {
   readonly tokensComplete: boolean
   /** Sums over the counters that were available; a missing counter stays null. */
   readonly totals: FusionStatsTotals
+  /**
+   * Per-metric inclusion counts of the optional timing counters.
+   *
+   * TTFT is one paired metric: a Session is included only when both its native
+   * duration and step counters exist. Records published before this field
+   * existed omit it, so their totals remain readable but cannot prove complete
+   * timing coverage.
+   */
+  readonly timingCoverage?: Readonly<Record<'llmMs' | 'toolMs' | 'ttft', number>>
   /** Model ids observed in the folded Sessions, bounded and deduplicated. */
   readonly models: readonly string[]
 }
 
 /** One legal trusted control action the current domain state admits. */
 export type FusionLegalAction = 'status' | 'stop' | 'pause' | 'resume' | 'approve' | 'deny' | 'recover'
+
+/**
+ * Bounded read-only facts about the task decision retained after Stop.
+ *
+ * This describes native queue admission only; it grants no execution authority
+ * and cannot release or reorder an occurrence. `blockingOccurrenceId` names an
+ * older, non-admitted native inbox head that prevents the next claim.
+ */
+export interface FusionTaskDecisionView {
+  /** Conservative durable task-decision status. */
+  readonly status: 'stopped' | 'awaiting' | 'selected' | 'invalid'
+  /** Native occurrence ids admitted for the restricted task decision, bounded. */
+  readonly admittedOccurrenceIds: readonly string[]
+  /** Older non-admitted native inbox head blocking the claim, when present. */
+  readonly blockingOccurrenceId: string | null
+}
 
 /**
  * The whole client-facing projection of one collaboration domain.
@@ -181,6 +214,11 @@ export interface FusionProjectionView {
   readonly epoch: number
   /** Active user task, when one is open. */
   readonly userTaskId: string | null
+  /**
+   * Authoritative completion of the latest user task, present only when no
+   * user task is active. Records published before this field existed omit it.
+   */
+  readonly userTaskCompleted?: true
   /** Active batch, when one is delegated. */
   readonly batchId: string | null
   /** Native Session of the current Sidekick, when one exists. */
@@ -193,6 +231,12 @@ export interface FusionProjectionView {
    * a native child relation alone never proves Fusion ownership.
    */
   readonly sidekickHistory: readonly FusionSidekickEntry[]
+  /**
+   * Exact number of durable Sidekick identities in the domain, independent of
+   * the bounded navigation history. Records published before this field existed
+   * omit it; a present zero is a real empty scope.
+   */
+  readonly sidekickIdentityCount?: number
   /** Activity of the Lead role. */
   readonly leadActivity: FusionRoleActivity
   /** Activity of the Sidekick role, when one exists. */
@@ -201,6 +245,8 @@ export interface FusionProjectionView {
   readonly approvals: readonly ApprovalView[]
   /** The open recovery case the user must resolve, when one exists. */
   readonly recovery: RecoveryCaseView | null
+  /** Read-only task admission facts while stopped or awaiting selection. */
+  readonly taskDecision?: FusionTaskDecisionView
   /** Read-only Global Plan counts, when a plan exists. */
   readonly plan: FusionPlanSummary | null
   /** Most recent handoff occurrences, oldest first, bounded by the Host. */
@@ -246,6 +292,9 @@ const PROJECTION_APPROVAL_STATES = [
   'pending', 'resolving', 'allowed', 'denied', 'cancelled', 'expired', 'uncertain',
 ] as const
 const PROJECTION_RECOVERY_STATES = ['open', 'awaiting-user', 'confirmed', 'withdrawn', 'superseded'] as const
+const PROJECTION_TASK_DECISION_STATUSES = ['stopped', 'awaiting', 'selected', 'invalid'] as const
+const PROJECTION_TASK_DECISION_ID_LIMIT = 32
+const PROJECTION_TASK_DECISION_ID_MAX_LENGTH = 256
 
 /** Whether a value is one plain JSON object. */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -265,6 +314,19 @@ function isNullableString(value: unknown): value is string | null {
 /** Whether a value is a finite non-negative integer. */
 function isVersion(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+/** Validate one bounded, read-only task-decision summary. */
+function isTaskDecision(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (!isMember(value.status, PROJECTION_TASK_DECISION_STATUSES)) return false
+  if (!isNullableString(value.blockingOccurrenceId)) return false
+  if (value.blockingOccurrenceId !== null
+    && (value.blockingOccurrenceId.length === 0 || value.blockingOccurrenceId.length > PROJECTION_TASK_DECISION_ID_MAX_LENGTH)) return false
+  const admitted = value.admittedOccurrenceIds
+  if (!Array.isArray(admitted) || admitted.length > PROJECTION_TASK_DECISION_ID_LIMIT) return false
+  if (!admitted.every(id => typeof id === 'string' && id.length > 0 && id.length <= PROJECTION_TASK_DECISION_ID_MAX_LENGTH)) return false
+  return new Set(admitted).size === admitted.length && (value.blockingOccurrenceId === null || !admitted.includes(value.blockingOccurrenceId))
 }
 
 /** Validate one routing value. */
@@ -309,18 +371,25 @@ function isRecovery(value: unknown): boolean {
 
 /** Validate one optional counter: a finite non-negative number or null. */
 function isNullableCount(value: unknown): boolean {
-  return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+  return value === null || isPresentCount(value)
+}
+
+/** Validate one present counter: a finite non-negative number. */
+function isPresentCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
 const STATS_TOTAL_KEYS = [
   'turns', 'steps', 'inputTokens', 'outputTokens',
   'cacheReadTokens', 'cacheWriteTokens', 'decodeTokens', 'decodeMs',
 ] as const
+const STATS_TIMING_KEYS = ['llmMs', 'toolMs', 'ttftMs', 'ttftSteps'] as const
 
 /** Validate one bounded statistics aggregate. */
 function isStatsAggregate(value: unknown): boolean {
   if (!isRecord(value)) return false
-  if (!isVersion(value.sessions) || !isVersion(value.counted)) return false
+  const sessions = value.sessions
+  if (!isVersion(sessions) || !isVersion(value.counted)) return false
   if (typeof value.sessionStats !== 'boolean' || typeof value.tokensComplete !== 'boolean') return false
   // Records published before the per-Session statistics completeness flag existed
   // are still readable; they are normalized to "incomplete" below.
@@ -328,6 +397,21 @@ function isStatsAggregate(value: unknown): boolean {
   if (!isRecord(value.totals)) return false
   for (const key of STATS_TOTAL_KEYS) {
     if (!isNullableCount(value.totals[key])) return false
+  }
+  for (const key of STATS_TIMING_KEYS) {
+    if (value.totals[key] !== undefined && !isNullableCount(value.totals[key])) return false
+  }
+  if (value.timingCoverage !== undefined) {
+    if (!isRecord(value.timingCoverage)) return false
+    const llmMsCoverage = value.timingCoverage.llmMs
+    const toolMsCoverage = value.timingCoverage.toolMs
+    const ttftCoverage = value.timingCoverage.ttft
+    if (!isVersion(llmMsCoverage) || !Number.isSafeInteger(llmMsCoverage) || llmMsCoverage > sessions) return false
+    if (!isVersion(toolMsCoverage) || !Number.isSafeInteger(toolMsCoverage) || toolMsCoverage > sessions) return false
+    if (!isVersion(ttftCoverage) || !Number.isSafeInteger(ttftCoverage) || ttftCoverage > sessions) return false
+    if (llmMsCoverage > 0 && !isPresentCount(value.totals.llmMs)) return false
+    if (toolMsCoverage > 0 && !isPresentCount(value.totals.toolMs)) return false
+    if (ttftCoverage > 0 && (!isPresentCount(value.totals.ttftMs) || !isPresentCount(value.totals.ttftSteps))) return false
   }
   if (!Array.isArray(value.models) || !value.models.every(model => typeof model === 'string')) return false
   return value.models.length <= 32
@@ -401,9 +485,11 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
   for (const key of ['userTaskId', 'batchId', 'sidekickSessionId', 'activationId'] as const) {
     if (!isNullableString(value[key])) return null
   }
+  if (value.userTaskCompleted !== undefined && (value.userTaskCompleted !== true || value.userTaskId !== null)) return null
   if (!Array.isArray(value.approvals) || !value.approvals.every(isApproval)) return null
   if (new Set(value.approvals.map(entry => entry.approvalId)).size !== value.approvals.length) return null
   if (value.recovery !== null && !isRecovery(value.recovery)) return null
+  if (value.taskDecision !== undefined && !isTaskDecision(value.taskDecision)) return null
   if (value.plan !== null && !isPlan(value.plan)) return null
   // Older wire-v2 records predate the deployment defaults field; an absent value
   // is read as "no global default", never as another Session's routing.
@@ -417,6 +503,8 @@ export function parseFusionProjectionView(value: unknown, expectedLeadSessionId?
   const historyRaw = value.sidekickHistory ?? []
   if (!Array.isArray(historyRaw) || !historyRaw.every(isSidekickEntry)) return null
   if (new Set(historyRaw.map(entry => entry.sessionId)).size !== historyRaw.length) return null
+  if (value.sidekickIdentityCount !== undefined
+    && (!isVersion(value.sidekickIdentityCount) || !Number.isSafeInteger(value.sidekickIdentityCount))) return null
   if (!Array.isArray(value.legalActions) || !value.legalActions.every(entry => isMember(entry, PROJECTION_ACTIONS))) return null
   if (!isRecord(value.routing) || !isRoute(value.routing.lead) || !isRoute(value.routing.sidekick)) return null
   // Older wire-v2 records predate the Host-folded statistics; an absent value is

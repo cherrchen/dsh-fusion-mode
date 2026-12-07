@@ -46,6 +46,8 @@ import {
   type AcceptanceRecord,
   type CollabTaskAcceptanceInput,
   type CollabLeadTaskAcceptOutput,
+  type CollabTaskSelectInput,
+  type CollabTaskSelectOutput,
   type ApprovalRequestMetadata,
   type ControlCommandRecord,
   type RecoveryCaseRecord,
@@ -121,6 +123,8 @@ import type {
   PlanSetOutcome,
   PlanSetRequest,
   TaskProgressRequest,
+  TaskSelectRequest,
+  TaskDecision,
   ExecutionDecision,
   FusionCoordinatorOptions,
   FusionLogger,
@@ -536,12 +540,52 @@ export class FusionCoordinator {
     const lead = brandAs<'LeadSessionId'>(String(observation.leadSessionId))
     const result = this.store.transaction(lead, tx => {
       const collaboration = this.requireCollaboration(tx)
-      if (collaboration.stopRequested || isFrozenPhase(collaboration.phase)) return null
       if (String(observation.sessionId) !== String(collaboration.leadSessionId)) {
         throw new FusionModeError('NOT_AUTHORIZED', 'user input on a non-Lead Session cannot open a collaboration task')
       }
-      const stamp = this.nowIso()
       const active = collaboration.activeUserTaskId === null ? undefined : tx.userTask(String(collaboration.activeUserTaskId))
+      if (collaboration.stopRequested) {
+        if (observation.nativeMessageId === undefined) return null
+        const events = this.store.listAuditEvents(lead)
+        const decision = this.taskDecisionFromAudit(events)
+        if (decision.status === 'invalid' || collaboration.convergence !== 'settled') return null
+        // One trusted new user send authorises every still-pending genuine user
+        // occurrence at once. The occurrence identities stay native; this record
+        // only says the execution generation may consider them. Older queued
+        // occurrences are therefore never left unauthorised at the FIFO head
+        // while a newer one is admitted.
+        const requested = [...(observation.pendingNativeMessageIds ?? []), observation.nativeMessageId]
+        const pendingOccurrences = [...new Set(requested)]
+        // A replay of an already-admitted occurrence is not a new user action:
+        // it must never create a second admission or a second generation.
+        const admittedBefore = new Set(decision.status === 'awaiting' || decision.status === 'selected' ? decision.nativeMessageIds : [])
+        const fresh = pendingOccurrences.filter(id => !admittedBefore.has(id))
+        if (fresh.length === 0) return active?.userTaskId ?? null
+        if (decision.status === 'awaiting' && decision.requestTurn === null) {
+          this.appendAudit(tx, 'task-decision.admitted', observation.sessionId, null, {
+            admissionId: decision.admissionId, stoppedEpoch: decision.stoppedEpoch,
+            nativeMessageIds: fresh, text: observation.text.slice(0, 500),
+          })
+          return active?.userTaskId ?? null
+        }
+        // No decision opportunity is open (the first input after the Stop, or a
+        // previous decision request ended without a selection). The durable
+        // admission covers exactly the proven pending occurrences the Host
+        // observed, so a consumed occurrence is never re-admitted and a
+        // selection-omitted turn never strands the rest of the user queue.
+        this.appendAudit(tx, 'task-decision.admitted', observation.sessionId, null, {
+          admissionId: this.generateId('admission'), stoppedEpoch: decision.stoppedEpoch ?? collaboration.epoch,
+          nativeMessageIds: pendingOccurrences, text: observation.text.slice(0, 500),
+        })
+        const next: CollaborationRecord = {
+          ...collaboration, epoch: collaboration.epoch + 1, phase: 'lead-active', ownerSessionId: observation.sessionId,
+          reasonCode: 'awaiting-task-decision',
+        }
+        this.recordEvent(tx, next, 'task-decision.awaiting', observation.sessionId, null, { nativeMessageId: observation.nativeMessageId })
+        return active?.userTaskId ?? null
+      }
+      if (isFrozenPhase(collaboration.phase)) return null
+      const stamp = this.nowIso()
       if (active !== undefined && active.status === 'active') {
         this.appendAudit(tx, 'user-task.steering', observation.sessionId, null, {
           userTaskId: active.userTaskId,
@@ -561,6 +605,165 @@ export class FusionCoordinator {
       const next: CollaborationRecord = { ...collaboration, activeUserTaskId: userTaskId }
       this.recordEvent(tx, next, 'user-task.opened', observation.sessionId, null, { userTaskId })
       return userTaskId
+    })
+    this.refresh(lead)
+    return result
+  }
+
+  /**
+   * Reconstruct task-decision authority from durable audit facts only.
+   * @param leadSessionId - domain to read.
+   * @returns the conservative decision state; malformed facts fail closed.
+   */
+  taskDecisionOf(leadSessionId: LeadSessionId): TaskDecision {
+    const collaboration = this.store.getCollaboration(leadSessionId)
+    if (collaboration === undefined) return { status: 'invalid', stoppedEpoch: null, reason: 'domain missing' }
+    return this.taskDecisionFromAudit(this.store.listAuditEvents(leadSessionId))
+  }
+
+  /** Fold validated task-decision journal entries without inventing missing facts. */
+  private taskDecisionFromAudit(events: readonly import('@dsh-fusion-mode/contracts').AuditEventRecord[]): TaskDecision {
+    let stoppedEpoch: number | null = null
+    let admissionId: string | null = null
+    let nativeMessageIds: string[] = []
+    let requestTurn: number | null = null
+    let selected: { readonly userTaskId: UserTaskId; readonly epoch: number } | null = null
+    for (const event of events) {
+      if (event.eventType === 'collaboration.stopped') {
+        const detail = this.taskDecisionDetail(event.detail)
+        if (typeof detail.epoch === 'number') stoppedEpoch = detail.epoch
+        admissionId = null
+        nativeMessageIds = []
+        requestTurn = null
+        selected = null
+      }
+      if (event.eventType !== 'task-decision.admitted' && event.eventType !== 'task-decision.request-started' && event.eventType !== 'task-decision.selected') continue
+      const detail = this.taskDecisionDetail(event.detail)
+      if (event.eventType === 'task-decision.admitted') {
+        if (typeof detail.admissionId !== 'string' || typeof detail.stoppedEpoch !== 'number' || !Array.isArray(detail.nativeMessageIds) || detail.nativeMessageIds.length === 0 || detail.nativeMessageIds.some(id => typeof id !== 'string')) {
+          return { status: 'invalid', stoppedEpoch, reason: 'malformed admission' }
+        }
+        if (admissionId !== null && detail.admissionId !== admissionId) {
+          admissionId = detail.admissionId
+          nativeMessageIds = []
+          requestTurn = null
+          selected = null
+        }
+        admissionId ??= detail.admissionId
+        if (detail.stoppedEpoch !== stoppedEpoch) return { status: 'invalid', stoppedEpoch, reason: 'admission generation mismatch' }
+        nativeMessageIds = [...nativeMessageIds, ...detail.nativeMessageIds.filter(id => !nativeMessageIds.includes(id))]
+      } else if (event.eventType === 'task-decision.request-started') {
+        // One decision request per claimed native turn. A later admitted
+        // occurrence may ask again only at a strictly later turn, so a model
+        // that omitted the selection cannot strand the still-authorised queue
+        // and no turn can consume the admission twice.
+        if (detail.admissionId !== admissionId || typeof detail.turn !== 'number') return { status: 'invalid', stoppedEpoch, reason: 'malformed request use' }
+        if (requestTurn !== null && detail.turn <= requestTurn) return { status: 'invalid', stoppedEpoch, reason: 'malformed request use' }
+        requestTurn = detail.turn
+      } else {
+        if (detail.admissionId !== admissionId || requestTurn === null || typeof detail.userTaskId !== 'string' || typeof detail.epoch !== 'number' || (detail.choice !== 'continue-existing' && detail.choice !== 'start-new')) {
+          return { status: 'invalid', stoppedEpoch, reason: 'malformed selection' }
+        }
+        selected = { userTaskId: brandAs<'UserTaskId'>(detail.userTaskId), epoch: detail.epoch }
+      }
+    }
+    if (selected !== null && admissionId !== null && requestTurn !== null && stoppedEpoch !== null) {
+      return { status: 'selected', stoppedEpoch, admissionId, nativeMessageIds, requestTurn, ...selected }
+    }
+    if (admissionId !== null && stoppedEpoch !== null) return { status: 'awaiting', stoppedEpoch, admissionId, nativeMessageIds, requestTurn }
+    return { status: 'stopped', stoppedEpoch }
+  }
+
+  /** Parse one durable journal detail object, refusing non-object values. */
+  private taskDecisionDetail(value: unknown): Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  }
+
+  /**
+   * Consume the model request one admitted native turn may make.
+   *
+   * A first request opens the decision opportunity. A later turn may ask again
+   * only for an occurrence this admission already covers, so a model that
+   * omitted the selection cannot strand the rest of the authorised queue while
+   * a crashed or synthetic turn can never reissue the decision request on its
+   * own.
+   * @param leadSessionId - admitted Lead domain.
+   * @param turn - exact native turn that will make the request.
+   * @param claimedOccurrenceId - the admitted occurrence the claiming turn proved.
+   * @returns whether this turn may make its selection request.
+   */
+  beginTaskDecisionRequest(leadSessionId: LeadSessionId, turn: number, claimedOccurrenceId?: string): boolean {
+    const result = this.store.transaction(leadSessionId, tx => {
+      const collaboration = this.requireCollaboration(tx)
+      const decision = this.taskDecisionFromAudit(this.store.listAuditEvents(leadSessionId))
+      if (decision.status !== 'awaiting' || collaboration.convergence !== 'settled') return false
+      if (decision.requestTurn !== null) {
+        if (turn <= decision.requestTurn) return false
+        if (claimedOccurrenceId === undefined || !decision.nativeMessageIds.includes(claimedOccurrenceId)) return false
+      }
+      this.appendAudit(tx, 'task-decision.request-started', brandAs<'NativeSessionId'>(String(collaboration.leadSessionId)), null, { admissionId: decision.admissionId, turn })
+      return true
+    })
+    this.refresh(leadSessionId)
+    return result
+  }
+
+  /**
+   * Commit the Lead's one Continue A / New B choice for an admitted occurrence.
+   * @param request - trusted actor, native operation identity and validated choice.
+   * @returns the immutable result of this native operation.
+   */
+  selectTask(request: TaskSelectRequest): CollabTaskSelectOutput {
+    const lead = request.actor.leadSessionId
+    const result = this.store.transaction(lead, tx => {
+      const replay = this.store.listAuditEvents(lead).find(event => event.eventType === 'task-decision.selected' && this.taskDecisionDetail(event.detail).operationKey === String(request.operationKey))
+      if (replay !== undefined) {
+        const detail = this.taskDecisionDetail(replay.detail)
+        if (detail.payloadHash !== request.payloadHash) throw new FusionModeError('CONFLICT', 'the same native task-selection operation was submitted with a different payload')
+        if (typeof detail.userTaskId !== 'string' || typeof detail.epoch !== 'number' || (detail.choice !== 'continue-existing' && detail.choice !== 'start-new')) throw new FusionModeError('INVALID_STATE', 'the recorded task selection is unreadable')
+        return { choice: detail.choice as CollabTaskSelectInput['choice'], userTaskId: detail.userTaskId, epoch: detail.epoch }
+      }
+      const collaboration = this.requireCollaboration(tx)
+      const binding = this.actorBinding(tx, request.actor, collaboration)
+      if (binding.role !== 'lead') throw new FusionModeError('NOT_AUTHORIZED', 'only the Lead may select the next task')
+      assertEpochCurrent(request.actor.epoch, collaboration.epoch)
+      const decision = this.taskDecisionFromAudit(this.store.listAuditEvents(lead))
+      if (decision.status !== 'awaiting' || decision.requestTurn === null) throw new FusionModeError('INVALID_STATE', 'no admitted task decision is awaiting selection')
+      if (collaboration.convergence !== 'settled') throw new FusionModeError('INVALID_STATE', 'the stopped generation has not converged')
+      if (collaboration.reasonCode !== 'awaiting-task-decision') throw new FusionModeError('INVALID_STATE', 'the domain is not awaiting a task decision')
+      if (request.input.choice === 'start-new' && (request.input.objective === undefined || request.input.objective.trim().length === 0)) throw new FusionModeError('INVALID_ARGUMENT', 'start-new requires an objective')
+      if (request.input.choice === 'continue-existing' && request.input.objective !== undefined) throw new FusionModeError('INVALID_ARGUMENT', 'continue-existing does not accept a new objective')
+      const stamp = this.nowIso()
+      let userTaskId = collaboration.activeUserTaskId
+      if (request.input.choice === 'continue-existing') {
+        if (userTaskId === null) throw new FusionModeError('INVALID_STATE', 'there is no retained task to continue')
+        const task = tx.userTask(String(userTaskId))
+        if (task === undefined || task.status !== 'active') throw new FusionModeError('INVALID_STATE', 'the retained task is not active and cannot continue')
+      } else {
+        if (userTaskId !== null) {
+          const previous = tx.userTask(String(userTaskId))
+          if (previous !== undefined) {
+            if (previous.status !== 'accepted') {
+              assertUserTaskStatusTransition(previous.status, 'cancelled')
+              tx.updateUserTaskStatus(previous.userTaskId, 'cancelled', stamp)
+            }
+            const previousPlan = tx.planOfUserTask(String(previous.userTaskId))
+            if (previousPlan !== undefined && previousPlan.status !== 'accepted') {
+              tx.updatePlanStatus(previousPlan.planId, 'cancelled', stamp)
+            }
+          }
+        }
+        userTaskId = brandAs<'UserTaskId'>(this.generateId('ut'))
+        tx.insertUserTask({ leadSessionId: collaboration.leadSessionId, userTaskId, status: 'active', objective: request.input.objective!.slice(0, 500), createdAt: stamp, updatedAt: stamp })
+      }
+      const epoch = collaboration.epoch + 1
+      const next: CollaborationRecord = { ...collaboration, epoch, stopRequested: false, activeUserTaskId: userTaskId, activeBatchId: null, phase: 'lead-active', ownerSessionId: binding.nativeSessionId, reasonCode: null }
+      this.recordEvent(tx, next, 'task-decision.selected', binding.nativeSessionId, null, {
+        admissionId: decision.admissionId, stoppedEpoch: decision.stoppedEpoch, nativeMessageIds: decision.nativeMessageIds,
+        requestTurn: decision.requestTurn, choice: request.input.choice, userTaskId, epoch,
+        operationKey: String(request.operationKey), payloadHash: request.payloadHash,
+      })
+      return { choice: request.input.choice, userTaskId: String(userTaskId), epoch }
     })
     this.refresh(lead)
     return result
@@ -720,7 +923,7 @@ export class FusionCoordinator {
     if (authority === undefined) {
       return { allowed: false, code: 'NOT_AUTHORIZED', reason: 'the collaboration domain is unknown' }
     }
-    if (authority.stopRequested) {
+    if (authority.stopRequested && this.store.getCollaboration(binding.leadSessionId)?.reasonCode !== 'task-selected') {
       return { allowed: false, code: 'STOPPED', reason: 'the collaboration domain was stopped by the user' }
     }
     if (isFrozenPhase(authority.phase)) {
@@ -3922,10 +4125,10 @@ export class FusionCoordinator {
     const next: CollaborationRecord = {
       ...collaboration, stopRequested: true, stopReason: reason, phase: 'stopped', ownerSessionId: null,
       pauseRequested: false, pauseReason: null,
-      epoch: collaboration.epoch + 1, pendingHandoffId: null, activeUserTaskId: null, activeBatchId: null, reasonCode: 'user-stop',
+      epoch: collaboration.epoch + 1, pendingHandoffId: null, reasonCode: 'user-stop',
       convergence: 'cancel-requested', convergenceReason: null,
     }
-    const updated = this.recordEvent(tx, next, 'collaboration.stopped', null, null, { reason, liveActivations: liveActivations.map(activation => String(activation.activationId)) })
+    const updated = this.recordEvent(tx, next, 'collaboration.stopped', null, null, { reason, epoch: next.epoch, liveActivations: liveActivations.map(activation => String(activation.activationId)) })
     void leadSessionId
     return { persisted: true, alreadyStopped: false, authority: executionAuthorityOf(updated), liveActivations, failure: null }
   }
@@ -4787,9 +4990,6 @@ export class FusionCoordinator {
       }
     }
     if (actor === 'stop') {
-      for (const task of tx.userTasks()) {
-        if (task.status === 'active' || task.status === 'awaiting-acceptance') tx.updateUserTaskStatus(task.userTaskId, 'cancelled', stamp)
-      }
       for (const continuation of tx.continuations()) {
         if (continuation.state === 'candidate' || continuation.state === 'valid') tx.updateContinuation(continuation.continuationId, 'revoked')
       }
@@ -5065,7 +5265,7 @@ export class FusionCoordinator {
     const collaboration = this.requireCollaboration(tx)
     const binding = this.actorBinding(tx, actor, collaboration)
     if (collaboration.stopRequested) {
-      throw new FusionModeError('STOPPED', 'the collaboration domain was stopped by the user; no query is served')
+      throw new FusionModeError('STOPPED', 'the collaboration domain is stopped and no task decision has selected a new generation')
     }
     if (collaboration.phase === 'uncertain') {
       throw new FusionModeError('UNCERTAIN_EFFECT', 'the collaboration domain is frozen on an unknown native outcome; resolve it before querying')

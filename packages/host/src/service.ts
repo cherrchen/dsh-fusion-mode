@@ -74,6 +74,9 @@ import {
   type CollabLeadTaskAcceptInput,
   type CollabLeadTaskAcceptOutput,
   type CollabTaskCompleteInput,
+  type CollabTaskSelectInput,
+  type CollabTaskSelectOutput,
+  COLLAB_TASK_SELECT_TOOL,
   type CollabTaskCompleteOutput,
   type CommunicationQueryInput,
   type CommunicationQueryOutput,
@@ -113,6 +116,7 @@ import {
   normalizeTokenUsage,
 } from '@dsh-fusion-mode/contracts'
 import { fusionArchiveActivityOf } from './archive-admission.ts'
+import { nativeUserRequestIdOf } from './domain/queue-occurrence.ts'
 import { FusionCoordinator } from './coordinator.ts'
 import {
   autoOpenSidekickOf,
@@ -146,6 +150,7 @@ import { PtcEvidenceIndex, type PtcToolCallEvidence } from './evidence.ts'
 import { causalCallSequence, normalizeEvidenceEvent } from './evidence/index.ts'
 import { FusionModeError } from './errors.ts'
 import { effectiveAgentPreset } from './effective-preset.ts'
+import { isFusionRolePreset, nativeSubagentDenial, restrictNativeSubagentTools } from './native-capabilities.ts'
 import { FUSION_HANDOFF_RECORD, FUSION_PROJECTION_RECORD, appendFusionHandoff, appendFusionProjection, registerFusionProjection } from './projection.ts'
 import { hashPayload } from './domain/identity.ts'
 import { fusionExecutionDenial } from './domain/admission.ts'
@@ -443,6 +448,10 @@ function emptyStatsTotals(): FusionStatsTotals {
     cacheWriteTokens: null,
     decodeTokens: null,
     decodeMs: null,
+    llmMs: null,
+    toolMs: null,
+    ttftMs: null,
+    ttftSteps: null,
   }
 }
 
@@ -532,6 +541,40 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private readonly turnSeqOf = new Map<string, number>()
 
   private readonly guarded = new Set<string>()
+
+  /** Sessions whose model tool scope already excludes the native delegation tools. */
+  private readonly nativeDelegationRestricted = new Set<string>()
+
+  private readonly stoppedLeadHolds = new Map<string, { agent: Agent; release?: () => void }>()
+  private readonly pendingStoppedLeadHolds = new Set<string>()
+  private readonly activeLeadSignals = new Map<string, { readonly signal: AbortSignal; readonly onAbort: () => void }>()
+  private readonly releasedStoppedLeads = new Set<string>()
+
+  private readonly taskDecisionTurns = new Map<string, number>()
+
+
+
+  private readonly knownLeadUserMessages = new Map<string, Set<string>>()
+
+  private readonly preStopLeadUserMessages = new Map<string, Set<string>>()
+
+  /**
+   * User occurrences that were still queued when the Stop committed.
+   *
+   * They are the only pre-Stop user messages the new execution generation may
+   * carry. A pre-Stop occurrence that was already consumed and later re-enters
+   * the inbox is a replay, never a new user action.
+   */
+  private readonly stoppedQueueUserMessages = new Map<string, Set<string>>()
+
+  /**
+   * Occurrences a native queue mutation discarded in this synchronous turn.
+   *
+   * A legal native edit replaces one pending message in place: the same
+   * identity is discarded and re-inserted. The re-insertion is not a new user
+   * send and must never release the hold.
+   */
+  private readonly discardedQueueOccurrences = new Set<string>()
 
   private readonly turnLatch = new Set<string>()
 
@@ -760,6 +803,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
     // before it closes the store.
     this.ctx.effect(() => () => {
       this.tearingDown = true
+      for (const held of this.stoppedLeadHolds.values()) held.agent.cancel({ kind: 'disposed' }, { keepInbox: true })
+      this.stoppedLeadHolds.clear()
       this.handles.abortAll()
     }, 'fusion-mode.teardown-fence')
   }
@@ -1090,6 +1135,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
+   * Commit the admitted Lead task selection through the durable coordinator.
+   * @param actor - trusted current Lead actor.
+   * @param input - validated Continue A / New B choice.
+   * @param context - native operation identity and payload hash.
+   * @returns the immutable selection result.
+   */
+  taskSelect(actor: TrustedActor, input: CollabTaskSelectInput, context: { readonly operationKey: OperationKey; readonly payloadHash: string; readonly rootCallId: string; readonly callId: string }): CollabTaskSelectOutput {
+    return this.requireCoordinator().selectTask({ actor, input, ...context })
+  }
+
+  /**
    * Stop an entire collaboration domain.
    *
    * The durable latch is written first in its own short transaction; the
@@ -1117,8 +1173,21 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // refuse to act on that stale authority until a restart re-reads it.
       this.revokeDomainRuntime(leadSessionId, outcome === null ? (this.storage.reason ?? 'storage unavailable') : (outcome.failure ?? 'the durable Stop could not be persisted'))
     }
-    this.withdrawDomainRuntime(leadSessionId, leadAgent)
+    this.withdrawDomainRuntime(leadSessionId, leadAgent, outcome?.persisted === true)
     if (outcome?.persisted === true && !outcome.alreadyStopped) this.convergeIfIdle(leadSessionId)
+    if (outcome?.persisted === true && leadAgent !== undefined) {
+      this.preStopLeadUserMessages.set(leadSessionId, new Set(this.knownLeadUserMessages.get(leadSessionId) ?? []))
+      // Snapshot the occurrences that were still queued at the Stop boundary:
+      // they stay eligible for the new user's re-authorisation, while a replay
+      // of an occurrence consumed before the Stop never becomes eligible again.
+      this.stoppedQueueUserMessages.set(leadSessionId, new Set(
+        [...leadAgent.inbox.nextTurn, ...leadAgent.inbox.nextStep]
+          .filter(message => userSourceKindOf(message) === 'user')
+          .map(message => String(message.id)),
+      ))
+      this.removeStoppedFusionInboxMessages(leadAgent)
+      if (this.shouldHoldLead(leadAgent)) this.holdStoppedLead(leadAgent)
+    }
     this.publishProjection(leadSessionId)
     const authority = coordinator?.authorityOf(leadSessionId) ?? null
     return {
@@ -1374,7 +1443,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       return {
         ok: outcome.persisted,
         text: outcome.persisted
-          ? 'collaboration stopped' + (outcome.alreadyStopped ? ' (already stopped)' : '') + '; the Stop latch is permanent and native cancellation is converging'
+          ? 'collaboration execution generation stopped; business history is retained and native cancellation is converging'
           : 'the Stop latch could not be persisted: ' + String(outcome.failure ?? 'unknown reason'),
       }
     }
@@ -1953,8 +2022,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param leadSessionId - collaboration domain to withdraw.
    * @param leadAgent - resident Lead Agent of the domain, when known.
    */
-  private withdrawDomainRuntime(leadSessionId: string, leadAgent: Agent | undefined): void {
-    leadAgent?.cancel({ kind: 'user' })
+  private withdrawDomainRuntime(leadSessionId: string, leadAgent: Agent | undefined, keepInbox = false): void {
+    leadAgent?.cancel({ kind: 'user' }, { keepInbox })
     for (const [sessionId, entry] of this.resumed) {
       if (String(entry.leadSessionId) !== leadSessionId) continue
       void this.handles.cancel(String(entry.activationId))
@@ -1969,6 +2038,23 @@ export default class DshFusionModeService extends Service implements FusionModeR
       if (String(staged.leadSessionId) !== leadSessionId) continue
       this.turnLatch.add(String(staged.sourceAgent.session.id))
       this.staged.delete(key)
+    }
+  }
+
+  /**
+   * Remove pending input a durable Stop may not carry into a new generation.
+   *
+   * A user occurrence survives only when the native prompt Remote stamped it
+   * with the request identity of a real user send. Fusion-authored handoffs,
+   * automation delivered with a bare user source and any unproven message are
+   * old internal input: they must not execute after the Stop and must not block
+   * the real user queue at the FIFO head.
+   * @param agent - Lead whose inbox the Stop quiesces.
+   */
+  private removeStoppedFusionInboxMessages(agent: Agent): void {
+    for (const message of [...agent.inbox.nextTurn, ...agent.inbox.nextStep]) {
+      if (nativeUserRequestIdOf(message) !== undefined) continue
+      agent.inbox.remove(message.id)
     }
   }
 
@@ -2684,6 +2770,18 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (decidableApprovals.length > 0) legalActions.push('deny')
     if (control.recovery !== null && !control.stopRequested) legalActions.push('recover')
     const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
+    const decision = coordinator.taskDecisionOf(brandAs<'LeadSessionId'>(leadSessionId))
+    const head = decision.status === 'awaiting' ? leadAgent?.inbox.nextTurn[0] : undefined
+    const taskDecision: FusionProjectionView['taskDecision'] = control.stopRequested || decision.status === 'awaiting'
+      ? {
+        status: decision.status,
+        admittedOccurrenceIds: decision.status === 'stopped' || decision.status === 'invalid'
+          ? []
+          : decision.nativeMessageIds.slice(0, 32).map(id => id.slice(0, 256)),
+        blockingOccurrenceId: decision.status === 'awaiting' && head !== undefined
+          && !decision.nativeMessageIds.includes(String(head.id)) ? String(head.id).slice(0, 256) : null,
+      }
+      : undefined
     return {
       schemaVersion: 2,
       present: true,
@@ -2699,14 +2797,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
       sessionArchived: this.isLeadArchived(leadSessionId),
       epoch: control.epoch,
       userTaskId: control.userTaskId,
+      ...(control.userTaskId === null && snapshot.userTasks.at(-1)?.status === 'accepted' ? { userTaskCompleted: true as const } : {}),
       batchId: control.batchId,
       sidekickSessionId,
       activationId: boundSidekick?.activationId === null || boundSidekick?.activationId === undefined ? null : String(boundSidekick.activationId),
       sidekickHistory: this.sidekickHistoryOf(snapshot),
+      sidekickIdentityCount: snapshot.bindings.filter(binding => binding.role === 'sidekick').length,
       leadActivity: leadAgent === undefined ? 'unknown' : leadAgent.status === 'idle' ? 'idle' : 'running',
       sidekickActivity,
       approvals: control.approvals,
       recovery: control.recovery,
+      ...(taskDecision === undefined ? {} : { taskDecision }),
       plan,
       handoffs: snapshot.handoffs.slice(-20).map(handoff => ({
         handoffId: String(handoff.handoffId),
@@ -2954,8 +3055,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private async readSidekickAggregate(scope: readonly { readonly nativeSessionId: NativeSessionId }[]): Promise<FusionStatsAggregate> {
     const empty = emptyStatsTotals()
     const totals = { ...empty }
+    const timingCoverage = { llmMs: 0, toolMs: 0, ttft: 0 }
     const models = new Set<string>()
-    if (scope.length === 0) return { sessions: 0, counted: 0, sessionStats: true, statsComplete: true, tokensComplete: true, totals, models: [] }
+    if (scope.length === 0) return { sessions: 0, counted: 0, sessionStats: true, statsComplete: true, tokensComplete: true, totals, timingCoverage, models: [] }
     const query = this.ctx.get('sessionQuery')
     const registry = this.ctx.get('sessionProjections')
     const cache = this.ctx.get('sessionProjectionCache')
@@ -3001,6 +3103,19 @@ export default class DshFusionModeService extends Service implements FusionModeR
         fold('steps', countOf(stats.steps))
         fold('decodeTokens', countOf(stats.decodeTokens))
         fold('decodeMs', countOf(stats.decodeMs))
+        const llmMs = countOf(stats.llmMs)
+        if (llmMs !== undefined) timingCoverage.llmMs += 1
+        fold('llmMs', llmMs)
+        const toolMs = countOf(stats.toolMs)
+        if (toolMs !== undefined) timingCoverage.toolMs += 1
+        fold('toolMs', toolMs)
+        const ttftMs = countOf(stats.ttftMs)
+        const ttftSteps = countOf(stats.ttftSteps)
+        if (ttftMs !== undefined && ttftSteps !== undefined) {
+          timingCoverage.ttft += 1
+          fold('ttftMs', ttftMs)
+          fold('ttftSteps', ttftSteps)
+        }
         contributed = true
       }
       if (usageTotals !== null) {
@@ -3020,6 +3135,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       statsComplete: withSessionStats === scope.length,
       tokensComplete: withTokens === scope.length,
       totals,
+      timingCoverage,
       models: [...models].slice(0, 32),
     }
   }
@@ -3095,7 +3211,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (pending.some(approval => approval.sessionId === sessionId)) return 'waiting-approval'
     const agent = this.ctx.get('agents')?.get(sessionIdOf(sessionId))
     if (agent !== undefined) return agent.status === 'idle' ? 'idle' : 'running'
-    return this.handles.currentOf(sessionId) === undefined ? 'ended' : 'running'
+    return this.handles.currentOf(sessionId) === undefined ? 'ended' : 'unknown'
   }
 
   /**
@@ -3124,6 +3240,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
     })
     this.ctx.on('agent/created', async ({ agent, source }) => {
       try {
+        // A Fusion Agent never gains the native subagent delegation capability,
+        // not even while its durable binding is still being resolved.
+        this.restrictNativeDelegation(agent)
         // A brand-new Hero Fusion Lead is created by the deployment default
         // before the user can still change the mode in the Hero. Binding it
         // here would freeze the wrong authority (F1-B) or miss a later Fusion
@@ -3139,9 +3258,61 @@ export default class DshFusionModeService extends Service implements FusionModeR
     // The first claimed user input is the last synchronous seam before the
     // step preparation reads its model selection. Initializing the Lead here
     // keeps the durable preset choice authoritative for the first request.
-    this.ctx.on('agent/inbox/claimed', payload => {
-      const agent = (payload as { readonly agent?: Agent }).agent
+    this.ctx.on('agent/inbox/discarded', ({ message }) => {
+      const id = String(message.id)
+      this.discardedQueueOccurrences.add(id)
+      queueMicrotask(() => this.discardedQueueOccurrences.delete(id))
+    })
+    this.ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+      if (effectiveAgentPreset(agent.session) === FUSION_MODE_ID && agent.session.header.parentSession === undefined && userSourceKindOf(message) === 'user') {
+        const known = this.knownLeadUserMessages.get(String(agent.session.id)) ?? new Set<string>()
+        known.add(String(message.id))
+        this.knownLeadUserMessages.set(String(agent.session.id), known)
+      }
+      if (!this.shouldHoldLead(agent)) return
+      const sessionId = String(agent.session.id)
+      if (this.discardedQueueOccurrences.has(String(message.id))) {
+        // A native queue edit re-inserts the same identity it just discarded.
+        // The occurrence keeps its pending status; only a real user send may
+        // re-authorise the queue.
+        this.holdStoppedLead(agent)
+        return
+      }
+      if (this.preStopLeadUserMessages.get(sessionId)?.has(String(message.id)) === true) {
+        if (this.isReplayedPreStopOccurrence(sessionId, String(message.id))) {
+          // The occurrence was consumed before the Stop. A replayed copy is not
+          // a new user action and may never be re-authorised.
+          this.holdStoppedLead(agent)
+          agent.inbox.remove(message.id)
+          return
+        }
+        // A still-queued pre-Stop occurrence moved inside the inbox is not a new
+        // user send either; the trusted send that re-authorises the queue is the
+        // only release trigger.
+        this.holdStoppedLead(agent)
+        return
+      }
+      if (nativeUserRequestIdOf(message) === undefined) {
+        // A message whose native prompt request identity cannot be proven is not
+        // a user send. After a Stop it must neither start a request nor keep the
+        // real user queue blocked at the FIFO head.
+        this.holdStoppedLead(agent)
+        agent.inbox.remove(message.id)
+        return
+      }
+      this.admitStoppedUserQueue(agent, String(message.id))
+    })
+    this.ctx.on('agent/status', ({ agent, status }) => {
+      this.publishProjectionForSession(String(agent.session.id))
+      if (status !== 'idle' || !this.shouldHoldLead(agent) || this.releasedStoppedLeads.has(String(agent.session.id))) return
+      const binding = this.coordinatorImpl!.bindingOf(String(agent.session.id))!
+      const decision = this.coordinatorImpl!.taskDecisionOf(binding.leadSessionId)
+      if (decision.status === 'awaiting' && decision.requestTurn === null && !this.pendingStoppedLeadHolds.has(String(agent.session.id))) return
+      this.holdStoppedLead(agent)
+    })
+    this.ctx.on('agent/inbox/claimed', ({ agent }) => {
       if (agent === undefined) return
+      this.releasedStoppedLeads.delete(String(agent.session.id))
       try {
         this.onLeadInputClaimed(agent)
       } catch (error) {
@@ -3212,9 +3383,66 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.ctx.on('tools/pre-execute', async (exec, next) => {
       const agent = exec.agent
       if (agent === undefined) return next()
-      const denial = this.executionDenial(agent)
+      const denial = this.executionDenial(agent, exec.name)
       if (denial !== undefined) return { kind: 'deny', reason: denial }
       return next()
+    })
+    this.ctx.on('agent/pre-step', async ({ agent, messages, turn, signal }, next) => {
+      const coordinator = this.coordinatorImpl
+      if (coordinator === null || effectiveAgentPreset(agent.session) !== FUSION_MODE_ID || agent.session.header.parentSession !== undefined) return next()
+      const sessionId = String(agent.session.id)
+      const previous = this.activeLeadSignals.get(sessionId)
+      if (previous !== undefined) previous.signal.removeEventListener('abort', previous.onAbort)
+      const onAbort = (): void => {
+        if (!this.shouldHoldLead(agent)) return
+        this.pendingStoppedLeadHolds.add(sessionId)
+        this.holdStoppedLead(agent)
+      }
+      this.activeLeadSignals.set(sessionId, { signal, onAbort })
+      signal.addEventListener('abort', onAbort, { once: true })
+      if (signal.aborted) onAbort()
+      const lead = brandAs<'LeadSessionId'>(String(agent.session.id))
+      const decision = coordinator.taskDecisionOf(lead)
+      if (decision.status === 'selected' && decision.requestTurn === turn) {
+        // A step that claims no pending input is the same turn's ordinary
+        // continuation after the selection tool result: the new generation owns
+        // it, and ending the driver here would strand the rest of the authorised
+        // native queue until an unrelated user action.
+        if (messages.length === 0) return next()
+        // Inside the selection turn only input this generation may execute is
+        // let through: a genuinely new user send, or an occurrence the trusted
+        // new send already authorised. Everything else ends here instead of
+        // reviving the withdrawn generation.
+        const selectedTurnInput = messages.every(message => {
+          const id = String(message.id)
+          if (userSourceKindOf(message) !== 'user') return false
+          if (decision.nativeMessageIds.includes(id)) return true
+          return this.knownLeadUserMessages.get(String(agent.session.id))?.has(id) === true
+            && this.preStopLeadUserMessages.get(String(agent.session.id))?.has(id) !== true
+        })
+        return selectedTurnInput ? next() : { kind: 'reject' as const }
+      }
+      const collaboration = coordinator.snapshot(lead).collaboration
+      if (collaboration?.stopRequested !== true) return next()
+      if (decision.status === 'awaiting' && decision.requestTurn !== turn) {
+        // A Stop admits only occurrences the trusted new user send authorised.
+        // A claimed occurrence without that admission is old internal input: it
+        // ends here instead of starting a request. When an earlier decision
+        // request ended without a selection, the still-authorised occurrences
+        // may ask at the next native turn, so a model omission never consumes
+        // the rest of the user queue.
+        const admittedId = decision.nativeMessageIds.find(id => messages.some(message => String(message.id) === id))
+        if (admittedId === undefined) return { kind: 'reject' as const }
+        const admittedDecision = await next()
+        if (admittedDecision.kind === 'reject') return admittedDecision
+        if (!coordinator.beginTaskDecisionRequest(lead, turn, admittedId)) return { kind: 'reject' as const }
+        this.taskDecisionTurns.set(String(agent.session.id), turn)
+        // Only occurrences the durable admission covers may reach the model: a
+        // user-kind message that no trusted send authorised is not user input.
+        return { ...admittedDecision, messages: messages.filter(message => decision.nativeMessageIds.includes(String(message.id))) }
+      }
+      if ((decision.status === 'awaiting' || decision.status === 'selected') && decision.requestTurn === turn) return { kind: 'reject' as const }
+      return { kind: 'reject' as const }
     })
     // A quarantined Sidekick must never reach a model request again — not even
     // through a native direct reopen path that restored its poisoned history
@@ -3270,6 +3498,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
         return this.holdApproval(String(binding.leadSessionId), request)
       }, { prepend: true })
     }
+    // The capability restriction is registered on each Agent's own scope, so it
+    // outlives this service fiber: an in-process unload/reinstall inherits it
+    // without re-applying anything, and any Agent created later emits
+    // `agent/created` for the new instance.
   }
 
   /**
@@ -3329,6 +3561,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.publishProjectionForSession(sessionId)
       this.noteLeadTurnSettled(sessionId)
       this.turnLatch.delete(sessionId)
+      this.taskDecisionTurns.delete(sessionId)
+      this.activeLeadSignals.delete(sessionId)
       const resumed = this.resumed.get(sessionId)
       if (resumed !== undefined) {
         void this.settleResumedSession(sessionId, stopReasonOf((event.data as { readonly reason?: TurnEndReason }).reason))
@@ -3620,14 +3854,26 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
     if (effectiveAgentPreset(session) !== FUSION_MODE_ID || session.header.parentSession !== undefined) return
+    const messageId = (event.data as { readonly id?: unknown }).id
+    if (typeof messageId === 'string' && this.preStopLeadUserMessages.get(sessionId)?.has(messageId) === true) return
     const source = (event.data as { readonly source?: { readonly kind?: string } }).source
     if (source?.kind !== 'user') return
+    // An authorised queue occurrence is already recorded by its durable
+    // admission. Its log append happens when the claimed turn opens, and it
+    // must never replace the admission with a narrower one.
+    if (typeof messageId === 'string') {
+      const lead = brandAs<'LeadSessionId'>(sessionId)
+      const collaboration = coordinator.snapshot(lead).collaboration
+      const decision = collaboration?.stopRequested === true ? coordinator.taskDecisionOf(lead) : undefined
+      if (decision !== undefined && decision.status !== 'stopped' && decision.status !== 'invalid' && decision.nativeMessageIds.includes(messageId)) return
+    }
     const content = (event.data as { readonly content?: readonly ContentBlock[] }).content ?? []
     const text = content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('\n')
     const observation = {
       leadSessionId: brandAs<'LeadSessionId'>(sessionId),
       sessionId: brandAs<'NativeSessionId'>(sessionId),
       text,
+      nativeMessageId: typeof (event.data as { readonly id?: unknown }).id === 'string' ? (event.data as { readonly id: string }).id : undefined,
     }
     try {
       // A correction during a running batch is a steering, not a new task: it
@@ -3661,6 +3907,155 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
   }
 
+  /** Whether an idle stopped Lead must retain its native inbox without starting a turn. */
+  private shouldHoldLead(agent: Agent): boolean {
+    const coordinator = this.coordinatorImpl
+    if (coordinator === null || effectiveAgentPreset(agent.session) !== FUSION_MODE_ID || agent.session.header.parentSession !== undefined) return false
+    const binding = coordinator.bindingOf(String(agent.session.id))
+    if (binding?.role !== 'lead') return false
+    if (coordinator.snapshot(binding.leadSessionId).collaboration?.stopRequested !== true) return false
+    const decision = coordinator.taskDecisionOf(binding.leadSessionId)
+    return decision.status === 'stopped' || decision.status === 'awaiting' || decision.status === 'invalid'
+  }
+
+  /** Hold one idle Lead through the public maintenance seam, preserving inbox identities and FIFO. */
+  private holdStoppedLead(agent: Agent): void {
+    if (agent.status !== 'idle' || this.tearingDown) return
+    const sessionId = String(agent.session.id)
+    if (this.stoppedLeadHolds.has(sessionId)) return
+    this.pendingStoppedLeadHolds.delete(sessionId)
+    const gate = Promise.withResolvers<void>()
+    this.stoppedLeadHolds.set(sessionId, { agent, release: gate.resolve })
+    try {
+      void agent.runMaintenance(async signal => {
+        signal.addEventListener('abort', () => gate.resolve(), { once: true })
+        await gate.promise
+      }).catch(error => {
+        if (this.stoppedLeadHolds.get(sessionId)?.agent === agent) this.stoppedLeadHolds.delete(sessionId)
+        this.note('fusion mode: stopped Lead inbox hold failed for ' + sessionId + ': ' + String(error))
+      })
+    } catch (error) {
+      this.stoppedLeadHolds.delete(sessionId)
+      this.note('fusion mode: could not hold stopped Lead inbox for ' + sessionId + ': ' + String(error))
+    }
+  }
+
+  /**
+   * Hold a stopped Lead once its creation or resume initialization activity ends.
+   *
+   * A crash can leave real native queue occurrences in the durable inbox
+   * projection while the Stop latch is still effective. They must never be
+   * claimed before a new trusted user send re-authorises them, so the hold is
+   * installed at the first legal idle boundary after binding.
+   * @param agent - freshly bound Fusion Lead.
+   */
+  private holdStoppedLeadAfterInitialization(agent: Agent): void {
+    void agent.whenIdle().then(() => {
+      if (this.tearingDown || !this.shouldHoldLead(agent)) return
+      this.holdStoppedLead(agent)
+    }).catch((error: unknown) => {
+      this.note('fusion mode: could not observe the stopped Lead initialization boundary: ' + String(error))
+    })
+  }
+
+  /**
+   * Whether one pre-Stop user occurrence was already consumed before the Stop.
+   * @param leadSessionId - domain key.
+   * @param messageId - occurrence identity to classify.
+   * @returns true when the occurrence is a replay of consumed pre-Stop input.
+   */
+  private isReplayedPreStopOccurrence(leadSessionId: string, messageId: string): boolean {
+    if (this.preStopLeadUserMessages.get(leadSessionId)?.has(messageId) !== true) return false
+    return this.stoppedQueueUserMessages.get(leadSessionId)?.has(messageId) !== true
+  }
+
+  /** Every still-pending proven native user occurrence of one Lead, in native claim order. */
+  private pendingUserOccurrences(agent: Agent): { nativeMessageId: string; text: string }[] {
+    const occurrences: { nativeMessageId: string; text: string }[] = []
+    const leadSessionId = this.coordinatorImpl?.bindingOf(String(agent.session.id))?.leadSessionId
+    const stoppedQueue = leadSessionId === undefined ? undefined : this.stoppedQueueUserMessages.get(String(leadSessionId))
+    for (const message of [...agent.inbox.nextStep, ...agent.inbox.nextTurn]) {
+      // A message merely sitting in the native queue is not proof that a user
+      // sent it: either the native prompt request identity proves a real browser
+      // send, or the Stop itself observed the occurrence pending in the native
+      // queue (the only non-browser user-send identity available). Replayed and
+      // unprovable input never reaches this enumeration: the insertion boundary
+      // refuses it while the Stop is effective.
+      const proven = nativeUserRequestIdOf(message) !== undefined || stoppedQueue?.has(String(message.id)) === true
+      if (!proven) continue
+      occurrences.push({ nativeMessageId: String(message.id), text: userTextOf(message) })
+    }
+    return occurrences
+  }
+
+  /**
+   * Durably authorise every pending proven user occurrence after one trusted new
+   * native user send, then release the pre-claim hold.
+   *
+   * The durable admission commits first; the native queue is only released when
+   * the whole currently pending user set is covered. A failed transaction keeps
+   * the hold and withdraws the run-time authority instead of letting the queue
+   * drain on stale durable facts.
+   * @param agent - stopped Lead that just received the trusted user send.
+   * @param triggerMessageId - identity of the exact message the native send inserted.
+   */
+  private admitStoppedUserQueue(agent: Agent, triggerMessageId: string): void {
+    const sessionId = String(agent.session.id)
+    const coordinator = this.coordinatorImpl
+    const binding = coordinator?.bindingOf(sessionId)
+    if (coordinator === null || binding === undefined || binding.role !== 'lead') return
+    const occurrences = this.pendingUserOccurrences(agent)
+    if (occurrences.length === 0) {
+      this.holdStoppedLead(agent)
+      return
+    }
+    const triggerOccurrence = occurrences.find(entry => entry.nativeMessageId === triggerMessageId)
+    try {
+      coordinator.noteUserInput({
+        leadSessionId: binding.leadSessionId,
+        sessionId: binding.nativeSessionId,
+        nativeMessageId: triggerMessageId,
+        text: triggerOccurrence?.text ?? '',
+        pendingNativeMessageIds: occurrences.map(entry => entry.nativeMessageId),
+      })
+    } catch (error) {
+      this.note('fusion mode: could not record the post-Stop user queue authorisation: ' + String(error))
+      this.revokeDomainRuntime(String(binding.leadSessionId), 'the post-Stop user queue authorisation could not be recorded: ' + String(error))
+      return
+    }
+    queueMicrotask(() => this.publishProjection(String(binding.leadSessionId)))
+    const decision = coordinator.taskDecisionOf(binding.leadSessionId)
+    if (decision.status === 'awaiting' && decision.requestTurn === null) this.releaseStoppedLeadHold(agent)
+  }
+
+  /**
+   * Release the pre-claim hold once the durable admission covers the queue.
+   *
+   * Releasing runs only after every still-pending proven user occurrence is
+   * durably admitted. Pending input the Host cannot prove is old internal work:
+   * it is removed here rather than left at the FIFO head where the native claim
+   * would consume it and end the driver before the real user queue drains.
+   * @param agent - stopped Lead whose hold should be released.
+   */
+  private releaseStoppedLeadHold(agent: Agent): void {
+    const sessionId = String(agent.session.id)
+    const held = this.stoppedLeadHolds.get(sessionId)
+    if (held?.agent !== agent) return
+    const coordinator = this.coordinatorImpl
+    const binding = coordinator?.bindingOf(sessionId)
+    if (coordinator === null || binding === undefined) return
+    const decision = coordinator.taskDecisionOf(binding.leadSessionId)
+    if (decision.status !== 'awaiting' || decision.requestTurn !== null) return
+    // Input the Host cannot prove was never allowed to stay pending: the Stop
+    // quiesces the inbox and every later unproven insertion is refused at the
+    // insertion boundary, so the released queue contains user occurrences only.
+    const pending = this.pendingUserOccurrences(agent)
+    if (pending.some(entry => !decision.nativeMessageIds.includes(entry.nativeMessageId))) return
+    this.stoppedLeadHolds.delete(sessionId)
+    this.releasedStoppedLeads.add(sessionId)
+    held.release?.()
+  }
+
   /**
    * Decide whether a tool call of this Agent must be refused before execution.
    *
@@ -3670,14 +4065,29 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param agent - native Agent about to run a tool.
    * @returns one refusal reason, or undefined when the call may proceed.
    */
-  private executionDenial(agent: Agent): string | undefined {
+  private executionDenial(agent: Agent, toolName?: string): string | undefined {
     const sessionId = String(agent.session.id)
     if (this.quarantinedSidekicks.has(sessionId)) return SIDEKICK_QUARANTINE_REASON
+    // Layer 2 of DEC-B3-19: a Fusion role never dispatches a native subagent
+    // call, even when a stale tool description, a scripted provider or an
+    // indirect dispatch path still names it.
+    const nativeDenial = nativeSubagentDenial(effectiveAgentPreset(agent.session), toolName)
+    if (nativeDenial !== undefined) return nativeDenial
     const coordinator = this.coordinatorImpl
     const domainOfSession = coordinator?.evidenceLeadOf(sessionId)
     const binding = coordinator?.bindingOf(sessionId)
     if (coordinator !== null && binding?.role === 'lead' && this.pendingInitializationOf(coordinator, binding.leadSessionId) !== undefined) {
       return 'this Fusion Session initialization is incomplete; business execution is refused until its routing commit finishes'
+    }
+    const leadId = domainOfSession === undefined ? undefined : String(domainOfSession)
+    const decision = leadId === undefined ? undefined : coordinator?.taskDecisionOf(brandAs<'LeadSessionId'>(leadId))
+    if (decision?.status === 'invalid') return 'the durable task decision is unreadable; execution is refused'
+    const selectionRequest = this.taskDecisionTurns.has(sessionId) || decision?.status === 'awaiting'
+    if (selectionRequest === true) {
+      if (toolName !== COLLAB_TASK_SELECT_TOOL && toolName !== 'run_code') return 'a new user message is awaiting the Lead task decision; only collab_task_select may run'
+      if (coordinator !== null && !this.tearingDown && !this.turnLatch.has(sessionId) && !this.frozen.has(sessionId)
+        && this.runtimeRevocationDenial(leadId) === undefined && !this.archiveWithdrawn.has(sessionId)
+        && this.pendingInitializationOf(coordinator, brandAs<'LeadSessionId'>(sessionId)) === undefined) return undefined
     }
     return fusionExecutionDenial({
       preset: effectiveAgentPreset(agent.session),
@@ -3893,6 +4303,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const meta = agent.session.header
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return
+    // A live Host may already own this Agent when the plugin mounts (and the
+    // delegation guard below only covers a bound role), so the capability
+    // restriction is applied here as well and stays idempotent.
+    this.restrictNativeDelegation(agent)
     const isFusionLead = effectiveAgentPreset(agent.session) === FUSION_MODE_ID && meta.parentSession === undefined
     if (isFusionLead) {
       // Install the fail-closed guard before the asynchronous initialization
@@ -3970,6 +4384,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       const observation = this.leadObservation(agent, source)
       coordinator.observeLeadSession(observation)
       this.publishProjection(sessionId)
+      if (this.shouldHoldLead(agent)) this.holdStoppedLeadAfterInitialization(agent)
       return
     }
     // A resumed Sidekick Session is restored from its persisted log before its
@@ -4238,13 +4653,35 @@ export default class DshFusionModeService extends Service implements FusionModeR
     return this.configuredRouteOf(agent)
   }
 
+  /**
+   * Remove the native subagent delegation tools from one Fusion Agent's scope.
+   *
+   * Layer 1 of DEC-B3-19: the model capability surface (direct tool list and the
+   * generated PTC program SDK) must not offer the native delegation tools. Layer
+   * 2 is {@link executionDenial}, which the tool pipeline enforces independently
+   * even for a call that never becomes visible. Failure to install the
+   * restriction is recorded and stays fail-closed through Layer 2.
+   * @param agent - Agent whose durable effective preset is read.
+   */
+  private restrictNativeDelegation(agent: Agent): void {
+    const preset = effectiveAgentPreset(agent.session)
+    if (!isFusionRolePreset(preset)) return
+    const sessionId = String(agent.session.id)
+    if (this.nativeDelegationRestricted.has(sessionId)) return
+    this.nativeDelegationRestricted.add(sessionId)
+    // Every composition that mounts this service also mounts the native tool
+    // registry; a missing registry throws here and the Agent is refused by the
+    // enclosing created/bind handler instead of running unrestricted.
+    restrictNativeSubagentTools(agent.ctx)
+  }
+
   /** Install a monotonic tool guard backed by the durable execution authority. */
   private installGuard(agent: Agent): void {
     const sessionId = String(agent.session.id)
     if (this.guarded.has(sessionId)) return
     this.guarded.add(sessionId)
-    agent.ctx.tools.guard(() => {
-      const denial = this.executionDenial(agent)
+    agent.ctx.tools.guard(exec => {
+      const denial = this.executionDenial(agent, exec.name)
       if (denial === undefined) return undefined
       return { reason: denial, info: { name: 'FusionModeError', code: 'INVALID_STATE' } }
     })

@@ -96,8 +96,26 @@
 
 - [m8-b2-verification-report.md](./m8-b2-verification-report.md) — **M8-B2 canonical verification report**：Approval / Recovery / Plan / Statistics 实施证据、final artifact identity、E3 矩阵、视觉矩阵、Coverage、B2E-01～40 原始验收对账、DEC-B2-04/05 补证、真实限制与最终签收。当前 = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**。
 - [m8-b2-design-decisions.md](./m8-b2-design-decisions.md) — DEC-B2-01～06 正式决策位置：Global Plan / Statistics pill 边界、Native Todo Authority Separation、Projection Boundary、Approval Concurrency、Statistics Deferred Remediation。
-- [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) — **M8B2-D-F01 = OPEN / DEFERRED / NOT FULLY CONFORMANT**；M8-B3 强制整改与最终视觉验收义务。
+- [m8b2-d-f01-statistics-information-architecture.md](./m8b2-d-f01-statistics-information-architecture.md) — **M8B2-D-F01 = CLOSED（2026-12-07）**：DEC-B3-11 FALLBACK_C 信息架构已实现并通过维护者最终视觉签收；历史延期义务保留。
 - 计划：[2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](../plans/completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md)（已完成并归档）。
+
+## M8-B3 文档导航（2026-12-06）
+
+- [ADR-0038 — Native Presentation and Stop Execution-generation Semantics](../decisions/ADR-0038-native-presentation-and-stop-generation-semantics.md) — DEC-B3-04～09 的正式架构权威：原生呈现、原生 Composer、原生活动、Lead Stop = Global Stop、执行代际撤回与独立排队发生；仅部分取代 ADR-0027 的身份终止与永久域 Latch 语义。
+- 计划：[2026-12-06-m8-b3-native-workbench-handoff-final-ui.md](../plans/completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md) — 已归档 B3 计划；第一轮、R、R2、R3、R4、FR 与 FR-Closeout 记录及 R2E/R3E/R4E/COE 总账均在此。**M8-B3 = COMPLETED / MAINTAINER ACCEPTED（2026-12-07）**；Final M8-B UI Acceptance = ACCEPTED；M8B1-D-F01 / M8B2-D-F01 = CLOSED。
+- [m8-b3-r2-native-architecture-decision-package.md](./m8-b3-r2-native-architecture-decision-package.md) — **R2 canonical native-architecture decision package**：sentinel 33/33 activity-only 与 fallback wake 失败 oracle、queue hold 16/16、strict Native Stop origin/durable-before-cancel BLOCKED、Lead pill suppression BLOCKED、十个字段 blocker、最小公开 seam、安全与工作量建议；不是最终候选 PASS。
+- [m8-b3-r2-final-report.md](./m8-b3-r2-final-report.md) — **R2 final evidence report**：A Native Activity / B Global Stop / C UserTask Continuation / D Queue / E UI / F Engineering / G Remaining Decisions 与 R2E-01～32 当前证据表；等待 root formal coverage/build/pack 与 Resize 结果，当前总体 BLOCKED / PARTIAL。
+- [m8-b3-r3-final-architecture-decision.md](./m8-b3-r3-final-architecture-decision.md) — **R3 有限架构裁决**：Native Stop Primary REJECTED / FALLBACK_EXPLICIT_FUSION_STOP、Statistics FALLBACK_C、Native Resize parity、sentinel NOT SHIPPED。
+- [m8-b3-r3-historical-object-ledger.md](./m8-b3-r3-historical-object-ledger.md) — **R3 Historical 11 项账本**：全部 Type D engineering provider-anchor defects；0 legal remap；最小治理决策，不是 Historical PASS。
+- [m8-b3-r3-final-report.md](./m8-b3-r3-final-report.md) - **R3 当前证据报告**:真实 SIGKILL 8/8、packed stats 50/50、trusted Stop browser PASS;Queue FIFO/claim、Historical 身份与 Engineering coverage 阻塞;总体 BLOCKED / PARTIAL,不是最终签收。
+- [m8-b3-r4-native-queue-send-audit.md](./m8-b3-r4-native-queue-send-audit.md) — **R4 原生队列入口与生命周期源码审计**（精确 rc.5）：Send/steer 路径、`session/updateQueue` edit/remove/steer、无 send-now/reorder、claim 与 pre-step reject 语义、graceful/abnormal 处置差异；DEC-B3-13/14 的公开接缝依据。
+- [m8-b3-r4-historical-object-ledger.md](./m8-b3-r4-historical-object-ledger.md) — **R4 Historical 11 项独立复核（修正 R3 结论）**：11 个 tuple 是候选坐标下的历史翻译锚点，baseline 对象本身合法且有覆盖；真实缺陷在历史比较层的 branch locationIndex 漂移与 statement end-line 插入边界；精确例外身份与证据。
+- [m8-b3-r4-final-report.md](./m8-b3-r4-final-report.md) — **M8-B3-R4 最终证据报告**：DEC-B3-13/14 合同、Queue Release 实现与验证、Coverage 治理（DEC-B3-15/16/17）、最终 packed 候选、统一工程门禁、视觉矩阵与维护者待决事项。
+- [m8-b3-fr-final-report.md](./m8-b3-fr-final-report.md) — **M8-B3-FR 复验账本（历史入口记录）**：FR 轮次统一候选与正式覆盖证据；最终状态已由 FR-Closeout 取代。
+- [m8-b3-fr-closeout-report.md](./m8-b3-fr-closeout-report.md) — **M8-B-FR-Closeout 最终报告（当前权威）**：三项 UI 收口（Hero 原生模式选择器 / Sidekick 交接块 / Status Dock）= ACCEPTED；真实 Host crash/race 与等效安全策略、capability 113/113、visual 109/109、formal-7 四门与 exact 100%×4、唯一候选身份、m7-uninstall 159/159；Final M8-B UI Acceptance = **ACCEPTED**，Commit / Push = **EXECUTED**（2026-12-07 授权）。
+- [m8-b3-fr-closeout-ledger.md](./m8-b3-fr-closeout-ledger.md) — **M8-B-FR-Closeout 固定验收账本（当前权威）**：COE-01～32、DEC-B3-19 角色级 Native Subagent 封禁、真实 Host/Provider crash 安全与等效安全证据、Interrupt 合同取代、三项 UI 整改（ACCEPTED）、统一候选与未关闭项；M8B1-D-F01 / M8B2-D-F01 = CLOSED。
+- [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — rc.5 能力与 R2 当前裁决更新；历史 SP-04 / 控制布局证据保留。
+- [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md) — 旧严格相邻义务 **SUPERSEDED BY DEC-B3-05**；替代整改 DEC-B3-10 已实现并由维护者最终视觉签收，**Finding = CLOSED（2026-12-07）**，不归类为 Unavoidable Upstream Limitation。
 
 ## M8-B1-A 文档导航（2026-12-05）
 
@@ -110,7 +128,7 @@
 - [m8-b1-b-e-verification-report.md](./m8-b1-b-e-verification-report.md) — **B1-B/C/D/E 综合验证与签收入口**：路由生命周期、原生 options Slot、Native Controls、packed Host/Chromium、F1-Closure、CRG 最终工程门禁；B1-B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（B1-D = COMPLETED WITH DEFERRED REMEDIATION；B1-E = COMPLETED WITH RECORDED LIMITATIONS）。
 - [m8-b1-fr-final-closure-report.md](./m8-b1-fr-final-closure-report.md) — FR-B1～FR-B4 最终验证、CRG-01～07 与最终维护者签收状态；M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS。
 - [m8-b1-final-acceptance-decisions.md](./m8-b1-final-acceptance-decisions.md) — DEC-B1-01～03；Native Control Placement 延期整改、Blank Hero 边界、Agent Team/TeamBoard 延期验收。
-- [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md) — **M8B1-D-F01 = DEFERRED / NOT CONFORMANT**；M8-B3 强制整改与最终视觉验收义务。
+- [m8b1-d-f01-native-control-placement.md](./m8b1-d-f01-native-control-placement.md) — 旧严格相邻义务 **SUPERSEDED BY DEC-B3-05**；替代整改 **OPEN / REPLACEMENT NOT YET VERIFIED**；历史测量保留，最终视觉义务不自动关闭。
 - 计划：[2026-12-05-m8-b1-b-e-native-integration.md](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md)（已完成并归档；此处 “M8-B2/B3 仍 NOT AUTHORIZED” 是 2026-12-05 时点状态）。
 
 ## M8-B1-PRE 文档导航（2026-12-04）

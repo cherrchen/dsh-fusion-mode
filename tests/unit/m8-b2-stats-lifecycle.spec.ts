@@ -290,4 +290,158 @@ describe('M8-B2 statistics lifecycle', () => {
     expect(store.getSnapshot().cacheHitRatio).toBeCloseTo(100 / (10 + 100 + 90 + 10 + 0 + 100), 10)
     store.dispose()
   })
+
+  it('keeps exact zero timings and uses the Host identity count only when published', async () => {
+    const fixture = fakeSessions()
+    fixture.bind('lead-1', fakeBinding(fakeSession({
+      stats: sessionStats(0, 0, 0, 0), usage: tokenUsage(0, 0, 0, 0),
+    })))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({ statsAggregate: aggregate() }))
+    await flush()
+    const legacy = store.getSnapshot()
+    expect(legacy.lead.llmMs).toBe(0)
+    expect(legacy.lead.toolMs).toBe(0)
+    expect(legacy.lead.ttftMs).toBe(0)
+    expect(legacy.lead.ttftSteps).toBe(0)
+    expect(legacy.sidekickIdentityCount).toBeUndefined()
+    expect(legacy.sidekickSessions).toBe(0)
+
+    // The Host may know more durable identities than the bounded history and an
+    // unstamped aggregate disclose locally; the exact count is still authoritative.
+    store.setView(view({ sidekickIdentityCount: 21, statsAggregate: aggregate() }))
+    await flush()
+    const counted = store.getSnapshot()
+    expect(counted.sidekickIdentityCount).toBe(21)
+    expect(counted.sidekickSessions).toBe(0)
+    expect(counted.performanceCoverage?.lead).toEqual({ llmMs: true, toolMs: true, ttft: true })
+    expect(counted.performanceCoverage?.sidekick).toEqual({ llmMs: false, toolMs: false, ttft: false })
+
+    store.setView(view({ sidekickIdentityCount: 1, statsAggregate: null }))
+    await flush()
+    const incomplete = store.getSnapshot()
+    expect(incomplete.sidekickIdentityCount).toBe(1)
+    expect(incomplete.performanceCoverage?.sidekick).toEqual({ llmMs: false, toolMs: false, ttft: false })
+
+    store.setView(view({ sidekickIdentityCount: 0, statsAggregate: aggregate() }))
+    await flush()
+    const empty = store.getSnapshot()
+    expect(empty.sidekickIdentityCount).toBe(0)
+    expect(empty.performanceCoverage?.sidekick).toEqual({ llmMs: true, toolMs: true, ttft: true })
+
+    store.setView(view({ present: false }))
+    await flush()
+    const absent = store.getSnapshot()
+    expect(absent.sidekickIdentityCount).toBeUndefined()
+    expect(absent.performanceCoverage?.sidekick).toEqual({ llmMs: false, toolMs: false, ttft: false })
+    store.dispose()
+  })
+
+  it('folds the weighted TTFT pair across one live Sidekick and the Host aggregate', async () => {
+    const fixture = fakeSessions()
+    fixture.bind('lead-1', fakeBinding(fakeSession({
+      stats: sessionStats(1, 1, 10, 100), usage: tokenUsage(10, 1, 0, 0),
+    })))
+    fixture.bind('kick-live', fakeBinding(fakeSession({
+      stats: { ...sessionStats(1, 1, 10, 100), llmMs: 10, toolMs: 5, ttftMs: 30, ttftSteps: 1 },
+      usage: tokenUsage(10, 1, 0, 0),
+    })))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({
+      sidekickSessionId: 'kick-live',
+      sidekickIdentityCount: 3,
+      sidekickHistory: [historyEntry('kick-old-1'), historyEntry('kick-old-2')],
+      statsAggregate: aggregate({
+        sessions: 2,
+        counted: 2,
+        totals: {
+          ...emptyTotals(), turns: 2, steps: 2, inputTokens: 20, outputTokens: 2,
+          decodeTokens: 20, decodeMs: 200, llmMs: 20, toolMs: 10, ttftMs: 210, ttftSteps: 3,
+        },
+        timingCoverage: { llmMs: 2, toolMs: 2, ttft: 2 },
+      }),
+    }))
+    await flush()
+    const snapshot = store.getSnapshot()
+    expect(snapshot.sidekick.ttftMs).toBe(240)
+    expect(snapshot.sidekick.ttftSteps).toBe(4)
+    expect(snapshot.sidekick.llmMs).toBe(30)
+    expect(snapshot.sidekick.toolMs).toBe(15)
+    expect(snapshot.performanceCoverage?.sidekick).toEqual({ llmMs: true, toolMs: true, ttft: true })
+    store.dispose()
+  })
+
+  it('keeps timing coverage independent and treats a legacy aggregate as unknown', async () => {
+    const fixture = fakeSessions()
+    fixture.bind('lead-1', fakeBinding(fakeSession({
+      stats: sessionStats(1, 1, 10, 100), usage: tokenUsage(10, 1, 0, 0),
+    })))
+    const liveStats = sessionStats(1, 1, 10, 100)
+    delete liveStats.toolMs
+    fixture.bind('kick-live', fakeBinding(fakeSession({
+      stats: { ...liveStats, llmMs: 10, ttftMs: 30, ttftSteps: 1 },
+      usage: tokenUsage(10, 1, 0, 0),
+    })))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    const base = {
+      sidekickSessionId: 'kick-live' as const,
+      sidekickIdentityCount: 2,
+      sidekickHistory: [historyEntry('kick-old')],
+    }
+    store.setView(view({
+      ...base,
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        totals: { ...emptyTotals(), llmMs: 20, toolMs: null, ttftMs: 210, ttftSteps: 3 },
+        timingCoverage: { llmMs: 1, toolMs: 0, ttft: 1 },
+      }),
+    }))
+    await flush()
+    expect(store.getSnapshot().performanceCoverage?.sidekick).toEqual({ llmMs: true, toolMs: false, ttft: true })
+
+    // An aggregate published before inclusion counts existed can carry totals,
+    // but it cannot prove that every folded Session contributed them.
+    store.setView(view({
+      ...base,
+      statsAggregate: aggregate({
+        sessions: 1,
+        counted: 1,
+        totals: { ...emptyTotals(), llmMs: 20, toolMs: 10, ttftMs: 210, ttftSteps: 3 },
+      }),
+    }))
+    await flush()
+    expect(store.getSnapshot().performanceCoverage?.sidekick).toEqual({ llmMs: false, toolMs: false, ttft: false })
+    store.dispose()
+  })
+
+  it('attributes actual-used models to the Sidekick role without borrowing the Lead model', async () => {
+    const fixture = fakeSessions()
+    fixture.bind('lead-1', fakeBinding(fakeSession({
+      stats: sessionStats(1, 1, 10, 100), usage: tokenUsage(10, 1, 0, 0),
+      model: { lastUsed: { provider: 'mock', model: 'shared' }, next: { provider: 'mock', model: 'pending' } },
+    })))
+    fixture.bind('kick-live', fakeBinding(fakeSession({
+      stats: sessionStats(1, 1, 10, 100), usage: tokenUsage(10, 1, 0, 0),
+      model: { lastUsed: { provider: 'mock', model: 'shared' }, next: { provider: 'mock', model: 'pending' } },
+    })))
+    const store = new FusionStatsStore(fixture.sessions, 'lead-1')
+    store.setView(view({
+      sidekickSessionId: 'kick-live',
+      sidekickIdentityCount: 2,
+      sidekickHistory: [historyEntry('kick-old')],
+      statsAggregate: aggregate({
+        sessions: 1, counted: 1, models: ['mock/historical'],
+        totals: { ...emptyTotals(), turns: 1, steps: 1, inputTokens: 10, outputTokens: 1,
+          cacheReadTokens: 0, cacheWriteTokens: 0, decodeTokens: 10, decodeMs: 100 },
+      }),
+    }))
+    await flush()
+    const snapshot = store.getSnapshot()
+    expect(snapshot.lead.model).toBe('mock/shared')
+    expect(snapshot.sidekickModels).toEqual(['mock/shared', 'mock/historical'])
+    expect(snapshot.models).toEqual(['mock/shared', 'mock/historical'])
+    expect(snapshot.models).not.toContain('mock/pending')
+    store.dispose()
+  })
 })

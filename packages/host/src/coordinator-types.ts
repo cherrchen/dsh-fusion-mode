@@ -606,7 +606,42 @@ export interface UserInputObservation {
   readonly sessionId: NativeSessionId
   /** Short objective recorded from the input. */
   readonly text: string
+  /** Exact native user/message identity; mandatory for post-Stop admission. */
+  readonly nativeMessageId?: string | undefined
+  /**
+   * Every still-pending proven user occurrence at one trusted new user send,
+   * in native claim order and including {@link nativeMessageId}.
+   *
+   * The Host proves each identity from the native prompt request id; the
+   * coordinator admits the whole ordered list in one durable transaction so a
+   * newer user send can re-authorise the older queued occurrences instead of
+   * leaving them unauthorised at the FIFO head.
+   */
+  readonly pendingNativeMessageIds?: readonly string[] | undefined
 }
+
+/** Lead task selection committed after one admitted native user occurrence. */
+export interface TaskSelectRequest {
+  /** Trusted current Lead actor. */
+  readonly actor: TrustedActor
+  /** Native tool operation identity used for idempotent replay. */
+  readonly operationKey: OperationKey
+  /** Hash of the model-supplied selection. */
+  readonly payloadHash: string
+  /** Root model-requested call owning the invocation. */
+  readonly rootCallId: string
+  /** Native call identity of this invocation. */
+  readonly callId: string
+  /** Continue the retained task or create a new task. */
+  readonly input: import('@dsh-fusion-mode/contracts').CollabTaskSelectInput
+}
+
+/** Task-decision facts reconstructed from the audit journal. */
+export type TaskDecision =
+  | { readonly status: 'stopped'; readonly stoppedEpoch: number | null }
+  | { readonly status: 'invalid'; readonly stoppedEpoch: number | null; readonly reason: string }
+  | { readonly status: 'awaiting'; readonly stoppedEpoch: number; readonly admissionId: string; readonly nativeMessageIds: readonly string[]; readonly requestTurn: number | null }
+  | { readonly status: 'selected'; readonly stoppedEpoch: number; readonly admissionId: string; readonly nativeMessageIds: readonly string[]; readonly requestTurn: number; readonly userTaskId: UserTaskId; readonly epoch: number }
 
 /** Identity of one trusted user control command. */
 export interface ControlCommandRequest {

@@ -242,7 +242,7 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | 依赖闭包 | **VERIFIED WITH LIMITATIONS**（A 30/4,961；B-core ≈9,081 行） | [依赖闭包审计](./m8-b1-preflight-dependency-closure.md) |
 | 架构裁决项 | ARCH-01/02 **NOT APPLICABLE / AVOIDED BY SELECTED ARCHITECTURE**（原 ADR-0036 历史下仍 OPEN）；ARCH-03 原合同 **SUPERSEDED BY APPROVED ROLE AUTHORITY CONTRACT**；Production Remediation = **COMPLETED FOR B1-A AUTHORITY SCOPE** | ADR-0037 §3/§12；[报告 §16](./m8-b1-preflight-mapping-a.md) |
 | B1-A Readiness | **READY WITH CONDITIONS** | [报告 §1.2](./m8-b1-preflight-report.md#12-b1-a-条件进入实施前必须满足) |
-| B1-A | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**；M8-B2 = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（2026-12-06）；M8-B3～G = **NOT STARTED / NOT AUTHORIZED** | [B1-A report](./m8-b1-a-verification-report.md)；[B1-B/C/D/E report](./m8-b1-b-e-verification-report.md)；[M8-B2 report](./m8-b2-verification-report.md) |
+| B1-A | **COMPLETED / ACCEPTED WITH RECORDED LIMITATIONS**；B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**；M8-B2 = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（2026-12-06）；**M8-B3 = COMPLETED / MAINTAINER ACCEPTED（2026-12-07）；M8-B = COMPLETED（含已记录限制）**；M8-C Readiness = READY；M8-C～G = **NOT STARTED / NOT AUTHORIZED** | [B1-A report](./m8-b1-a-verification-report.md)；[B1-B/C/D/E report](./m8-b1-b-e-verification-report.md)；[M8-B2 report](./m8-b2-verification-report.md) |
 
 
 
@@ -263,10 +263,10 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | --- | --- | --- |
 | B1-B / B1-C | **COMPLETED** | [B1-B/C/D/E report](./m8-b1-b-e-verification-report.md) |
 | B1-D | **COMPLETED WITH DEFERRED REMEDIATION**（M8B1-D-F01） | 同上；[Finding](./m8b1-d-f01-native-control-placement.md) |
-| B1-E | **COMPLETED WITH RECORDED LIMITATIONS**（TeamBoard NOT RUN；最终 UI 视觉待 M8-B3） | 同上 |
+| B1-E | **COMPLETED WITH RECORDED LIMITATIONS**（TeamBoard 历史 NOT RUN；M8-B3 已保留 114/114 历史证据并通过最终 UI 视觉签收） | 同上 |
 | M8-B1 阶段性签收 | **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS** | [FR report](./m8-b1-fr-final-closure-report.md)；[archived plan](../plans/completed/2026-12-05-m8-b1-b-e-native-integration.md) |
 | FR-B1 / Historical Regression | **PASS**（sealed run `91427446…`；regressions=0、unverified=0、anomalies=0） | [FR report §2.4](./m8-b1-fr-final-closure-report.md) |
-| M8-B3 强制义务 | **M8B1-D-F01、M8B2-D-F01、原生 Subagent 控制实现专项参考与验证、TeamBoard 验收；最终 UI 验收前关闭** | 同上；[M8B2-D-F01](./m8b2-d-f01-statistics-information-architecture.md)；[roadmap](../roadmap/README.md) |
+| M8-B3 强制义务 | **CLOSED（2026-12-07）**：M8B1-D-F01 / M8B2-D-F01 按 DEC-B3-10 / DEC-B3-11 替代方案关闭；原生 Subagent 控制实现 = DEC-B3-19 角色级封禁；TeamBoard 114/114 历史保留；Final M8-B UI Acceptance = ACCEPTED | 同上；[M8B1-D-F01](./m8b1-d-f01-native-control-placement.md)；[M8B2-D-F01](./m8b2-d-f01-statistics-information-architecture.md)；[FR-Closeout](./m8-b3-fr-closeout-report.md) |
 
 ## M8-B1-PRE AUTH 补充调查（2026-12-04）
 
@@ -329,7 +329,7 @@ B1-PRE 是 M8-B1 的前置可行性调查，最终选定 **Mapping A — Native 
 | Projection boundary | 持续到合法发布边界的 blocked = **VERIFIED**；瞬时未跨边界 blocked 不显示 = 非缺陷 | [verification report](./m8-b2-verification-report.md) §12 |
 | Approval concurrency | occurrence isolation / sequential real execution = VERIFIED；simultaneous two-card E3 = NOT CAPTURED（approved boundary） | 同上 §13 |
 | Formal Coverage | **PASS**：四门 PASS、Changed-code exact 100%×4、Historical Regression 0/0/0 | 同上 §15；sealed run `9ed0bdee-3e38-40ae-8f78-46786232bc91` |
-| UI-C04 Native Control Placement | `M8B1-D-F01` 仍 DEFERRED / NOT CONFORMANT；M8-B3 强制整改 | [UI conformance](../requirements/m8-native-ui-conformance.md) |
-| UI-C03 Statistics layout | `M8B2-D-F01` = OPEN / DEFERRED / NOT FULLY CONFORMANT；M8-B3 强制整改 | [Finding](./m8b2-d-f01-statistics-information-architecture.md) |
-| Agent Team TeamBoard | **NOT RUN / MANDATORY M8-B3 VERIFICATION** | [roadmap](../roadmap/README.md) |
-| UI-C05 / M8-B3 | NOT STARTED / NOT AUTHORIZED | [roadmap](../roadmap/README.md) |
+| UI-C04 Native Control Placement | **CLOSED（2026-12-07）**：DEC-B3-05 取代旧严格相邻义务，DEC-B3-10 FALLBACK_EXPLICIT_FUSION_STOP 经维护者视觉签收；G8-03 仍 NOT PASSED | [UI conformance](../requirements/m8-native-ui-conformance.md)；[M8B1-D-F01](./m8b1-d-f01-native-control-placement.md) |
+| UI-C03 Statistics layout | **CLOSED（2026-12-07）**：DEC-B3-11 FALLBACK_C 经维护者视觉签收；原生 pills 保留、单一 Fusion 胶囊、Overview/Lead/Sidekick 互斥页 | [Finding](./m8b2-d-f01-statistics-information-architecture.md) |
+| Agent Team TeamBoard | **RETAINED 114/114**（历史证据；M8-B3 未触碰 TeamBoard 路径） | [FR-Closeout](./m8-b3-fr-closeout-report.md) §G |
+| UI-C05 / M8-B3 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-07）**；Final M8-B UI Acceptance = ACCEPTED；M8-C Readiness = READY | [FR-Closeout](./m8-b3-fr-closeout-report.md)；[roadmap](../roadmap/README.md) |
