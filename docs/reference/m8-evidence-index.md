@@ -500,7 +500,7 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 
 - **最终报告 / 账本**：[m8-b3-fr-closeout-report.md](./m8-b3-fr-closeout-report.md)（A–H 分节、UI 三项整改、真实 lane 摘要）；固定账本 [m8-b3-fr-closeout-ledger.md](./m8-b3-fr-closeout-ledger.md)（COE-01～32）。
 - **唯一权威候选**：packed SHA-256 `2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6`（543,027 B / 122 members），双 pack 与 `verify:all` 后复包均字节一致；`.work/m8-b3/fr-closeout/final-candidate-3/`。
-- **唯一权威 formal run**：`e66ea645-aea1-45c8-8b4a-84174e808bd0`（`.work/m8-b3/fr-closeout/formal-7`）四门 PASS、117 files / 1183 tests = 1182 passed / 1 skipped；Incremental / Cumulative CLEAN exact 100%×4（1596/1499/272/1267；2277/2088/411/1810）；Historical PASS（0/0/0/0，11 exact mappings）。formal-6 `729ce5a5…` 保留为 archive harness 修正前记录。
+- **唯一权威 formal run**：`ccc060b9-028b-4b27-b713-76104cdb717b`（`.work/m8-b3/fr-closeout/formal-8`）四门 PASS、117 files / 1183 tests = 1182 passed / 1 skipped；Incremental / Cumulative CLEAN exact 100%×4（1596/1499/272/1267；2277/2088/411/1810）；Historical PASS（0/0/0/0，11 exact mappings）。formal-6 `729ce5a5…` 保留为 archive harness 修正前记录。
 - **UI 收口视觉证据**：运行 `2026-12-07T13-20-52-776Z`，109/109 checks **ACCEPTED**（维护者最终视觉审查，2026-12-07）、24 张 CURRENT PNG；统一索引（本机 gitignored）：`evidence/m8-b3/fr-closeout-review/index.html`。新增关键截图：`B-00`（Hero 关闭）、`B-00b`（Hero 打开菜单）、`B-00c`（390 en/dark 打开）、`B-03b`（handoff delivered 原生行）、`B-02`/`B-03`（status 审批/完成）。
 - **真实 Host 安全**：crash/race run `.work/m8-b3/fr-closeout/crash/2026-12-07T13-24-44-961Z/`（S01-A/B/C、S02、S04-DUP、S04-LOCK PASS；S03 物理不可达按等效安全证据闭合；S03-AFTER-NEW-SEND / S04-LOCK-REVOKED / S04-UNLOAD = NOT RUN / N/A 如实记录）。
 - **能力证据**：`.work/m8-b3/fr-closeout/capabilities/2026-12-07T13-37-41-897Z/`（113/113；SA-01～10、12～14 PASS；SA-11 NOT RUN）。

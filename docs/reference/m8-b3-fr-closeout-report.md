@@ -5,7 +5,7 @@
 ## A. 总体判定
 
 - 唯一权威候选：packed SHA-256 `2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6`（543,027 B / 122 members；双 pack、`verify:all` 后复包与提交前复包均字节一致）。
-- 唯一权威 formal run：`e66ea645-aea1-45c8-8b4a-84174e808bd0`（`.work/m8-b3/fr-closeout/formal-7`），四门 PASS；Incremental / Cumulative 均 CLEAN exact 100%×4；Historical PASS（0/0/0/0，11 精确映射）。formal-6（`729ce5a5…`）保留为 archive harness 修正前的 sealed 记录，两者 source / engineering / coverage identity 相同。
+- 唯一权威 formal run：`ccc060b9-028b-4b27-b713-76104cdb717b`（`.work/m8-b3/fr-closeout/formal-8`），四门 PASS；Incremental / Cumulative 均 CLEAN exact 100%×4；Historical PASS（0/0/0/0，11 精确映射）。formal-6（`729ce5a5…`）保留为 archive harness 修正前的 sealed 记录，两者 source / engineering / coverage identity 相同。
 - 适用 engineering gates 全 PASS；真实 packed Host / Chromium lanes 全部绑定该候选（或同一 build）。
 - 三项 UI 整改完成并通过维护者最终视觉签收；Final M8-B UI Acceptance = **ACCEPTED（2026-12-07）**；M8-B3 = **COMPLETED**、M8-B = **COMPLETED（含已记录限制）**；M8B1-D-F01 / M8B2-D-F01 的整改义务按维护者批准的替代方案关闭；G8 未运行，G8-03 保持 **NOT PASSED**。
 - Commit / Push = **EXECUTED per maintainer authorization（2026-12-07）**；commit 身份由 Git 历史记录，本文不在同一提交内自引用 SHA。
@@ -56,12 +56,13 @@
 
 ## E. Formal Coverage / Historical / Engineering
 
-- **Formal sealed run = PASS（四门）**：runId `e66ea645-aea1-45c8-8b4a-84174e808bd0`（`.work/m8-b3/fr-closeout/formal-7`），117 files / 1183 tests = 1182 passed / 1 skipped / 0 failed；test execution、suite completeness、evidence integrity、formal baseline eligibility 全 PASS；manifest `status=sealed`。
+- **Formal sealed run = PASS（四门）**：runId `ccc060b9-028b-4b27-b713-76104cdb717b`（`.work/m8-b3/fr-closeout/formal-8`），117 files / 1183 tests = 1182 passed / 1 skipped / 0 failed；test execution、suite completeness、evidence integrity、formal baseline eligibility 全 PASS；manifest `status=sealed`。
 - **Incremental changed-code（base `4f7f9477…`）= CLEAN exact 100%×4**：1596/1596 statements、1499/1499 branches、272/272 functions、1267/1267 lines；unverified 0、invalid 0。
 - **Cumulative changed-code（base `01ebeae7…`）= CLEAN exact 100%×4**：2277/2277、2088/2088、411/411、1810/1810；unverified 0、invalid 0。
 - **Historical = PASS**：0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 raw 全部精确映射；仅 `scope-policy-additive-change`（新增已注册 scenario drivers，合法）。Accepted Baseline `38f2d170…` 未变（SHA-256 复核一致）。
 - **Engineering = PASS**：`pnpm verify:all` EXIT 0（lint 0 errors / typecheck / build / test / compose+packed smoke / pack:check / types:packed / smoke:packed）；`compat:check`、`docs:check`（0/0）、`coverage:scope --audit`（0 problems）、`git diff --check` 全 PASS。
-- 失败/诊断 run 保留：formal-4（sandbox 阻断 `ps`）、formal-5（hero onClose 未覆盖 → UNCOVERED）、formal-6（archive harness 修正前记录）；旧候选 `cecf9d0c…` 的 lane 证据作为历史保留，不作为最终候选证据。
+- 失败/诊断 run 保留：formal-4（sandbox 阻断 `ps`）、formal-5（hero onClose 未覆盖 → UNCOVERED）、formal-6（archive harness 修正前）、formal-7（macOS CI 超时修正前）；旧候选 `cecf9d0c…` 的 lane 证据作为历史保留，不作为最终候选证据。
+- **CI 稳定性修正**：首个 post-push macOS CI run 在 `m8-b3-native-task-decision-queue.spec.ts > keeps queue admission and Stop epochs independent across two Fusion Leads` 触发 30 s 全局超时（ubuntu 同 run PASS，本机 168 ms）。该测试挂载两个真实 Fusion 域与 Stop 边界；为其显式增加 60 s 预算（语义与断言不变），test harness fingerprint 变为 `dc4c2e62…`，重新封印 formal-8。产品源码与 packed candidate 未变。
 
 ## F. Real Host / Browser / Packed 摘要
 

@@ -453,7 +453,7 @@ pnpm pack
 ### FR-Closeout 最终复验结果（2026-12-07，MAINTAINER ACCEPTED / COMMITTED）
 
 - **唯一权威候选**：`2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6`（543,027 B / 122 members；双 pack、`verify:all` 后复包与提交前复包字节一致）。
-- **唯一权威 formal run**：`e66ea645-aea1-45c8-8b4a-84174e808bd0`（`.work/m8-b3/fr-closeout/formal-7`）四门 PASS、117 files / 1182 passed / 1 skipped；Incremental 与 Cumulative 均 CLEAN exact 100%×4（1596/1499/272/1267；2277/2088/411/1810）；Historical PASS（0/0/0/0，11 exact mappings）。formal-6 `729ce5a5…` 保留为 archive harness 修正前记录。
+- **唯一权威 formal run**：`ccc060b9-028b-4b27-b713-76104cdb717b`（`.work/m8-b3/fr-closeout/formal-8`）四门 PASS、117 files / 1182 passed / 1 skipped；Incremental 与 Cumulative 均 CLEAN exact 100%×4（1596/1499/272/1267；2277/2088/411/1810）；Historical PASS（0/0/0/0，11 exact mappings）。formal-6 `729ce5a5…` 保留为 archive harness 修正前记录。
 - **真实 lane**：capability 113/113；crash/race 7-case（S01-A/B/C、S02、S04-DUP、S04-LOCK PASS；S03 物理不可达按维护者冻结的等效安全策略闭合、S03-AFTER-NEW-SEND NOT RUN）；visual 109/109 ACCEPTED（24 shots）；Interrupt 35/35；M4 headless 118/118；m5 lock 33/33；m7-uninstall **159/159**（archive 97/97，1 N/A）。
 - **archive harness 修正**：首轮 155/159 的 4 项失败经复核为旧 oracle 查询已被 Status Dock 整改删除的 `[data-fusion-controls]`/`data-fusion-online` 钩子，不是原生限制；改为 `[data-fusion-panel][data-fusion-offline]` 后真实重跑 159/159。该修正只改测试 oracle，不改变产品源码或 packed 候选。
 - **三项 UI 收口**：Hero 模式选择器（精确映射 shipped rc.5 `AgentPresetSeat`）、Sidekick 交接块（单条原生 `DisclosureRow`，删除 Lead 审核/决定文案）、Fusion Status Dock（原生 Todo/Queue 行语言；不新增 Pause/Resume，保留唯一显式 Global Stop）——均获维护者 ACCEPTED。

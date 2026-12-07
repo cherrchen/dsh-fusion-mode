@@ -52,10 +52,10 @@
 | COE-22 | Native Session / Agent Team non-interference | **PASS** | capability SA-09/10（真实普通 Session 原生 subagent）+ visual phase C（普通 Session 无 Fusion 表面、原生 Goal/Todo/Composer 正常）；TeamBoard 114/114 为历史保留证据（本轮未触碰 TeamBoard 路径） |
 | COE-23 | Goal / Plan / Status / Queue coexistence | **PASS（PROVEN NATIVE CONSTRAINT）** | 同候选真实 rc.5 Host + Chromium：Goal+Plan+Status+Queue 同 Fusion Session 不可达，由同 run 四重证据证明；可达组合 Plan+Status+Queue+Composer（Stop 后 + native Todo）全量断言；原生 Goal 在普通 Session 实拍 |
 | COE-24 | Representative visual matrix | **PASS / MAINTAINER ACCEPTED** | 同候选真实 Chromium **109 checks / 0 failed / 0 NOT RUN**（24 张 CURRENT 截图，新增 Hero 关闭/打开/窄窗暗色、handoff delivered、approval/completed status）；HTML index `evidence/m8-b3/fr-closeout-review/index.html`（identity/状态/Locale/Theme/Viewport 标注）；Cleanup VERIFIED_CLEAN。Final M8-B UI Acceptance = **ACCEPTED（维护者，2026-12-07）**；G8-03 不因视觉签收自动通过 |
-| COE-25 | Historical PASS without exceptions | **PASS** | formal-7（run `e66ea645-aea1-45c8-8b4a-84174e808bd0`）`check.mjs`：**PASS**，0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 raw 全部精确映射（exactHistoricalMappings=11，acceptedInvalidHistoricalAnchors=0）；仅 `scope-policy-additive-change`（新增已注册 scenario drivers，合法） |
+| COE-25 | Historical PASS without exceptions | **PASS** | formal-8（run `ccc060b9-028b-4b27-b713-76104cdb717b`）`check.mjs`：**PASS**，0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 raw 全部精确映射（exactHistoricalMappings=11，acceptedInvalidHistoricalAnchors=0）；仅 `scope-policy-additive-change`（新增已注册 scenario drivers，合法） |
 | COE-26 | Accepted Baseline unchanged | **PASS（CHECKED）** | 入场与实际复核 SHA-256 均为 `38f2d170…`；未重设 Baseline |
 | COE-27 | Incremental / Cumulative exact 100%×4 | **PASS** | 同一 sealed run `e66ea645…`：Incremental `4f7f9477…` = **CLEAN 100%×4**（1596/1596 stmts、1499/1499 branches、272/272 functions、1267/1267 lines）；Cumulative `01ebeae7…` = **CLEAN 100%×4**（2277/2277、2088/2088、411/411、1810/1810）；unverified 0 |
-| COE-28 | Formal sealed run / four gates | **PASS** | runId `e66ea645-aea1-45c8-8b4a-84174e808bd0`（`.work/m8-b3/fr-closeout/formal-7`）：117 files / 1183 tests = 1182 passed / 1 skipped / 0 failed；test execution、suite completeness、evidence integrity、formal baseline eligibility **四门 PASS**；manifest `status=sealed`。formal-6（`729ce5a5…`）为 archive harness 修正前的 sealed 记录，source/engineering/coverage identity 相同；formal-4（sandbox 阻断 `ps`）与 formal-5（hero onClose 未覆盖）失败记录保留，不用于通过 |
+| COE-28 | Formal sealed run / four gates | **PASS** | runId `ccc060b9-028b-4b27-b713-76104cdb717b`（`.work/m8-b3/fr-closeout/formal-8`）：117 files / 1183 tests = 1182 passed / 1 skipped / 0 failed；test execution、suite completeness、evidence integrity、formal baseline eligibility **四门 PASS**；manifest `status=sealed`。formal-6（`729ce5a5…`）与 formal-7（`e66ea645…`）分别为 archive harness 与 macOS CI 超时修正前的 sealed 记录；formal-8 的 harness fingerprint 因显式 60 s 测试预算变为 `dc4c2e62…`，product/engineering/coverage identity 不变；formal-4（sandbox 阻断 `ps`）与 formal-5（hero onClose 未覆盖）失败记录保留，不用于通过 |
 | COE-29 | Engineering verification | **PASS** | `pnpm verify:all` EXIT 0（lint 0 errors / typecheck / build / test / compose+packed smoke / pack:check / types:packed / smoke:packed）；`compat:check` / `docs:check` / `coverage:scope --audit` / `git diff --check` 全部 PASS |
 | COE-30 | Unified reproducible packed candidate | **PASS** | 生产冻结后两次独立 `pnpm pack` 字节一致：**SHA-256 `2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6`，543,027 B / 122 members**；`.work/m8-b3/fr-closeout/final-candidate-3/pack-identity.json`；`verify:all` 重建后与提交前复包仍完全一致（archive harness 修正不进入 tarball） |
 | COE-31 | Documentation / evidence / cleanup | **PASS（RECORDED）** | closeout ledger/report、FR final report、evidence index、UI matrix/conformance、technical design、roadmap（zh/en）、AGENTS 已同步且 `docs:check` 0/0；全部 lane 的 Host/Chromium/端口清理均报告 VERIFIED_CLEAN；失败 run 与历史证据保留在 `.work` |
@@ -68,10 +68,10 @@
 | Product source fingerprint | `89227fcdc107fea375c797859c49eec54e53d072d69ef69eacdda3a19fde69aa` |
 | Engineering source fingerprint | `13e8dfa745b6f1e29e5f20dc430350225133e3f3893b23ee9df4403df69108f6` |
 | Coverage source fingerprint | `3df79d09d5dd29fcb78be31eec3bccd22995345d066d4c77bf4da08f782a9031` |
-| Test harness fingerprint | `f0600d00507158df59eebd14b0cae49cc99c84a495b4bf19bb8211f341ac3083` |
+| Test harness fingerprint | `dc4c2e62329086b82e46eaa2364c170690eb1a9959922eb62a798c24da3dbfe8` |
 | Scope manifest / policy / resolved | `87db392f…` / `52b0dc21…` / `1fbc2d06…` |
 | Coverage configuration / lockfile | `5067f9c3…` / `656e6b19…` |
-| Sealed runId | `e66ea645-aea1-45c8-8b4a-84174e808bd0`（formal-7；formal-6 `729ce5a5…` 保留为修正前记录） |
+| Sealed runId | `ccc060b9-028b-4b27-b713-76104cdb717b`（formal-8；formal-6 `729ce5a5…` 保留为修正前记录） |
 | Formal Historical | PASS（0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 exact mappings） |
 | Incremental / Cumulative | CLEAN 100%×4（1596/1499/272/1267；2277/2088/411/1810） |
 | Engineering gates | `verify:all` EXIT 0（117 files / 1183 tests：1182 passed / 1 skipped）；lint 0 errors / 0 warnings（visual driver 的 finally 控制流已修正）；快速门禁全 PASS |

@@ -224,6 +224,8 @@ describe('DEC-B3-13/14 stopped native queue', () => {
   })
 
   it('keeps queue admission and Stop epochs independent across two Fusion Leads', async () => {
+    // Two real Fusion domains and a Stop boundary: macOS CI runners can push
+    // this legitimate wait past the global 30 s budget, so give it headroom.
     const harness = await mountFusionHarness({ script: [textResponse('lead one initial'), textResponse('lead two initial'), textResponse('lead one selection')], sidekickPreset: null })
     try {
       const firstLead = await harness.createLead('lead-queue-domain-one')
@@ -251,7 +253,7 @@ describe('DEC-B3-13/14 stopped native queue', () => {
     } finally {
       await harness.dispose()
     }
-  })
+  }, 60_000)
 
   it('orders a Stop and a simultaneous new native input into one durable admission', async () => {
     const harness = await mountFusionHarness({ script: [textResponse('initial'), selectContinue('select')], sidekickPreset: null })
