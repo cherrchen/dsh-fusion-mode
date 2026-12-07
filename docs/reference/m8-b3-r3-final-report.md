@@ -75,7 +75,7 @@ Native Resize                  = ACCEPTED TRANSIENT ROOT-WIDTH CONTRACT
 
 ### 3.1 真实独立进程 SIGKILL 8/8
 
-证据目录：[`evidence/m8-b3/task-crash-recovery/2026-12-07T06-00-59-665Z/`](../../evidence/m8-b3/task-crash-recovery/2026-12-07T06-00-59-665Z/)。`run.json` 记录 `realParentSigkill: true`、`passed: true`、`failures: []`，八个 case 均为真实 SIGKILL 后由独立进程恢复，且 kill 前存活、marker PID 匹配、退出 signal 为 `SIGKILL`：
+证据目录（本机 gitignored）：`evidence/m8-b3/task-crash-recovery/2026-12-07T06-00-59-665Z/`。`run.json` 记录 `realParentSigkill: true`、`passed: true`、`failures: []`，八个 case 均为真实 SIGKILL 后由独立进程恢复，且 kill 前存活、marker PID 匹配、退出 signal 为 `SIGKILL`：
 
 | Case | 持久化边界 | Verdict |
 | :--- | :--- | :--- |
@@ -94,7 +94,7 @@ Native Resize                  = ACCEPTED TRANSIENT ROOT-WIDTH CONTRACT
 
 ### 3.2 精确 artifact stats/workbench lane 50/50
 
-[`lifecycle-23542/checks.json`](../../.work/m8-b3/revalidation/lifecycle-23542/checks.json) 记录 `checks: 50`、`failures: []`，`packed.sha256` 与 §2 完全一致。证据包括：
+本机 `.work/m8-b3/revalidation/lifecycle-23542/checks.json` 记录 `checks: 50`、`failures: []`，`packed.sha256` 与 §2 完全一致。证据包括：
 
 - 真实 `dsh plugin add` 后 isolated Host / Chromium 运行；`browser-run.json` 的两次 driver cleanup 均为 `VERIFIED_CLEAN`。
 - 两个 Sidekick 的 Fusion 统计胶囊与 restart/reload 后数据保持；记录为 Lead 5 轮 / 84 tokens、2 个 Sidekick，native `activity` / `usage` entries 仍存在且 `shadow: 0`、`base: 0`。
