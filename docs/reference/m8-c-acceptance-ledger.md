@@ -41,4 +41,4 @@
 | M8CE-35 | Formal sealed run / Engineering | — | sealed run `1043009e…`；`verify:all` / `compat:check` / `scope --audit` / `docs:check` / `git diff --check` | 四门 PASS；Engineering exit 0 | VERIFIED | — |
 | M8CE-36 | Unified Packed Candidate | — | 双 pack 字节一致；隔离 `dsh plugin add`；installed hashes 一致 | SHA-256 `844e6bef…`；548,338 B / 122 members | VERIFIED | 完整视觉矩阵 RETAINED |
 | M8CE-37 | Documentation / Evidence / Cleanup | — | `pnpm docs:check` / `git diff --check` / evidence index | 0 errors / 0 warnings；link audit PASS | VERIFIED | — |
-| M8CE-38 | Final maintainer review readiness | — | [final report](./m8-c-final-report.md)；[pre-commit audit](./m8-c-precommit-audit.md) | **ACCEPTED** | 维护者接受；Commit / Push 按授权执行 | tag / release / publish NOT EXECUTED |
+| M8CE-38 | Final maintainer review readiness | — | [final report](./m8-c-final-report.md)；[pre-commit audit](./m8-c-precommit-audit.md) | **ACCEPTED** | Commit `e43e5f1…` / Push 已执行；CI docs-link 失败已由 closeout commit 修复 | tag / release / publish NOT EXECUTED |

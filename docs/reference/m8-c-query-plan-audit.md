@@ -1,6 +1,6 @@
 # M8-C SQL Query Plan Inventory（C0 / M8CE-04 / M8CE-19）
 
-> 权威 artifact：[`evidence/m8-c/query-plans/query-plan-inventory.json`](../../evidence/m8-c/query-plans/query-plan-inventory.json)
+> 权威 artifact（gitignored）：`evidence/m8-c/query-plans/query-plan-inventory.json`
 > Harness：[`tests/bench/m8-c-query-plan.bench.ts`](../../tests/bench/m8-c-query-plan.bench.ts)
 
 ## 1. 方法

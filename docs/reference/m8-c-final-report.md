@@ -15,7 +15,7 @@ Incremental Coverage     = EXACT 100% x4
 Cumulative Coverage      = EXACT 100% x4
 Formal Verification      = PASS
 Engineering Verification = PASS
-Commit                    = PENDING THIS ACCEPTANCE ROUND
+Commit                    = EXECUTED (e43e5f1…)
 M8-D                      = NOT STARTED
 M8-E / F / G              = NOT STARTED
 G8                        = NOT RUN
@@ -30,7 +30,7 @@ G8-04 仅记录 M8-C 建立的候选证据；整体 G8 仍未运行。
 | 项 | 值 |
 | --- | --- |
 | Entry HEAD | `71f9fedc9017c35ed2cc2c586b3081278ea78504`（clean） |
-| Final working tree | M8-C 变更未 commit；最终源码身份见覆盖 sealed run `1043009e-9e70-4b22-a570-d4a013100e12` 的 source fingerprint |
+| Final working tree | Implementation commit `e43e5f1…` 已 commit/push；docs closeout commit 紧随其后；最终源码身份见覆盖 sealed run `1043009e-9e70-4b22-a570-d4a013100e12` 的 source fingerprint |
 | Final product source fingerprint | `f0c56df5a4ce5680252f17a6fadde6d55f8fa12175e4f590d72ca4112270807d`（最终 formal run 记录；以该 run manifest 为准） |
 | DSH | exact `0.2.2-rc.5` |
 | Schema / Wire / Handoff | v12 / v2 / v1（未改变） |
@@ -191,7 +191,7 @@ G8-04 仅记录 M8-C 建立的候选证据；整体 G8 仍未运行。
 | Packed smoke | 32/32 PASS（同一 tarball 经 `dsh plugin add` 安装到 scratch profile） |
 | 额外 instrumented build | 无；benchmark 使用最终源码，最终 artifact 由同一 build 产出 |
 
-Machine-readable identity：[`evidence/m8-c/packed-candidate/identity.json`](../../evidence/m8-c/packed-candidate/identity.json)。
+Machine-readable identity（gitignored，不随仓库提交）：`evidence/m8-c/packed-candidate/identity.json`。
 
 > 说明：性能 benchmark 在本仓库最终源码/built module 上执行；packed artifact 通过 byte-identical build + 隔离安装 + composition smoke 证明身份，不把带 instrumentation 的 benchmark build 冒充产品 tarball。
 
@@ -236,12 +236,16 @@ Machine-readable identity：[`evidence/m8-c/packed-candidate/identity.json`](../
 
 预提交核查记录：[m8-c-precommit-audit.md](./m8-c-precommit-audit.md)。
 
-## 18. Commit Readiness
+## 18. Commit / Push
 
-```text
-Commit        = NOT EXECUTED
-Push          = NOT EXECUTED
-Tag / Release = NOT EXECUTED
-Publish       = NOT EXECUTED
-Plan archive  = NOT EXECUTED（等待最终签收）
-```
+| 项 | 值 |
+| --- | --- |
+| Implementation commit | `e43e5f149aac1b0ee1edbfc440e87b8b2856880d` |
+| Parent | `71f9fedc9017c35ed2cc2c586b3081278ea78504` |
+| Subject | `perf(fusion): complete M8-C runtime and resource optimization` |
+| Commit URL | `https://github.com/cherrchen/dsh-fusion-mode/commit/e43e5f149aac1b0ee1edbfc440e87b8b2856880d` |
+| Push | `71f9fed..e43e5f1 main -> main`（origin/main 实际 HEAD 已核实为 `e43e5f1…`） |
+| CI（implementation commit） | **FAILURE**：三个 verify job 均在 `pnpm docs:check` 失败；根因是文档 Markdown 链接指向 gitignored `evidence/m8-c/`（本地存在、fresh checkout 不存在）。已修复为代码路径文本，并随 docs closeout commit 推送。 |
+| Docs closeout commit | 记录本文件的最终验收/CI 状态；见最终推送后的远端历史 |
+| Tag / Release / Publish | **NOT EXECUTED** |
+| Plan archive | **EXECUTED**（`docs/plans/completed/2026-12-08-m8-c-runtime-resource-optimization.md`） |
