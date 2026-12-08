@@ -10,6 +10,7 @@
  * @module tests/unit/cmrr-approval-facts
  */
 
+import { sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { resolveOperationFacts, type OperationEventView } from '../../packages/host/src/service.ts'
 
@@ -72,7 +73,7 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     const turn = bashTurn({ command: 'touch marker.txt', workdir: 'sub/dir', cwdChange: '/tmp/effective' })
     const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
     expect(facts).not.toBeNull()
-    expect(factMap(facts!.summary).get('Workdir')).toBe('/tmp/effective/sub/dir')
+    expect(factMap(facts!.summary).get('Workdir')).toBe('/tmp/effective' + sep + 'sub/dir')
     expect(facts!.complete).toBe(true)
   })
 

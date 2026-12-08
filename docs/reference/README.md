@@ -76,8 +76,17 @@
 - [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — 原生 UI 能力矩阵：116 SlotMap 键、13 Factory、rc.5 关键接缝、四维度判定与 M8-B 复用优先级。
 - [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — 原生视觉基线与 D-01～D-11 差异矩阵；A-03 采集 + FC-Final 补采与限制。
 - [m8-performance-baseline.md](./m8-performance-baseline.md) — M8-A 历史性能基线（保持历史身份）；M8-C 当前复测与关闭候选见 [m8-c-performance-report.md](./m8-c-performance-report.md) 与 [m8-c-final-report.md](./m8-c-final-report.md)。
-- [m8-c-final-report.md](./m8-c-final-report.md) — M8-C Runtime & Resource Optimization 最终报告（M8-DEBT-01/02 CLOSURE CANDIDATE）。
+- [m8-c-final-report.md](./m8-c-final-report.md) — M8-C Runtime & Resource Optimization 最终报告（M8-DEBT-01/02 = CLOSED，M8-C = MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS）。
 - [m8-c-acceptance-ledger.md](./m8-c-acceptance-ledger.md) — M8-C 验收账本（M8CE-01～38）。
+- [m8-d-acceptance-ledger.md](./m8-d-acceptance-ledger.md) — M8-D 固定验收账本（M8DE-01～50；执行状态逐项更新，未完成的平台证据不得标记为 PASS）。
+- [m8-d-security-threat-model.md](./m8-d-security-threat-model.md) — M8-D D0 安全威胁模型审计快照：trust boundaries、assets、现有控制、abuse cases 与初始缺口。
+- [m8-d-storage-data-inventory.md](./m8-d-storage-data-inventory.md) — M8-D D0 存储与数据清单：存储位置、权威分类、敏感数据、Stop/Queue occurrence 状态、Schema v12 字段与删除风险矩阵。
+- [m8-d-evidence-index.md](./m8-d-evidence-index.md) — M8-D 统一证据索引：entry identity、Cloud Worker provenance、Linux/macOS 已收证据与当前缺口。
+- [m8-d-linux-wave1-report.md](./m8-d-linux-wave1-report.md) — M8-D-LINUX Wave 1 Worker 最终报告的 Lead 整合记录；Linux 推荐级别为 SUPPORTED WITH RECORDED LIMITATIONS，raw bundle 仍待本地抽查。
+- [m8-d-finding-ledger.md](./m8-d-finding-ledger.md) — M8-D 缺陷、平台限制、测试设施缺口与证据缺口账本（M8D-F01～F13；执行中）。
+- [m8-d-windows-wave1-report.md](./m8-d-windows-wave1-report.md) — M8-D-WINDOWS Wave 1 Worker 最终报告的 Lead 整合记录；Windows 推荐级别为 CANDIDATE — NOT FULLY VERIFIED，raw evidence zip 仍待本地抽查。
+- [m8-d-wave1-consolidated-decision-package.md](./m8-d-wave1-consolidated-decision-package.md) — Wave 1 三平台汇总与 D-RDR-01/02/03 维护者决策包；三项维护者裁决已记录。
+- [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md) — D-RDR 裁决后的首批 Wave 2 实现/工程修复记录；不是最终候选。
 - [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Accepted Baseline（MD-01）、Changed-code 与历史迁移。
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility。
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改义务。

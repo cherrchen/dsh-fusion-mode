@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   ArtifactIntegrityError,
   ArtifactStore,
+  executeOrphanArtifactCleanup,
+  ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+  previewOrphanArtifactCleanup,
   type StoredArtifact,
 } from '../../packages/host/src/infrastructure/artifacts/index.ts'
 
@@ -162,6 +165,92 @@ describe('content-addressed artifact store (M4)', () => {
     expect(await exists(absolutePath(root, agedJson.relativePath))).toBe(false)
     expect(decode(await readFile(absolutePath(root, referenced.relativePath)))).toBe('still referenced')
     expect(decode(await readFile(absolutePath(root, recent.relativePath)))).toBe('recent orphan')
+  })
+
+  it('previews aged unreferenced files without deleting them', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root, now: () => NOW })
+    const referenced = await store.put(encode('still referenced'), 'text/plain')
+    const aged = await store.put(encode('aged orphan'), 'text/plain')
+    const recent = await store.put(encode('recent orphan'), 'text/plain')
+    await utimes(absolutePath(root, referenced.relativePath), AGED, AGED)
+    await utimes(absolutePath(root, aged.relativePath), AGED, AGED)
+    await utimes(absolutePath(root, recent.relativePath), RECENT, RECENT)
+    const preview = await store.inspectOrphans([referenced.relativePath], 60_000)
+    expect(preview.map(candidate => candidate.relativePath)).toEqual([aged.relativePath])
+    expect(preview[0]?.bytes).toBe(encode('aged orphan').byteLength)
+    expect(await exists(absolutePath(root, aged.relativePath))).toBe(true)
+    expect(await exists(absolutePath(root, referenced.relativePath))).toBe(true)
+    expect(await exists(absolutePath(root, recent.relativePath))).toBe(true)
+  })
+
+  it('executes only the exact previewed orphan set after explicit confirmation', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root, now: () => NOW })
+    const referenced = await store.put(encode('still referenced'), 'text/plain')
+    const aged = await store.put(encode('aged orphan'), 'text/plain')
+    await utimes(absolutePath(root, referenced.relativePath), AGED, AGED)
+    await utimes(absolutePath(root, aged.relativePath), AGED, AGED)
+    const preview = await previewOrphanArtifactCleanup(store, [referenced.relativePath], 60_000, () => NOW)
+    expect(preview.candidates.map(candidate => candidate.relativePath)).toEqual([aged.relativePath])
+    expect(preview.previewDigest).toMatch(/^[0-9a-f]{64}$/)
+    await expect(executeOrphanArtifactCleanup({
+      store,
+      preview,
+      referencedRelativePaths: [referenced.relativePath],
+      confirm: 'wrong' as never,
+    })).rejects.toBeInstanceOf(ArtifactIntegrityError)
+    expect(await exists(absolutePath(root, aged.relativePath))).toBe(true)
+    const result = await executeOrphanArtifactCleanup({
+      store,
+      preview,
+      referencedRelativePaths: [referenced.relativePath],
+      confirm: ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+      now: () => NOW,
+    })
+    expect(result.summary).toEqual({ deleted: 1, missing: 0, changed: 0, protected: 0 })
+    expect(await exists(absolutePath(root, aged.relativePath))).toBe(false)
+    expect(await exists(absolutePath(root, referenced.relativePath))).toBe(true)
+  })
+
+  it('protects newly referenced or changed files instead of deleting them', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root, now: () => NOW })
+    const aged = await store.put(encode('aged orphan'), 'text/plain')
+    const changed = await store.put(encode('changed orphan'), 'text/plain')
+    await utimes(absolutePath(root, aged.relativePath), AGED, AGED)
+    await utimes(absolutePath(root, changed.relativePath), AGED, AGED)
+    const preview = await previewOrphanArtifactCleanup(store, [], 60_000, () => NOW)
+    await writeFile(absolutePath(root, changed.relativePath), 'different bytes')
+    const result = await executeOrphanArtifactCleanup({
+      store,
+      preview,
+      referencedRelativePaths: [aged.relativePath],
+      confirm: ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+      now: () => NOW,
+    })
+    expect(result.outcomes).toEqual(preview.candidates.map(candidate => ({
+      relativePath: candidate.relativePath,
+      result: candidate.relativePath === aged.relativePath ? 'protected' : 'changed',
+    })))
+    expect(await exists(absolutePath(root, aged.relativePath))).toBe(true)
+    expect(await readFile(absolutePath(root, changed.relativePath), 'utf8')).toBe('different bytes')
+  })
+
+  it('rejects a tampered cleanup preview digest before deleting anything', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root, now: () => NOW })
+    const aged = await store.put(encode('aged orphan'), 'text/plain')
+    await utimes(absolutePath(root, aged.relativePath), AGED, AGED)
+    const preview = await previewOrphanArtifactCleanup(store, [], 60_000, () => NOW)
+    const tampered = { ...preview, candidates: [] }
+    await expect(executeOrphanArtifactCleanup({
+      store,
+      preview: tampered,
+      referencedRelativePaths: [],
+      confirm: ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+    })).rejects.toBeInstanceOf(ArtifactIntegrityError)
+    expect(await exists(absolutePath(root, aged.relativePath))).toBe(true)
   })
 
   it('treats a missing store root as empty', async () => {

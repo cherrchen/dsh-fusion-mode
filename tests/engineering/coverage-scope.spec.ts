@@ -477,7 +477,7 @@ describe('real scope manifest', () => {
     const report = auditRepositoryScope({ manifest, files: listRepositoryFiles() })
     expect(report.problems).toEqual([])
     expect(report.counts.unclassifiedFiles).toBe(0)
-    expect(report.counts.byCategory['product-source']).toBe(100)
+    expect(report.counts.byCategory['product-source']).toBe(102)
     expect(report.counts.byCategory['engineering-source']).toBeGreaterThanOrEqual(56)
     expect(report.counts.byCategory['scenario-drivers']).toBeGreaterThanOrEqual(28)
     expect(report.counts.byCategory['other-language-engineering']).toBeGreaterThanOrEqual(3)
@@ -488,7 +488,7 @@ describe('real scope manifest', () => {
     const manifest = loadManifest()
     const scope = resolveScope({ manifest })
     expect(scope.problems).toEqual([])
-    expect(scope.domains.find(domain => domain.id === 'product')?.included).toHaveLength(100)
+    expect(scope.domains.find(domain => domain.id === 'product')?.included).toHaveLength(102)
     expect(scope.domains.find(domain => domain.id === 'engineering')?.included.length).toBeGreaterThanOrEqual(56)
     expect(manifest.ignoreDirectivePolicy.approved).toEqual([])
     expect(scope.outOfLanguage.map(entry => entry.file)).toEqual(expect.arrayContaining([

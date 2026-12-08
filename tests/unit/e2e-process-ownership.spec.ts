@@ -349,7 +349,7 @@ describe('process instance identity', () => {
   })
 
   it('S32 the real inspector exposes a non-null strong instance id for this process', () => {
-    if (process.platform !== 'darwin' && process.platform !== 'linux') return
+    if (process.platform !== 'darwin' && process.platform !== 'linux' && process.platform !== 'win32') return
     const inspector = createSystemProcessInspector()
     const identity = inspector.readIdentity(process.pid)
     expect(identity.available).toBe(true)

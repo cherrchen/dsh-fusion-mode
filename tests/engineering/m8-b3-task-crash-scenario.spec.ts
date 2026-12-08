@@ -28,6 +28,7 @@ import {
   runCrashRecoveryCli,
   runMatrix,
 } from '../../scripts/lib/m8-b3-task-crash-matrix.mjs'
+import { exitProvesRequestedTerminate } from '../../scripts/lib/m8-b3-task-crash-process.mjs'
 import { createRunRoot, readDurableRows } from '../../scripts/lib/m8-b3-task-crash-evidence.mjs'
 import {
   assertAdmissionAndRequest,
@@ -386,7 +387,7 @@ describe('matrix orchestration and failure classification', () => {
     expect(report?.entries.map(entry => entry.id)).toEqual(CRASH_CASES.map(spec => spec.id))
     expect(report?.entries.every(entry => entry.verdict === 'PASS')).toBe(true)
     expect(report?.entries.every(entry => entry.kill.real === true && entry.kill.senderPid === process.pid)).toBe(true)
-    expect(report?.entries.every(entry => entry.kill.exit.signal === 'SIGKILL' && entry.kill.exit.code === null)).toBe(true)
+    expect(report?.entries.every(entry => exitProvesRequestedTerminate(entry.kill.exit))).toBe(true)
     expect(report?.entries.map(entry => entry.kill.phase)).toEqual(CRASH_CASES.map(expectedCrashPhase))
     expect(report?.entries.every(entry => entry.recoveryProcess.pid !== entry.kill.childPid)).toBe(true)
     expect(report?.entries.every(entry => entry.recoveredDatabaseCopy.length > 0 && entry.recoveredDatabaseCopy.every(path => existsSync(path)))).toBe(true)

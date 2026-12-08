@@ -38,7 +38,10 @@ const progressPath = join(work, 'progress.json')
 try {
   // 1. A real child process journals a sent effect and SIGKILLs itself.
   const crashed = spawnSync(process.execPath, [CHILD, 'crash', databasePath, nativeMarkerPath, progressPath], { cwd: REPO, encoding: 'utf8' })
-  check(crashed.signal === 'SIGKILL', 'the first OS process really died by SIGKILL with the native start unconfirmed', 'signal=' + String(crashed.signal) + ' status=' + String(crashed.status))
+  const crashTerminated = process.platform === 'win32'
+    ? crashed.status !== 0 && crashed.status !== null
+    : crashed.signal === 'SIGKILL'
+  check(crashTerminated, 'the first OS process really died by the platform terminate operation with the native start unconfirmed', 'signal=' + String(crashed.signal) + ' status=' + String(crashed.status))
   check(existsSync(progressPath), 'the sent-effect journal row was written before the crash', progressPath)
   check(existsSync(nativeMarkerPath + '.would-have-started') && !existsSync(nativeMarkerPath), 'the crashed process reached the sent-effect journal but never performed the native call', '')
   const progress = existsSync(progressPath) ? JSON.parse(readFileSync(progressPath, 'utf8')) : {}

@@ -240,11 +240,11 @@ describe('FC-01 run identity lifecycle', () => {
     const args = buildVitestArgs({ repoRoot: '/repo', reportDir: 'cov' })
     expect(args).toContain('run')
     expect(args).toContain('--coverage')
-    expect(args).toContain('--coverage.reportsDirectory=/repo/cov')
+    expect(args).toContain('--coverage.reportsDirectory=' + join('/repo', 'cov'))
     expect(args).toContain('--coverage.clean=false')
     expect(args).toContain('--reporter=default')
     expect(args).toContain('--reporter=json')
-    expect(args).toContain('--outputFile=/repo/cov/vitest-results.json')
+    expect(args).toContain('--outputFile=' + join('/repo', 'cov', 'vitest-results.json'))
   })
 
   it('records the identity before the provider runs and seals the report digests', () => {

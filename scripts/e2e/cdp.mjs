@@ -252,13 +252,14 @@ export class CdpSession {
   /**
    * Click an on-screen element by its exact visible text, using real input
    * events so React handlers observe a pointer interaction.
-   * @param text - exact trimmed innerText of the target.
+   * @param text - exact trimmed innerText of the target, or localized equivalents.
    * @returns whether a target was found.
    */
   async clickText(text) {
+    const wanted = Array.isArray(text) ? text : [text]
     const rect = await this.evaluate(`(() => {
       const matches = [...document.querySelectorAll('button,[role=menuitem],[role=option],a,div,span')]
-        .filter(element => (element.innerText || '').trim() === ${JSON.stringify(text)})
+        .filter(element => ${JSON.stringify(wanted)}.includes((element.innerText || '').trim()))
       const target = matches[matches.length - 1]
       if (target === undefined) return null
       target.scrollIntoView({ block: 'center' })

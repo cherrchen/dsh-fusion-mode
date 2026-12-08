@@ -249,7 +249,7 @@ async function probePage(context, url, outDir, label) {
     await session.send('Runtime.enable')
     await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
     await session.send('Page.navigate', { url })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+    await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
     await sleep(1500)
     const observation = await session.evaluate(`(() => ({
       body: document.body.innerText,
@@ -626,7 +626,7 @@ export async function runArchiveLifecycle(options) {
     const approvalC = domainC?.approvals.find(row => String(row.approval_id) === commandLogA.approvalId)
     check(approvalC !== undefined && String(approvalC.state) === 'cancelled', 'the live removal does not revive the cancelled approval', String(approvalC?.state))
     const pageC = await probePage(context, hostA.url, join(evidence, 'phase-c-removed'), 'phase-c')
-    check(pageC.body.includes('新会话'), 'the native client still loads while the Host runs without the plugin', '')
+    check((pageC.body.includes('新会话') || pageC.body.includes('New Session')), 'the native client still loads while the Host runs without the plugin', '')
     check(pageC.fusionPanels === 0 && pageC.fusionApprovals === 0 && pageC.fusionActions === 0 && pageC.fusionControls === 0 && pageC.fusionHandoffs === 0, 'a page reload shows no Fusion surface after the live removal', JSON.stringify(pageC))
     check(pageC.archivedNotices === 0, 'no archived Fusion notice survives the live removal', String(pageC.archivedNotices))
     const captureAfterPageC = captureCount(context.capturePath)
@@ -663,7 +663,7 @@ export async function runArchiveLifecycle(options) {
       check(!hostB.log().includes(warning), 'the plugin-free host composition activates without "' + warning + '"', '')
     }
     const pageD = await probePage(context, hostB.url, join(evidence, 'phase-d-without-plugin'), 'phase-d')
-    check(pageD.body.includes('新会话'), 'the native client still loads without the plugin', '')
+    check((pageD.body.includes('新会话') || pageD.body.includes('New Session')), 'the native client still loads without the plugin', '')
     check(pageD.fusionPanels === 0 && pageD.fusionApprovals === 0 && pageD.fusionActions === 0 && pageD.fusionControls === 0, 'no Fusion surface is mounted without the plugin', JSON.stringify(pageD))
     const captureAfterPageD = captureCount(context.capturePath)
     check(captureAfterPageD === captureBeforeRestart, 'loading the plugin-free client issues no model request', String(captureBeforeRestart) + ' -> ' + String(captureAfterPageD))

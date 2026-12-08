@@ -99,7 +99,11 @@ function entry(whenContains, code, capture) {
  */
 export function buildScript(workspace) {
   const file = name => JSON.stringify(join(workspace, 'repo', 'src', name))
-  const oracle = JSON.stringify(process.execPath) + ' ' + JSON.stringify(join(workspace, 'oracle.mjs'))
+  const powershellQuote = value => "'" + String(value).replace(/'/g, "''") + "'"
+  const oraclePath = join(workspace, 'oracle.mjs')
+  const oracle = process.platform === 'win32'
+    ? '& ' + powershellQuote(process.execPath) + ' ' + powershellQuote(oraclePath)
+    : JSON.stringify(process.execPath) + ' ' + JSON.stringify(oraclePath)
   const runOracle = description => 'await tools.bash({ description: ' + JSON.stringify(description) + ', command: ' + JSON.stringify(oracle) + ', workdir: ' + JSON.stringify(workspace) + ' })'
 
   const planAndDelegate = [

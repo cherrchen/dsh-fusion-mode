@@ -36,6 +36,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packTarball } from './check-pack.mjs'
+import { npmInvocation } from './lib/npm-cli.mjs'
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const BUNDLE_DIR = join(REPO_ROOT, 'packages', 'bundle')
@@ -237,7 +238,8 @@ function main() {
       NPM_CONFIG_FUND: 'false',
       NPM_CONFIG_UPDATE_NOTIFIER: 'false',
     }
-    const install = run('npm', ['install', '--no-audit', '--no-fund', '--no-package-lock', tarball, ...peerSpecs, ...extra], {
+    const npm = npmInvocation(['install', '--no-audit', '--no-fund', '--no-package-lock', tarball, ...peerSpecs, ...extra])
+    const install = run(npm.file, npm.args, {
       cwd: consumerDir,
       env,
     })
@@ -251,18 +253,18 @@ function main() {
     writeFileSync(join(consumerDir, 'control.ts'), CONTROL_CONSUMER)
     console.log('[types:packed] installed tarball + ' + String(peerSpecs.length) + ' peers + toolchain in an independent project')
 
-    const tsc = join(consumerDir, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc')
+    const tscCli = join(consumerDir, 'node_modules', 'typescript', 'bin', 'tsc')
 
     // Same conditions, no plugin: this compilation is the exact upstream
     // baseline every tolerated upstream diagnostic must be reproduced by.
-    const control = run(tsc, ['-p', 'tsconfig.control.json'], { cwd: consumerDir })
+    const control = run(process.execPath, [tscCli, '-p', 'tsconfig.control.json'], { cwd: consumerDir })
     const controlDiagnostics = classifyDiagnostics(String(control.stdout ?? '') + String(control.stderr ?? ''))
     if (controlDiagnostics.inPackage.length > 0 || controlDiagnostics.consumer.length > 0 || controlDiagnostics.unknown.length > 0) {
       throw new Error('the control (plugin-free) compilation is invalid, so no upstream baseline can be trusted:\n'
         + [...controlDiagnostics.inPackage, ...controlDiagnostics.consumer, ...controlDiagnostics.unknown].slice(0, 12).join('\n'))
     }
 
-    const strict = run(tsc, ['-p', 'tsconfig.json'], { cwd: consumerDir })
+    const strict = run(process.execPath, [tscCli, '-p', 'tsconfig.json'], { cwd: consumerDir })
     if (strict.status !== 0) {
       const diagnostics = classifyDiagnostics(String(strict.stdout ?? '') + String(strict.stderr ?? ''))
       if (diagnostics.inPackage.length > 0) {
@@ -294,7 +296,7 @@ function main() {
       }
       console.log('[types:packed] upstream declaration diagnostics reproduced by the plugin-free control: ' + String(diagnostics.upstream.length))
       for (const line of controlDiagnostics.upstream.slice(0, 5)) console.log('  control baseline: ' + line)
-      const relaxed = run(tsc, ['-p', 'tsconfig.json', '--skipLibCheck'], { cwd: consumerDir })
+      const relaxed = run(process.execPath, [tscCli, '-p', 'tsconfig.json', '--skipLibCheck'], { cwd: consumerDir })
       if (relaxed.status !== 0) {
         const relaxedDiagnostics = classifyDiagnostics(String(relaxed.stdout ?? '') + String(relaxed.stderr ?? ''))
         throw new Error('with skipLibCheck the consumer still reports ' + String(relaxedDiagnostics.inPackage.length + relaxedDiagnostics.consumer.length + relaxedDiagnostics.unknown.length) + ' diagnostics in this package, its consumer or unattributed:\n' + [...relaxedDiagnostics.inPackage, ...relaxedDiagnostics.consumer, ...relaxedDiagnostics.unknown].slice(0, 12).join('\n'))

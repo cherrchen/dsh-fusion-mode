@@ -141,6 +141,19 @@ export function waitForExit({ tracked, timeoutMs = 5_000 }) {
   return Promise.race([tracked.exited, sleep(timeoutMs).then(() => ({ timeout: true }))])
 }
 
+/** Whether an exit record proves the platform terminate operation requested by the parent. */
+export function exitProvesRequestedTerminate(exit) {
+  if (exit === null || exit === undefined || exit.timeout === true) return false
+  if (process.platform === 'win32') {
+    // Windows has no POSIX signal metadata for process.kill: termination is
+    // observed as a non-zero exit with signal null. Combined with the exact
+    // live-marker PID and the parent's terminate request, this is the strongest
+    // portable evidence Node exposes on that platform.
+    return exit.signal === null && typeof exit.code === 'number' && exit.code !== 0
+  }
+  return exit.signal === 'SIGKILL' && exit.code === null
+}
+
 /**
  * Kill a child from the parent and prove the kill actually happened.
  *
@@ -182,7 +195,6 @@ export async function killAndVerify({ tracked, marker, senderPid = process.pid, 
   killRecord.real = killRecord.requestedSignal === 'SIGKILL'
     && killRecord.pidMatchesMarker
     && killRecord.aliveBeforeKill
-    && exit.signal === 'SIGKILL'
-    && exit.code === null
+    && exitProvesRequestedTerminate(exit)
   return killRecord
 }

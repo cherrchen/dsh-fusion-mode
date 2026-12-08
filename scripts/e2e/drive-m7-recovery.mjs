@@ -196,18 +196,18 @@ async function readPanel(session) {
 }
 
 async function enterFusion(session) {
-  await session.clickText('继续').catch(() => undefined)
+  await session.clickText(['继续','Continue']).catch(() => undefined)
   await sleep(400)
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>((x.getAttribute('aria-label')||x.innerText||'').trim()==='选择工作区'))")
+    const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].includes((x.getAttribute('aria-label')||x.innerText||'').trim()))")
     await sleep(500)
     if (opened) {
-      await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>(x.innerText||'').trim()==='默认工作区')")
+      await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>['默认工作区','Default workspace','Default Workspace'].includes((x.innerText||'').trim()))")
       await sleep(700)
     }
-    if (!(await session.evaluate("document.body.innerText.includes('选择工作区')"))) break
+    if (!(await session.evaluate("['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].some(text => document.body.innerText.includes(text))"))) break
   }
-  await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'an active composer', 20_000)
+  await session.waitFor("['描述你想要构建的内容','发消息或创建任务','Describe what you want to build','Send a message or create a task'].some(text => document.body.innerText.includes(text))", 'an active composer', 20_000)
   await sleep(1000)
   const items = await session.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(x => x.innerText)")
   if (items.length === 0) {
@@ -282,7 +282,7 @@ await withManagedBrowser({ label: 'drive-m7-recovery' }, async (browser) => {
   })
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
   await session.send('Page.navigate', { url })
-  await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+  await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
   await sleep(1200)
 
   if (phase === '1') {
@@ -354,7 +354,7 @@ await withManagedBrowser({ label: 'drive-m7-recovery' }, async (browser) => {
     // The settled case survives a real page refresh.
     const captureBeforeReload = readLineCount(capturePath)
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the reloaded client shell', 30_000)
     await sleep(1200)
     await openExistingSession(session)
     await waitFor(session, "document.querySelector('[data-fusion-panel]') !== null", 'the rebuilt projection after reload', 60_000)

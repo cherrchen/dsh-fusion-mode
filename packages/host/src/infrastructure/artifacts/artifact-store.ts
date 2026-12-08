@@ -17,9 +17,10 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, link, mkdir, open, readdir, readFile, stat, unlink } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, open, readdir, readFile, unlink } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { ArtifactState } from '@dsh-fusion-mode/contracts'
+import { hardenWindowsPrivatePaths } from '../persistence/windows-private-acl.ts'
 
 /** Directory of the content-addressed tree under the store root. */
 const OBJECT_DIRECTORY = 'sha256'
@@ -120,6 +121,16 @@ function assertStoreRelativePath(relativePath: string): void {
   }
 }
 
+/** One aged unreferenced regular file visible in a cleanup preview. */
+export interface ArtifactOrphanCandidate {
+  /** Store-relative path with `/` separators. */
+  readonly relativePath: string
+  /** File byte length at inspection time. */
+  readonly bytes: number
+  /** UTC modification time at inspection time. */
+  readonly modifiedAt: string
+}
+
 /**
  * One content-addressed object tree below a private root.
  *
@@ -169,19 +180,24 @@ export class ArtifactStore {
       const objectRoot = join(this.root, OBJECT_DIRECTORY)
       const directory = join(objectRoot, contentHash.slice(0, 2))
       await mkdir(directory, { recursive: true, mode: 0o700 })
-      await chmod(objectRoot, 0o700)
-      await chmod(directory, 0o700)
+      await hardenArtifactDirectory(this.root)
+      await hardenArtifactDirectory(objectRoot)
+      await hardenArtifactDirectory(directory)
       const temporaryPath = join(directory, TEMPORARY_PREFIX + randomUUID())
       try {
         await writeTemporary(temporaryPath, bytes)
         for (let attempt = 0; attempt < PUBLICATION_ATTEMPTS; attempt += 1) {
           try {
             await link(temporaryPath, absolutePath)
+            hardenArtifactFile(absolutePath)
             return artifact
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
             const state = await this.verify(relativePath, contentHash)
-            if (state === 'stored') return artifact
+            if (state === 'stored') {
+              hardenArtifactFile(absolutePath)
+              return artifact
+            }
             if (state === 'corrupt') {
               throw new ArtifactIntegrityError('corrupt', 'the existing artifact ' + relativePath + ' no longer matches its recorded SHA-256')
             }
@@ -263,17 +279,71 @@ export class ArtifactStore {
    * inspected or a file cannot be removed.
    */
   async collectOrphans(referencedRelativePaths: readonly string[], olderThanMs: number): Promise<readonly string[]> {
+    const candidates = await this.inspectOrphans(referencedRelativePaths, olderThanMs)
+    const collected: string[] = []
+    for (const candidate of candidates) {
+      try {
+        await unlink(this.absolutePathOf(candidate.relativePath))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+        throw new ArtifactIntegrityError('io', 'could not collect orphaned artifact ' + candidate.relativePath, { cause: error })
+      }
+      collected.push(candidate.relativePath)
+    }
+    return collected
+  }
+
+  /**
+   * Delete exactly one previewed orphan when its file identity still matches.
+   *
+   * The path, byte length and modification timestamp must be unchanged. A
+   * missing or changed object is reported rather than treated as deleted, so a
+   * caller cannot claim that a preview consumed a different file.
+   * @param candidate - exact candidate returned by {@link inspectOrphans}.
+   * @returns `deleted`, `missing` or `changed`.
+   */
+  async deleteOrphanCandidate(candidate: ArtifactOrphanCandidate): Promise<'deleted' | 'missing' | 'changed'> {
+    const absolutePath = this.absolutePathOf(candidate.relativePath)
+    let fileStat
+    try {
+      fileStat = await lstat(absolutePath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'
+      throw new ArtifactIntegrityError('io', 'could not inspect previewed orphan artifact ' + candidate.relativePath, { cause: error })
+    }
+    if (!fileStat.isFile() || fileStat.size !== candidate.bytes || new Date(fileStat.mtimeMs).toISOString() !== candidate.modifiedAt) return 'changed'
+    try {
+      await unlink(absolutePath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'
+      throw new ArtifactIntegrityError('io', 'could not delete previewed orphan artifact ' + candidate.relativePath, { cause: error })
+    }
+    return 'deleted'
+  }
+
+  /**
+   * Inspect aged objects that no recorded reference names without deleting them.
+   *
+   * This is the dry-run/preview half of the M8-D cleanup contract. The caller
+   * must bind any later deletion to an exact preview and must hold the storage
+   * authority across reference computation and deletion; this primitive alone
+   * does not make deletion authorized.
+   * @param referencedRelativePaths - exact store-relative paths still referenced.
+   * @param olderThanMs - minimum age in milliseconds; younger files are kept.
+   * @returns the sorted cleanup candidates visible at inspection time.
+   */
+  async inspectOrphans(referencedRelativePaths: readonly string[], olderThanMs: number): Promise<readonly ArtifactOrphanCandidate[]> {
     const referenced = new Set(referencedRelativePaths)
     const nowMs = this.now().getTime()
-    const collected: string[] = []
+    const candidates: ArtifactOrphanCandidate[] = []
     try {
-      await this.collectUnder(this.root, '', referenced, nowMs, olderThanMs, collected)
+      await this.inspectUnder(this.root, '', referenced, nowMs, olderThanMs, candidates)
     } catch (error) {
       if (error instanceof ArtifactIntegrityError) throw error
-      throw new ArtifactIntegrityError('io', 'could not collect orphaned artifacts under ' + this.root, { cause: error })
+      throw new ArtifactIntegrityError('io', 'could not inspect orphaned artifacts under ' + this.root, { cause: error })
     }
-    collected.sort()
-    return collected
+    candidates.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+    return candidates
   }
 
   /**
@@ -289,21 +359,21 @@ export class ArtifactStore {
   }
 
   /**
-   * Collect one directory level and recurse into child directories.
+   * Inspect one directory level and recurse into child directories.
    * @param directory - absolute directory to inspect.
    * @param prefix - store-relative path of that directory, empty at the root.
    * @param referenced - store-relative paths that must survive.
    * @param nowMs - clock reading used for the age comparison.
    * @param olderThanMs - minimum age in milliseconds.
-   * @param collected - accumulator of deleted store-relative paths.
+   * @param candidates - accumulator of cleanup candidates.
    */
-  private async collectUnder(
+  private async inspectUnder(
     directory: string,
     prefix: string,
     referenced: ReadonlySet<string>,
     nowMs: number,
     olderThanMs: number,
-    collected: string[],
+    candidates: ArtifactOrphanCandidate[],
   ): Promise<void> {
     let entries
     try {
@@ -316,27 +386,36 @@ export class ArtifactStore {
       const relativePath = prefix.length === 0 ? entry.name : prefix + '/' + entry.name
       const absolutePath = join(directory, entry.name)
       if (entry.isDirectory()) {
-        await this.collectUnder(absolutePath, relativePath, referenced, nowMs, olderThanMs, collected)
+        await this.inspectUnder(absolutePath, relativePath, referenced, nowMs, olderThanMs, candidates)
         continue
       }
       if (!entry.isFile() || referenced.has(relativePath)) continue
-      let modifiedMs: number
+      let fileStat
       try {
-        modifiedMs = (await stat(absolutePath)).mtimeMs
+        fileStat = await lstat(absolutePath)
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
         throw error
       }
-      if (nowMs - modifiedMs <= olderThanMs) continue
-      try {
-        await unlink(absolutePath)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-        throw error
-      }
-      collected.push(relativePath)
+      if (!fileStat.isFile() || nowMs - fileStat.mtimeMs <= olderThanMs) continue
+      candidates.push({
+        relativePath,
+        bytes: fileStat.size,
+        modifiedAt: new Date(fileStat.mtimeMs).toISOString(),
+      })
     }
   }
+}
+
+/** Harden one artifact directory according to the platform privacy contract. */
+async function hardenArtifactDirectory(path: string): Promise<void> {
+  if (process.platform === 'win32') hardenWindowsPrivatePaths([path])
+  else await chmod(path, 0o700)
+}
+
+/** Harden one artifact file according to the platform privacy contract. */
+function hardenArtifactFile(path: string): void {
+  if (process.platform === 'win32') hardenWindowsPrivatePaths([path])
 }
 
 /**
@@ -353,4 +432,5 @@ async function writeTemporary(path: string, bytes: Uint8Array): Promise<void> {
   } finally {
     await handle.close()
   }
+  hardenArtifactFile(path)
 }

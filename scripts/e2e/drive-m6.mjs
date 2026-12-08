@@ -21,6 +21,28 @@ const phase = process.argv[5] ?? '1'
 mkdirSync(outDir, { recursive: true })
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+const NEW_SESSION_TEXTS = ['新会话', 'New Session']
+const CONTINUE_TEXTS = ['继续', 'Continue']
+const SELECT_WORKSPACE_TEXTS = ['选择工作区', 'Select workspace', 'Select Workspace', 'Choose workspace', 'Choose Workspace']
+const DEFAULT_WORKSPACE_TEXTS = ['默认工作区', 'Default workspace', 'Default Workspace']
+const COMPOSER_TEXTS = ['描述你想要构建的内容', '发消息或创建任务', 'Describe what you want to build', 'Send a message or create a task']
+const STOP_TEXTS = ['collaboration execution generation stopped', 'collaboration stopped']
+
+/** One page-side expression that checks any localized body string. */
+function bodyHasAny(texts) {
+  return 'document.body && [' + texts.map(text => JSON.stringify(text)).join(',') + '].some(text => document.body.innerText.includes(text))'
+}
+
+/** One page-side expression returning a button/menu item whose exact visible text is one of the localized forms. */
+function elementWithExactText(selector, texts) {
+  return '[...document.querySelectorAll(' + JSON.stringify(selector) + ')].find(x=>' + JSON.stringify(texts) + '.includes((x.getAttribute(\'aria-label\')||x.innerText||\'\').trim()))'
+}
+
+/** Click the first available localized exact text. */
+async function clickTextAny(session, texts) {
+  return await clickElement(session, elementWithExactText('button,[role=menuitem]', texts))
+}
+
 /** Count the records currently in a capture file. */
 function readLineCount(path) {
   try {
@@ -126,7 +148,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
   })
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
   await session.send('Page.navigate', { url })
-  await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+  await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the Web client shell', 30_000)
   await sleep(1200)
   await session.screenshot(`${outDir}/01-client-loaded.png`)
 
@@ -137,7 +159,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     const capturePath = process.env.FUSION_CAPTURE_PATH
     const captureAtStart = capturePath === undefined ? 0 : readLineCount(capturePath)
     try {
-      await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'an active composer after the restart', 20_000)
+      await session.waitFor(bodyHasAny(COMPOSER_TEXTS), 'an active composer after the restart', 20_000)
     } catch {
       // The restarted client may still be hydrating; the status attempt below
       // records what the user actually sees.
@@ -180,7 +202,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
       statusBody,
     }, null, 2))
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.screenshot(`${outDir}/05-after-restart-refresh.png`)
@@ -190,23 +212,23 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     return
   }
 
-  await session.clickText('继续')
+  await clickTextAny(session, CONTINUE_TEXTS)
   await sleep(400)
   // The onboarding workspace pick is a real user act; retry it until the
   // composer actually accepts input instead of assuming one click worked.
   let picked = false
   for (let attempt = 0; attempt < 6 && !picked; attempt += 1) {
-    const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>((x.getAttribute('aria-label')||x.innerText||'').trim()==='选择工作区'))")
+    const opened = await clickElement(session, elementWithExactText('button', SELECT_WORKSPACE_TEXTS))
     await sleep(600)
     if (opened) {
-      await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>(x.innerText||'').trim()==='默认工作区')")
+      await clickElement(session, elementWithExactText('[role=menuitem]', DEFAULT_WORKSPACE_TEXTS))
       await sleep(900)
     }
     const body = await session.evaluate('document.body.innerText')
-    picked = !body.includes('选择工作区')
+    picked = !SELECT_WORKSPACE_TEXTS.some(text => body.includes(text))
   }
   console.log('workspace-picked:', picked)
-  await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'an active composer', 20_000)
+  await session.waitFor(bodyHasAny(COMPOSER_TEXTS), 'an active composer', 20_000)
   await sleep(800)
   await session.screenshot(`${outDir}/02-fusion-mode-selected.png`)
 
@@ -230,7 +252,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     await submitCommand(session, '/fusion stop stopping active work')
     const commandLog = [{ command: '/fusion stop stopping active work' }]
     try {
-      await waitForBody(session, body => body.includes('collaboration stopped'), 'the Stop control result', 30_000)
+      await waitForBody(session, body => STOP_TEXTS.some(text => body.includes(text)), 'the Stop control result', 30_000)
     } catch (error) {
       const body = await session.evaluate('document.body.innerText')
       writeFileSync(`${outDir}/stop-active-failure.txt`, body)
@@ -250,7 +272,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
       commands: commandLog,
     }, null, 2))
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.screenshot(`${outDir}/06-after-stop-active-refresh.png`)
@@ -342,7 +364,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     const beforeRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.screenshot(`${outDir}/06-after-steer-refresh.png`)
@@ -375,7 +397,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.screenshot(`${outDir}/06-after-abandon-refresh.png`)
@@ -428,7 +450,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     writeFileSync(`${outDir}/console.json`, JSON.stringify({ lines: consoleLines }, null, 2))
     writeFileSync(`${outDir}/body.txt`, await session.evaluate('document.body.innerText'))
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.screenshot(`${outDir}/07-after-pause-refresh.png`)
@@ -450,7 +472,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     const capturePath = process.env.FUSION_CAPTURE_PATH
     const beforeRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
     await session.screenshot(`${outDir}/06-after-deny-refresh.png`)
@@ -465,7 +487,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     await submitCommand(session, '/fusion stop answering the probe')
     commandLog.push({ command: '/fusion stop answering the probe' })
     try {
-      await waitForBody(session, body => body.includes('collaboration stopped'), 'the Stop control result', 30_000)
+      await waitForBody(session, body => STOP_TEXTS.some(text => body.includes(text)), 'the Stop control result', 30_000)
     } catch (error) {
       const body = await session.evaluate('document.body.innerText')
       writeFileSync(`${outDir}/stop-failure.txt`, body)
@@ -477,7 +499,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     writeFileSync(`${outDir}/stop.json`, JSON.stringify({ approvalId, beforeStop, afterStop, commands: commandLog }, null, 2))
     const capturePath2 = capturePath
     await session.send('Page.reload', { ignoreCache: false })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+    await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
     await sleep(4000)
     const afterRefresh = capturePath2 === undefined ? 0 : readLineCount(capturePath2)
     await session.screenshot(`${outDir}/06-after-stop-refresh.png`)
@@ -518,7 +540,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
   const capturePath = process.env.FUSION_CAPTURE_PATH
   const captureBefore = capturePath === undefined ? 0 : readLineCount(capturePath)
   await session.send('Page.reload', { ignoreCache: false })
-  await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+  await session.waitFor(bodyHasAny(NEW_SESSION_TEXTS), 'the reloaded client shell', 30_000)
   await sleep(4000)
   const captureAfter = capturePath === undefined ? 0 : readLineCount(capturePath)
   await session.screenshot(`${outDir}/07-after-refresh.png`)

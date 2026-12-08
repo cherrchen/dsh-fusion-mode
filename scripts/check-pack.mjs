@@ -20,6 +20,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
@@ -111,6 +112,28 @@ export function readTarGz(file) {
   return entries
 }
 
+/** Cross-platform identity digests for one packed tarball. */
+export function artifactIdentity(file) {
+  const compressed = readFileSync(file)
+  const uncompressed = gunzipSync(compressed)
+  const members = readTarGz(file)
+  const names = [...members.keys()].sort()
+  const manifestText = names.map(name => `${createHash('sha256').update(members.get(name)).digest('hex')}  ${name}`).join('\n') + '\n'
+  const keyMembers = {}
+  for (const name of ['package/package.json', 'package/lib/index.js', 'package/lib/client.js']) {
+    if (members.has(name)) keyMembers[name] = createHash('sha256').update(members.get(name)).digest('hex')
+  }
+  return {
+    compressedSha256: createHash('sha256').update(compressed).digest('hex'),
+    compressedBytes: compressed.length,
+    uncompressedSha256: createHash('sha256').update(uncompressed).digest('hex'),
+    uncompressedBytes: uncompressed.length,
+    memberCount: names.length,
+    memberManifestSha256: createHash('sha256').update(manifestText).digest('hex'),
+    keyMembers,
+  }
+}
+
 /** Every `default`/`types` target `exports` advertises, recursively. */
 function exportTargets(exportsField) {
   const targets = []
@@ -197,7 +220,9 @@ function main() {
   try {
     const members = readTarGz(tarball)
     const names = [...members.keys()].sort()
+    const identity = artifactIdentity(tarball)
     console.log(`[pack:check] ${tarball}`)
+    console.log(`[pack:check] artifact identity: ${JSON.stringify(identity)}`)
     console.log(`[pack:check] ${names.length} members:`)
     for (const name of names) console.log(`  ${name}`)
 

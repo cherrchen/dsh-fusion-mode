@@ -264,7 +264,12 @@ export function normalizePathKey(rawKey, options = {}) {
   let candidate
   if (absoluteLike) {
     const withoutDrive = /^[A-Za-z]:\//u.test(posixKey) ? posixKey.slice(2) : posixKey
-    const root = toPosixPath(resolve(repoRoot)).replace(/\/+$/u, '')
+    const rootWithPossibleDrive = toPosixPath(resolve(repoRoot)).replace(/\/+$/u, '')
+    // Compare drive-less absolute forms. On Windows both `C:\repo` and a
+    // rooted test/report key `\repo` denote the same absolute checkout-root
+    // shape after separators are normalized; retaining the drive only on one
+    // side makes every legitimate in-root key look outside the root.
+    const root = /^[A-Za-z]:\//u.test(rootWithPossibleDrive) ? rootWithPossibleDrive.slice(2) : rootWithPossibleDrive
     if (withoutDrive === root || withoutDrive === root + '/') {
       return { ok: false, code: 'unrecognizable-path', detail: 'the checkout root is not a file: ' + rawKey }
     }

@@ -22,13 +22,15 @@
  * @module @dsh-fusion-mode/host/infrastructure/persistence/sqlite/database
  */
 
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { fsyncSync, linkSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
-import { dirname } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { basename, dirname, join, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import type { StatementSync } from 'node:sqlite'
 import { FUSION_SCHEMA_VERSION, FusionSchemaTooNewError, readSchemaVersion, runMigrations } from './migrations.ts'
+import { hardenWindowsPrivatePaths } from '../windows-private-acl.ts'
 
 /** Stable identity stored in `PRAGMA application_id` (ASCII "FUSM"). */
 export const FUSION_APPLICATION_ID = 0x4655534d
@@ -82,6 +84,8 @@ interface LockRecord {
   readonly startedAt: string
   /** Database path this lock protects. */
   readonly databasePath: string
+  /** Platform process-instance identity captured at acquisition time; absent only in legacy locks. */
+  readonly processInstanceId?: string | undefined
 }
 
 /** How one lock path may be interpreted. */
@@ -99,6 +103,93 @@ interface TakeoverRecord {
   readonly nonce: string
   /** UTC ISO cleanup start. */
   readonly startedAt: string
+}
+
+/** Process-instance observation used to distinguish a live owner from a reused pid. */
+type ProcessInstanceObservation =
+  | { readonly kind: 'dead' }
+  | { readonly kind: 'unavailable' }
+  | { readonly kind: 'identified'; readonly instanceId: string }
+
+function parseLinuxProcessInstance(pid: number): ProcessInstanceObservation {
+  try {
+    const stat = readFileSync('/proc/' + String(pid) + '/stat', 'utf8')
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).trim().split(/\s+/)
+    const startTicks = Number(fields[19])
+    if (!Number.isInteger(startTicks) || startTicks <= 0) return { kind: 'unavailable' }
+    const bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
+    if (bootId.length === 0) return { kind: 'unavailable' }
+    return { kind: 'identified', instanceId: 'linux:' + bootId + ':' + String(startTicks) }
+  } catch (error) {
+    return { kind: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'dead' : 'unavailable' }
+  }
+}
+
+function parseDarwinProcessInstance(pid: number): ProcessInstanceObservation {
+  try {
+    const output = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const start = output.trim().replace(/\s+/g, ' ')
+    if (start.length === 0) return { kind: 'dead' }
+    // macOS exposes one-second lstart through the stable system ps interface.
+    // This is weaker than Linux/Windows creation ticks but strictly stronger
+    // than pid-only liveness; the residual same-second reuse window is documented.
+    return { kind: 'identified', instanceId: 'darwin-ps:' + start }
+  } catch (error) {
+    const status = (error as { status?: unknown }).status
+    return { kind: status === 1 ? 'dead' : 'unavailable' }
+  }
+}
+
+function parseWindowsProcessInstance(pid: number): ProcessInstanceObservation {
+  const script = `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue | Select-Object -First 1; if ($null -eq $p) { 'null' } else { [pscustomobject]@{ creationTicks = [string]$p.CreationDate.ToUniversalTime().Ticks } | ConvertTo-Json -Compress }`
+  try {
+    const output = execFileSync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy', 'Bypass',
+      '-Command',
+      script,
+    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const parsed = JSON.parse(output.trim()) as { creationTicks?: unknown } | null
+    if (parsed === null) return { kind: 'dead' }
+    return typeof parsed.creationTicks === 'string' && parsed.creationTicks.length > 0
+      ? { kind: 'identified', instanceId: 'win32:' + parsed.creationTicks }
+      : { kind: 'unavailable' }
+  } catch {
+    return { kind: 'unavailable' }
+  }
+}
+
+/** Read the strongest process-instance identity the supported platform exposes. */
+function observeProcessInstance(pid: number): ProcessInstanceObservation {
+  if (!processAlive(pid)) return { kind: 'dead' }
+  if (process.platform === 'linux') return parseLinuxProcessInstance(pid)
+  if (process.platform === 'darwin') return parseDarwinProcessInstance(pid)
+  if (process.platform === 'win32') return parseWindowsProcessInstance(pid)
+  return { kind: 'unavailable' }
+}
+
+/** The current process must be strongly identifiable before it may publish a lock. */
+function currentProcessInstanceId(): string {
+  const observation = observeProcessInstance(process.pid)
+  if (observation.kind !== 'identified') {
+    throw new StorageUnavailableError('open-failed', 'the current process instance identity cannot be proven on this platform; refusing to publish a pid-only writer lock')
+  }
+  return observation.instanceId
+}
+
+/**
+ * Whether a valid lock record still names the same live process instance.
+ * Legacy pid-only records and unavailable identity probes are both treated as
+ * live: availability may suffer, but a possibly active writer is never stolen.
+ */
+function lockRecordNamesLiveOwner(record: LockRecord): boolean {
+  if (!processAlive(record.pid)) return false
+  if (record.processInstanceId === undefined) return true
+  const observation = observeProcessInstance(record.pid)
+  if (observation.kind === 'dead') return false
+  if (observation.kind === 'unavailable') return true
+  return observation.instanceId === record.processInstanceId
 }
 
 /** Whether a process with this id exists; unknown errors are treated as alive. */
@@ -144,6 +235,7 @@ function observeLock(lockPath: string): LockObservation {
       nonce: typeof record.nonce === 'string' && record.nonce.length > 0 ? record.nonce : '',
       startedAt: String(record.startedAt ?? ''),
       databasePath: String(record.databasePath ?? ''),
+      processInstanceId: typeof record.processInstanceId === 'string' && record.processInstanceId.length > 0 ? record.processInstanceId : undefined,
     },
   }
 }
@@ -382,9 +474,9 @@ function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date)
       // Another process replaced the lock while this one prepared the cleanup.
       throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' changed owner during takeover; retry the open')
     }
-    if (processAlive(current.record.pid)) {
-      // The recorded owner is reachable again (or the pid was reused); never
-      // delete a lock while its owner may still hold it.
+    if (lockRecordNamesLiveOwner(current.record)) {
+      // The recorded owner is reachable again (or identity cannot be disproved);
+      // never delete a lock while its owner may still hold it.
       throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' is still recorded to live process ' + current.record.pid + '; refusing to take it over')
     }
     if (reapObserved(lockPath, { pid: stale.pid, nonce: stale.nonce })) return
@@ -393,6 +485,146 @@ function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date)
   } finally {
     releaseTakeover(lockPath, takeover.nonce)
   }
+}
+
+/** Reject symlink or hardlink aliases for SQLite-owned storage files. */
+function assertUnaliasedStorageFile(path: string, label: string): void {
+  let stat
+  try {
+    stat = lstatSync(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw new StorageUnavailableError('open-failed', `cannot inspect the ${label} at ${path}`, { cause: error })
+  }
+  if (stat.isSymbolicLink()) {
+    throw new StorageUnavailableError('open-failed', `the ${label} at ${path} is a symbolic link; refusing to follow it as durable storage`)
+  }
+  if (stat.isFile() && stat.nlink > 1) {
+    throw new StorageUnavailableError('open-failed', `the ${label} at ${path} has ${stat.nlink} hard links; refusing shared-inode durable storage`)
+  }
+}
+
+/** One non-mutating read of the recorded schema version. */
+function peekSchemaVersion(db: DatabaseSync): number {
+  const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get() as { name?: string } | undefined
+  if (table?.name !== 'schema_migrations') return 0
+  const row = db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number | null } | undefined
+  return row?.version ?? 0
+}
+
+/** Manifest binding one pre-migration backup to its source database identity. */
+export interface PreMigrationBackupManifest {
+  /** Stable manifest kind. */
+  readonly kind: 'fusion-pre-migration-backup'
+  /** Manifest format version. */
+  readonly manifestVersion: 1
+  /** UTC creation time. */
+  readonly createdAt: string
+  /** Database path that was about to migrate. */
+  readonly databasePath: string
+  /** Absolute backup file path. */
+  readonly backupPath: string
+  /** Schema version contained in the backup. */
+  readonly sourceSchemaVersion: number
+  /** Schema version the opening binary was about to apply. */
+  readonly targetSchemaVersion: number
+  /** SQLite application id. */
+  readonly applicationId: number
+  /** Exact backup bytes. */
+  readonly bytes: number
+  /** SHA-256 of the exact backup bytes. */
+  readonly sha256: string
+}
+
+/** Harden one private directory according to the platform privacy contract. */
+function hardenPrivateDirectory(path: string): void {
+  if (process.platform === 'win32') hardenWindowsPrivatePaths([path])
+  else chmodSync(path, 0o700)
+}
+
+/** Harden private files according to the platform privacy contract. */
+function hardenPrivateFiles(paths: readonly string[]): void {
+  const existing = paths.filter(path => existsSync(path))
+  if (existing.length === 0) return
+  if (process.platform === 'win32') hardenWindowsPrivatePaths(existing)
+  else for (const path of existing) chmodSync(path, 0o600)
+}
+
+/** Write bytes atomically into one private destination with owner-only POSIX mode. */
+function publishPrivateFile(path: string, bytes: Uint8Array): void {
+  const temporary = `${path}.tmp-${randomUUID()}`
+  let fd: number | undefined
+  try {
+    fd = openSync(temporary, 'wx', 0o600)
+    writeSync(fd, bytes)
+    fsyncSync(fd)
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
+  try {
+    renameSync(temporary, path)
+  } catch (error) {
+    try {
+      unlinkSync(temporary)
+    } catch {
+      // Preserve the original publication failure.
+    }
+    throw error
+  }
+  try {
+    hardenPrivateFiles([path])
+  } catch (error) {
+    try {
+      unlinkSync(path)
+    } catch {
+      // Preserve the original hardening failure.
+    }
+    throw error
+  }
+}
+
+/**
+ * Serialize the current database image as the mandatory pre-migration backup.
+ *
+ * The single-writer lock is already held, so this snapshot cannot race another
+ * Fusion writer. `DatabaseSync.serialize()` is SQLite's consistent database
+ * image rather than a byte copy of a live file. Backup publication and an
+ * independent quick_check both have to succeed before any migration may write;
+ * failure blocks migration and leaves the source database untouched.
+ */
+function createPreMigrationBackup(db: DatabaseSync, path: string, sourceSchemaVersion: number, now: () => Date): PreMigrationBackupManifest {
+  const bytes = (db as DatabaseSync & { serialize(): Uint8Array }).serialize()
+  const backupRoot = join(dirname(path), 'backups')
+  mkdirSync(backupRoot, { recursive: true, mode: 0o700 })
+  hardenPrivateDirectory(backupRoot)
+  const stamp = now().toISOString().replace(/[:.]/g, '-')
+  const backupPath = join(backupRoot, `${basename(path)}.pre-v${sourceSchemaVersion}-to-v${FUSION_SCHEMA_VERSION}.${stamp}.${randomUUID()}.sqlite`)
+  publishPrivateFile(backupPath, bytes)
+  const verify = new DatabaseSync(backupPath, { readOnly: true })
+  try {
+    assertQuickCheck(verify)
+    assertFusionDatabase(verify)
+    const backupVersion = peekSchemaVersion(verify)
+    if (backupVersion !== sourceSchemaVersion) {
+      throw new Error(`backup schema version ${backupVersion} does not match source schema version ${sourceSchemaVersion}`)
+    }
+  } finally {
+    verify.close()
+  }
+  const manifest: PreMigrationBackupManifest = {
+    kind: 'fusion-pre-migration-backup',
+    manifestVersion: 1,
+    createdAt: now().toISOString(),
+    databasePath: path,
+    backupPath,
+    sourceSchemaVersion,
+    targetSchemaVersion: FUSION_SCHEMA_VERSION,
+    applicationId: FUSION_APPLICATION_ID,
+    bytes: bytes.byteLength,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  }
+  publishPrivateFile(`${backupPath}.json`, new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n'))
+  return manifest
 }
 
 /** Run SQLite's fast integrity check and refuse a corrupt file. */
@@ -430,7 +662,7 @@ function acquireLock(lockPath: string, databasePath: string, now: () => Date): s
     if (observation.kind === 'absent') {
       const nonce = randomUUID()
       try {
-        publishLock(lockPath, { pid: process.pid, nonce, startedAt: now().toISOString(), databasePath })
+        publishLock(lockPath, { pid: process.pid, nonce, startedAt: now().toISOString(), databasePath, processInstanceId: currentProcessInstanceId() })
         return nonce
       } catch (error) {
         if (error instanceof StorageUnavailableError) {
@@ -448,7 +680,7 @@ function acquireLock(lockPath: string, databasePath: string, now: () => Date): s
         `the fusion-mode lock at ${lockPath} is unreadable (${observation.detail}); refusing to take it over. Remove the lock file manually only when no Host process is running`,
       )
     }
-    if (processAlive(observation.record.pid)) {
+    if (lockRecordNamesLiveOwner(observation.record)) {
       throw new StorageUnavailableError(
         'locked',
         `the fusion-mode database at ${databasePath} is owned by live process ${observation.record.pid}; refusing to become a second writer`,
@@ -480,6 +712,167 @@ function releaseLock(lockPath: string, nonce: string): void {
     unlinkSync(lockPath)
   } catch {
     // A missing lock file means the release already happened.
+  }
+}
+
+/** Required explicit token for replacing a database with a backup. */
+export const RESTORE_OVERWRITE_CONFIRMATION = 'REPLACE_EXISTING_FUSION_DATABASE' as const
+
+/** Options of one static pre-migration backup restore. */
+export interface RestorePreMigrationBackupOptions {
+  /** Absolute path of the backup file whose sibling `.json` manifest is authoritative. */
+  readonly backupPath: string
+  /** Target database path; when present it must be the manifest's original database path. */
+  readonly targetPath?: string
+  /** Explicit overwrite token. Static restore is never implicit. */
+  readonly confirmOverwrite: typeof RESTORE_OVERWRITE_CONFIRMATION
+  /** Clock used for quarantine names. */
+  readonly now?: () => Date
+  /** Optional logger. */
+  readonly logger?: StorageLogger
+}
+
+/** Result of one successful static restore. */
+export interface StaticRestoreResult {
+  /** Restored database path. */
+  readonly targetPath: string
+  /** Backup file that was restored. */
+  readonly backupPath: string
+  /** Schema version contained in the restored image. */
+  readonly restoredSchemaVersion: number
+  /** Previous database files moved aside rather than deleted. */
+  readonly quarantinedPaths: readonly string[]
+}
+
+function samePath(left: string, right: string): boolean {
+  const normalize = (value: string) => {
+    const resolved = resolve(value)
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+  }
+  return normalize(left) === normalize(right)
+}
+
+function readBackupManifest(backupPath: string): PreMigrationBackupManifest {
+  const manifestPath = `${backupPath}.json`
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch (error) {
+    throw new StorageUnavailableError('open-failed', `the pre-migration backup manifest at ${manifestPath} could not be read`, { cause: error })
+  }
+  const manifest = parsed as Partial<PreMigrationBackupManifest>
+  if (manifest.kind !== 'fusion-pre-migration-backup' || manifest.manifestVersion !== 1
+    || typeof manifest.databasePath !== 'string' || typeof manifest.backupPath !== 'string'
+    || typeof manifest.createdAt !== 'string' || typeof manifest.sha256 !== 'string'
+    || typeof manifest.bytes !== 'number' || typeof manifest.sourceSchemaVersion !== 'number'
+    || typeof manifest.targetSchemaVersion !== 'number' || manifest.applicationId !== FUSION_APPLICATION_ID) {
+    throw new StorageUnavailableError('open-failed', `the pre-migration backup manifest at ${manifestPath} is incomplete or not a fusion backup`)
+  }
+  if (!samePath(manifest.backupPath, backupPath)) {
+    throw new StorageUnavailableError('open-failed', `the pre-migration backup manifest at ${manifestPath} does not match the requested backup path`)
+  }
+  return manifest as PreMigrationBackupManifest
+}
+
+function validateBackupBytes(backupPath: string, manifest: PreMigrationBackupManifest): Uint8Array {
+  const bytes = readFileSync(backupPath)
+  if (bytes.byteLength !== manifest.bytes) {
+    throw new StorageUnavailableError('corrupt', `the pre-migration backup at ${backupPath} has ${bytes.byteLength} bytes, not the manifest's ${manifest.bytes}`)
+  }
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  if (sha256 !== manifest.sha256) {
+    throw new StorageUnavailableError('corrupt', `the pre-migration backup at ${backupPath} does not match its manifest SHA-256`)
+  }
+  const verify = new DatabaseSync(backupPath, { readOnly: true })
+  try {
+    assertQuickCheck(verify)
+    assertFusionDatabase(verify)
+    const version = peekSchemaVersion(verify)
+    if (version !== manifest.sourceSchemaVersion) {
+      throw new StorageUnavailableError('corrupt', `the pre-migration backup schema v${version} does not match its manifest schema v${manifest.sourceSchemaVersion}`)
+    }
+  } finally {
+    verify.close()
+  }
+  return bytes
+}
+
+/**
+ * Restore one verified pre-migration backup into its original database path.
+ *
+ * This is a static disaster-recovery primitive, not a hot rollback mechanism:
+ * it requires the explicit overwrite token, acquires the normal single-writer
+ * lock, refuses a live writer, moves the current database and WAL/SHM sidecars
+ * aside instead of deleting them, publishes the verified image atomically, and
+ * validates the result before releasing the lock. No business operation calls
+ * this automatically.
+ */
+export function restorePreMigrationBackup(options: RestorePreMigrationBackupOptions): StaticRestoreResult {
+  if (options.confirmOverwrite !== RESTORE_OVERWRITE_CONFIRMATION) {
+    throw new StorageUnavailableError('open-failed', 'static restore requires the explicit REPLACE_EXISTING_FUSION_DATABASE confirmation token')
+  }
+  const backupPath = resolve(options.backupPath)
+  const manifest = readBackupManifest(backupPath)
+  const targetPath = resolve(options.targetPath ?? manifest.databasePath)
+  if (!samePath(targetPath, manifest.databasePath)) {
+    throw new StorageUnavailableError('open-failed', 'static restore currently requires the backup to be restored to its original database path')
+  }
+  const bytes = validateBackupBytes(backupPath, manifest)
+  const now = options.now ?? (() => new Date())
+  mkdirSync(dirname(targetPath), { recursive: true, mode: 0o700 })
+  const lockPath = `${targetPath}.lock`
+  const lockNonce = acquireLock(lockPath, targetPath, now)
+  const quarantined: string[] = []
+  const movedBack: string[] = []
+  let restorePublished = false
+  try {
+    const stamp = now().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
+    for (const suffix of ['', '-wal', '-shm']) {
+      const current = `${targetPath}${suffix}`
+      if (!existsSync(current)) continue
+      const quarantine = `${current}.pre-restore-${stamp}${suffix === '' ? '.sqlite' : ''}`
+      renameSync(current, quarantine)
+      quarantined.push(quarantine)
+    }
+    publishPrivateFile(targetPath, bytes)
+    restorePublished = true
+    const verify = new DatabaseSync(targetPath, { readOnly: true })
+    try {
+      assertQuickCheck(verify)
+      assertFusionDatabase(verify)
+      const version = peekSchemaVersion(verify)
+      if (version !== manifest.sourceSchemaVersion) {
+        throw new StorageUnavailableError('corrupt', `the restored database schema v${version} does not match the backup schema v${manifest.sourceSchemaVersion}`)
+      }
+    } finally {
+      verify.close()
+    }
+    options.logger?.info(`fusion mode: restored pre-migration backup ${backupPath} to ${targetPath}`)
+    return {
+      targetPath,
+      backupPath,
+      restoredSchemaVersion: manifest.sourceSchemaVersion,
+      quarantinedPaths: quarantined,
+    }
+  } catch (error) {
+    // Conservative rollback: if publication never completed and the previous
+    // files are still quarantined, put them back. A partial restored target is
+    // never silently treated as authoritative.
+    if (restorePublished !== true && !existsSync(targetPath)) {
+      for (const quarantine of [...quarantined].reverse()) {
+        const original = quarantine.split('.pre-restore-')[0]
+        if (typeof original !== 'string' || original.length === 0) continue
+        try {
+          renameSync(quarantine, original)
+          movedBack.push(original)
+        } catch {
+          // Preserve the original restore failure; manual recovery evidence remains.
+        }
+      }
+    }
+    throw asStorageFailure(error, targetPath)
+  } finally {
+    releaseLock(lockPath, lockNonce)
   }
 }
 
@@ -521,12 +914,22 @@ export class FusionDatabase {
     const { path } = options
     const now = options.now ?? (() => new Date())
     try {
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-      chmodSync(dirname(path), 0o700)
+      const directory = dirname(path)
+      mkdirSync(directory, { recursive: true, mode: 0o700 })
+      const directoryStat = lstatSync(directory)
+      if (directoryStat.isSymbolicLink() || !directoryStat.isDirectory()) {
+        throw new StorageUnavailableError('directory-unavailable', `the private database directory ${directory} is a symbolic link or not a directory`)
+      }
+      hardenPrivateDirectory(directory)
+      assertUnaliasedStorageFile(path, 'database file')
+      assertUnaliasedStorageFile(`${path}-wal`, 'SQLite WAL file')
+      assertUnaliasedStorageFile(`${path}-shm`, 'SQLite SHM file')
     } catch (error) {
+      if (error instanceof StorageUnavailableError) throw error
       throw new StorageUnavailableError('directory-unavailable', `cannot prepare the private database directory for ${path}`, { cause: error })
     }
     const lockPath = `${path}.lock`
+    const preOpenSize = existsSync(path) ? statSync(path).size : 0
     const lockNonce = acquireLock(lockPath, path, now)
     let db: DatabaseSync | undefined
     try {
@@ -535,19 +938,21 @@ export class FusionDatabase {
       db.exec('PRAGMA synchronous = FULL')
       db.exec('PRAGMA foreign_keys = ON')
       db.exec('PRAGMA busy_timeout = 5000')
-      chmodSync(path, 0o600)
-      for (const suffix of ['-wal', '-shm']) {
-        const sidecar = `${path}${suffix}`
-        if (existsSync(sidecar)) chmodSync(sidecar, 0o600)
-      }
+      hardenPrivateFiles([path, `${path}-wal`, `${path}-shm`])
+      assertUnaliasedStorageFile(path, 'database file')
+      assertUnaliasedStorageFile(`${path}-wal`, 'SQLite WAL file')
+      assertUnaliasedStorageFile(`${path}-shm`, 'SQLite SHM file')
       assertQuickCheck(db)
       assertFusionDatabase(db)
+      const sourceSchemaVersion = peekSchemaVersion(db)
+      if (sourceSchemaVersion > FUSION_SCHEMA_VERSION) throw new FusionSchemaTooNewError(sourceSchemaVersion, FUSION_SCHEMA_VERSION)
+      if (preOpenSize > 0 && sourceSchemaVersion < FUSION_SCHEMA_VERSION) {
+        const backup = createPreMigrationBackup(db, path, sourceSchemaVersion, now)
+        options.logger?.info(`fusion mode: pre-migration backup written to ${backup.backupPath} (schema v${sourceSchemaVersion}, sha256 ${backup.sha256})`)
+      }
       const applied = runMigrations(db, now)
       db.exec(`PRAGMA application_id = ${FUSION_APPLICATION_ID}`)
-      for (const suffix of ['-wal', '-shm']) {
-        const sidecar = `${path}${suffix}`
-        if (existsSync(sidecar)) chmodSync(sidecar, 0o600)
-      }
+      hardenPrivateFiles([path, `${path}-wal`, `${path}-shm`])
       if (applied.length > 0) options.logger?.info(`fusion mode: applied schema migrations ${applied.join(', ')} at ${path}`)
       return new FusionDatabase(db, path, lockPath, lockNonce, applied)
     } catch (error) {

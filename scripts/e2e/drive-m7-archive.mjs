@@ -370,7 +370,7 @@ try {
   session.on('Runtime.consoleAPICalled', (payload) => { consoleLines.push((payload.args ?? []).map(argument => argument.value ?? argument.description ?? '').join(' ')) })
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
   await session.send('Page.navigate', { url })
-  await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+  await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
   await sleep(1500)
   await session.screenshot(join(outDir, '01-client-loaded.png'))
   observation.captureAtStart = capturePath === undefined ? 0 : readLineCount(capturePath)

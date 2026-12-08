@@ -398,7 +398,7 @@ try {
 
 // --------------------------------------------------------- client and refresh
 const consoleLog = existsSync(join(EVIDENCE, 'console.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'console.json'), 'utf8')) : { lines: [] }
-check(consoleLog.lines.some((line) => line.includes('[dsh-fusion-mode] client module loaded')), "the plugin's client module executes in the browser graph")
+check(consoleLog.lines.some((line) => line.includes('[dsh-fusion-mode] workspace services ready')), "the plugin's client module executes in the browser graph")
 for (const shot of ['01-client-loaded.png', '02-fusion-mode-selected.png', '03-continuation-chain.png', '05-after-refresh.png']) {
   check(existsSync(join(EVIDENCE, shot)), 'browser screenshot ' + shot + ' captured')
 }

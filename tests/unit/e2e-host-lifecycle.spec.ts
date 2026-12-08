@@ -162,6 +162,11 @@ async function portReleased(port: number) {
   return !await isPortListening(port, 200)
 }
 
+function expectTerminateExit(exit: { code: number | null; signal: string | null }, posixCode: number) {
+  if (process.platform === 'win32') expect(exit.code).toBeNull()
+  else expect(exit.code).toBe(posixCode)
+}
+
 describe('run-owned Host lifecycle', () => {
   it('H01 registers the Host before readiness and releases it on SIGTERM', async () => {
     const roots = makeRoots()
@@ -173,7 +178,7 @@ describe('run-owned Host lifecycle', () => {
     expect(hostState.pid).toBe(ready.pid)
     child.kill('SIGTERM')
     const exit = await waitExit(child)
-    expect(exit.code).toBe(143)
+    expectTerminateExit(exit, 143)
     expect(await waitForPidGone(ready.pid)).toBe(true)
     expect(await portReleased(ready.port)).toBe(true)
     expect(existsSync(ready.tempDir)).toBe(false)
@@ -224,7 +229,7 @@ describe('run-owned Host lifecycle', () => {
     expect(hostState.ready).toBe(false)
     child.kill('SIGTERM')
     const exit = await waitExit(child)
-    expect(exit.code).toBe(143)
+    expectTerminateExit(exit, 143)
     expect(await waitForPidGone(hostState.pid)).toBe(true)
     expect(await portReleased(wait.port)).toBe(true)
     expect(existsSync(wait.tempDir)).toBe(false)
@@ -239,7 +244,7 @@ describe('run-owned Host lifecycle', () => {
     const hostState = await waitForHostState(roots)
     child.kill('SIGINT')
     const exit = await waitExit(child)
-    expect(exit.code).toBe(130)
+    expectTerminateExit(exit, 130)
     expect(await waitForPidGone(hostState.pid)).toBe(true)
     expect(await portReleased(wait.port)).toBe(true)
     expect(existsSync(wait.tempDir)).toBe(false)

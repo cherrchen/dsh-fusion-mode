@@ -186,7 +186,7 @@ async function probePage(url, outDir, label) {
     await session.send('Runtime.enable')
     await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
     await session.send('Page.navigate', { url })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+    await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
     await sleep(1500)
     const observation = await session.evaluate(`(() => ({
       body: document.body.innerText,
@@ -425,7 +425,7 @@ try {
     check(!hostB.log().includes(warning), 'the plugin-free host composition activates without "' + warning + '"', '')
   }
   const pageC = await probePage(hostB.url, join(EVIDENCE, 'phase-c-without-plugin'), 'phase-c')
-  check(pageC.body.includes('新会话'), 'the native client still loads without the plugin', '')
+  check((pageC.body.includes('新会话') || pageC.body.includes('New Session')), 'the native client still loads without the plugin', '')
   check(pageC.fusionPanels === 0 && pageC.fusionApprovals === 0 && pageC.fusionActions === 0 && pageC.fusionHandoffs === 0, 'no live Fusion surface is mounted without the plugin', JSON.stringify(pageC))
   const captureAfterPageC = readJsonl(capturePath).length
   check(captureAfterPageC === captureBeforeRestart, 'loading the plugin-free client issues no model request', String(captureBeforeRestart) + ' -> ' + String(captureAfterPageC))

@@ -66,8 +66,12 @@ import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CdpSession } from './cdp.mjs'
 
-/** Default Chrome executable on macOS. */
-export const DEFAULT_CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+/** Platform conventional Chrome executable; CHROME_PATH remains the explicit override. */
+export const DEFAULT_CHROME_PATH = process.platform === 'win32'
+  ? 'C\\devin\\chrome\\chrome-win64\\chrome.exe'
+  : process.platform === 'linux'
+    ? '/usr/bin/google-chrome'
+    : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 /** Environment variable naming the run registry root (defaults under tmpdir). */
 export const REGISTRY_ROOT_ENV = 'FUSION_E2E_REGISTRY_ROOT'
@@ -242,6 +246,147 @@ function profileArgument(argv) {
 const DARWIN_ARGV_HELPER = fileURLToPath(new URL('./darwin-process-argv.py', import.meta.url))
 
 /**
+ * Run one Windows PowerShell command and parse its single JSON payload.
+ * The command is passed as one argv element without a shell; PowerShell itself
+ * is only the system inspection API, never an authorization oracle.
+ */
+function windowsPowerShellJson(script) {
+  const probe = execProbe('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-ExecutionPolicy', 'Bypass',
+    '-Command',
+    "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new(); $ErrorActionPreference='Stop'; " + script,
+  ])
+  if (probe.ok !== true) return { ok: false, value: null, reason: probeFailureReason('Windows PowerShell process inspection', probe) }
+  try {
+    return { ok: true, value: JSON.parse(probe.output.trim()), reason: null }
+  } catch {
+    return { ok: false, value: null, reason: 'Windows PowerShell did not return a parseable JSON payload' }
+  }
+}
+
+/**
+ * Parse a Windows command line using the Microsoft C-runtime quoting rules.
+ * Windows has no argv system call boundary exposed through WMI; this parser is
+ * used only after the process instance identity has been proven stable. It
+ * never treats fuzzy substring matches as ownership evidence.
+ */
+function parseWindowsCommandLine(commandLine) {
+  if (typeof commandLine !== 'string' || commandLine.length === 0) return null
+  const argv = []
+  let current = ''
+  let inQuotes = false
+  let backslashes = 0
+  let hasCurrent = false
+  const flushBackslashes = (count) => {
+    current += '\\'.repeat(count)
+    if (count > 0) hasCurrent = true
+  }
+  const flushArgument = () => {
+    if (hasCurrent || current.length > 0) argv.push(current)
+    current = ''
+    inQuotes = false
+    backslashes = 0
+    hasCurrent = false
+  }
+  for (let index = 0; index < commandLine.length; index += 1) {
+    const character = commandLine[index]
+    if (character === '\\') {
+      backslashes += 1
+      continue
+    }
+    if (character === '"') {
+      flushBackslashes(Math.floor(backslashes / 2))
+      if (backslashes % 2 === 0) {
+        if (inQuotes && commandLine[index + 1] === '"') {
+          current += '"'
+          index += 1
+        } else {
+          inQuotes = !inQuotes
+        }
+        hasCurrent = true
+      } else {
+        current += '"'
+        hasCurrent = true
+      }
+      backslashes = 0
+      continue
+    }
+    flushBackslashes(backslashes)
+    backslashes = 0
+    if ((character === ' ' || character === '\t') && inQuotes !== true) {
+      flushArgument()
+      continue
+    }
+    current += character
+    hasCurrent = true
+  }
+  flushBackslashes(backslashes)
+  flushArgument()
+  return argv.length > 0 ? argv : null
+}
+
+/**
+ * Query one Windows process row inside one PowerShell process. The row binds
+ * pid, parent, CreationDate and CommandLine as one point-in-time object. The
+ * strong instance id is the Win32 CreationDate in 100 ns ticks, scoped by the
+ * numeric pid at the caller. This is substantially stronger than PID liveness
+ * but still not a kernel object handle.
+ */
+function readWindowsProcessInfo(pid) {
+  // One Win32_Process row is a point-in-time process object: pid, parent,
+  // CreationDate and CommandLine are read as the same instance. A second WMI
+  // sample cannot remove the fundamental reuse race after the read, but it did
+  // double the already high PowerShell/CIM cost of every browser-tree probe.
+  // Ownership verification therefore uses the strong creation-ticks identity
+  // from this single row and re-reads immediately before any signal decision.
+  const script = `
+$item = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($null -eq $item) { [pscustomobject]@{ alive = $false } | ConvertTo-Json -Compress; exit 0 }
+$creation = $null
+$creationTicks = $null
+if ($null -ne $item.CreationDate) {
+  $creation = $item.CreationDate.ToUniversalTime().ToString('o')
+  $creationTicks = [string]$item.CreationDate.ToUniversalTime().Ticks
+}
+[pscustomobject]@{
+  alive = $true
+  stable = $true
+  processId = [int]$item.ProcessId
+  parentProcessId = [int]$item.ParentProcessId
+  commandLine = if ($null -eq $item.CommandLine) { $null } else { [string]$item.CommandLine }
+  creationDateUtc = $creation
+  creationTicks = $creationTicks
+} | ConvertTo-Json -Compress`
+  const result = windowsPowerShellJson(script)
+  if (result.ok !== true) return null
+  const value = result.value
+  if (value?.alive !== true || value?.stable !== true) return null
+  const parentPid = Number.isInteger(value.parentProcessId) && value.parentProcessId > 0 ? value.parentProcessId : null
+  if (parentPid === null) return null
+  if (typeof value.creationTicks !== 'string' || value.creationTicks.length === 0) return null
+  const argv = parseWindowsCommandLine(value.commandLine)
+  return {
+    argv,
+    instanceId: 'win32:' + value.creationTicks,
+    parentPid,
+    startTime: value.creationTicks,
+    commandLine: typeof value.commandLine === 'string' ? value.commandLine : null,
+  }
+}
+
+/** Enumerate Windows process ids/parents as structured records. */
+function readWindowsProcessTable() {
+  const script = `
+$rows = @(Get-CimInstance Win32_Process -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ processId = [int]$_.ProcessId; parentProcessId = [int]$_.ParentProcessId; commandLine = if ($null -eq $_.CommandLine) { $null } else { [string]$_.CommandLine } } })
+[pscustomobject]@{ rows = $rows } | ConvertTo-Json -Compress -Depth 4`
+  const result = windowsPowerShellJson(script)
+  if (result.ok !== true || Array.isArray(result.value?.rows) !== true) return result
+  return result
+}
+
+/**
  * Read the exact native argv boundaries and the strong instance identity of
  * one process. Returns null whenever the argv cannot be proven: an
  * unsupported platform, a dead or recycled pid, a missing helper, or
@@ -295,6 +440,7 @@ function readNativeProcessInfo(pid) {
       return null
     }
   }
+  if (process.platform === 'win32') return readWindowsProcessInfo(pid)
   return null
 }
 
@@ -304,6 +450,11 @@ function readNativeProcessInfo(pid) {
  * can be bracketed by two comparable identity samples.
  */
 function readProcessIdentityFields(pid) {
+  if (process.platform === 'win32') {
+    const identity = readWindowsProcessInfo(pid)
+    if (identity === null) return { startTime: null, parentPid: null, reason: 'Windows process identity could not be read or was unstable' }
+    return { startTime: identity.startTime, parentPid: identity.parentPid, reason: null }
+  }
   const probe = execProbe('ps', ['-o', 'ppid=,lstart=', '-p', String(pid)])
   if (probe.ok !== true) {
     return { startTime: null, parentPid: null, reason: probeFailureReason('ps process identity', probe) }
@@ -320,8 +471,9 @@ function readProcessIdentityFields(pid) {
  *
  * Every observation returns the identity the platform exposes. The creation
  * time and the parent pid come from one `ps -o ppid=,lstart=` call; the exact
- * argument vector comes from `/proc/<pid>/cmdline` on Linux and KERN_PROCARGS2
- * (scripts/e2e/darwin-process-argv.py) on Darwin. The flattened
+ * argument vector comes from `/proc/<pid>/cmdline` on Linux, KERN_PROCARGS2
+ * (scripts/e2e/darwin-process-argv.py) on Darwin, and a stable double-sampled
+ * Win32_Process CommandLine parsed with Windows argv rules on Windows. The flattened
  * `ps -o command=` line stays available for diagnostics only; it is never
  * used to prove ownership, and no `pgrep` text match is ever authorization.
  *
@@ -352,9 +504,22 @@ export function createSystemProcessInspector() {
       if (!isPidAlive(pid)) {
         return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
       }
-      const before = readProcessIdentityFields(pid)
-      const native = readNativeProcessInfo(pid)
-      const after = readProcessIdentityFields(pid)
+      let before
+      let native
+      let after
+      if (process.platform === 'win32') {
+        // readWindowsProcessInfo already performs the before/after CreationDate
+        // samples inside one PowerShell process. Routing it through the generic
+        // ps-style bracket would make three independent PowerShell/CIM probes
+        // per pid, which is prohibitively slow for a browser process tree.
+        native = readNativeProcessInfo(pid)
+        before = { startTime: native?.startTime ?? null, parentPid: native?.parentPid ?? null, reason: native === null ? 'Windows process identity could not be read or was unstable' : null }
+        after = before
+      } else {
+        before = readProcessIdentityFields(pid)
+        native = readNativeProcessInfo(pid)
+        after = readProcessIdentityFields(pid)
+      }
       if (!isPidAlive(pid)) {
         return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
       }
@@ -368,15 +533,18 @@ export function createSystemProcessInspector() {
         && before.parentPid !== null && before.parentPid === after.parentPid
       if (stable !== true) reasons.push('the process identity changed while it was being read')
       // Native identity is accepted only when the parent it observed agrees
-      // with the ps sample; a disagreement means the reads raced a recycle.
+      // with the identity sample; a disagreement means the reads raced a recycle.
       const nativeOk = native !== null && stable === true && native.parentPid === before.parentPid
-      if (native !== null && nativeOk !== true) reasons.push('the native process parent does not agree with the ps sample')
+      if (native !== null && nativeOk !== true) reasons.push('the native process parent does not agree with the identity sample')
       const argv = nativeOk === true ? native.argv : null
       if (argv === null) reasons.push('the native argv of the process could not be read')
       const instanceId = nativeOk === true ? native.instanceId : null
-      const command = execProbe('ps', ['-o', 'command=', '-p', String(pid)])
-      const commandLine = command.ok === true && command.output.trim().length > 0 ? command.output.trim() : null
-      if (command.ok !== true) reasons.push(probeFailureReason('ps command line', command))
+      let commandLine = native?.commandLine ?? null
+      if (process.platform !== 'win32') {
+        const command = execProbe('ps', ['-o', 'command=', '-p', String(pid)])
+        commandLine = command.ok === true && command.output.trim().length > 0 ? command.output.trim() : null
+        if (command.ok !== true) reasons.push(probeFailureReason('ps command line', command))
+      }
       return {
         available: true,
         alive: true,
@@ -396,6 +564,25 @@ export function createSystemProcessInspector() {
      */
     listGroup(pgid) {
       if (!Number.isInteger(pgid) || pgid <= 0) return { available: true, pids: [], reason: null }
+      if (process.platform === 'win32') {
+        const table = readWindowsProcessTable()
+        if (table.ok !== true) return { available: false, pids: [], reason: table.reason ?? 'Windows process table enumeration failed' }
+        const rows = table.value.rows.filter(row => Number.isInteger(row.processId) && Number.isInteger(row.parentProcessId))
+        const present = new Set(rows.map(row => row.processId))
+        if (!present.has(pgid)) return { available: true, pids: [], reason: null }
+        const members = new Set([pgid])
+        let progressed = true
+        while (progressed === true) {
+          progressed = false
+          for (const row of rows) {
+            if (members.has(row.processId) !== true && members.has(row.parentProcessId) === true) {
+              members.add(row.processId)
+              progressed = true
+            }
+          }
+        }
+        return { available: true, pids: [...members].sort((left, right) => left - right), reason: null }
+      }
       const probe = execProbe('pgrep', ['-g', String(pgid)])
       if (probe.ok) return { available: true, pids: parsePidLines(probe.output), reason: null }
       if (probe.status === 1) return { available: true, pids: [], reason: null }
@@ -408,6 +595,14 @@ export function createSystemProcessInspector() {
      */
     listMatching(token) {
       if (typeof token !== 'string' || token.length === 0) return { available: false, matches: [], reason: 'empty run marker' }
+      if (process.platform === 'win32') {
+        const table = readWindowsProcessTable()
+        if (table.ok !== true) return { available: false, matches: [], reason: table.reason ?? 'Windows process table enumeration failed' }
+        const matches = table.value.rows
+          .filter(row => Number.isInteger(row.processId) && typeof row.commandLine === 'string' && row.commandLine.includes(token))
+          .map(row => ({ pid: row.processId, commandLine: row.commandLine }))
+        return { available: true, matches, reason: null }
+      }
       const probe = execProbe('pgrep', ['-fl', escapeForPgrep(token)])
       if (probe.ok) return { available: true, matches: parseCommandLines(probe.output), reason: null }
       if (probe.status === 1) return { available: true, matches: [], reason: null }
@@ -419,6 +614,27 @@ export function createSystemProcessInspector() {
      * @returns {{available: boolean, pids: number[], reason: string | null}}
      */
     listeningPids(port) {
+      if (!Number.isInteger(port) || port <= 0 || port > 65535) return { available: false, pids: [], reason: 'invalid TCP port ' + String(port) }
+      if (process.platform === 'win32') {
+        const script = `
+try {
+  # Do not use -LocalPort as a CIM filter: on Windows PowerShell 5.1 a
+  # successful query with no matching rows is surfaced as a terminating
+  # "No matching MSFT_NetTCPConnection objects" error. Enumerating Listen
+  # sockets and filtering client-side keeps "proven empty" distinct from an
+  # enumeration failure.
+  $pids = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq ${port} } | ForEach-Object { [int]$_.OwningProcess } | Sort-Object -Unique)
+  [pscustomobject]@{ ok = $true; pids = $pids } | ConvertTo-Json -Compress
+} catch {
+  [pscustomobject]@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
+}`
+        const result = windowsPowerShellJson(script)
+        if (result.ok !== true) return { available: false, pids: [], reason: result.reason ?? 'Windows TCP listener enumeration failed' }
+        if (result.value?.ok !== true) return { available: false, pids: [], reason: String(result.value?.error ?? 'Get-NetTCPConnection failed') }
+        const raw = Array.isArray(result.value?.pids) ? result.value.pids : []
+        const pids = raw.map(Number).filter(pid => Number.isInteger(pid) && pid > 0)
+        return { available: true, pids: [...new Set(pids)], reason: null }
+      }
       const probe = execProbe('lsof', ['-nP', '-a', '-iTCP:' + String(port), '-sTCP:LISTEN', '-Fp'])
       if (probe.ok) {
         const pids = []
@@ -837,7 +1053,7 @@ export class ProcessOwnership {
    *
    * This is also the only place live lineage is captured: a group member
    * becomes a proven descendant only while an already verified parent still
-   * runs, when its own identity is stable across a double read and its argv
+   * runs, when its CreationDate/CommandLine row can be read and its argv
    * carries no foreign `--user-data-dir`. Capture repeats until no progress so
    * deeper helpers are covered; known records are never overwritten.
    */

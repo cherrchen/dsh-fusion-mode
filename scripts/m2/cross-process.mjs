@@ -77,6 +77,7 @@ function buildContracts() {
   const result = spawnSync('pnpm', ['--filter', '@dsh-fusion-mode/contracts', 'run', 'build'], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
+    shell: process.platform === 'win32',
   })
   if (result.status !== 0) {
     console.error('[m2:cross-process] contracts build failed')
@@ -161,10 +162,15 @@ const verifyReport = readReport(verify)
 check('cross-process recovery assertions passed', verifyReport?.ok === true, verifyReport?.checks)
 check('the database digest is recorded for evidence', exists(positive.db) && typeof digest(positive.db) === 'string')
 
+function terminateObserved(result) {
+  if (process.platform === 'win32') return result.signal === null && typeof result.exitCode === 'number' && result.exitCode !== 0
+  return result.signal === 'SIGKILL' && result.exitCode === null
+}
+
 // ---------------------------------------------------------------- scenario 2
 const uncertain = newScenario('uncertain')
 const crash = runPhase('crash', { M2_DB: uncertain.db, M2_STATE: uncertain.state, M2_OUT: uncertain.dir })
-check('the crashing process is terminated by SIGKILL', crash.signal === 'SIGKILL' && crash.exitCode === null, { exitCode: crash.exitCode, signal: crash.signal })
+check('the crashing process is terminated by the platform terminate operation', terminateObserved(crash), { exitCode: crash.exitCode, signal: crash.signal })
 check('the crashing process left its database file', exists(uncertain.db))
 const crashState = exists(uncertain.state) ? readFileSync(uncertain.state, 'utf8') : '{}'
 const verifyUncertain = runPhase('verify-uncertain', {
@@ -182,7 +188,7 @@ check('the uncertain verifier did not replay the effect', uncertainReport?.recov
 // ---------------------------------------------------------------- scenario 3
 const stopped = newScenario('stopped')
 const stopCrash = runPhase('stop-then-crash', { M2_DB: stopped.db, M2_STATE: stopped.state, M2_OUT: stopped.dir })
-check('the stopped process is terminated by SIGKILL', stopCrash.signal === 'SIGKILL' && stopCrash.exitCode === null)
+check('the stopped process is terminated by the platform terminate operation', terminateObserved(stopCrash), { exitCode: stopCrash.exitCode, signal: stopCrash.signal })
 const stopState = exists(stopped.state) ? readFileSync(stopped.state, 'utf8') : '{}'
 const verifyStopped = runPhase('verify-stopped', {
   M2_DB: stopped.db,

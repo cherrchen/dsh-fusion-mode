@@ -86,25 +86,25 @@ await withManagedBrowser({ label: 'drive-m7-closeout' }, async (browser) => {
     await session.send('Runtime.enable')
     await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
     await session.send('Page.navigate', { url })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+    await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
     await sleep(1200)
     await session.screenshot(outDir + '/01-client-loaded.png')
 
-    await session.clickText('继续')
+    await session.clickText(['继续','Continue'])
     await sleep(400)
     let picked = false
     for (let attempt = 0; attempt < 6 && !picked; attempt += 1) {
-      const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>((x.getAttribute('aria-label')||x.innerText||'').trim()==='选择工作区'))")
+      const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].includes((x.getAttribute('aria-label')||x.innerText||'').trim()))")
       await sleep(600)
       if (opened) {
-        await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>(x.innerText||'').trim()==='默认工作区')")
+        await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>['默认工作区','Default workspace','Default Workspace'].includes((x.innerText||'').trim()))")
         await sleep(900)
       }
       const body = await session.evaluate('document.body.innerText')
-      picked = !body.includes('选择工作区')
+      picked = !['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].some(text => body.includes(text))
     }
     observation.workspacePicked = picked
-    await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'an active composer', 20_000)
+    await session.waitFor("['描述你想要构建的内容','发消息或创建任务','Describe what you want to build','Send a message or create a task'].some(text => document.body.innerText.includes(text))", 'an active composer', 20_000)
     await sleep(800)
     await session.screenshot(outDir + '/02-composer-ready.png')
 

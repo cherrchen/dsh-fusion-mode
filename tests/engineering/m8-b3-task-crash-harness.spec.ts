@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   CRASH_CASES,
@@ -49,6 +49,10 @@ import {
   event,
   verdictFor,
 } from '../../scripts/lib/m8-b3-task-crash-oracle.mjs'
+
+const EXPECTED_TERMINATE_EXIT = process.platform === 'win32'
+  ? { code: 1, signal: null }
+  : { code: null, signal: 'SIGKILL' }
 
 const FIXTURES = fileURLToPath(new URL('../fixtures/m8-b3-crash-harness/', import.meta.url))
 const temporary: string[] = []
@@ -260,9 +264,10 @@ describe('case selection and child argv contract', () => {
   })
 
   it('recognises the executed module and never treats an import as a run', () => {
-    expect(isMainModule('file:///repo/scripts/e2e/driver.mjs', ['node', '/repo/scripts/e2e/driver.mjs'])).toBe(true)
-    expect(isMainModule('file:///repo/scripts/e2e/driver.mjs', ['node', '/vitest/bin/vitest.mjs'])).toBe(false)
-    expect(isMainModule('file:///repo/scripts/e2e/driver.mjs', ['node'])).toBe(false)
+    const driverPath = join('/repo', 'scripts', 'e2e', 'driver.mjs')
+    expect(isMainModule(pathToFileURL(driverPath).href, ['node', driverPath])).toBe(true)
+    expect(isMainModule(pathToFileURL(driverPath).href, ['node', join('/vitest', 'bin', 'vitest.mjs')])).toBe(false)
+    expect(isMainModule(pathToFileURL(driverPath).href, ['node'])).toBe(false)
   })
 
   it('round-trips JSON evidence and publishes markers atomically', () => {
@@ -307,8 +312,8 @@ describe('independent process primitives', () => {
       real: true,
     })
     expect(kill.requestedAt).toEqual(expect.any(String))
-    expect(kill.exit).toEqual({ code: null, signal: 'SIGKILL', at: expect.any(String) })
-    expect(tracked.exitInfo).toMatchObject({ code: null, signal: 'SIGKILL' })
+    expect(kill.exit).toEqual({ ...EXPECTED_TERMINATE_EXIT, at: expect.any(String) })
+    expect(tracked.exitInfo).toMatchObject(EXPECTED_TERMINATE_EXIT)
   })
 
   it('refuses the real-kill claim when the marker names a different PID', async () => {
@@ -319,8 +324,8 @@ describe('independent process primitives', () => {
     const impostor = { ...marker, pid: marker.pid + 100_000 }
     const kill = await killAndVerify({ tracked, marker: impostor })
     expect(kill).toMatchObject({ requestedSignal: null, pidMatchesMarker: false, aliveBeforeKill: true, real: false })
-    expect(kill.exit).toMatchObject({ signal: 'SIGKILL', code: null })
-    expect(tracked.exitInfo).toMatchObject({ signal: 'SIGKILL' })
+    expect(kill.exit).toMatchObject(EXPECTED_TERMINATE_EXIT)
+    expect(tracked.exitInfo).toMatchObject({ signal: EXPECTED_TERMINATE_EXIT.signal })
   })
 
   it('reports a missing marker when the child exits without publishing one', async () => {
@@ -342,7 +347,7 @@ describe('independent process primitives', () => {
     expect(isProcessAlive(tracked.pid)).toBe(true)
     const kill = await killAndVerify({ tracked, marker: null })
     expect(kill).toMatchObject({ requestedSignal: null, real: false, aliveBeforeKill: true })
-    expect(tracked.exitInfo).toMatchObject({ signal: 'SIGKILL' })
+    expect(tracked.exitInfo).toMatchObject({ signal: EXPECTED_TERMINATE_EXIT.signal })
   })
 
   it('reports an unfinished exit as a timeout instead of claiming death', async () => {
@@ -495,7 +500,7 @@ describe('evidence schema and cleanup reporting', () => {
     ])
     expect(report.startedAt).toBe(runRoot)
     expect(report.finishedAt).toBe('2026-12-07T02:00:00.000Z')
-    expect(report.productionBuild).toBe('/repo/packages/host/dist/index.js')
+    expect(report.productionBuild).toBe(join('/repo', 'packages', 'host', 'dist', 'index.js'))
     expect(report.childHarness).toBe('/repo/child.mjs')
     expect(report.realParentSigkill).toBe(true)
     expect(report.passed).toBe(true)

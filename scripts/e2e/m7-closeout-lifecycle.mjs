@@ -188,7 +188,7 @@ async function probePage(url, outDir, label) {
     await session.send('Runtime.enable')
     await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
     await session.send('Page.navigate', { url })
-    await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+    await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
     await sleep(1500)
     const observation = await session.evaluate("(() => ({ body: document.body.innerText, fusionPanels: document.querySelectorAll('[data-fusion-panel]').length, fusionApprovals: document.querySelectorAll('[data-fusion-approval]').length, fusionActions: document.querySelectorAll('[data-fusion-action]').length, fusionHandoffs: document.querySelectorAll('[data-fusion-handoff-card]').length, fusionWorkbench: document.querySelectorAll('[data-fusion-sidekick]').length }))()")
     await session.screenshot(join(outDir, label + '-client.png'))

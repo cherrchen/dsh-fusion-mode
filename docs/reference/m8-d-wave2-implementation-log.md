@@ -1,0 +1,167 @@
+# M8-D Wave 2 Implementation Log
+
+> 状态：**IN PROGRESS / NOT A FINAL CANDIDATE**。本文件记录维护者裁决 D-RDR-01=C、D-RDR-02=B、D-RDR-03=A/C hybrid 后，Lead 在当前工作树实施的首批共享安全、数据生命周期与平台工程修复。当前尚未 freeze unified candidate，尚未进行 Linux/Windows Wave 2 Cloud revalidation，未 commit/push/tag/release/publish。
+
+## 1. Decision inputs
+
+- D-RDR-01=C：macOS、Linux、Windows Native Host 都必须达到最终支持门槛；WSL/SSH/multi-root 仍 out of scope/not verified。
+- D-RDR-02=B：默认保守、无自动删除；Phase 1 只允许 dry-run/preview + trusted user authorization 的手动清理。
+- D-RDR-03=A/C hybrid：Schema 保持 v12；实现迁移前一致备份与静态恢复合同；若 v12 不足再回审 v13。
+
+Canonical decision package：[m8-d-wave1-consolidated-decision-package.md](./m8-d-wave1-consolidated-decision-package.md)。
+
+## 2. Production/infrastructure changes implemented locally
+
+| Area | Change | Verification so far | Remaining limitation |
+| --- | --- | --- | --- |
+| Pre-migration backup | `FusionDatabase.open` now detects a pre-existing older-version database under the single-writer lock, serializes a consistent SQLite image before migrations, writes it atomically under `backups/`, verifies quick_check/application/schema, and writes a SHA-256 manifest. Backup failure blocks migration. | `tests/unit/sqlite.spec.ts` 22/22 PASS on macOS | Linux/Windows revalidation pending; no automatic restore invocation |
+| Static restore primitive | `restorePreMigrationBackup` validates manifest/path/hash/quick_check/schema, requires explicit `REPLACE_EXISTING_FUSION_DATABASE`, acquires writer lock, refuses live writer, quarantines current DB/WAL/SHM rather than deleting them, publishes backup and validates restored image. | unit evidence: original v1 image restored; post-migration canary absent; tampered backup refused; live writer refused | primitive only; no UI/operator command yet; failure-injection matrix and Windows delete/rename semantics pending |
+| Orphan artifact cleanup infrastructure | `ArtifactStore.inspectOrphans` provides non-destructive dry-run; `previewOrphanArtifactCleanup` binds exact candidates/references/age policy by SHA-256; `executeOrphanArtifactCleanup` requires explicit token, protects newly referenced paths, and deletes only unchanged previewed file identities. | `tests/unit/m4-artifact-store.spec.ts` 13/13 PASS on macOS | infrastructure only; production artifact store is not wired into Host service; no trusted user UI/audit persistence yet; not automatic retention |
+| SQLite test handle lifecycle | corrupt-file probe now closes `DatabaseSync` explicitly. | sqlite spec PASS | Windows EPERM cleanup matrix pending; mount-failure paths still need audit |
+| Writer Lock process-instance identity | lock records now publish `processInstanceId` in addition to pid/nonce/start time. Linux uses boot-id+startTicks, Windows uses Win32 creation ticks, macOS uses one-second `ps lstart` as a documented weaker identity; live matching owners are refused, mismatched reused pids may be treated stale, unavailable identity probes remain conservative, and legacy pid-only locks stay conservative. | `tests/unit/sqlite.spec.ts` 22/22 PASS; `pnpm e2e:m5:lock` 33/33 PASS on macOS | macOS identity has a same-second reuse residual; real Linux/Windows validation pending; deterministic takeover-window crash still absent |
+| Storage alias hardening | database open refuses symlinked final private directories, database/WAL/SHM symlinks (including dangling symlinks), and hardlinked database files instead of following shared-inode/path identity. | sqlite spec 22/22 PASS; lock lane 33/33 PASS on macOS | ancestor canonical parent trust is still a deployment boundary; this is storage-file hardening, not workspace sandbox hardlink-boundary closure |
+
+## 3. Platform/test-engineering changes implemented locally
+
+| Area | Change | Verification so far | Remaining limitation |
+| --- | --- | --- | --- |
+| `types:packed` | equivalent of the Windows worker candidate direction integrated by Lead: npm CLI invoked through Node using existing `npmInvocation`; TypeScript invoked as `node node_modules/typescript/bin/tsc` instead of `.bin`/`.cmd` shim. | local macOS strict `types:packed` PASS, all seven entries resolved | real Windows validation pending |
+| Windows process ownership backend | `scripts/e2e/browser.mjs` has a win32 backend using Win32_Process CreationDate/CommandLine, strong `win32:<creationTicks>` instance id, process-tree emulation, structured command-line matching, and Get-NetTCPConnection listener ownership. Post-Wave-2 remediation distinguishes an absent listener (`available:true`, zero pids) from a real enumeration failure and reduces generic identity probes to one PowerShell invocation plus one point-in-time WMI row. | macOS process/browser/Host lifecycle suites 64/64 PASS after remediation | real Windows revalidation pending; protected-process behavior, remaining PowerShell/CIM cost and cleanup outcome must be cloud-validated |
+| Windows pnpm invocation | `scripts/m2/cross-process.mjs` uses shell fallback for pnpm only on win32. | syntax/lint PASS | real Windows `e2e:m2` pending |
+| M5 oracle quoting | generated oracle command uses PowerShell-native `& 'node' 'oracle'` on win32 instead of POSIX shell semantics. | syntax/lint PASS | real Windows m5 headless pending; POSIX regression pending |
+| M6 crash oracle | oracle accepts platform terminate semantics: POSIX requires SIGKILL; Windows requires non-zero termination rather than POSIX signal metadata. | local macOS `pnpm e2e:m6:crash` 11/11 PASS | real Windows lane pending |
+
+## 4. Explicitly not yet implemented
+
+1. Canonical ancestor/reparse trust hardening beyond the final storage directory and direct storage-file alias refusals (M8D-F03 remains partial).
+2. Workspace sandbox hardlink-alias boundary enforcement or documented final boundary (M8D-F04; the new SQLite storage hardlink refusal does not close this upstream sandbox issue).
+3. Windows DACL privacy effective-access validation (implementation now exists locally; real Windows proof pending).
+4. Production wiring of ArtifactStore or a trusted user-facing cleanup flow.
+5. Durable audit persistence for cleanup execution.
+6. Full retention implementation for authoritative domain history.
+7. Windows real validation of the now platform-aware coverage/path fixtures and cross-platform merge refusal tests (M8D-F18/F24).
+8. Deterministic crash-during-takeover fault injection (M8D-F12).
+9. Integrated Windows workspace-write sandbox/approval visual lane (M8D-F23).
+10. Unified final candidate, Wave 2 Linux/Windows cloud revalidation, cross-platform artifact identity comparison using the new normalized digests, formal coverage merge.
+
+## 5. Current evidence commands
+
+Completed locally so far:
+
+```text
+pnpm types:packed                         PASS (strict, macOS)
+pnpm test tests/unit/sqlite.spec.ts       PASS 22/22
+pnpm test tests/unit/m4-artifact-store.spec.ts PASS 13/13
+pnpm test tests/unit/e2e-process-ownership.spec.ts tests/unit/e2e-browser-lifecycle.spec.ts tests/unit/e2e-host-lifecycle.spec.ts PASS 64/64
+pnpm e2e:m6:crash                         PASS 11/11
+pnpm typecheck                            PASS
+pnpm lint                                 PASS
+```
+
+Additional local evidence after the Writer Lock/alias hardening:
+
+```text
+pnpm verify:all                          PASS
+  (lint, typecheck, build, full test, smoke, pack:check, types:packed, smoke:packed)
+full test inside verify:all              PASS 122 files / 1220 passed / 1 skipped / 0 failed
+pnpm e2e:m5:lock                         PASS 33/33
+pnpm pack:check                          PASS; artifact identity prints compressed/uncompressed/member-manifest/key-member digests
+```
+
+Post-change macOS Wave 2 packed artifact identity after a real build (repeat `pack:check` reproducible locally):
+
+```json
+{
+  "compressedSha256": "4878d1151cc521af2b731d1c54f2bce69033585bed4ee1ae528eeb3e881e46e4",
+  "compressedBytes": 552680,
+  "uncompressedSha256": "6d8728cc80a11ba9a860c2799781bfb7c271af78ec2f7794f2fdbe01543c5e0c",
+  "uncompressedBytes": 2432000,
+  "memberCount": 123,
+  "memberManifestSha256": "aa5abe69ca833c097b4070d5ae30bba09114a774bdfde02b2357f196f528d284",
+  "keyMembers": {
+    "package/package.json": "6ccc4bb5cf89d4b88a2fb20d86200092a12b5d8eb88c8eb5ed159713f8f8ed24",
+    "package/lib/index.js": "b37d5866e74aebd6e854da7c8466b9ca06aaafbf93260b7a2acb7f8e557546a0",
+    "package/lib/client.js": "7bf291e5e39552052e879da7653c7142ba6dd014e9bf9ac7e76ef13ac0b69b20"
+  }
+}
+```
+
+The earlier `ce33247b…` uncompressed hash belongs to the entry/M8-C-content artifact before the new `artifact-cleanup` declaration/source entered the built package; it is useful only as a same-source macOS/Linux packaging comparison, not as the Wave 2 candidate hash.
+
+## 6. Wave 2 Cloud revalidation outcome（lead integration summary）
+
+- Linux：`SUPPORTED WITH RECORDED LIMITATIONS` recommended by worker. Positive: full test/gates PASS, normalized artifact identity exact, writer/backup/alias/artifact probes PASS. Retained: Landlock ABI4 partial/no bwrap/pre-existing hardlink alias boundary, coverage REGRESSION-FAIL, stale browser oracles, m7 Stop visual failures, closeout S03 NOT RUN, hidden `/proc` diagnostic precision.
+- Windows：still `CANDIDATE — NOT FULLY VERIFIED`. Positive: engineering spawn fixes, M5/M6/writer-lock/backup/alias/artifact/second-Host evidence. Blockers: full suite 44 failed, ownership backend absent-listener semantics + PowerShell cost + cleanup UNVERIFIABLE + orphan fake Chrome recurrence, Windows DACL privacy missing, locale-dependent visual harness, integrated sandbox/approval absent, coverage fixtures/formal eligibility failing.
+
+Immediate Lead remediation priorities before any next wave: fix Windows listener enumeration empty-vs-unavailable semantics; batch/cache Win32 process identity or use lower-cost API; make cleanup evidence deterministic; platformize POSIX signal/path/file-URL fixtures; remove hardcoded Chinese visual oracles or provide supported locale forcing; define Windows DACL privacy contract; investigate backup-failure source-byte mutation; then revalidate Windows first and Linux only for affected shared fixes.
+
+
+## 7. Post-Wave-2 Lead remediation batch（uncommitted）
+
+This batch responds directly to the two maintainer-supplied evidence zips. It is remediation evidence, not a final candidate.
+
+| Area | Implemented change | Local verification | Remaining gate |
+| --- | --- | --- | --- |
+| Raw evidence verification | Linux zip/report and Windows zip/report were downloaded from maintainer-supplied local files, independently SHA-256 hashed, and extracted with directory-entry handling. Linux zip `ac02445c180cf9c4e04ff28118f30e7083bb8356750cd2cfe58c6dc8eaedb549`; Linux report `af7a459d180e1ac54bed6f4d2fd4c3ce8ed6c64f79ba326b21aa99d58d4f078a` (22,596 B). Windows zip `d70cb6b286900e67a9ae5f32e3d5f37ff2a0b472a10beb74ab686c18d15e9818`; Windows report `b11975b47822d92adddfb3eaf5fbbc37ae118d16639bbde8ad2db37d976d5ade` (29,264 B). | hashes match the worker-reported Linux values and the Windows zip value; extraction completed for Linux and for a fresh Windows path | Windows zip entries use backslash-bearing names on non-Windows; analysis treats them as raw evidence, not a portable checkout layout |
+| Windows listener semantics | `probePortOwners` now treats a successful `Get-NetTCPConnection` query with no rows as `available:true` + `pids:[]`; only PowerShell/CIM/parse failures remain unavailable/fail-closed. | ownership/browser/Host unit suites 64/64 PASS on macOS | real Windows probe must verify both absent and owned listeners |
+| Windows identity cost | process identity uses one PowerShell invocation for generic reads and one point-in-time `Win32_Process` row instead of repeated generic probes and two WMI reads. The WMI row binds pid/parent/CreationDate/CommandLine as one object. | same 64/64 suites PASS | real per-pid latency, protected-process behavior and cleanup cascade must be re-measured on Windows |
+| POSIX scenario env assignment | package `M6_SCENARIO=...`/`M7_SCENARIO=...` scripts now launch through `node scripts/e2e/with-scenario.mjs`, so npm scripts no longer depend on POSIX `VAR=value command` syntax. | syntax PASS; coverage scope updated for the new engineering file | real Windows lane execution pending |
+| Browser locale oracles | browser drivers now accept the exact Chinese and English forms for New Session/Continue/workspace picker/default workspace/composer placeholder; `clickText` supports localized exact-text arrays. M4/M5 stale console oracle now uses `workspace services ready`; M6 Stop oracle accepts the exact current stop text. | all e2e scripts parse; unit suite PASS | real English-Chrome Windows lane and Linux lane still required; this does not fix product behavior mismatches such as M7 Stop control placement |
+| POSIX path/file-URL fixtures | CMRR relative-workdir expectation is platform-separator aware; coverage identity fixtures build expectations with `join`; coverage merge already compares drive-less absolute forms on Windows. M8-B3 crash file URL/path assertion uses `pathToFileURL`/`join`. | CMRR + coverage identity/tooling/merge 134/134 PASS on macOS | real Windows unit validation pending; foreign-root negative tests remain mandatory |
+| Windows DACL privacy implementation | new `windows-private-acl.ts` applies a non-inherited DACL with exactly one full-control allow rule for the current-user SID. SQLite private directories/DB/WAL/SHM/backup files and artifact-store directories/objects call it on Windows; POSIX keeps explicit `0700/0600`. Failure is fail-closed. | typecheck PASS; sqlite 22/22 and artifact 13/13 PASS on macOS | must be validated by real Windows effective-access/DACL probes; artifact permission test remains to be unskipped/adjusted for Windows |
+| Coverage scope | `with-scenario.mjs` classified as engineering source; product source count updated to 102 after Windows ACL module. | `coverage-scope.spec.ts` 30/30 PASS | formal coverage identity/run must be regenerated after candidate freeze |
+
+
+
+### 7.1 Local verification of the post-Wave-2 remediation batch
+
+Completed on the uncommitted macOS worktree after the fixes above:
+
+```text
+pnpm lint                                   PASS
+pnpm typecheck                              PASS
+pnpm test                                   PASS 122 files / 1220 passed / 1 skipped / 0 failed
+pnpm build                                  PASS
+pnpm pack:check                             PASS
+pnpm types:packed                           PASS strict, skipLibCheck disabled, all seven entries resolved
+pnpm e2e:m3                                 PASS real packed Web Host + Chromium lane
+pnpm docs:check                             PASS 0 errors / 0 warnings
+```
+
+Fresh post-remediation artifact identity (macOS; not yet cross-platform proof):
+
+```json
+{
+  "compressedSha256": "2b3659420fef463e78f442982be54f205564d13909dd72c2304f45598e858b5e",
+  "compressedBytes": 554272,
+  "uncompressedSha256": "09896aaca236fb09962b9606828fb6037228a80212338338b955b110f3e05d79",
+  "uncompressedBytes": 2436608,
+  "memberCount": 124,
+  "memberManifestSha256": "1aeb1a9938c3e3f0452f8c90934b605f17209ba0d9a51d97e6dbf2691ab5a0a1",
+  "keyMembers": {
+    "package/package.json": "6ccc4bb5cf89d4b88a2fb20d86200092a12b5d8eb88c8eb5ed159713f8f8ed24",
+    "package/lib/index.js": "f5cfcc518cd3746f67528d3e9e0e77f4baf67abeff08de2133a163794857eec7",
+    "package/lib/client.js": "7bf291e5e39552052e879da7653c7142ba6dd014e9bf9ac7e76ef13ac0b69b20"
+  }
+}
+```
+
+Candidate handoff patch regenerated after this batch:
+
+```text
+.work/m8-d/handoff/m8-d-wave3-candidate.patch
+SHA-256: recorded in the external handoff manifest, not embedded here because embedding it would recursively change the patch contents
+size: recorded in the external handoff manifest
+patch applicability: git apply --check PASS against git archive of entry HEAD 905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e
+```
+
+This remains **not a final candidate**: Windows Wave 3 must validate process ownership/listener semantics, DACL effective privacy, English browser lanes, platform fixtures and cleanup outcomes; Linux Wave 3 only needs targeted revalidation of shared harness/oracle changes unless the maintainer expands scope.
+
+
+## 8. Linux Wave 3 integration note
+
+The Linux Wave 3 worker validated patch `8d8e08f6…` exactly and recommended `SUPPORTED WITH RECORDED LIMITATIONS`: engineering gates/full test/normalized artifact identity/writer/backup/alias/cleanup lanes PASS. It also proved the Wave 3 locale remediation incomplete because six drivers still hardcoded the Chinese `发送` send-button selector. Lead has patched those selectors to accept Chinese or English `Send`; this is a post-Wave-3 local delta requiring a fresh patch and targeted unforced-locale browser revalidation. The report-noted stale patch-size metadata was removed; the external manifest remains authoritative.
+
+## 9. Windows Wave 3 integration and immediate repair
+
+Windows Wave 3 correctly rejected candidate `8d8e08f6…` as `UNSUPPORTED` because the local DACL implementation passed a SID string that PowerShell treated as an untranslatable `NTAccount`. Lead repaired the implementation to pass the `SecurityIdentifier` object (`.User`, not `.User.Value`). The same round also repaired the remaining hardcoded send-button oracle, added a platform-conventional Chrome fallback, made Host lifecycle termination expectations platform-aware, fixed the M5 chain-result false positive, and corrected the crash harness exact-driver-path fixture. Focused macOS verification after repair: typecheck PASS, lint PASS, sqlite/artifact/Host-lifecycle/crash-harness 76/76 PASS. These repairs are intentionally committed as the next validation candidate rather than transferred as another patch; Windows/Linux Wave 4 must pull the committed revision and revalidate from scratch. Wave 3 findings that remain open until real evidence returns include browser lifecycle timing/cleanup stability, CMRR platform path semantics, integrated sandbox/approval evidence, coverage anti-regression, Linux sandbox boundaries, and stale UI contract oracle adjudication.

@@ -248,7 +248,7 @@ for (const record of chainChecks({ result, capture, databasePath: DATABASE, work
 
 // --------------------------------------------------------- client and refresh
 const consoleLog = existsSync(join(EVIDENCE, 'console.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'console.json'), 'utf8')) : { lines: [] }
-check(consoleLog.lines.some((line) => line.includes('[dsh-fusion-mode] client module loaded')), "the plugin's client module executes in the browser graph")
+check(consoleLog.lines.some((line) => line.includes('[dsh-fusion-mode] workspace services ready')), "the plugin's client module executes in the browser graph")
 const body = existsSync(join(EVIDENCE, 'body.txt')) ? readFileSync(join(EVIDENCE, 'body.txt'), 'utf8') : ''
 check(body.includes(FINAL_TEXT), 'the real client renders the Lead final delivery statement', '')
 for (const shot of ['01-client-loaded.png', '02-fusion-mode-selected.png', '03-two-batch-chain.png', '05-after-refresh.png']) {

@@ -203,7 +203,8 @@ try {
     check(!hostLog.includes(warning), 'the host composition activates without "' + warning + '"', '')
   }
   const driven = await waitFor(() => existsSync(resultPath), 'the M5 chain result', 300_000)
-  check(driven, 'the real Host drove the two-batch chain to completion', '')
+  const earlyResult = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, 'utf8')) : null
+  check(driven && earlyResult?.error === undefined, 'the real Host drove the two-batch chain to completion', earlyResult?.error === undefined ? '' : String(earlyResult?.error))
   writeFileSync(logPath, hostLog)
 
   // ------------------------------------------------------------------ analysis

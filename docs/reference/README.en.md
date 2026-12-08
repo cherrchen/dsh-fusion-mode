@@ -69,8 +69,17 @@ Only established, relatively stable factual reference content belongs here.
 - [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — native UI capability matrix: 116 SlotMap keys, 13 factories, rc.5 seams, the four-dimension verdict, and M8-B reuse priorities.
 - [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — native visual baseline and the D-01–D-11 difference matrix; A-03 capture plus FC-Final additions and limits.
 - [m8-performance-baseline.md](./m8-performance-baseline.md) — M8-A historical performance baseline (historical identity preserved); current M8-C re-measurement and closure candidates are in [m8-c-performance-report.md](./m8-c-performance-report.md) and [m8-c-final-report.md](./m8-c-final-report.md).
-- [m8-c-final-report.md](./m8-c-final-report.md) — M8-C Runtime & Resource Optimization final report (M8-DEBT-01/02 CLOSURE CANDIDATE).
+- [m8-c-final-report.md](./m8-c-final-report.md) — M8-C Runtime & Resource Optimization final report (M8-DEBT-01/02 = CLOSED; M8-C = MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS).
 - [m8-c-acceptance-ledger.md](./m8-c-acceptance-ledger.md) — M8-C acceptance ledger (M8CE-01–38).
+- [m8-d-acceptance-ledger.md](./m8-d-acceptance-ledger.md) — M8-D fixed acceptance ledger (M8DE-01–50; execution state updated row by row, and incomplete platform evidence must not be marked PASS).
+- [m8-d-security-threat-model.md](./m8-d-security-threat-model.md) — M8-D D0 security threat-model audit snapshot: trust boundaries, assets, existing controls, abuse cases, and initial gaps.
+- [m8-d-storage-data-inventory.md](./m8-d-storage-data-inventory.md) — M8-D D0 storage/data inventory: storage locations, authority classes, sensitive data, Stop/Queue occurrence state, Schema v12 fields, and deletion-risk matrix.
+- [m8-d-evidence-index.md](./m8-d-evidence-index.md) — M8-D unified evidence index: entry identity, Cloud Worker provenance, received Linux/macOS evidence, and current gaps.
+- [m8-d-linux-wave1-report.md](./m8-d-linux-wave1-report.md) — Lead integration record of the M8-D-LINUX Wave 1 final report; Linux is recommended as SUPPORTED WITH RECORDED LIMITATIONS, with the raw bundle still pending local spot verification.
+- [m8-d-finding-ledger.md](./m8-d-finding-ledger.md) — M8-D ledger of defects, platform limitations, test-infrastructure gaps, and evidence gaps (M8D-F01–F13; in progress).
+- [m8-d-windows-wave1-report.md](./m8-d-windows-wave1-report.md) — Lead integration record of the M8-D-WINDOWS Wave 1 final report; Windows is recommended as CANDIDATE — NOT FULLY VERIFIED, with the raw evidence zip still pending local spot verification.
+- [m8-d-wave1-consolidated-decision-package.md](./m8-d-wave1-consolidated-decision-package.md) — Wave 1 three-platform consolidation and D-RDR-01/02/03 maintainer decision package; all three maintainer decisions are recorded.
+- [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md) — first Wave 2 implementation/engineering repair log after the D-RDR decisions; not a final candidate.
 - [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, Accepted Baseline (MD-01), changed-code coverage, and historical migration.
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — coverage method and scope authority; §14 is the final contract and §15 is Formal Run Eligibility.
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — test-quality audit (initial snapshot) and M8-E remediation obligations.

@@ -1343,7 +1343,7 @@ async function openSessionRow(session, sessionId) {
 async function createNewSession(session) {
   const clicked = await clickElement(session, "[...document.querySelectorAll('button')].find(x => /新建会话|New session in/u.test(x.getAttribute('aria-label') || ''))")
   if (!clicked) throw new Error('the new-session control was not found')
-  await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'the new-session composer', 30_000)
+  await session.waitFor("['描述你想要构建的内容','发消息或创建任务','Describe what you want to build','Send a message or create a task'].some(text => document.body.innerText.includes(text))", 'the new-session composer', 30_000)
   await sleep(900)
 }
 
@@ -1488,20 +1488,20 @@ async function openFiles(session) {
 
 /** Onboard and select one agent preset through the Fusion Hero chip. */
 async function enterPreset(session, pattern) {
-  await session.clickText('继续').catch(() => undefined)
+  await session.clickText(['继续','Continue']).catch(() => undefined)
   await sleep(400)
   let picked = false
   for (let attempt = 0; attempt < 6 && !picked; attempt += 1) {
-    const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>((x.getAttribute('aria-label')||x.innerText||'').trim()==='选择工作区'))")
+    const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].includes((x.getAttribute('aria-label')||x.innerText||'').trim()))")
     await sleep(500)
     if (opened) {
-      await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>(x.innerText||'').trim()==='默认工作区')")
+      await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(x=>['默认工作区','Default workspace','Default Workspace'].includes((x.innerText||'').trim()))")
       await sleep(700)
     }
     const body = await session.evaluate('document.body.innerText')
-    picked = !body.includes('选择工作区')
+    picked = !['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].some(text => body.includes(text))
   }
-  await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'an active composer', 20_000)
+  await session.waitFor("['描述你想要构建的内容','发消息或创建任务','Describe what you want to build','Send a message or create a task'].some(text => document.body.innerText.includes(text))", 'an active composer', 20_000)
   await sleep(1200)
   let menuObserved = false
   let items = []
@@ -1543,7 +1543,7 @@ try {
   })
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
   await session.send('Page.navigate', { url })
-  await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the Web client shell', 30_000)
+  await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the Web client shell', 30_000)
   await sleep(1200)
   await session.screenshot(`${outDir}/01-client-loaded.png`)
 
@@ -1813,7 +1813,7 @@ try {
 
       // The saved document survives a real page reload.
       await session.send('Page.reload', { ignoreCache: false })
-      await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+      await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the reloaded client shell', 30_000)
       await sleep(2500)
       await openPluginsPage(session)
       await openFusionBundlePage(session)
@@ -2029,7 +2029,7 @@ try {
   const captureBeforeRefresh = capturePath === undefined ? 0 : readLineCount(capturePath)
   const bodyBeforeRefresh = await session.evaluate('document.body.innerText')
   await session.send('Page.reload', { ignoreCache: false })
-  await session.waitFor("document.body && document.body.innerText.includes('新会话')", 'the reloaded client shell', 30_000)
+  await session.waitFor("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))", 'the reloaded client shell', 30_000)
   if (scenario.targeted) {
     await waitForBody(session, body => body.includes(scenario.finalText), 'the same Lead transcript after refresh', 30_000)
     const delivered = observations.handoffCards.find(card => card.kind === 'interrupt' && card.phase === 'delivered')
@@ -2054,7 +2054,7 @@ try {
     // A second Fusion Session through the native new-session control.
     await clickElement(session, "[...document.querySelectorAll('button')].find(x => /新建会话|New session in/u.test(x.getAttribute('aria-label')||''))")
     await sleep(1800)
-    await session.waitFor("document.body.innerText.includes('描述你想要构建的内容') || document.body.innerText.includes('发消息或创建任务')", 'the second new-session composer', 20_000)
+    await session.waitFor("['描述你想要构建的内容','发消息或创建任务','Describe what you want to build','Send a message or create a task'].some(text => document.body.innerText.includes(text))", 'the second new-session composer', 20_000)
     await sleep(700)
     await submitPrompt(session, scenario.secondTaskText)
     await waitForBody(session, body => body.includes(scenario.secondFinalText), 'the second domain completion', 120_000)
