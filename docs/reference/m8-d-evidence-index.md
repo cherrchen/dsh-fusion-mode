@@ -116,3 +116,8 @@ This patch is a handoff candidate only; it is uncommitted and must not be treate
 ## 5.3 Linux Wave 3 worker-reported result
 
 Maintainer-supplied Wave 3 report hash `92dd10f985869a47222569dce16509124eb4fc0c1bd9adce8a08ab5cdbeb928d` (18,425 B) and evidence zip hash `3b4a8ea55aa1733df207f9e53b888b2f4143be232da2d6926ce79783a2f803ab` (1,854,029 B) are recorded as worker/maintainer-reported until local attachment bytes are available. Reported outcome: patch identity exact, engineering gates/full test PASS, normalized artifact identity exact, Linux remains `SUPPORTED WITH RECORDED LIMITATIONS`. The decisive new harness finding was that send-button selectors still hardcoded Chinese `发送`; Lead has now extended those selectors to exact bilingual `发送`/`Send` forms. This post-report fix is not included in the Wave 3 tested patch.
+
+
+## 5.4 Linux Wave 4 worker-reported result
+
+Linux Wave 4 validated remote committed HEAD `395ce44b77fadcb68a8f6c29b7444ecbba825901` without a patch and reported `SUPPORTED WITH RECORDED LIMITATIONS`. Maintainer/worker-reported hashes: report `d3ca967fa516cbfb3e8acb413d9577b0bf9d3fdeef768c3fa4bb0d3526efcdf7` (15,234 B), evidence zip `ae02075f38003bde93da0f1f06b2428aadef74290e718ea494f0015d7324a2ca` (1,719,311 B). The report is especially important because it falsified the Lead's committed claim that the send-button selector had been fixed: the drivers in `395ce44b` remained Chinese-only. That finding is corrected only in the post-Wave-4 remediation, not in the Wave 4 tested commit.

@@ -23,7 +23,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { isAbsolute, sep } from 'node:path'
+import { isAbsolute, resolve as resolvePath } from 'node:path'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -5628,7 +5628,7 @@ function resolveOperationWorkdir(modelWorkdir: unknown, sessionCwd: string | und
     ? sessionCwd
     : typeof modelWorkdir !== 'string' || modelWorkdir.length === 0
       ? undefined
-      : sessionCwd !== undefined && !isAbsolute(modelWorkdir) ? sessionCwd + sep + modelWorkdir : modelWorkdir
+      : sessionCwd !== undefined && !isAbsolute(modelWorkdir) ? resolvePath(sessionCwd, modelWorkdir) : modelWorkdir
   // A target the card cannot state absolutely is not a target the user can
   // verify; the request is refused instead of shown with a plausible-looking path.
   return target !== undefined && isAbsolute(target) ? target : undefined

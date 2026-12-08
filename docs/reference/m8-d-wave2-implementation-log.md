@@ -160,8 +160,30 @@ This remains **not a final candidate**: Windows Wave 3 must validate process own
 
 ## 8. Linux Wave 3 integration note
 
-The Linux Wave 3 worker validated patch `8d8e08f6…` exactly and recommended `SUPPORTED WITH RECORDED LIMITATIONS`: engineering gates/full test/normalized artifact identity/writer/backup/alias/cleanup lanes PASS. It also proved the Wave 3 locale remediation incomplete because six drivers still hardcoded the Chinese `发送` send-button selector. Lead has patched those selectors to accept Chinese or English `Send`; this is a post-Wave-3 local delta requiring a fresh patch and targeted unforced-locale browser revalidation. The report-noted stale patch-size metadata was removed; the external manifest remains authoritative.
+The Linux Wave 3 worker validated patch `8d8e08f6…` exactly and recommended `SUPPORTED WITH RECORDED LIMITATIONS`: engineering gates/full test/normalized artifact identity/writer/backup/alias/cleanup lanes PASS. It also proved the Wave 3 locale remediation incomplete because six drivers still hardcoded the Chinese `发送` send-button selector. Lead attempted to patch those selectors, but Linux Wave 4 later proved that the committed `395ce44b` replacement did not actually match the escaped JS string and the drivers remained byte-identical. That claim was false for the committed Wave 4 candidate; the corrected selector replacement is part of the post-Wave-4 remediation and still requires unforced-locale browser revalidation. The report-noted stale patch-size metadata was removed; the external manifest remains authoritative.
 
 ## 9. Windows Wave 3 integration and immediate repair
 
-Windows Wave 3 correctly rejected candidate `8d8e08f6…` as `UNSUPPORTED` because the local DACL implementation passed a SID string that PowerShell treated as an untranslatable `NTAccount`. Lead repaired the implementation to pass the `SecurityIdentifier` object (`.User`, not `.User.Value`). The same round also repaired the remaining hardcoded send-button oracle, added a platform-conventional Chrome fallback, made Host lifecycle termination expectations platform-aware, fixed the M5 chain-result false positive, and corrected the crash harness exact-driver-path fixture. Focused macOS verification after repair: typecheck PASS, lint PASS, sqlite/artifact/Host-lifecycle/crash-harness 76/76 PASS. These repairs are intentionally committed as the next validation candidate rather than transferred as another patch; Windows/Linux Wave 4 must pull the committed revision and revalidate from scratch. Wave 3 findings that remain open until real evidence returns include browser lifecycle timing/cleanup stability, CMRR platform path semantics, integrated sandbox/approval evidence, coverage anti-regression, Linux sandbox boundaries, and stale UI contract oracle adjudication.
+Windows Wave 3 correctly rejected candidate `8d8e08f6…` as `UNSUPPORTED` because the local DACL implementation passed a SID string that PowerShell treated as an untranslatable `NTAccount`. Lead repaired the implementation to pass the `SecurityIdentifier` object (`.User`, not `.User.Value`). The same round attempted but failed to repair the remaining hardcoded send-button oracle (proved by Linux Wave 4), and correctly added a platform-conventional Chrome fallback, made Host lifecycle termination expectations platform-aware, fixed the M5 chain-result false positive, and corrected the crash harness exact-driver-path fixture. Focused macOS verification after repair: typecheck PASS, lint PASS, sqlite/artifact/Host-lifecycle/crash-harness 76/76 PASS. These repairs are intentionally committed as the next validation candidate rather than transferred as another patch; Windows/Linux Wave 4 must pull the committed revision and revalidate from scratch. Wave 3 findings that remain open until real evidence returns include browser lifecycle timing/cleanup stability, CMRR platform path semantics, integrated sandbox/approval evidence, coverage anti-regression, Linux sandbox boundaries, and stale UI contract oracle adjudication.
+
+
+## 10. Linux Wave 4 integration and post-Wave-4 remediation
+
+Linux Wave 4 validated committed `395ce44b` from the remote without a patch and recommended `SUPPORTED WITH RECORDED LIMITATIONS`: engineering gates/full test/writer/backup/alias/cleanup/zh-CN browser lanes PASS. It also proved a Lead documentation/handoff error: the claimed send-button fix was absent from the committed drivers because the earlier text replacement did not match the escaped JS string. Post-Wave-4 Lead remediation now makes the actual selector change (`发送`/`Send`), replaces the archive session reader's magic-byte scan with sequential zstd frame parsing, corrects the Stop UserTask oracle to the ADR-0038 contract, makes sandbox denial/enforcement text platform-aware, and uses platform-native path resolution for CMRR relative workdirs. These are local/uncommitted until the next commit and require Linux+Windows targeted revalidation. Wave 4 report hash `d3ca967fa516cbfb3e8acb413d9577b0bf9d3fdeef768c3fa4bb0d3526efcdf7`; evidence zip hash `ae02075f38003bde93da0f1f06b2428aadef74290e718ea494f0015d7324a2ca` are maintainer/worker-reported and not yet locally byte-verified.
+
+
+Post-Wave-4 local verification before the follow-up commit:
+
+```text
+pnpm typecheck                         PASS
+pnpm lint                              PASS
+pnpm test                              PASS 122 files / 1220 passed / 1 skipped / 0 failed
+pnpm e2e:m6:stop                       PASS 40/40
+pnpm e2e:m6:sandbox                    PASS 46/46
+node scripts/e2e/m7-uninstall.mjs      PASS 159/159 + 1 N/A across uninstall/archive lifecycles
+LANG=C.UTF-8 pnpm e2e:m3               PASS, but local Chrome remained zh-CN
+CHROME_PATH=<force-en wrapper> pnpm e2e:m3 PASS with body evidence `New Session`
+docs check                             PASS
+```
+
+The forced-English m3 PASS is direct local evidence that the corrected send-button selector works in an English UI. The m7 uninstall/archive PASS is direct evidence that sequential zstd frame parsing fixes the prior `2 started / 7 ended` reader artifact.

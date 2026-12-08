@@ -101,7 +101,7 @@ async function submitPrompt(session, text) {
   await clearComposer(session)
   await session.typeText(text)
   await sleep(400)
-  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"],button[aria-label*=\"Send\"],button[aria-label*=\"send\"]')")
   if (!sent) throw new Error('the send button was not found')
   await sleep(600)
 }

@@ -245,7 +245,7 @@ async function submitPrompt(session, text) {
   await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: field.x, y: field.y, button: 'left', clickCount: 1 })
   await session.typeText(text)
   await sleep(400)
-  await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"],button[aria-label*=\"Send\"],button[aria-label*=\"send\"]')")
   await sleep(800)
 }
 

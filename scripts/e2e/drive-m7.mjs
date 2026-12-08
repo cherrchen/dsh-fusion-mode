@@ -1324,7 +1324,7 @@ async function submitPromptConfirmed(session, text) {
   if (await waitForRequestText(text, 20_000)) return
   // The reloaded client can still be outside the write-ready window; the
   // composer keeps the text, so a real user retry is one more Send click.
-  await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"],button[aria-label*=\"Send\"],button[aria-label*=\"send\"]')")
   await sleep(1000)
   await waitForRequestText(text, 20_000)
 }
@@ -1419,7 +1419,7 @@ async function submitPrompt(session, text) {
   await clearComposer(session)
   await session.typeText(text)
   await sleep(400)
-  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"],button[aria-label*=\"Send\"],button[aria-label*=\"send\"]')")
   if (!sent) throw new Error('the send button was not found')
   await sleep(600)
 }

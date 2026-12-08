@@ -48,7 +48,7 @@ async function sendPrompt(session, text) {
   await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: field.x, y: field.y, button: 'left', clickCount: 1 })
   await session.typeText(text)
   await sleep(400)
-  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"],button[aria-label*=\"Send\"],button[aria-label*=\"send\"]')")
   if (!sent) throw new Error('the send button was not found')
 }
 

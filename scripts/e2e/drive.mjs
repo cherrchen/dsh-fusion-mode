@@ -66,7 +66,7 @@ await withManagedBrowser({ label: 'drive-m1' }, async (browser) => {
   await session.typeText(prompt)
   await sleep(500)
   await session.screenshot(`${outDir}/03-prompt-typed.png`)
-  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"]')")
+  const sent = await clickElement(session, "document.querySelector('button[aria-label*=\"发送\"],button[aria-label*=\"Send\"],button[aria-label*=\"send\"]')")
   console.log('sent:', sent)
   await sleep(8000)
   await session.screenshot(`${outDir}/04-fusion-conversation.png`)

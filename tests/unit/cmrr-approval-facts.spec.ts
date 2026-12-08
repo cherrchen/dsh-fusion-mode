@@ -10,7 +10,7 @@
  * @module tests/unit/cmrr-approval-facts
  */
 
-import { sep } from 'node:path'
+import { resolve as resolvePath } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { resolveOperationFacts, type OperationEventView } from '../../packages/host/src/service.ts'
 
@@ -70,10 +70,12 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
   })
 
   it('resolves a relative workdir against the effective directory, not the header', () => {
-    const turn = bashTurn({ command: 'touch marker.txt', workdir: 'sub/dir', cwdChange: '/tmp/effective' })
-    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
+    const effective = process.platform === 'win32' ? 'C:\\tmp\\effective' : '/tmp/effective'
+    const original = process.platform === 'win32' ? 'C:\\tmp\\original' : '/tmp/original'
+    const turn = bashTurn({ command: 'touch marker.txt', workdir: 'sub/dir', cwdChange: effective })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', original)
     expect(facts).not.toBeNull()
-    expect(factMap(facts!.summary).get('Workdir')).toBe('/tmp/effective' + sep + 'sub/dir')
+    expect(factMap(facts!.summary).get('Workdir')).toBe(resolvePath(effective, 'sub/dir'))
     expect(facts!.complete).toBe(true)
   })
 

@@ -17,6 +17,35 @@ import { zstdDecompressSync } from 'node:zlib'
 /** Zstandard frame magic number (little-endian 0xFD2FB528). */
 const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd]
 
+
+/** Return the byte end of one regular zstd frame by parsing its block headers. */
+function zstdFrameEnd(bytes, start) {
+  let position = start + 4
+  const descriptor = bytes[position]
+  position += 1
+  const singleSegment = (descriptor & 0x20) !== 0
+  const checksum = (descriptor & 0x04) !== 0
+  const dictionaryFlag = descriptor & 0x03
+  const contentSizeFlag = descriptor >> 6
+  if (!singleSegment) position += 1
+  position += [0, 1, 2, 4][dictionaryFlag]
+  position += contentSizeFlag === 0 ? (singleSegment ? 1 : 0) : contentSizeFlag === 1 ? 2 : contentSizeFlag === 2 ? 4 : 8
+  while (true) {
+    if (position + 3 > bytes.length) throw new Error('truncated zstd block header')
+    const header = bytes[position] | (bytes[position + 1] << 8) | (bytes[position + 2] << 16)
+    const last = (header & 1) !== 0
+    const type = (header >> 1) & 0x03
+    const size = header >>> 3
+    if (type === 3) throw new Error('reserved zstd block type')
+    position += 3 + (type === 1 ? 1 : size)
+    if (position > bytes.length) throw new Error('truncated zstd block')
+    if (last) break
+  }
+  if (checksum) position += 4
+  if (position > bytes.length) throw new Error('truncated zstd checksum')
+  return position
+}
+
 /**
  * Decode every zstd frame appended to one session artifact.
  * @param file - absolute session artifact path.
@@ -25,21 +54,28 @@ const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd]
 export function decodeSessionFrames(file) {
   const bytes = readFileSync(file)
   const starts = []
-  for (let index = 0; index + 4 <= bytes.length; index += 1) {
-    if (bytes[index] !== ZSTD_MAGIC[0] || bytes[index + 1] !== ZSTD_MAGIC[1]
-      || bytes[index + 2] !== ZSTD_MAGIC[2] || bytes[index + 3] !== ZSTD_MAGIC[3]) continue
-    starts.push(index)
+  let cursor = 0
+  while (cursor + 4 <= bytes.length) {
+    if (bytes[cursor] === ZSTD_MAGIC[0] && bytes[cursor + 1] === ZSTD_MAGIC[1]
+      && bytes[cursor + 2] === ZSTD_MAGIC[2] && bytes[cursor + 3] === ZSTD_MAGIC[3]) {
+      starts.push(cursor)
+      try {
+        cursor = zstdFrameEnd(bytes, cursor)
+      } catch {
+        break
+      }
+      continue
+    }
+    cursor += 1
   }
   if (starts.length === 0) return bytes.toString('utf8')
   let text = ''
-  for (let index = 0; index < starts.length; index += 1) {
-    const start = starts[index]
-    const end = index + 1 < starts.length ? starts[index + 1] : bytes.length
+  for (const start of starts) {
     try {
+      const end = zstdFrameEnd(bytes, start)
       text += zstdDecompressSync(bytes.subarray(start, end)).toString('utf8')
     } catch {
-      // A frame that was still being written is not a complete event; the
-      // already committed prefix remains the durable evidence.
+      // A torn or foreign frame is not complete durable evidence.
     }
   }
   return text
