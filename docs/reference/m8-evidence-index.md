@@ -95,7 +95,7 @@
 | Fusion 暂停/Recovery、Sidekick 历史、插件设置页 | **初始审计：未捕获** → **FC-Final：已补采** | 最终验证证据附件 §6；Pause→Resume 另见 M8A-V10-F1 |
 | SP-01 真实 Chromium 单入口证据 | **已交付接缝证据**，并已由 FC-06 隔离 PoC 75/75 补足 | `fusion-04`、`fusion-05`、`native/nui-03a`；[SP-01 报告](./m8-sp01-native-model-selector-poc.md) |
 | Chromium 精确覆盖率序列 | **初始审计：未完成** → **FC-03：15/15 代表性实验通过** | `scripts/coverage/experiments/chromium-coverage.mjs` |
-| Projection `EXPLAIN QUERY PLAN` | **未取证** | 缺代表性历史数据形态；M8-C 第一项 |
+| Projection `EXPLAIN QUERY PLAN` | **M8-C 已取证（2026-12-08）** | 32 条真实生产 SQL、0 全表 SCAN；见 [m8-c-query-plan-audit.md](./m8-c-query-plan-audit.md) |
 | Mutation Testing 运行结果 | **未运行** | 工具未安装，基线存在环境耦合失败；M8-E 决策项 |
 
 只有仍标记为“未取证 / 未运行”的项构成后续义务。初始审计的 External Validation 缺口已由最终独立验证覆盖；复验合同保留在[外部验证 Prompt](./m8-external-validation-prompt.md)（状态 COMPLETED）。
@@ -507,3 +507,21 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 - **Runtime lanes**：Interrupt `tc-pause` 35/35（`evidence/cmrr-cc-tc/tc-pause`）；`e2e:m4:headless` 118/118；`e2e:m5:lock` 33/33；`m7-uninstall` **159/159**（archive 97/97，1 N/A；首轮 155/159 为旧 harness 查询已删除的 `[data-fusion-controls]` 钩子，修正后真实重跑通过，日志 `.work/closeout/logs/e2e-uninstall-4.log`）。
 - **工程门禁**：`verify:all` EXIT 0（`.work/closeout/logs/verify-all-3.log`）；`compat:check` / `docs:check` / `coverage:scope --audit` / `git diff --check` PASS；Accepted Baseline `38f2d170…` 未变。
 - **状态**：**MAINTAINER ACCEPTED / COMMITTED / PUSHED（2026-12-07）**；Final M8-B UI Acceptance = **ACCEPTED**；M8-B3 = COMPLETED、M8-B = COMPLETED（含已记录限制）；M8B1-D-F01 / M8B2-D-F01 = CLOSED；M8-C Readiness = READY；G8 = NOT RUN、G8-03 = NOT PASSED；Commit / Push = EXECUTED per maintainer authorization（未 tag / Release / publish）。
+
+## 24. M8-C 证据导航（2026-12-08，当前）
+
+- **状态**：**COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS（2026-12-08）**；M8-DEBT-01/02 = **CLOSED**；Commit / Push 按授权执行；tag / release / publish = NOT EXECUTED；M8-D～G = NOT STARTED；G8 = NOT RUN。
+- **最终报告**：[m8-c-final-report.md](./m8-c-final-report.md)
+- **验收账本**：[m8-c-acceptance-ledger.md](./m8-c-acceptance-ledger.md)
+- **Archived plan**：[2026-12-08-m8-c-runtime-resource-optimization.md](../plans/completed/2026-12-08-m8-c-runtime-resource-optimization.md)
+- **Pre-commit audit**：[m8-c-precommit-audit.md](./m8-c-precommit-audit.md)
+- **Entry baseline**：[m8-c-entry-baseline.md](./m8-c-entry-baseline.md)
+- **Query plans**：[m8-c-query-plan-audit.md](./m8-c-query-plan-audit.md)
+- **Evidence Index**：[m8-c-evidence-index.md](./m8-c-evidence-index.md)
+- **Projection**：[m8-c-projection.md](./m8-c-projection.md)
+- **Resource ownership**：[m8-c-resource-ownership.md](./m8-c-resource-ownership.md)
+- **Native Subagent lifecycle**：[m8-c-native-subagent-lifecycle.md](./m8-c-native-subagent-lifecycle.md)
+- **Performance**：[m8-c-performance-report.md](./m8-c-performance-report.md)
+- **Formal sealed run**：`1043009e-9e70-4b22-a570-d4a013100e12`（四门 PASS；122 files / 1209 tests / 1208 passed / 1 skipped；Incremental & Cumulative 100%×4 CLEAN；Historical PASS 0/0/0/0，11 exact mappings）
+- **Packed candidate**：`844e6bef634d75033d470384b3861e345d9d6decb0889bb04278eb7f520ed901`（548,338 B / 122 members；双 pack 字节一致；隔离安装 hashes 一致；packed smoke 32/32）
+- **Accepted Baseline**：`38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`（未改变）

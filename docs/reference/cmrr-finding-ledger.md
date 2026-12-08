@@ -492,8 +492,8 @@ Astra 的 3 个隔离 spec / 9 个用例在当前候选上 9/9 复现（复现�
 
 | ID | 原始 Finding | 严重性 | 处置 |
 |---|---|---|---|
-| M8-DEBT-01 | ChatGPT CR-06（PTC 内存证据索引无界增长） | MEDIUM | 登记 Backlog，不实施缓存重构 |
-| M8-DEBT-02 | Astra M10（高频投影读取完整域历史） | MEDIUM | 登记 Backlog，量化后再做窄读模型 |
+| M8-DEBT-01 | ChatGPT CR-06（PTC 内存证据索引无界增长） | MEDIUM | 登记 Backlog；M8-C = **CLOSED / VERIFIED**（2026-12-08；见 [m8-c-evidence-index.md](./m8-c-evidence-index.md)） |
+| M8-DEBT-02 | Astra M10（高频投影读取完整域历史） | MEDIUM | 登记 Backlog；M8-C = **CLOSED / VERIFIED**（2026-12-08；窄读取，见 [m8-c-projection.md](./m8-c-projection.md)） |
 | M8-DEBT-03 | ChatGPT CR-07 / Astra I1（唯一发布 Artifact 与部分成功恢复） | MEDIUM | 登记 Backlog，M8 发布门禁 |
 | M8-DEBT-04 | ChatGPT CR-08（Actions 未固定不可变 SHA） | LOW | 登记 Backlog |
 
@@ -519,8 +519,7 @@ Astra 的 3 个隔离 spec / 9 个用例在当前候选上 9/9 复现（复现�
 
 本轮提交前逐条复核：原范围内 21 项均维持 **CLOSED — VERIFIED**（已重开项以本节闭合结论为准）。F1 和 R05 的独立进程补证见验证报告 §9；EXTV-01 的未知 Activation 与 EXTV-02 的真实菜单回归均保留通过证据。
 
-四项均未标记为已修复。M8-DEBT-01 与 ISO-01 的普通 Session 缓存污染是不同问题，后者已在本轮
-关闭。
+截至 CMRR-CC：四项均未标记为已修复；M8-DEBT-01 与 ISO-01 的普通 Session 缓存污染是不同问题，后者已在本轮关闭。后续 M8-C（2026-12-08）经维护者预提交核查后正式关闭 **M8-DEBT-01/02**；M8-DEBT-03/04 仍在 Backlog。
 
 ## CMRR-CC-TC 最终复审子项
 

@@ -47,6 +47,7 @@ active：
 
 completed：
 
+- [2026-12-08-m8-c-runtime-resource-optimization.md](./completed/2026-12-08-m8-c-runtime-resource-optimization.md) — M8-C：Runtime & Resource Optimization（M8-DEBT-01/02 = CLOSED；Native Subagent lifecycle 修复；Formal Coverage / Engineering / Packed Candidate PASS；M8-C = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS，2026-12-08；已归档）。
 - [2026-12-06-m8-b3-native-workbench-handoff-final-ui.md](./completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md) — M8-B3：Native Workbench、可信内部委派、七类 Handoff、M8B1-D-F01 / M8B2-D-F01 强制整改、真实 Agent Team TeamBoard 兼容与最终 UI / Coverage / 工程门禁集成；M8-B3-FR-Closeout = COMPLETED，Final M8-B UI Acceptance = ACCEPTED（2026-12-07），M8B1-D-F01 / M8B2-D-F01 = CLOSED，Commit / Push 已按授权执行；已归档。
 - [2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](./completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) — M8-B2：Native Approval / Recovery / Global Plan / Statistics 集成（B2-A～E）；M8-B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；M8B2-D-F01 OPEN（M8-B3 强制整改）；已归档。
 - [2026-12-05-m8-b1-b-e-native-integration.md](./completed/2026-12-05-m8-b1-b-e-native-integration.md) — M8-B1-B/C/D/E：Native Fusion Integration & Lifecycle Completion（B1-B/C/D/E + F1-Closure + FR + CRG-01～07；M8-B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；M8B1-D-F01 Deferred / M8-B3 强制整改）。已归档。

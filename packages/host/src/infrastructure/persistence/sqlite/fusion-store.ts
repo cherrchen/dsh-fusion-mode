@@ -937,6 +937,92 @@ export class FusionStore {
     return rows.map(planOf)
   }
 
+  /**
+   * Read the newest user task of one domain.
+   *
+   * The projection only needs the last row of the creation order; reading the
+   * whole task history on every publication would scale with cold history.
+   * @param leadSessionId - domain key.
+   * @returns the newest task, or undefined when none exists.
+   */
+  latestUserTask(leadSessionId: LeadSessionId): UserTaskRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM user_tasks WHERE lead_session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(leadSessionId) as Row | undefined
+    return row === undefined ? undefined : userTaskOf(row)
+  }
+
+  /** Read one batch of one domain. */
+  getBatch(leadSessionId: LeadSessionId, batchId: string): BatchRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM batches WHERE lead_session_id = ? AND batch_id = ?').get(leadSessionId, batchId) as Row | undefined
+    return row === undefined ? undefined : batchOf(row)
+  }
+
+  /**
+   * Read the newest plan of one domain without materializing the plan history.
+   * @param leadSessionId - domain key.
+   * @returns the newest plan row, or undefined when none exists.
+   */
+  latestPlan(leadSessionId: LeadSessionId): GlobalPlanRecord | undefined {
+    const row = this.database.prepare('SELECT * FROM plans WHERE lead_session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(leadSessionId) as Row | undefined
+    return row === undefined ? undefined : planOf(row)
+  }
+
+  /**
+   * Read the newest `limit` handoffs in their durable presentation order.
+   * @param leadSessionId - domain key.
+   * @param limit - maximum rows to read.
+   * @returns rows oldest first, exactly the tail of the full handoff order.
+   */
+  listRecentHandoffs(leadSessionId: LeadSessionId, limit: number): readonly HandoffRecord[] {
+    const rows = this.database.prepare(
+      'SELECT * FROM handoffs WHERE lead_session_id = ? ORDER BY created_at DESC, handoff_id DESC LIMIT ?',
+    ).all(leadSessionId, limit) as Row[]
+    return rows.map(handoffOf).reverse()
+  }
+
+  /**
+   * Read the oldest recovery case that still needs the user, without reading
+   * the resolved history.
+   * @param leadSessionId - domain key.
+   * @returns the open/awaiting case, or undefined when none exists.
+   */
+  openRecoveryCase(leadSessionId: LeadSessionId): RecoveryCaseRecord | undefined {
+    const row = this.database.prepare(
+      "SELECT * FROM recovery_cases WHERE lead_session_id = ? AND state IN ('open', 'awaiting-user') ORDER BY created_at ASC, case_id ASC LIMIT 1",
+    ).get(leadSessionId) as Row | undefined
+    return row === undefined ? undefined : recoveryCaseOf(row)
+  }
+
+  /**
+   * Read the highest audit sequence of one domain.
+   *
+   * The task-decision fold is a pure function of these journal rows, so its
+   * cache can use this O(log n) key instead of re-reading the journal on every
+   * projection publication.
+   * @param leadSessionId - domain key.
+   * @returns the highest sequence, or zero when the domain has no audit row.
+   */
+  latestAuditSeq(leadSessionId: LeadSessionId): number {
+    // COALESCE always yields one row, so the aggregate never returns undefined.
+    const row = this.database.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM audit_events WHERE lead_session_id = ?').get(leadSessionId) as { readonly seq: number }
+    return Number(row.seq)
+  }
+
+  /**
+   * Read only the audit rows the task-decision fold consumes.
+   *
+   * The decision state is reconstructed from four event types; every other
+   * audit row is cold history and must not be materialized on a projection or
+   * a control-path read.
+   * @param leadSessionId - domain key.
+   * @returns the decision journal in sequence order.
+   */
+  listTaskDecisionAuditEvents(leadSessionId: LeadSessionId): readonly AuditEventRecord[] {
+    const rows = this.database.prepare(
+      "SELECT * FROM audit_events WHERE lead_session_id = ? AND event_type IN ('collaboration.stopped', 'task-decision.admitted', 'task-decision.request-started', 'task-decision.selected') ORDER BY seq ASC",
+    ).all(leadSessionId) as Row[]
+    return rows.map(auditOf)
+  }
+
   /** Read one domain's plan tasks. */
   listPlanTasks(leadSessionId: LeadSessionId): readonly PlanTaskRecord[] {
     const rows = this.database.prepare('SELECT * FROM plan_tasks WHERE lead_session_id = ?').all(leadSessionId) as Row[]

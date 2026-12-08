@@ -68,7 +68,9 @@ Only established, relatively stable factual reference content belongs here.
 
 - [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — native UI capability matrix: 116 SlotMap keys, 13 factories, rc.5 seams, the four-dimension verdict, and M8-B reuse priorities.
 - [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — native visual baseline and the D-01–D-11 difference matrix; A-03 capture plus FC-Final additions and limits.
-- [m8-performance-baseline.md](./m8-performance-baseline.md) — Evidence Index (M8-DEBT-01) and Projection (M8-DEBT-02) performance baselines and M8-C candidates; both debts remain open.
+- [m8-performance-baseline.md](./m8-performance-baseline.md) — M8-A historical performance baseline (historical identity preserved); current M8-C re-measurement and closure candidates are in [m8-c-performance-report.md](./m8-c-performance-report.md) and [m8-c-final-report.md](./m8-c-final-report.md).
+- [m8-c-final-report.md](./m8-c-final-report.md) — M8-C Runtime & Resource Optimization final report (M8-DEBT-01/02 CLOSURE CANDIDATE).
+- [m8-c-acceptance-ledger.md](./m8-c-acceptance-ledger.md) — M8-C acceptance ledger (M8CE-01–38).
 - [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, Accepted Baseline (MD-01), changed-code coverage, and historical migration.
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — coverage method and scope authority; §14 is the final contract and §15 is Formal Run Eligibility.
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — test-quality audit (initial snapshot) and M8-E remediation obligations.

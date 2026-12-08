@@ -2,7 +2,7 @@
   "name": "dsh-fusion-mode",
   "version": "0.0.0",
   "type": "module",
-  "description": "dsh-fusion-mode: an out-of-tree DeepSeek Harness plugin for heterogeneous Lead/Sidekick collaboration. Collaboration behavior is not implemented yet.",
+  "description": "dsh-fusion-mode: an out-of-tree DeepSeek Harness plugin for heterogeneous Lead/Sidekick collaboration, durable plan/handoff/evidence state, and a native Session projection.",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
   "exports": {

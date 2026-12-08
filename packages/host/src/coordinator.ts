@@ -115,6 +115,7 @@ import type {
   CommunicateRequest,
   CompleteUserTaskRequest,
   DomainSnapshot,
+  ProjectionFacts,
   GlobalAcceptOutcome,
   GlobalAcceptRequest,
   LeadTaskAcceptRequest,
@@ -144,6 +145,7 @@ import type {
   UserInputObservation,
   UserTaskCompletion,
 } from './coordinator-types.ts'
+import { RECENT_HANDOFF_LIMIT } from './coordinator-types.ts'
 import {
   assertCanExecuteBusinessTools,
   assertEpochCurrent,
@@ -610,15 +612,28 @@ export class FusionCoordinator {
     return result
   }
 
+  /** Last task-decision fold per domain, keyed by the highest audit sequence. */
+  private readonly taskDecisionCache = new Map<string, { readonly seq: number; readonly decision: TaskDecision }>()
+
   /**
    * Reconstruct task-decision authority from durable audit facts only.
    * @param leadSessionId - domain to read.
+   * @param knownCollaboration - already-read aggregate, when the caller has it.
    * @returns the conservative decision state; malformed facts fail closed.
    */
-  taskDecisionOf(leadSessionId: LeadSessionId): TaskDecision {
-    const collaboration = this.store.getCollaboration(leadSessionId)
-    if (collaboration === undefined) return { status: 'invalid', stoppedEpoch: null, reason: 'domain missing' }
-    return this.taskDecisionFromAudit(this.store.listAuditEvents(leadSessionId))
+  taskDecisionOf(leadSessionId: LeadSessionId, knownCollaboration?: CollaborationRecord | null): TaskDecision {
+    const collaboration = knownCollaboration === undefined ? this.store.getCollaboration(leadSessionId) : knownCollaboration
+    if (collaboration === null || collaboration === undefined) return { status: 'invalid', stoppedEpoch: null, reason: 'domain missing' }
+    // The decision is a pure fold of four audit event types. The highest audit
+    // sequence is an O(log n) key: an unchanged journal returns the memo, and a
+    // new decision event recomputes once. The cache is per coordinator instance
+    // and per domain, so a Host restart or an unload drops it entirely.
+    const seq = this.store.latestAuditSeq(leadSessionId)
+    const cached = this.taskDecisionCache.get(leadSessionId)
+    if (cached !== undefined && cached.seq === seq) return cached.decision
+    const decision = this.taskDecisionFromAudit(this.store.listTaskDecisionAuditEvents(leadSessionId))
+    this.taskDecisionCache.set(leadSessionId, { seq, decision })
+    return decision
   }
 
   /** Fold validated task-decision journal entries without inventing missing facts. */
@@ -1253,12 +1268,16 @@ export class FusionCoordinator {
    * @returns the detached snapshot.
    */
   snapshot(leadSessionId: LeadSessionId): DomainSnapshot {
+    // Read each collection exactly once: the revision/task folds below are
+    // per-row expansions of these same rows, never a second full read.
+    const batches = this.store.listBatches(leadSessionId)
+    const plans = this.store.listPlans(leadSessionId)
     return {
       leadSessionId,
       collaboration: this.store.getCollaboration(leadSessionId) ?? null,
       bindings: this.store.listRoleBindings(leadSessionId),
       userTasks: this.store.listUserTasks(leadSessionId),
-      batches: this.store.listBatches(leadSessionId),
+      batches,
       activations: this.store.listActivations(leadSessionId),
       handoffs: this.store.listHandoffs(leadSessionId),
       effects: this.store.listEffects(leadSessionId),
@@ -1266,11 +1285,11 @@ export class FusionCoordinator {
       continuations: this.store.listContinuations(leadSessionId),
       toolEvidence: this.store.listToolEvidence(leadSessionId),
       repairSupplements: this.store.listRepairSupplements(leadSessionId),
-      plans: this.store.listPlans(leadSessionId),
+      plans,
       planTasks: this.store.listPlanTasks(leadSessionId),
-      planRevisions: this.store.listPlans(leadSessionId).flatMap(plan => this.store.listPlanRevisions(leadSessionId, plan.planId)),
-      batchRevisions: this.store.listBatches(leadSessionId).flatMap(batch => this.store.listBatchRevisions(leadSessionId, String(batch.batchId))),
-      batchTasks: this.store.listBatches(leadSessionId).flatMap(batch => this.store.listBatchTasks(leadSessionId, String(batch.batchId))),
+      planRevisions: plans.flatMap(plan => this.store.listPlanRevisions(leadSessionId, plan.planId)),
+      batchRevisions: batches.flatMap(batch => this.store.listBatchRevisions(leadSessionId, String(batch.batchId))),
+      batchTasks: batches.flatMap(batch => this.store.listBatchTasks(leadSessionId, String(batch.batchId))),
       acceptances: this.store.listAcceptances(leadSessionId),
       taskProgress: this.store.listTaskProgress(leadSessionId),
       recoveryCases: this.store.listRecoveryCases(leadSessionId).filter(record => record.state === 'open' || record.state === 'awaiting-user'),
@@ -1279,6 +1298,73 @@ export class FusionCoordinator {
       interventions: this.store.listInterventions(leadSessionId),
       audit: this.store.listAuditEvents(leadSessionId),
     }
+  }
+
+  /**
+   * Read only the durable facts a high-frequency projection publication needs.
+   *
+   * Cold history (audit events, the communication pool, raw tool evidence, the
+   * effect/control/steering journals, immutable revision history, acceptances)
+   * is deliberately absent. Every field still comes straight from SQLite; the
+   * full {@link snapshot} remains the diagnostic and recovery surface.
+   * @param leadSessionId - domain key.
+   * @returns the narrow projection facts.
+   */
+  projectionFacts(leadSessionId: LeadSessionId, options: { readonly handoffs?: readonly HandoffRecord[] } = {}): ProjectionFacts {
+    const collaboration = this.store.getCollaboration(leadSessionId) ?? null
+    const bindings = this.store.listRoleBindings(leadSessionId)
+    const activeBatch = collaboration?.activeBatchId === null || collaboration?.activeBatchId === undefined
+      ? undefined
+      : this.store.getBatch(leadSessionId, String(collaboration.activeBatchId))
+    const latestUserTask = this.store.latestUserTask(leadSessionId)
+    const latestPlan = this.store.latestPlan(leadSessionId)
+    const boundActivation = this.boundActivationOf(leadSessionId, bindings, activeBatch)
+    const openRecoveryCase = this.store.openRecoveryCase(leadSessionId)
+    return {
+      leadSessionId,
+      collaboration,
+      bindings,
+      ...activeBatch === undefined ? {} : { activeBatch },
+      ...latestUserTask === undefined ? {} : { latestUserTask },
+      ...latestPlan === undefined ? {} : { latestPlan },
+      ...boundActivation === undefined ? {} : { boundActivation },
+      recentHandoffs: options.handoffs === undefined
+        ? this.store.listRecentHandoffs(leadSessionId, RECENT_HANDOFF_LIMIT)
+        : options.handoffs.slice(-RECENT_HANDOFF_LIMIT),
+      ...openRecoveryCase === undefined ? {} : { openRecoveryCase },
+    }
+  }
+
+  /**
+   * Read one domain's role bindings without materializing any other collection.
+   * @param leadSessionId - domain key.
+   * @returns bindings in creation order.
+   */
+  roleBindingsOf(leadSessionId: LeadSessionId): readonly RoleBindingRecord[] {
+    return this.store.listRoleBindings(leadSessionId)
+  }
+
+  /**
+   * Read one domain's collaboration aggregate, or null when it does not exist.
+   * @param leadSessionId - domain key.
+   * @returns the aggregate row.
+   */
+  collaborationOf(leadSessionId: LeadSessionId): CollaborationRecord | null {
+    return this.store.getCollaboration(leadSessionId) ?? null
+  }
+
+  /** Resolve the Activation of the Sidekick the projection presents. */
+  private boundActivationOf(
+    leadSessionId: LeadSessionId,
+    bindings: readonly RoleBindingRecord[],
+    activeBatch: BatchRecord | undefined,
+  ): ActivationIntentRecord | undefined {
+    const liveSidekicks = bindings.filter(binding => binding.role === 'sidekick' && binding.lifecycle !== 'ended')
+    const bound = activeBatch?.sidekickSessionId === null || activeBatch?.sidekickSessionId === undefined
+      ? liveSidekicks.at(-1)
+      : bindings.find(binding => String(binding.nativeSessionId) === String(activeBatch.sidekickSessionId))
+    if (bound?.activationId === null || bound?.activationId === undefined) return undefined
+    return this.store.getActivation(leadSessionId, String(bound.activationId))
   }
 
   /**

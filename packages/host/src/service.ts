@@ -55,10 +55,13 @@ import {
   brandAs,
   isCompleteRoute,
   type ActivationId,
+  type ActivationIntentRecord,
   type ApprovalDecisionInput,
   type ApprovalRequestMetadata,
   type ApprovalView,
+  type RoleBindingRecord,
   type CollaborationControlView,
+  type ExecutionAuthority,
   type BatchDefineInput,
   type BatchDefineOutput,
   type CollabBatchAbandonInput,
@@ -126,6 +129,7 @@ import {
   type DeploymentDefaultsConfig,
   type FusionUiConfig,
 } from './route-config.ts'
+import { RECENT_HANDOFF_LIMIT } from './coordinator-types.ts'
 import type {
   ActivationStartPlan,
   ApprovalDecisionOutcome,
@@ -134,6 +138,7 @@ import type {
   ForcedFallbackFacts,
   DomainSnapshot,
   FusionLogger,
+  ProjectionFacts,
   HandoffOperationContext,
   LeadSessionObservation,
   ReportDeliveryPlan,
@@ -542,8 +547,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   private readonly guarded = new Set<string>()
 
-  /** Sessions whose model tool scope already excludes the native delegation tools. */
-  private readonly nativeDelegationRestricted = new Set<string>()
+  /**
+   * Native delegation restrictions this service instance owns, keyed by the
+   * real Agent Context they were installed on.
+   *
+   * DEC-B3-19's capability layer is Context-scoped, not Session-scoped: a blank
+   * Hero may switch preset before its first request, and a Session may be
+   * disposed and resumed under a new Agent. The map therefore tracks the exact
+   * disposer per Agent so a preset change can lift the restriction and the
+   * plugin unload can release every filter it installed.
+   */
+  private readonly nativeDelegationRestriction = new Map<Agent, () => void>()
 
   private readonly stoppedLeadHolds = new Map<string, { agent: Agent; release?: () => void }>()
   private readonly pendingStoppedLeadHolds = new Set<string>()
@@ -723,7 +737,21 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.statsFoldGeneration.clear()
       this.statsFoldInFlight.clear()
       this.statsObservedSignatures.clear()
+      this.statsFoldQueued.clear()
+      this.lastProjection.clear()
+      this.lastProjectionRevision.clear()
+      this.reconcilingHandoffs.clear()
     }, 'fusion-mode.projection-lifecycle')
+    this.ctx.effect(() => () => {
+      // The capability filter is an effect of this plugin instance. Releasing it
+      // on unload keeps an ordinary Session and the reinstalled plugin honest:
+      // the next instance re-evaluates every live Agent at mount.
+      for (const dispose of this.nativeDelegationRestriction.values()) dispose()
+      this.nativeDelegationRestriction.clear()
+      // The derived PTC evidence cache is plugin-scoped runtime state; a new
+      // instance rehydrates a live Fusion Session from its durable log on demand.
+      this.evidence.clear()
+    }, 'fusion-mode.native-delegation-lifecycle')
     const config = parseConfig(rawConfig)
     this.sidekickPreset = config.sidekickPreset === undefined ? FUSION_SIDEKICK_MODE_ID : config.sidekickPreset
     this.approvalBridge = config.approvalBridge ?? 'native'
@@ -1820,9 +1848,22 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return null
     const authority = coordinator.authorityOf(leadSessionId)
-    const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
-    const collaboration = snapshot.collaboration
-    if (authority === undefined || collaboration === null) return null
+    if (authority === undefined) return null
+    const facts = coordinator.projectionFacts(brandAs<'LeadSessionId'>(leadSessionId))
+    if (facts.collaboration === null) return null
+    return this.controlViewOf(coordinator, leadSessionId, authority, facts, facts.collaboration)
+  }
+
+  /**
+   * Compose the control view from already-read projection facts.
+   * @param coordinator - the durable authority.
+   * @param leadSessionId - domain to read.
+   * @param authority - the coordinator's execution authority.
+   * @param facts - the narrow projection facts.
+   * @param collaboration - the domain aggregate, already proven present.
+   * @returns the control projection.
+   */
+  private controlViewOf(coordinator: FusionCoordinator, leadSessionId: string, authority: ExecutionAuthority, facts: ProjectionFacts, collaboration: NonNullable<ProjectionFacts['collaboration']>): CollaborationControlView {
     // The queue is read from the durable occurrence records, not from the
     // in-process hold map: a request whose native callback is gone must not
     // disappear from the user-facing queue merely because this process lost it.
@@ -1850,7 +1891,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         state: record.state,
         createdAt: record.createdAt,
       }))
-    const openCase = snapshot.recoveryCases[0]
+    const openCase = facts.openRecoveryCase
     const recovery = openCase === undefined
       ? null
       : {
@@ -2251,11 +2292,21 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   /**
    * Read one Session's normalized PTC tool evidence.
+   *
+   * A Session whose bucket was released at an earlier terminal lifecycle
+   * boundary is rebuilt from its own trusted native log, but only when the
+   * Session still belongs to a Fusion collaboration domain. An ordinary
+   * Session is never rehydrated into this index: its events are native
+   * evidence for that Session, not Fusion-derived state (PF-08).
    * @param sessionId - Session to read.
    * @returns paired inner-call records; unpaired calls stay pending.
    */
   evidenceRecords(sessionId: string): readonly PtcToolCallEvidence[] {
-    return this.evidence.records(sessionId)
+    const records = this.evidence.records(sessionId)
+    if (records.length > 0 || this.evidence.hasSession(sessionId)) return records
+    if (this.coordinatorImpl?.evidenceLeadOf(sessionId) === undefined) return records
+    const agent = this.ctx.get('agents')?.get(sessionIdOf(sessionId))
+    return agent === undefined ? records : this.evidence.rehydrate(sessionId, agent.session.ownEvents())
   }
 
   /** The service logger adapted to the infrastructure logger contract. */
@@ -2518,19 +2569,33 @@ export default class DshFusionModeService extends Service implements FusionModeR
       const coordinator = this.coordinatorImpl
       if (coordinator === null) return
       try {
-        const view = this.buildProjection(leadSessionId)
+        // Read the durable handoffs once per publication. The card repair below
+        // still needs the full set, and the projection presents its bounded
+        // tail; deriving both from one read removes a second handoff query from
+        // the hot path without narrowing the repair contract.
+        let handoffs: readonly HandoffRecord[] | undefined
+        try {
+          handoffs = coordinator.handoffsOf(brandAs<'LeadSessionId'>(leadSessionId))
+        } catch (error) {
+          this.note('fusion mode: could not read the durable handoffs for their cards: ' + String(error))
+        }
+        const facts = coordinator.projectionFacts(
+          brandAs<'LeadSessionId'>(leadSessionId),
+          handoffs === undefined ? {} : { handoffs },
+        )
+        const view = this.buildProjection(leadSessionId, facts)
         if (view === null) return
         // The historical fold is independent of this publication and re-publishes
         // once it produced a value; scheduling it here keeps every legitimate
         // trigger (a new Sidekick, an ended binding) covered.
-        this.scheduleStatsFold(leadSessionId)
+        this.scheduleStatsFold(leadSessionId, facts.bindings)
         const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
         if (leadAgent === undefined) return
         // Handoff cards reconcile against the durable Session log on every
         // legitimate sync — before the projection's own semantic early-return —
         // so a card whose append failed or was lost is republished even when
         // the structured projection itself did not change.
-        this.reconcileHandoffCards(leadSessionId, leadAgent.session, coordinator)
+        if (handoffs !== undefined) this.appendMissingHandoffs(leadSessionId, leadAgent.session, handoffs)
         // Semantic change suppression ignores the publication timestamp and
         // the publication revision. Two builds of the same business and
         // runtime state therefore never append a second record, no matter how
@@ -2706,47 +2771,27 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
-   * Reconcile every durable handoff card against the Session log once.
-   *
-   * Runs on every legitimate projection sync — including one whose projection
-   * is unchanged or whose earlier card append failed — because the durable log,
-   * not a process cache, is the presentation authority. A read failure stays
-   * local to presentation and never touches business state.
-   * @param leadSessionId - Lead Session that owns the conversation.
-   * @param session - the resident Lead Session to append on.
-   * @param coordinator - the durable authority.
-   */
-  private reconcileHandoffCards(leadSessionId: string, session: Parameters<typeof appendFusionHandoff>[0], coordinator: FusionCoordinator): void {
-    let handoffs: readonly HandoffRecord[]
-    try {
-      handoffs = coordinator.handoffsOf(brandAs<'LeadSessionId'>(leadSessionId))
-    } catch (error) {
-      this.note('fusion mode: could not read the durable handoffs for their cards: ' + String(error))
-      return
-    }
-    this.appendMissingHandoffs(leadSessionId, session, handoffs)
-  }
-
-  /**
-   * Compose the bounded client projection of one domain from durable state.
+   * Compose the bounded client projection of one domain from narrow facts.
    * @param leadSessionId - the Lead Session whose view is composed.
+   * @param facts - the already-read narrow projection facts.
    * @returns the view, or null when the domain does not exist.
    */
-  private buildProjection(leadSessionId: string): FusionProjectionView | null {
+  private buildProjection(leadSessionId: string, facts: ProjectionFacts): FusionProjectionView | null {
     const coordinator = this.coordinatorImpl
     if (coordinator === null) return null
-    const control = this.controlView(leadSessionId)
-    const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
-    const collaboration = snapshot.collaboration
-    if (control === null || collaboration === null) return null
-    const sidekickBindings = snapshot.bindings.filter(binding => binding.role === 'sidekick' && binding.lifecycle !== 'ended')
-    const activeBatch = control.batchId === null ? undefined : snapshot.batches.find(batch => String(batch.batchId) === control.batchId)
+    const authority = coordinator.authorityOf(leadSessionId)
+    if (authority === undefined) return null
+    const collaboration = facts.collaboration
+    if (collaboration === null) return null
+    const control = this.controlViewOf(coordinator, leadSessionId, authority, facts, collaboration)
+    const sidekickBindings = facts.bindings.filter(binding => binding.role === 'sidekick' && binding.lifecycle !== 'ended')
+    const activeBatch = facts.activeBatch !== undefined && String(facts.activeBatch.batchId) === control.batchId ? facts.activeBatch : undefined
     const boundSidekick = activeBatch?.sidekickSessionId === null || activeBatch?.sidekickSessionId === undefined
       ? sidekickBindings.at(-1)
-      : snapshot.bindings.find(binding => String(binding.nativeSessionId) === String(activeBatch.sidekickSessionId))
+      : facts.bindings.find(binding => String(binding.nativeSessionId) === String(activeBatch.sidekickSessionId))
     const sidekickSessionId = boundSidekick === undefined ? null : String(boundSidekick.nativeSessionId)
     const sidekickActivity = sidekickSessionId === null ? null : this.activityOf(sidekickSessionId, this.pendingApprovals(leadSessionId))
-    const plan = this.planSummaryOf(snapshot)
+    const plan = this.planSummaryOf(facts)
     // Legal actions are computed per action from the durable authority the Host
     // itself re-checks on execution, not from one shared "is frozen" guess.
     // A paused domain is deliberately not treated as frozen: Pause is a
@@ -2770,7 +2815,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (decidableApprovals.length > 0) legalActions.push('deny')
     if (control.recovery !== null && !control.stopRequested) legalActions.push('recover')
     const leadAgent = this.ctx.get('agents')?.get(sessionIdOf(leadSessionId))
-    const decision = coordinator.taskDecisionOf(brandAs<'LeadSessionId'>(leadSessionId))
+    const decision = coordinator.taskDecisionOf(brandAs<'LeadSessionId'>(leadSessionId), facts.collaboration)
     const head = decision.status === 'awaiting' ? leadAgent?.inbox.nextTurn[0] : undefined
     const taskDecision: FusionProjectionView['taskDecision'] = control.stopRequested || decision.status === 'awaiting'
       ? {
@@ -2797,19 +2842,19 @@ export default class DshFusionModeService extends Service implements FusionModeR
       sessionArchived: this.isLeadArchived(leadSessionId),
       epoch: control.epoch,
       userTaskId: control.userTaskId,
-      ...(control.userTaskId === null && snapshot.userTasks.at(-1)?.status === 'accepted' ? { userTaskCompleted: true as const } : {}),
+      ...(control.userTaskId === null && facts.latestUserTask?.status === 'accepted' ? { userTaskCompleted: true as const } : {}),
       batchId: control.batchId,
       sidekickSessionId,
       activationId: boundSidekick?.activationId === null || boundSidekick?.activationId === undefined ? null : String(boundSidekick.activationId),
-      sidekickHistory: this.sidekickHistoryOf(snapshot),
-      sidekickIdentityCount: snapshot.bindings.filter(binding => binding.role === 'sidekick').length,
+      sidekickHistory: this.sidekickHistoryOf(facts.bindings),
+      sidekickIdentityCount: facts.bindings.filter(binding => binding.role === 'sidekick').length,
       leadActivity: leadAgent === undefined ? 'unknown' : leadAgent.status === 'idle' ? 'idle' : 'running',
       sidekickActivity,
       approvals: control.approvals,
       recovery: control.recovery,
       ...(taskDecision === undefined ? {} : { taskDecision }),
       plan,
-      handoffs: snapshot.handoffs.slice(-20).map(handoff => ({
+      handoffs: facts.recentHandoffs.slice(-RECENT_HANDOFF_LIMIT).map(handoff => ({
         handoffId: String(handoff.handoffId),
         kind: handoff.kind,
         phase: handoff.phase,
@@ -2817,10 +2862,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       })),
       legalActions,
       routing: {
-        lead: this.projectedRoute('lead', leadSessionId, leadAgent, snapshot),
-        sidekick: this.projectedRoute('sidekick', leadSessionId, undefined, snapshot, boundSidekick?.activationId ?? null),
+        lead: this.projectedRoute('lead', leadSessionId, leadAgent),
+        sidekick: this.projectedRoute('sidekick', leadSessionId, undefined, facts.boundActivation),
       },
-      statsAggregate: this.statsAggregateFor(leadSessionId, snapshot),
+      statsAggregate: this.statsAggregateFor(leadSessionId, facts.bindings),
       // Deployment-level intent for Sessions created later, read live from the
       // native plugin configuration. It is never the Session's own menu value.
       defaultRouting: {
@@ -2842,11 +2887,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param role - role whose next route is shown.
    * @param leadSessionId - collaboration domain.
    * @param liveAgent - live Lead Agent, when one is resident.
-   * @param snapshot - durable domain snapshot.
-   * @param activationId - current Sidekick activation, when known.
+   * @param activation - current Sidekick activation, when known.
    * @returns a complete route, or null when none is known.
    */
-  private projectedRoute(role: 'lead' | 'sidekick', leadSessionId: string, liveAgent: Agent | undefined, snapshot: DomainSnapshot, activationId?: string | null): ModelRoute | null {
+  private projectedRoute(role: 'lead' | 'sidekick', leadSessionId: string, liveAgent: Agent | undefined, activation?: ActivationIntentRecord): ModelRoute | null {
     if (role === 'lead') {
       // ADR-0037: the native Session model selection is the only Lead
       // configuration authority. A resident Agent exposes the configured
@@ -2861,9 +2905,6 @@ export default class DshFusionModeService extends Service implements FusionModeR
     }
     const configured = this.coordinatorImpl?.sessionRouteOf(brandAs<'LeadSessionId'>(leadSessionId), role)
     if (configured !== undefined) return configured
-    const activation = activationId === null || activationId === undefined
-      ? undefined
-      : snapshot.activations.find(entry => String(entry.activationId) === activationId)
     if (activation !== undefined && activation.route.provider !== undefined && activation.route.model !== undefined) return activation.route
     return this.routing.sidekick ?? null
   }
@@ -2875,11 +2916,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * native child relation alone never proves that a Session is a Fusion
    * Sidekick, and a resource address is not evidence at all. It is bounded to
    * the most recent identities, oldest first, so the wire value stays small.
-   * @param snapshot - durable domain snapshot.
+   * @param bindings - durable role bindings of the domain.
    * @returns bounded Sidekick identities in creation order.
    */
-  private sidekickHistoryOf(snapshot: DomainSnapshot): readonly FusionSidekickEntry[] {
-    return snapshot.bindings
+  private sidekickHistoryOf(bindings: readonly RoleBindingRecord[]): readonly FusionSidekickEntry[] {
+    return bindings
       .filter(binding => binding.role === 'sidekick')
       .slice()
       .sort((left, right) => left.boundAt.localeCompare(right.boundAt))
@@ -2918,13 +2959,13 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * unpublished until the new fold commits: the client then reports partial
    * coverage instead of combining a stale aggregate with new live data.
    * @param leadSessionId - domain whose aggregate is read.
-   * @param snapshot - current durable domain snapshot.
+   * @param bindings - current durable role bindings.
    * @returns the aggregate, or null while no fold for the current scope exists.
    */
-  private statsAggregateFor(leadSessionId: string, snapshot: DomainSnapshot): FusionStatsAggregate | null {
+  private statsAggregateFor(leadSessionId: string, bindings: readonly RoleBindingRecord[]): FusionStatsAggregate | null {
     const aggregate = this.statsAggregates.get(leadSessionId)
     if (aggregate === undefined) return null
-    const signature = this.statsScopeSignature(this.durableSidekickScope(snapshot))
+    const signature = this.statsScopeSignature(this.durableSidekickScope(bindings))
     return this.statsSignatures.get(leadSessionId) === signature ? aggregate : null
   }
 
@@ -2939,12 +2980,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * repeated, so an ordinary turn in the current Sidekick does not churn the
    * aggregate.
    * @param leadSessionId - domain whose historical scope is folded.
+   * @param bindings - already-read role bindings of the publication.
    */
-  private scheduleStatsFold(leadSessionId: string): void {
+  private scheduleStatsFold(leadSessionId: string, bindings: readonly RoleBindingRecord[]): void {
     const coordinator = this.coordinatorImpl
     if (coordinator === null || this.projectionDisposed) return
-    const snapshot = coordinator.snapshot(brandAs<'LeadSessionId'>(leadSessionId))
-    const signature = this.statsScopeSignature(this.durableSidekickScope(snapshot))
+    const signature = this.statsScopeSignature(this.durableSidekickScope(bindings))
     const scopeChanged = this.statsObservedSignatures.get(leadSessionId) !== signature
     if (scopeChanged) {
       this.statsObservedSignatures.set(leadSessionId, signature)
@@ -2981,11 +3022,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * that no live Agent owns is folded here instead; the client only adds the
    * current live Sidekick itself (never both), which is what keeps a reload and
    * a fresh page mount equal without double counting.
-   * @param snapshot - current domain snapshot.
+   * @param bindings - current durable role bindings.
    * @returns retained and ended Sidekick bindings, oldest first.
    */
-  private durableSidekickScope(snapshot: DomainSnapshot): readonly { readonly nativeSessionId: NativeSessionId; readonly lifecycle: string }[] {
-    return snapshot.bindings
+  private durableSidekickScope(bindings: readonly RoleBindingRecord[]): readonly { readonly nativeSessionId: NativeSessionId; readonly lifecycle: string }[] {
+    return bindings
       .filter(binding => binding.role === 'sidekick')
       .filter(binding => binding.lifecycle === 'retained' || binding.lifecycle === 'ended')
       .slice()
@@ -3006,7 +3047,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const coordinator = this.coordinatorImpl
     if (coordinator === null || this.projectionDisposed) return
     const leadId = brandAs<'LeadSessionId'>(leadSessionId)
-    const scope = this.durableSidekickScope(coordinator.snapshot(leadId))
+    const scope = this.durableSidekickScope(coordinator.roleBindingsOf(leadId))
     const signature = this.statsScopeSignature(scope)
     this.statsFoldInFlight.set(leadSessionId, { generation, signature })
     const release = (): void => {
@@ -3025,13 +3066,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // A disposed plugin publishes nothing, and an older fold never overwrites
       // a newer one.
       if (this.projectionDisposed || this.statsFoldGeneration.get(leadSessionId) !== generation) return
-      const current = coordinator.snapshot(leadId)
-      if (current.collaboration === null) return
-      if (this.statsScopeSignature(this.durableSidekickScope(current)) !== signature) {
+      if (coordinator.collaborationOf(leadId) === null) return
+      if (this.statsScopeSignature(this.durableSidekickScope(coordinator.roleBindingsOf(leadId))) !== signature) {
         // The scope changed while the aggregate was being read. The result
         // describes a superseded scope: discard it and make sure the current
         // scope gets a fold of its own.
-        this.scheduleStatsFold(leadSessionId)
+        this.scheduleStatsFold(leadSessionId, coordinator.roleBindingsOf(leadId))
         return
       }
       this.statsAggregates.set(leadSessionId, aggregate)
@@ -3141,17 +3181,18 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
-   * Count the formally accepted tasks of the active plan.
-   * @param snapshot - domain snapshot.
+   * Count the formally accepted tasks of the newest plan.
+   * @param facts - narrow projection facts of the domain.
    * @returns bounded counts, or null when no plan exists.
    */
-  private planSummaryOf(snapshot: DomainSnapshot): FusionPlanSummary | null {
-    const plan = snapshot.plans.at(-1)
-    if (plan === undefined) return null
+  private planSummaryOf(facts: ProjectionFacts): FusionPlanSummary | null {
+    const plan = facts.latestPlan
+    const coordinator = this.coordinatorImpl
+    if (plan === undefined || coordinator === null) return null
     // The panel reads the qualified projection: an `accepted` row that can no
     // longer prove its current content reads as pending, never as a finished
-    // task. The durable rows and the snapshot itself stay unchanged.
-    const qualified = this.coordinatorImpl?.qualifiedPlanTasks(brandAs<'LeadSessionId'>(String(plan.leadSessionId)), plan.planId) ?? snapshot.planTasks
+    // task. The durable rows and the full snapshot stay unchanged.
+    const qualified = coordinator.qualifiedPlanTasks(facts.leadSessionId, plan.planId)
     const tasks = qualified
       .filter(task => task.planId === plan.planId)
       .slice()
@@ -3236,7 +3277,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Install the native seams the domain depends on. */
   private install(): void {
     this.ctx.on('session/event', (session, event) => {
-      this.onSessionEvent(session.id === undefined ? '' : String(session.id), session, event)
+      const sessionId = String(session.id)
+      // The Hero selector appends a durable preset selection on a blank Session.
+      // Re-evaluate the real Agent Context at that exact boundary so F1-A gains
+      // the restriction and F1-B lifts it before the first request is prepared.
+      if (event.type === 'agent-preset/selected') this.reconcileNativeDelegationForSession(sessionId)
+      this.onSessionEvent(sessionId, session, event)
     })
     this.ctx.on('agent/created', async ({ agent, source }) => {
       try {
@@ -3314,6 +3360,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
       if (agent === undefined) return
       this.releasedStoppedLeads.delete(String(agent.session.id))
       try {
+        // F1-A: a blank Session may have become Fusion after `agent/created`.
+        // The claimed input is the last synchronous boundary before the step's
+        // tool scope is prepared, so the capability restriction must exist now.
+        this.restrictNativeDelegation(agent)
         this.onLeadInputClaimed(agent)
       } catch (error) {
         this.note('fusion mode: could not initialize the Fusion Lead at its first claimed input: ' + String(error))
@@ -3323,6 +3373,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
     // is the last native fact a control action can wait for, so a cancel that
     // tears the Agent down without a turn/end still converges honestly.
     this.ctx.on('agent/disposed', ({ agent }) => {
+      // The Agent Context that owned the filter is going away. Drop this
+      // instance's ownership record so a resumed Agent gets a fresh restriction
+      // instead of being skipped by a Session-id dedupe.
+      this.releaseNativeDelegationRestriction(agent)
       const sessionId = String(agent.session.id)
       const leadSessionId = this.coordinatorImpl?.evidenceLeadOf(sessionId)
       if (leadSessionId === undefined) return
@@ -3332,6 +3386,11 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // live generation that replaced it.
       const live = this.ctx.get('agents')?.get(sessionIdOf(sessionId))
       if (live !== undefined && live !== agent) return
+      // No newer Agent owns this Session, so no settle event can arrive for it
+      // any more. The durable start/result events are already committed; the
+      // derived in-memory bucket (including a call that never settled) can be
+      // released as a whole.
+      this.evidence.releaseSession(sessionId, { allowPending: true })
       // A disposed Agent's system-prompt section is gone with it. Forget the
       // registration so a resumed Agent can receive the next legal nudge, and
       // drop any nudge that its dead generation never consumed.
@@ -3343,6 +3402,18 @@ export default class DshFusionModeService extends Service implements FusionModeR
       this.turnSeqOf.delete(sessionId)
       this.closingText.delete(sessionId)
       this.pendingAsks.delete(sessionId)
+      // The tool guard and staged handoff are Context-scoped effects/resources:
+      // drop the process-local ownership records so a resumed Agent installs a
+      // fresh guard and a dead Agent's staged handoff can never be retired later
+      // against a new generation.
+      this.guarded.delete(sessionId)
+      for (const [key, staged] of this.staged) {
+        if (String(staged.sourceAgent.session.id) === sessionId) this.staged.delete(key)
+      }
+      // The resumed-handle map keeps a disposed Agent alive otherwise. Its
+      // durable activation remains the recovery authority; the runtime record
+      // is dropped with the Agent that owned it.
+      this.resumed.delete(sessionId)
       if (sessionId === lead) {
         // The Lead turn is over, but its dispose is not evidence that a
         // Sidekick Activation ended. Keep every Sidekick activation in the
@@ -3498,10 +3569,12 @@ export default class DshFusionModeService extends Service implements FusionModeR
         return this.holdApproval(String(binding.leadSessionId), request)
       }, { prepend: true })
     }
-    // The capability restriction is registered on each Agent's own scope, so it
-    // outlives this service fiber: an in-process unload/reinstall inherits it
-    // without re-applying anything, and any Agent created later emits
-    // `agent/created` for the new instance.
+    // Re-evaluate every Agent already resident when this service instance
+    // mounts. A live unload/reinstall must restore the restriction on existing
+    // Fusion Agents and must not inherit a stale filter from the previous
+    // instance: that instance released its own filters on unload. Agents created
+    // later are covered by `agent/created` and the first claimed input.
+    for (const agent of this.ctx.get('agents')?.list() ?? []) this.restrictNativeDelegation(agent)
   }
 
   /**
@@ -4654,25 +4727,53 @@ export default class DshFusionModeService extends Service implements FusionModeR
   }
 
   /**
-   * Remove the native subagent delegation tools from one Fusion Agent's scope.
+   * Reconcile the native subagent delegation restriction of one Agent.
    *
    * Layer 1 of DEC-B3-19: the model capability surface (direct tool list and the
-   * generated PTC program SDK) must not offer the native delegation tools. Layer
-   * 2 is {@link executionDenial}, which the tool pipeline enforces independently
+   * generated PTC program SDK) must not offer the native delegation tools for a
+   * Fusion role. The restriction is an effect of the Agent's own Context, so
+   * the exact Agent that is currently Fusion is restricted and any Agent that
+   * stops being Fusion has its filter lifted again. Layer 2 is
+   * {@link executionDenial}, which the tool pipeline enforces independently
    * even for a call that never becomes visible. Failure to install the
    * restriction is recorded and stays fail-closed through Layer 2.
    * @param agent - Agent whose durable effective preset is read.
    */
   private restrictNativeDelegation(agent: Agent): void {
     const preset = effectiveAgentPreset(agent.session)
-    if (!isFusionRolePreset(preset)) return
-    const sessionId = String(agent.session.id)
-    if (this.nativeDelegationRestricted.has(sessionId)) return
-    this.nativeDelegationRestricted.add(sessionId)
-    // Every composition that mounts this service also mounts the native tool
-    // registry; a missing registry throws here and the Agent is refused by the
-    // enclosing created/bind handler instead of running unrestricted.
-    restrictNativeSubagentTools(agent.ctx)
+    const installed = this.nativeDelegationRestriction.get(agent)
+    if (isFusionRolePreset(preset)) {
+      if (installed !== undefined) return
+      // Every composition that mounts this service also mounts the native tool
+      // registry; a missing registry throws here and the Agent is refused by the
+      // enclosing created/bind handler instead of running unrestricted.
+      const dispose = restrictNativeSubagentTools(agent.ctx)
+      if (dispose !== undefined) this.nativeDelegationRestriction.set(agent, dispose)
+      return
+    }
+    if (installed === undefined) return
+    this.nativeDelegationRestriction.delete(agent)
+    installed()
+  }
+
+  /**
+   * Re-evaluate a Session's restriction when its durable preset changes.
+   * @param sessionId - Session whose preset selection was just appended.
+   */
+  private reconcileNativeDelegationForSession(sessionId: string): void {
+    const agent = this.ctx.get('agents')?.get(sessionIdOf(sessionId))
+    if (agent !== undefined) this.restrictNativeDelegation(agent)
+  }
+
+  /**
+   * Release one Agent's restriction and this instance's ownership record.
+   * @param agent - Agent whose Context is ending or leaving Fusion.
+   */
+  private releaseNativeDelegationRestriction(agent: Agent): void {
+    const installed = this.nativeDelegationRestriction.get(agent)
+    if (installed === undefined) return
+    this.nativeDelegationRestriction.delete(agent)
+    installed()
   }
 
   /** Install a monotonic tool guard backed by the durable execution authority. */

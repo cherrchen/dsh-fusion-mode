@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | M8-A | Foundation & Capability Audit | 能力、基线与设计 | **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-03）；External Validation = PASS WITH LIMITATIONS；Implementation Review = ACCEPTED；Coverage Accepted Baseline = **ACCEPTED**；Plan = **ARCHIVED** |
 | M8-B | Native UI Conformance | DSH 原生 UI 一致性整改（B1/B2/B3） | **B1 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（2026-12-06）；B3-FR-Closeout / B3 = COMPLETED / MAINTAINER ACCEPTED（2026-12-07）；M8-B = COMPLETED（含已记录限制）；Final M8-B UI Acceptance = ACCEPTED；M8B1-D-F01 / M8B2-D-F01 = CLOSED；M8-C Readiness = READY；G8 未运行、G8-03 = NOT PASSED**（目标架构 = **MAPPING A ACCEPTED**（ADR-0037）；**B1-PRE = COMPLETED / PASS WITH LIMITATIONS（2026-12-04）**，B1-A + Closeout = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**，**B1-B/C/D/E = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS（2026-12-05；F1-A/F1-B 已修复；真实 packed Host + Chromium 最终矩阵；FR-B1 最终正式 run `91427446…` 四门 PASS、Historical Regression PASS（0/0/0）、Changed-code 100%×4、工程门禁 PASS；仅 Test Harness 指纹变化；Maintainer Acceptance = ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS；M8B1-D-F01 旧严格相邻义务 = SUPERSEDED BY DEC-B3-05；替代路径 / 原生 Global Stop = NOT YET VERIFIED / OPEN；Final M8-B UI Acceptance = BLOCKED；G8-03 = NOT PASSED）**；M8A-V10-F1 = CLOSED） |
-| M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | NOT STARTED |
+| M8-C | Runtime & Resource Optimization | Evidence Index、Projection、资源治理 | **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS（2026-12-08）**；M8-DEBT-01/02 = CLOSED；plan archived |
 | M8-D | Cross-platform Security & Compatibility | 平台、安全、迁移与生命周期 | NOT STARTED |
 | M8-E | Test Coverage & Quality Engineering | 全仓库覆盖率闭合与测试质量 | NOT STARTED |
 | M8-F | Release Engineering & Supply Chain | 唯一 Artifact、部分发布恢复、供应链 | NOT STARTED |
@@ -149,6 +149,8 @@ M8-B2            = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS
 
 ## C. M8-C — Runtime & Resource Optimization
 
+> **最终状态（2026-12-08）**：M8-C = **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；M8-DEBT-01/02 = **CLOSED**。C0 Entry Baseline、SQL Query Plan Inventory、Native Subagent Restriction 生命周期修正、C1 Evidence Index、C2 Projection 窄读取、C3 资源治理与 C4 正式 Coverage / Engineering / Packed 验收全部完成。最终报告：[m8-c-final-report.md](../reference/m8-c-final-report.md)；预提交核查：[m8-c-precommit-audit.md](../reference/m8-c-precommit-audit.md)；账本：[m8-c-acceptance-ledger.md](../reference/m8-c-acceptance-ledger.md)。
+
 ### C.1 M8-DEBT-01 Evidence Index
 
 **现状**（实测）：`PtcEvidenceIndex` 单个扁平 `Map`，无容量边界、无域级释放；`records(sessionId)` 为 O(全局条目数)（30,000 条时 3.26 ms）。
@@ -161,6 +163,8 @@ M8-B2            = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS
 - 未决记录**不得**用 TTL 删除。
 
 **保持**：F3 Evidence Causality、Ambiguous Evidence 无新验收资格、Call occurrence identity、Root/Parent/Sub Call 归属、双域隔离、原始审计、不猜测缺失事实。
+
+**实现（2026-12-08）**：按 Native Session 分桶（每桶 arrival-order 记录 + pending 集合），`records(sessionId)` 只读该桶；正常释放拒绝仍有 pending 的 Session，Agent 终止/插件 teardown 才允许整桶释放；释放后的可信重建来自该 Session 自己的 durable event log，且只对 Fusion 域执行。详见 [Evidence Index verification](../reference/m8-c-evidence-index.md)。
 
 ### C.2 M8-DEBT-02 Projection
 
@@ -176,6 +180,8 @@ M8-B2            = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS
 7. 仅在 1–6 不足时引入增量 Read Model。
 
 **保持**：SQLite 唯一权威、Projection v2 语义、单调 revision、Generation/Binding/Epoch 围栏、重连可信全量同步、不丢失历史 Sidekick、统计完整性、合法操作资格。
+
+**实现（2026-12-08）**：`snapshot()` 合并重复读取（batches 3→1、plans 2→1）；新增 `projectionFacts()` 窄读取，只取 collaboration/bindings/active batch/latest user task/latest plan/bound activation/recent handoffs/open recovery case；`taskDecisionOf` 只读四个 decision event 类型，并以 audit high-water mark 做进程内 memo；Statistics fold 只读 role bindings；发布路径每次 publication 为 9 条 SQL、0 重复参数读取，cold audit 历史不改变 SQL 形状或延迟。详见 [Projection verification](../reference/m8-c-projection.md)。
 
 **待补**：本轮未取得 `EXPLAIN QUERY PLAN` 实际计划 → M8-C 第一项。
 
@@ -280,18 +286,18 @@ M9（真实模型基准与阈值校准）保持独立 Milestone，需单独授�
 | MD-03 视觉参考验收边界 | Visual Reference Delivery = **ACCEPTED AS FOUNDATION**；Final UI Acceptance = **DEFERRED TO M8-B**；V-10 限制与 M8A-V10-F1 保留 | [M8-A 综合交付报告 §12](../reference/m8-a-final-report.md#12-维护者最终签收记录md-01md-06) |
 | MD-04～06 | ADR 与文档同步、M8-B1 计划调整、M8-A 最终签收与 Plan 归档 | 同上 |
 
-### H.2 仍待维护者裁决
+### H.2 维护者裁决清单（已解决 / 仍待决）
 
-| # | 决策项 | 影响 |
-| ---: | --- | --- |
-| 1 | Global Plan 依原生 `TodoPanel` 源码做 P3 复刻（与原生 `id:'todo'` 条目并列）是否接受 | UI-C03 验收口径 |
-| 2 | Fusion 统计经 `conversation.composer.dock` 的 pill 机制呈现聚合入口（不替换原生语义）是否接受 | UI-C03 信息架构 |
-| 3 | Python 工程脚本的覆盖率合同（计入 / 等价验收替代） | Engineering 100% 定义 |
-| 4 | 是否授权在 M8-C 前以 `EXPLAIN QUERY PLAN` 补齐查询计划取证 | M8-C 起点 |
-| 5 | 跨平台支持范围（Windows / WSL / SSH 是否进入 M8-D 正式支持） | 发布声明与发布门禁 |
-| 6 | 数据保留与清理策略（OQ-010 / NFR-08） | M8-D 数据生命周期 |
-| 7 | M8-E 是否需要引入 Mutation Testing 工具依赖 | 测试质量治理方式 |
-| 8 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 |
-| 9 | Changed-code Coverage 自身缺口（新增工具代码未覆盖分支）如何在 M8-E E-01 预算内闭合 | M8-E E-01 范围与门禁 |
+| # | 决策项 | 影响 | 状态 |
+| ---: | --- | --- | --- |
+| 1 | Global Plan 依原生 `TodoPanel` 源码做 P3 复刻（与原生 `id:'todo'` 条目并列）是否接受 | UI-C03 验收口径 | **RESOLVED**：DEC-B2-01 APPROVED（2026-12-05） |
+| 2 | Fusion 统计经 `conversation.composer.dock` 的 pill 机制呈现聚合入口（不替换原生语义）是否接受 | UI-C03 信息架构 | **RESOLVED**：DEC-B2-02 APPROVED（2026-12-05）；最终呈现 = FALLBACK_C（DEC-B3-11） |
+| 3 | Python 工程脚本的覆盖率合同（计入 / 等价验收替代） | Engineering 100% 定义 | **OPEN**（M8-E） |
+| 4 | 是否授权在 M8-C 前以 `EXPLAIN QUERY PLAN` 补齐查询计划取证 | M8-C 起点 | **RESOLVED / EXECUTED**：M8-C Prompt 明确授权；inventory = [m8-c-query-plan-audit.md](../reference/m8-c-query-plan-audit.md) |
+| 5 | 跨平台支持范围（Windows / WSL / SSH 是否进入 M8-D 正式支持） | 发布声明与发布门禁 | **OPEN**（M8-D） |
+| 6 | 数据保留与清理策略（OQ-010 / NFR-08） | M8-D 数据生命周期 | **OPEN**（M8-D） |
+| 7 | M8-E 是否需要引入 Mutation Testing 工具依赖 | 测试质量治理方式 | **OPEN**（M8-E） |
+| 8 | 是否接受在 M8-B3 消除 Fusion 现有的 `as never` 类型逃逸（`fusion.sidekick.conversation` 与 handoff chat node） | 类型安全与可审查性 | **OPEN / deferred**：B3 范围仅限 Workbench slot 与 Handoff node（DEC-B3-01），未声明关闭 |
+| 9 | Changed-code Coverage 自身缺口（新增工具代码未覆盖分支）如何在 M8-E E-01 预算内闭合 | M8-E E-01 范围与门禁 | **OPEN**（M8-E） |
 
 原 SP-01 的「Final Menu Architecture」与配置权威映射 A/B/C/D 不再作为菜单布局裁决项：布局由 MD-02 的 Composer Fork 替代；配置权威方向已在 ADR-0036 §2.5 冻结，具体实现与原生 `agentDefaultModel` 写入隔离列入 B1-PRE 第 8 项。SP-01 的负面前提与 PoC 历史不变。

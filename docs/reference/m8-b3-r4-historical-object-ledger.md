@@ -2,7 +2,7 @@
 
 | Property | Value |
 | --- | --- |
-| Status | **ACCEPTED HISTORICAL EXCEPTION / R4 EVIDENCE**; closes the R3 "11 unverified" governance item, not the final M8-B UI acceptance |
+| Status | **ACCEPTED / EFFECTIVE HISTORICAL EXCEPTION**；M8-B-FR-Closeout（2026-12-07）维护者最终签收后生效；M8-C 继续使用同一精确例外，不新增、不扩大 |
 | Date | 2026-12-07 |
 | Decision authority | **DEC-B3-15** (exact historical invalid-anchor exception) and **DEC-B3-16** (scope identity split) |
 | Accepted baseline | `scripts/coverage/baseline.accepted.json`, run `caa03602-b465-453f-a352-ac8f347dba6a`, base revision `21d0272fd6a2beeba0c150e9f38083a86e1f9590`, SHA-256 `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459` |

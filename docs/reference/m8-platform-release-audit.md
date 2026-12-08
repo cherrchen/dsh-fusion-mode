@@ -30,7 +30,7 @@
 | 迁移前备份 | **无** | 迁移失败只能前向修复 |
 | 单写者锁 | JSON pid 锁 + takeover marker + witness hardlink 协议；不删除不可读锁 | pid 复用是已记录的理论边角 |
 | 崩溃恢复 | 从不重放：`intended`→failed、`sent`→uncertain、pending approval→uncertain、prepared handoff→rejected、sidekick phase→uncertain；convergence 从不伪造 `settled` | 符合保守恢复合同 |
-| **保留策略** | **无**：没有部署级 TTL（TTL 仅是未使用的 coordinator 选项）、没有 prune/VACUUM/配额 | OQ-010 / NFR-08 未决；M8-DEBT-01/02 开放 |
+| **保留策略** | **无**：没有部署级 TTL（TTL 仅是未使用的 coordinator 选项）、没有 prune/VACUUM/配额 | OQ-010 / NFR-08 未决（M8-D）；M8-DEBT-01/02 已由 M8-C 推进为 **VERIFIED / CLOSURE CANDIDATE**（2026-12-08） |
 | 脱敏 | 审批操作事实有界且脱敏；**持久化的 tool evidence 是原始内容**（64 KiB 上限）；数据库未加密；无通用日志脱敏层 | 记录为 M8 TODO |
 | 卸载 | 只移除插件目录与 profile 条目；**数据库与全部 durable 行保留**；除异常消息外没有文档化的用户清理路径 | 需在 M8-D 给出正式清理路径 |
 | 归档准入 | 普通 archive 被 `fusion` activity family 拒绝；stop-and-archive 走 durable Pause；Pause 无法持久化时只在运行时撤回（不写假 `settled`） | 符合已接受合同 |

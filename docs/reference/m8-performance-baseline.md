@@ -1,6 +1,6 @@
 # M8 性能基线（Performance Baseline）
 
-> **适用身份**：本文件是 M8-A 初始审计（`4c6e9ea` 工作树）在 macOS Darwin arm64 上的测量结果；Foundation Closure 未重新测量性能，也未修改相关生产代码。M8-DEBT-01/02 仍 **OPEN**，优化属于 M8-C。M8-A 综合状态见 [m8-a-final-report.md](./m8-a-final-report.md)。
+> **适用身份**：本文件是 M8-A 初始审计（`4c6e9ea` 工作树）在 macOS Darwin arm64 上的测量结果；Foundation Closure 未重新测量性能，也未修改相关生产代码。**本文件的 M8-A 数字与“OPEN”判词保持历史身份**；M8-C（2026-12-08）已完成同口径复测，M8-DEBT-01/02 = **VERIFIED / CLOSURE CANDIDATE**，见 [m8-c-final-report.md](./m8-c-final-report.md) 与 [m8-c-performance-report.md](./m8-c-performance-report.md)。M8-A 综合状态见 [m8-a-final-report.md](./m8-a-final-report.md)。
 
 覆盖 **M8-DEBT-01**（PTC 原始内存 Evidence Index 无界增长）与 **M8-DEBT-02**（高频 Projection 读取完整协作域历史）。本文件只做调查、测量与方案；**不宣称两项技术债已关闭**。
 

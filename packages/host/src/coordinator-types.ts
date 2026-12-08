@@ -1,3 +1,6 @@
+/** Number of handoffs the client projection presents (shared with the store tail read). */
+export const RECENT_HANDOFF_LIMIT = 20
+
 /**
  * Application-level types of the durable collaboration coordinator.
  *
@@ -43,6 +46,8 @@ import type {
   FusionRole,
   FusionRoutingConfig,
   GlobalPlanRecord,
+  RecoveryCaseRecord,
+  UserTaskRecord,
   HandoffId,
   HandoffRecord,
   LeadSessionId,
@@ -466,6 +471,41 @@ export interface DomainSnapshot {
   readonly interventions: readonly RuntimeInterventionRecord[]
   /** Audit events. */
   readonly audit: readonly AuditEventRecord[]
+}
+
+/**
+ * The narrow read model the high-frequency client projection consumes.
+ *
+ * This is deliberately not a {@link DomainSnapshot}: it carries only the rows a
+ * projection publication actually reads, so cold history (audit, communication
+ * pool, raw tool evidence, effect/control journals) never enters the hot path.
+ * Every field is a durable row read directly from SQLite; the full snapshot
+ * remains the diagnostic, recovery and audit surface.
+ */
+export interface ProjectionFacts {
+  /** Domain key. */
+  readonly leadSessionId: LeadSessionId
+  /** Aggregate, when the domain exists. */
+  readonly collaboration: CollaborationRecord | null
+  /** Role bindings in creation order. */
+  readonly bindings: readonly RoleBindingRecord[]
+  /** The batch the collaboration aggregate currently names, when it exists. */
+  readonly activeBatch?: BatchRecord
+  /** The newest durable user task, when one exists. */
+  readonly latestUserTask?: UserTaskRecord
+  /** The newest durable plan, when one exists. */
+  readonly latestPlan?: GlobalPlanRecord
+  /**
+   * The Activation of the Sidekick the projection will present.
+   *
+   * Resolved with the same bound-Sidekick rule the projection uses: the active
+   * batch's Sidekick, else the newest live Sidekick binding.
+   */
+  readonly boundActivation?: ActivationIntentRecord
+  /** The newest 20 handoffs in durable presentation order. */
+  readonly recentHandoffs: readonly HandoffRecord[]
+  /** The oldest open/awaiting-user recovery case, when one exists. */
+  readonly openRecoveryCase?: RecoveryCaseRecord
 }
 
 /** One effect the coordinator must execute natively. */

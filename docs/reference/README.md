@@ -75,7 +75,9 @@
 
 - [m8-native-ui-capability-matrix.md](./m8-native-ui-capability-matrix.md) — 原生 UI 能力矩阵：116 SlotMap 键、13 Factory、rc.5 关键接缝、四维度判定与 M8-B 复用优先级。
 - [m8-native-ui-visual-baseline.md](./m8-native-ui-visual-baseline.md) — 原生视觉基线与 D-01～D-11 差异矩阵；A-03 采集 + FC-Final 补采与限制。
-- [m8-performance-baseline.md](./m8-performance-baseline.md) — Evidence Index（M8-DEBT-01）与 Projection（M8-DEBT-02）性能基线及 M8-C 方案候选；债务仍开放。
+- [m8-performance-baseline.md](./m8-performance-baseline.md) — M8-A 历史性能基线（保持历史身份）；M8-C 当前复测与关闭候选见 [m8-c-performance-report.md](./m8-c-performance-report.md) 与 [m8-c-final-report.md](./m8-c-final-report.md)。
+- [m8-c-final-report.md](./m8-c-final-report.md) — M8-C Runtime & Resource Optimization 最终报告（M8-DEBT-01/02 CLOSURE CANDIDATE）。
+- [m8-c-acceptance-ledger.md](./m8-c-acceptance-ledger.md) — M8-C 验收账本（M8CE-01～38）。
 - [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Accepted Baseline（MD-01）、Changed-code 与历史迁移。
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility。
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改义务。

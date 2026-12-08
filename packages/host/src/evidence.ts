@@ -78,9 +78,25 @@ export interface PtcEvidenceEvent {
   readonly data: unknown
 }
 
-/** Key one nested call by Session and opaque identity. */
-function keyOf(sessionId: string, subCallId: string): string {
-  return `${sessionId}\u0000${subCallId}`
+/** Internal per-Session bucket: arrival order plus the still-open calls. */
+interface SessionEvidenceBucket {
+  /** Every paired record of this Session, in first-seen order. */
+  readonly records: Map<string, PtcToolCallEvidence>
+  /** Opaque subCallIds without a settle event yet. */
+  readonly pending: Set<string>
+}
+
+/** Options of one Session release. */
+export interface PtcEvidenceReleaseOptions {
+  /**
+   * Drop still-pending calls too.
+   *
+   * Only a terminal Agent/Session disposal or a plugin teardown may set this:
+   * after the Context is gone no settle event can arrive, and the durable
+   * start event already committed the audit fact. A normal reclamation must
+   * refuse while a pending call still owes its result.
+   */
+  readonly allowPending?: boolean
 }
 
 /**
@@ -88,9 +104,19 @@ function keyOf(sessionId: string, subCallId: string): string {
  *
  * Ingest is a pure function of the durable event stream, so a replay or a
  * restart-fed log produces the same records without consulting program output.
+ * The index is a derived cache, never the business authority: `tool_evidence`
+ * in SQLite is the durable evidence surface, and a released Session can be
+ * rebuilt from its trusted native event log.
+ *
+ * Records are bucketed by Native Session, so a per-Session read costs only that
+ * Session's calls. Matched records are reclaimed by releasing a whole Session
+ * bucket at a terminal lifecycle boundary (Agent disposal or plugin teardown);
+ * an intra-Session release while the Agent is live is not safe, because a late
+ * settle event would be indistinguishable from a new call without a second
+ * tombstone authority. Pending records are never dropped by a normal release.
  */
 export class PtcEvidenceIndex {
-  private readonly bySubCall = new Map<string, PtcToolCallEvidence>()
+  private readonly bySession = new Map<string, SessionEvidenceBucket>()
 
   /**
    * Ingest one durable session event.
@@ -101,6 +127,12 @@ export class PtcEvidenceIndex {
   ingest(sessionId: string, event: PtcEvidenceEvent): PtcToolCallEvidence | undefined {
     if (event.type === 'tool/ptc-dispatch-start') {
       const data = event.data as PtcDispatchStartData
+      const bucket = this.bucketOf(sessionId)
+      const previous = bucket.records.get(data.subCallId)
+      // A settle event may be observed before its start during a replay or an
+      // out-of-order delivery. The settled occurrence is a fact already; a
+      // later start must not downgrade it to pending or erase its result.
+      if (previous !== undefined && previous.status !== 'pending') return previous
       const record: PtcToolCallEvidence = {
         sessionId,
         rootCallId: data.rootCallId,
@@ -111,13 +143,14 @@ export class PtcEvidenceIndex {
         status: 'pending',
         startedSeq: event.seq,
       }
-      this.bySubCall.set(keyOf(sessionId, data.subCallId), record)
+      bucket.records.set(data.subCallId, record)
+      bucket.pending.add(data.subCallId)
       return record
     }
     if (event.type === 'tool/ptc-dispatch') {
       const data = event.data as PtcDispatchData
-      const key = keyOf(sessionId, data.subCallId)
-      const previous = this.bySubCall.get(key)
+      const bucket = this.bucketOf(sessionId)
+      const previous = bucket.records.get(data.subCallId)
       const record: PtcToolCallEvidence = {
         sessionId,
         rootCallId: data.rootCallId,
@@ -131,7 +164,8 @@ export class PtcEvidenceIndex {
         ...data.content === undefined ? {} : { content: data.content },
         ...data.error === undefined ? {} : { errorText: data.error.message ?? data.error.reason ?? data.error.code ?? data.error.name ?? 'tool call failed' },
       }
-      this.bySubCall.set(key, record)
+      bucket.records.set(data.subCallId, record)
+      bucket.pending.delete(data.subCallId)
       return record
     }
     return undefined
@@ -143,11 +177,91 @@ export class PtcEvidenceIndex {
    * @returns paired records; a call without its settle event stays `pending`.
    */
   records(sessionId: string): readonly PtcToolCallEvidence[] {
-    return [...this.bySubCall.values()].filter(record => record.sessionId === sessionId)
+    const bucket = this.bySession.get(sessionId)
+    return bucket === undefined ? [] : [...bucket.records.values()]
+  }
+
+  /**
+   * Whether this index currently holds a bucket for one Session.
+   * @param sessionId - Session to test.
+   * @returns true for an indexed Session, including an empty rebuilt bucket.
+   */
+  hasSession(sessionId: string): boolean {
+    return this.bySession.has(sessionId)
+  }
+
+  /**
+   * Release one Session's bucket.
+   *
+   * Refuses while a call is still pending unless the caller proves the terminal
+   * boundary ({@link PtcEvidenceReleaseOptions.allowPending}). A released
+   * Session can be rebuilt from its trusted durable event stream through
+   * {@link rehydrate}.
+   * @param sessionId - Session to release.
+   * @param options - pending-call policy of a terminal release.
+   * @returns true when a bucket was released.
+   */
+  releaseSession(sessionId: string, options: PtcEvidenceReleaseOptions = {}): boolean {
+    const bucket = this.bySession.get(sessionId)
+    if (bucket === undefined) return false
+    if (bucket.pending.size > 0 && options.allowPending !== true) return false
+    return this.bySession.delete(sessionId)
+  }
+
+  /**
+   * Rebuild one Session's bucket from trusted durable events.
+   *
+   * The existing bucket is replaced, so a replay is idempotent. Only the PTC
+   * dispatch events participate; unrelated events are ignored exactly like
+   * {@link ingest}.
+   * @param sessionId - Session to rebuild.
+   * @param events - trusted native Session events in durable order.
+   * @returns the rebuilt records in arrival order.
+   */
+  rehydrate(sessionId: string, events: readonly PtcEvidenceEvent[]): readonly PtcToolCallEvidence[] {
+    this.bySession.delete(sessionId)
+    for (const event of events) this.ingest(sessionId, event)
+    // An empty trusted log still establishes the scope, so a later read does
+    // not repeatedly scan the Session for a bucket that will never exist.
+    this.bucketOf(sessionId)
+    return this.records(sessionId)
+  }
+
+  /** Drop every bucket. Used by plugin teardown: no lifecycle outlives it. */
+  clear(): void {
+    this.bySession.clear()
   }
 
   /** Number of indexed calls across every Session. */
   get size(): number {
-    return this.bySubCall.size
+    let total = 0
+    for (const bucket of this.bySession.values()) total += bucket.records.size
+    return total
+  }
+
+  /** Number of Sessions currently holding a bucket. */
+  sessionCount(): number {
+    return this.bySession.size
+  }
+
+  /**
+   * Count still-open calls.
+   * @param sessionId - one Session, or every Session when omitted.
+   * @returns the pending-call count.
+   */
+  pendingCount(sessionId?: string): number {
+    if (sessionId !== undefined) return this.bySession.get(sessionId)?.pending.size ?? 0
+    let total = 0
+    for (const bucket of this.bySession.values()) total += bucket.pending.size
+    return total
+  }
+
+  /** Read or create one Session bucket. */
+  private bucketOf(sessionId: string): SessionEvidenceBucket {
+    const existing = this.bySession.get(sessionId)
+    if (existing !== undefined) return existing
+    const bucket: SessionEvidenceBucket = { records: new Map(), pending: new Set() }
+    this.bySession.set(sessionId, bucket)
+    return bucket
   }
 }
