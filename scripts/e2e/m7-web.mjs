@@ -770,9 +770,9 @@ try {
     // Product surfaces of the formal workbench: a real status line, independent
     // Stop next to Send, the read-only plan and the folded statistics.
     check(typeof ui.panelPending?.status === 'string' && ui.panelPending.status.length > 0, 'the Lead strip reads a real collaboration state', JSON.stringify(ui.panelPending?.status))
-    check(ui.panelPending?.controls !== null && ui.panelPending.controls !== undefined, 'the compact run controls are rendered in the composer', JSON.stringify(ui.panelPending?.controls))
-    check(ui.panelPending?.controls?.stop !== null && ui.panelPending?.controls?.stop !== undefined, 'overall Stop is an independent control beside the native Send action', JSON.stringify(ui.panelPending?.controls))
-    check(ui.panelPending?.controls?.model !== null && ui.panelPending?.controls?.model !== undefined, 'the native Model Selector is reachable from the composer', JSON.stringify(ui.panelPending?.controls))
+    check(ui.panelPending?.statusDock === true, 'the current Status Dock control surface is rendered in the Lead panel', JSON.stringify({ statusDock: ui.panelPending?.statusDock }))
+    check(ui.panelPending?.stop !== null && ui.panelPending?.stop !== undefined, 'overall Stop is an independent control in the current Status Dock', JSON.stringify(ui.panelPending?.stop))
+    check(ui.panelPending?.nativeModel !== null && ui.panelPending?.nativeModel !== undefined, 'the native Model Selector is reachable from the composer', JSON.stringify(ui.panelPending?.nativeModel))
     check(ui.panelPending?.offline === false, 'the connected strip is not marked offline', JSON.stringify(ui.panelPending?.offline))
     const planText = typeof ui.panelPending?.plan?.text === 'string' ? ui.panelPending.plan.text : ''
     if (ui.panelPending?.plan !== null && ui.panelPending?.plan !== undefined) {

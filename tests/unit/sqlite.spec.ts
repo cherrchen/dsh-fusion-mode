@@ -102,8 +102,10 @@ describe('private durable database (E1)', () => {
     const database = open(path)
     expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
     expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-    expect(statSync(path).mode & 0o777).toBe(0o600)
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+    }
     // The domain tables are queried through the scoped store only.
     const store = new FusionStore(database)
     expect(store.listCollaborations()).toHaveLength(0)

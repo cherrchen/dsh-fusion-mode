@@ -543,44 +543,58 @@ function hardenPrivateDirectory(path: string): void {
 }
 
 /** Harden private files according to the platform privacy contract. */
-function hardenPrivateFiles(paths: readonly string[]): void {
+function hardenPrivateFiles(paths: readonly string[]): readonly string[] {
   const existing = paths.filter(path => existsSync(path))
-  if (existing.length === 0) return
+  if (existing.length === 0) return []
   if (process.platform === 'win32') hardenWindowsPrivatePaths(existing)
   else for (const path of existing) chmodSync(path, 0o600)
+  return existing
 }
 
-/** Write bytes atomically into one private destination with owner-only POSIX mode. */
+/** Write bytes atomically into private destinations, then harden them in one platform batch. */
+function publishPrivateFiles(entries: readonly { readonly path: string; readonly bytes: Uint8Array }[]): void {
+  const published: string[] = []
+  const temporaries: string[] = []
+  try {
+    for (const entry of entries) {
+      const temporary = `${entry.path}.tmp-${randomUUID()}`
+      temporaries.push(temporary)
+      let fd: number | undefined
+      try {
+        fd = openSync(temporary, 'wx', 0o600)
+        writeSync(fd, entry.bytes)
+        fsyncSync(fd)
+      } finally {
+        if (fd !== undefined) closeSync(fd)
+      }
+    }
+    for (const [index, entry] of entries.entries()) {
+      renameSync(temporaries[index] as string, entry.path)
+      published.push(entry.path)
+    }
+    hardenPrivateFiles(published)
+  } catch (error) {
+    for (const path of published) {
+      try {
+        unlinkSync(path)
+      } catch {
+        // Preserve the original publication failure.
+      }
+    }
+    for (const path of temporaries) {
+      try {
+        unlinkSync(path)
+      } catch {
+        // Preserve the original publication failure.
+      }
+    }
+    throw error
+  }
+}
+
+/** Write bytes atomically into one private destination with owner-only platform permissions. */
 function publishPrivateFile(path: string, bytes: Uint8Array): void {
-  const temporary = `${path}.tmp-${randomUUID()}`
-  let fd: number | undefined
-  try {
-    fd = openSync(temporary, 'wx', 0o600)
-    writeSync(fd, bytes)
-    fsyncSync(fd)
-  } finally {
-    if (fd !== undefined) closeSync(fd)
-  }
-  try {
-    renameSync(temporary, path)
-  } catch (error) {
-    try {
-      unlinkSync(temporary)
-    } catch {
-      // Preserve the original publication failure.
-    }
-    throw error
-  }
-  try {
-    hardenPrivateFiles([path])
-  } catch (error) {
-    try {
-      unlinkSync(path)
-    } catch {
-      // Preserve the original hardening failure.
-    }
-    throw error
-  }
+  publishPrivateFiles([{ path, bytes }])
 }
 
 /**
@@ -599,18 +613,6 @@ function createPreMigrationBackup(db: DatabaseSync, path: string, sourceSchemaVe
   hardenPrivateDirectory(backupRoot)
   const stamp = now().toISOString().replace(/[:.]/g, '-')
   const backupPath = join(backupRoot, `${basename(path)}.pre-v${sourceSchemaVersion}-to-v${FUSION_SCHEMA_VERSION}.${stamp}.${randomUUID()}.sqlite`)
-  publishPrivateFile(backupPath, bytes)
-  const verify = new DatabaseSync(backupPath, { readOnly: true })
-  try {
-    assertQuickCheck(verify)
-    assertFusionDatabase(verify)
-    const backupVersion = peekSchemaVersion(verify)
-    if (backupVersion !== sourceSchemaVersion) {
-      throw new Error(`backup schema version ${backupVersion} does not match source schema version ${sourceSchemaVersion}`)
-    }
-  } finally {
-    verify.close()
-  }
   const manifest: PreMigrationBackupManifest = {
     kind: 'fusion-pre-migration-backup',
     manifestVersion: 1,
@@ -623,7 +625,21 @@ function createPreMigrationBackup(db: DatabaseSync, path: string, sourceSchemaVe
     bytes: bytes.byteLength,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   }
-  publishPrivateFile(`${backupPath}.json`, new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n'))
+  publishPrivateFiles([
+    { path: backupPath, bytes },
+    { path: `${backupPath}.json`, bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n') },
+  ])
+  const verify = new DatabaseSync(backupPath, { readOnly: true })
+  try {
+    assertQuickCheck(verify)
+    assertFusionDatabase(verify)
+    const backupVersion = peekSchemaVersion(verify)
+    if (backupVersion !== sourceSchemaVersion) {
+      throw new Error(`backup schema version ${backupVersion} does not match source schema version ${sourceSchemaVersion}`)
+    }
+  } finally {
+    verify.close()
+  }
   return manifest
 }
 
@@ -938,7 +954,7 @@ export class FusionDatabase {
       db.exec('PRAGMA synchronous = FULL')
       db.exec('PRAGMA foreign_keys = ON')
       db.exec('PRAGMA busy_timeout = 5000')
-      hardenPrivateFiles([path, `${path}-wal`, `${path}-shm`])
+      const hardenedAtOpen = hardenPrivateFiles([path, `${path}-wal`, `${path}-shm`])
       assertUnaliasedStorageFile(path, 'database file')
       assertUnaliasedStorageFile(`${path}-wal`, 'SQLite WAL file')
       assertUnaliasedStorageFile(`${path}-shm`, 'SQLite SHM file')
@@ -952,7 +968,7 @@ export class FusionDatabase {
       }
       const applied = runMigrations(db, now)
       db.exec(`PRAGMA application_id = ${FUSION_APPLICATION_ID}`)
-      hardenPrivateFiles([path, `${path}-wal`, `${path}-shm`])
+      hardenPrivateFiles([path, `${path}-wal`, `${path}-shm`].filter(candidate => !hardenedAtOpen.includes(candidate)))
       if (applied.length > 0) options.logger?.info(`fusion mode: applied schema migrations ${applied.join(', ')} at ${path}`)
       return new FusionDatabase(db, path, lockPath, lockNonce, applied)
     } catch (error) {

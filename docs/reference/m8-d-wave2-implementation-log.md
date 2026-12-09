@@ -187,3 +187,38 @@ docs check                             PASS
 ```
 
 The forced-English m3 PASS is direct local evidence that the corrected send-button selector works in an English UI. The m7 uninstall/archive PASS is direct evidence that sequential zstd frame parsing fixes the prior `2 started / 7 ended` reader artifact.
+
+
+## 11. Wave 5 integration and post-Wave-5 remediation
+
+Linux Wave 5 validated committed `9248336e` as `SUPPORTED WITH RECORDED LIMITATIONS`: unforced/English browser lanes passed, m6 Stop 40/40, m6 sandbox 46/46, zstd frame-boundary decoding was independently verified, and the remaining Linux limitations are Landlock ABI4 partial/no bwrap, hardlink escape, ancestor symlink trust, coverage anti-regression and m7 visual-oracle adjudication.
+
+Windows Wave 5 validated the same commit as `CANDIDATE — NOT FULLY VERIFIED`. It positively verified owner-only DACLs, storage recovery, writer-lock identity, m6 Stop, uninstall/reinstall pending-approval lifecycle, bilingual send selectors and archive zstd decoding. It also exposed the next blocking cluster: roughly two seconds per PowerShell DACL hardening call, artifact writes around 10.7 seconds, backup/restore timeouts, browser/Host lifecycle timing and residual POSIX oracles, PowerShell-incompatible POSIX sandbox probe commands, CMRR approval-path presentation escaping, malformed/default Chrome-path ambiguity, and coverage/full-suite failures.
+
+Post-Wave-5 Lead remediation now:
+
+- batches SQLite backup database+manifest publication into one ACL-hardening operation and avoids a second identical SQLite file-hardening invocation when no new file identity appeared;
+- batches artifact directory hardening, caches already hardened artifact directories within one Host process, and relies on hardlink inode ACL inheritance for newly published objects instead of hardening the same inode twice;
+- generates platform-native sandbox probe commands (`printf ... && ...` on POSIX shells, .NET `WriteAllText` plus PowerShell `;` on Windows);
+- makes SQLite POSIX-mode assertions non-Windows-only rather than treating ACLs as mode bits;
+- makes browser lifecycle process-group/exit-code assertions platform-aware;
+- migrates the m7 visual lane away from the retired `[data-fusion-controls]` wrapper and hardcoded Chinese Files-pane opener;
+- changes the archive session-log oracle to judge the final durable generation after Host shutdown rather than transient pre-compaction bytes.
+
+These changes require Linux/Windows Wave 6 revalidation. They are remediation of measurement and cost defects; they do not close CMRR escaping presentation, coverage anti-regression, browser process-enumeration cost, integrated Windows sandbox enforcement, Landlock/hardlink/ancestor-symlink boundaries, or the remaining m7 warning-detail/model-menu evidence questions.
+
+
+Post-Wave-5 local verification on macOS before commit:
+
+```text
+pnpm lint                              PASS
+pnpm typecheck                         PASS
+focused sqlite/artifact/CMRR/browser/Host/process tests PASS 111/111
+pnpm test                              PASS 122 files / 1220 passed / 1 skipped
+pnpm e2e:m6:sandbox                    PASS 46/46
+pnpm build                             PASS
+pnpm pack:check                        PASS
+pnpm docs:check                        PASS 0 errors / 0 warnings
+```
+
+`node scripts/e2e/m7-uninstall.mjs` remains a local FAIL in the archive phase (154/159 in the latest run). The failure cluster is browser/archive-oracle instability; the final-generation oracle still observed `2 started / 7 ended`, so M8D-F10 remains OPEN and is not evidence of a missing product turn/end by itself.

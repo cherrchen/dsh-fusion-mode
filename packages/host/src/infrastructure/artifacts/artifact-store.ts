@@ -180,16 +180,13 @@ export class ArtifactStore {
       const objectRoot = join(this.root, OBJECT_DIRECTORY)
       const directory = join(objectRoot, contentHash.slice(0, 2))
       await mkdir(directory, { recursive: true, mode: 0o700 })
-      await hardenArtifactDirectory(this.root)
-      await hardenArtifactDirectory(objectRoot)
-      await hardenArtifactDirectory(directory)
+      await hardenArtifactDirectories([this.root, objectRoot, directory])
       const temporaryPath = join(directory, TEMPORARY_PREFIX + randomUUID())
       try {
         await writeTemporary(temporaryPath, bytes)
         for (let attempt = 0; attempt < PUBLICATION_ATTEMPTS; attempt += 1) {
           try {
             await link(temporaryPath, absolutePath)
-            hardenArtifactFile(absolutePath)
             return artifact
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -407,10 +404,19 @@ export class ArtifactStore {
   }
 }
 
-/** Harden one artifact directory according to the platform privacy contract. */
-async function hardenArtifactDirectory(path: string): Promise<void> {
-  if (process.platform === 'win32') hardenWindowsPrivatePaths([path])
-  else await chmod(path, 0o700)
+const hardenedArtifactDirectories = new Set<string>()
+
+/** Harden artifact directories in one platform batch; repeated Windows ACL writes are cached per process. */
+async function hardenArtifactDirectories(paths: readonly string[]): Promise<void> {
+  if (process.platform === 'win32') {
+    const pending = paths.filter(path => !hardenedArtifactDirectories.has(path))
+    if (pending.length > 0) {
+      hardenWindowsPrivatePaths(pending)
+      for (const path of pending) hardenedArtifactDirectories.add(path)
+    }
+    return
+  }
+  for (const path of paths) await chmod(path, 0o700)
 }
 
 /** Harden one artifact file according to the platform privacy contract. */

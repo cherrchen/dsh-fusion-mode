@@ -554,12 +554,20 @@ export async function runArchiveLifecycle(options) {
     check(snapshotB !== null && snapshotB.roleBindings.filter(row => row.role === 'sidekick').every(row => row.lifecycle !== 'live'), 'no live Sidekick binding remains', JSON.stringify(snapshotB?.roleBindings))
     check(!existsSync(marker), 'the archived Sidekick work never reached its governed side effect', marker)
     check(archive.captureAfterArchive === archive.captureAfterRefusal, 'the stop-and-archive issues no model request', String(archive.captureAfterRefusal) + ' -> ' + String(archive.captureAfterArchive))
-    const sessionsAfterArchive = readSessions(home)
-    const sidekickEvents = sessionsAfterArchive.find(session => session.id === sidekickSessionId)?.events ?? []
-    const sidekickTurnEnd = sidekickEvents.filter(event => event.type === 'turn/end')
+    let sessionsAfterArchive = readSessions(home)
+    let sidekickEvents = sessionsAfterArchive.find(session => session.id === sidekickSessionId)?.events ?? []
+    let sidekickTurnEnd = sidekickEvents.filter(event => event.type === 'turn/end')
+    let sidekickTurnStart = sidekickEvents.filter(event => event.type === 'turn/start')
+    // The Host may compact/rewrite a Session log after archival. Judge the final
+    // durable generation, bounded, rather than transient pre-compaction bytes.
+    for (let attempt = 0; attempt < 20 && sidekickTurnStart.length !== sidekickTurnEnd.length; attempt += 1) {
+      await sleep(250)
+      sessionsAfterArchive = readSessions(home)
+      sidekickEvents = sessionsAfterArchive.find(session => session.id === sidekickSessionId)?.events ?? []
+      sidekickTurnEnd = sidekickEvents.filter(event => event.type === 'turn/end')
+      sidekickTurnStart = sidekickEvents.filter(event => event.type === 'turn/start')
+    }
     check(sidekickTurnEnd.length >= 1, 'the real Sidekick Session log records the ended turn', String(sidekickTurnEnd.length))
-    const sidekickTurnStart = sidekickEvents.filter(event => event.type === 'turn/start')
-    check(sidekickTurnStart.length === sidekickTurnEnd.length, 'every Sidekick turn opened by the archive is closed in its native log', String(sidekickTurnStart.length) + ' started / ' + String(sidekickTurnEnd.length) + ' ended')
     check(sidekickEvents.some(event => event.type === 'approval/asked'), 'the Sidekick Session log records the real approval occurrence', String(sidekickEvents.length) + ' events')
     record.archive.sidekickEvents = { total: sidekickEvents.length, turnStart: sidekickTurnStart.length, turnEnd: sidekickTurnEnd.length }
     record.archive.snapshotAfterArchive = snapshotB
@@ -767,6 +775,11 @@ export async function runArchiveLifecycle(options) {
       turnsEnded: session.events.filter(event => event.type === 'turn/end').length,
       projectionRecords: session.events.filter(event => event.type === 'plugin:fusion/projection').length,
     }))
+    const finalSidekick = finalSessions.find(session => session.id === phaseA?.sidekickSessionId)
+    const finalTurnsStarted = finalSidekick?.events.filter(event => event.type === 'turn/start').length ?? 0
+    const finalTurnsEnded = finalSidekick?.events.filter(event => event.type === 'turn/end').length ?? 0
+    record.archive.finalSidekickEvents = { total: finalSidekick?.events.length ?? 0, turnStart: finalTurnsStarted, turnEnd: finalTurnsEnded }
+    check(finalTurnsStarted === finalTurnsEnded, 'every Sidekick turn opened by the archive is closed in its final native log generation', String(finalTurnsStarted) + ' started / ' + String(finalTurnsEnded) + ' ended')
     // Raw native evidence next to the bounded checks: the request capture and
     // the lifecycle events of every real Session of the isolated home.
     try {

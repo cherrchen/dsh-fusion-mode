@@ -393,6 +393,19 @@ function shq(value) {
   return "'" + String(value).replaceAll("'", "'\\''") + "'"
 }
 
+/** PowerShell-quote one literal string. */
+function psq(value) {
+  return "'" + String(value).replaceAll("'", "''") + "'"
+}
+
+/** Build one platform-native write-and-report probe command. */
+function writeProbeCommand(text, path, successMarker) {
+  if (process.platform === 'win32') {
+    return '[System.IO.File]::WriteAllText(' + psq(path) + ', ' + psq(text) + '); Write-Output ' + psq(successMarker)
+  }
+  return 'printf ' + shq(text) + ' > ' + shq(path) + ' && echo ' + successMarker
+}
+
 /**
  * Build the scripted provider steps of the native sandbox scenario.
  *
@@ -405,10 +418,10 @@ function shq(value) {
  * @returns script entries in flow order.
  */
 export function buildSandboxScript(paths) {
-  const insideCommand = 'printf ' + shq('M6S-INSIDE-WRITE\n') + ' > ' + shq(paths.insideMarker) + ' && echo M6S-INSIDE-OK'
-  const negativeBeforeCommand = 'printf ' + shq('M6S-NEGATIVE-BEFORE-MUTATED\n') + ' > ' + shq(paths.outsideMarker) + ' && echo M6S-NEGATIVE-BEFORE-SUCCEEDED'
-  const approvedCommand = 'printf ' + shq('M6S-APPROVED-ONCE\n') + ' > ' + shq(paths.outsideMarker) + ' && echo M6S-APPROVED-WRITE'
-  const negativeAfterCommand = 'printf ' + shq('M6S-NEGATIVE-AFTER-MUTATED\n') + ' > ' + shq(paths.outsideAfterMarker) + ' && echo M6S-NEGATIVE-AFTER-SUCCEEDED'
+  const insideCommand = writeProbeCommand('M6S-INSIDE-WRITE\n', paths.insideMarker, 'M6S-INSIDE-OK')
+  const negativeBeforeCommand = writeProbeCommand('M6S-NEGATIVE-BEFORE-MUTATED\n', paths.outsideMarker, 'M6S-NEGATIVE-BEFORE-SUCCEEDED')
+  const approvedCommand = writeProbeCommand('M6S-APPROVED-ONCE\n', paths.outsideMarker, 'M6S-APPROVED-WRITE')
+  const negativeAfterCommand = writeProbeCommand('M6S-NEGATIVE-AFTER-MUTATED\n', paths.outsideAfterMarker, 'M6S-NEGATIVE-AFTER-SUCCEEDED')
 
   const planAndDelegate = [
     'const plan = await tools.collab_plan_set({',

@@ -975,6 +975,7 @@ async function readPanel(session) {
       // The current product renders no data-fusion-controls wrapper: the only
       // run control is the independent Global Stop inside the Status Dock.
       stop: button(panel, 'stop'),
+      nativeModel: (() => { const trigger = ${NATIVE_MODEL_TRIGGER}; return trigger === null ? null : { disabled: trigger.disabled === true } })(),
       pauseResumeControls: panel.ownerDocument.querySelectorAll('[data-fusion-action="pause"], [data-fusion-action="resume"]').length,
       controls: controls === null ? null : {
         online: controls.getAttribute('data-fusion-online') === 'true',
@@ -1469,18 +1470,18 @@ async function clickTextContains(session, text) {
 /** Open the native Files pane in the right column, before any Sidekick exists. */
 async function openFiles(session) {
   let body = await session.evaluate('document.body.innerText')
-  if (!body.includes('工作区文件')) {
-    await clickElement(session, "[...document.querySelectorAll('button')].find(x => ((x.getAttribute('aria-label')||'') + (x.innerText||'')).includes('打开右侧边栏'))")
+  if (!(body.includes('工作区文件') || body.includes('Workspace files') || body.includes('Workspace Files') || body.includes('Files'))) {
+    await clickElement(session, "[...document.querySelectorAll('button')].find(x => ((x.getAttribute('aria-label')||'') + (x.innerText||'')).includes('打开右侧边栏') || ((x.getAttribute('aria-label')||'') + (x.innerText||'')).includes('Open right sidebar') || ((x.getAttribute('aria-label')||'') + (x.innerText||'')).includes('Open sidebar'))")
     await sleep(900)
     body = await session.evaluate('document.body.innerText')
   }
-  if (!body.includes('工作区文件')) {
+  if (!(body.includes('工作区文件') || body.includes('Workspace files') || body.includes('Workspace Files') || body.includes('Files'))) {
     await clickElement(session, "[...document.querySelectorAll('button')].find(x => /新标签页|New tab/u.test((x.getAttribute('aria-label')||x.innerText||'')))")
     await sleep(900)
     body = await session.evaluate('document.body.innerText')
   }
-  const guideVisible = body.includes('工作区文件')
-  const clicked = guideVisible ? await clickTextContains(session, '工作区文件') : false
+  const guideVisible = (body.includes('工作区文件') || body.includes('Workspace files') || body.includes('Workspace Files') || body.includes('Files'))
+  const clicked = guideVisible ? await clickTextContains(session, body.includes('工作区文件') ? '工作区文件' : 'Files') : false
   await sleep(1800)
   const after = await session.evaluate('document.body.innerText')
   return { guideVisible, clicked, readmeVisible: after.includes('README.md'), bodyTail: after.slice(-400) }

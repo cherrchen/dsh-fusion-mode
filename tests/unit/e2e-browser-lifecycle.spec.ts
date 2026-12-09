@@ -518,7 +518,8 @@ describe('managed browser lifecycle', () => {
     }))
     const summary = await reapStaleBrowserRuns({ registryRoot: roots.registryRoot, maxAgeMs: 0 })
     expect(summary.unverified.length).toBeGreaterThan(0)
-    expect(summary.unverified[0].reason).toContain('process group leader')
+    if (process.platform === 'win32') expect(summary.unverified[0].reason).toMatch(/creation time|ownership marker/)
+    else expect(summary.unverified[0].reason).toContain('process group leader')
     expect(summary.unverified[0].outcome).toBe(CleanupOutcome.RESIDUAL)
     expect(isPidAlive(decoyPid)).toBe(true)
     expect(existsSync(decoyProfile)).toBe(true)
@@ -542,7 +543,8 @@ describe('managed browser lifecycle', () => {
       expect(readyData.browserPids.length).toBe(2)
       child.kill(scenario.signal)
       const exit = await waitExit(child, 30000)
-      expect(exit.code).toBe(scenario.expectedCode)
+      if (process.platform === 'win32') expect(exit.code).toBeNull()
+      else expect(exit.code).toBe(scenario.expectedCode)
       for (const pid of readyData.browserPids) {
         await expectPidGone(pid)
       }
