@@ -252,3 +252,19 @@ pnpm docs:check                        PASS 0 errors / 0 warnings
 ```
 
 Windows Wave 6 remains mandatory before any Windows support claim. Coverage object anti-regression, Linux platform boundaries, browser-process enumeration cost and integrated Windows sandbox evidence remain open.
+
+
+## 13. Wave 7 evidence integration and deterministic harness repair
+
+Linux Wave 7 validated `3ff3d30a` as `SUPPORTED WITH RECORDED LIMITATIONS` and was the strongest Linux round to date: all browser/lifecycle lanes passed, including `m7-uninstall` 159/159 + 1 N/A and `m7:stop` 63/63. It corrected the Wave 6 root-cause interpretation: there was no proven session-log rewrite/compaction race. The archive false imbalance came from the lane-local zstd reader scanning magic bytes inside compressed payloads and decompressing overlapping suffixes, which duplicated trailing frames. The shared frame-boundary reader is therefore the correct fix, but the compaction-race explanation is withdrawn. Linux artifact compressed SHA-256 was `f62e50cb1b561dac2b51a6d6893243da87ca6882632fed98384337833a1c11ca` (558,883 bytes). A queue two-Lead timing flake now appeared even in one uninstrumented full-suite attempt; it remains OPEN and must not be silently retried away.
+
+Windows Wave 6 (`e2337b1f`) remained `NOT SUPPORTED / CANDIDATE NOT VERIFIED`: 52/1221 full-suite failures, malformed default Chrome path, expensive ACL/process enumeration, lifecycle/orphan evidence, ineffective sandbox oracle and coverage REGRESSION-FAIL. Windows Wave 7 (`3ff3d30a`) also remained `NOT SUPPORTED / CANDIDATE NOT VERIFIED`, but produced real targeted improvement: default Chrome path VERIFIED; `icacls` owner-only ACL fast path VERIFIED (about 12–25 ms/object, artifact put about 30–68 ms, exact owner-only DACL preserved); CMRR focused facts 14/14 PASS; Sidekick native menu rows/second-level catalog PASS; zstd final generation 1/1; full suite improved to 23/1223 failures in 577.71s. Windows remains blocked by browser lifecycle 16/17 failures, recurring orphan fake Chrome, uninstall/archive lanes that cannot complete effective closure, sandbox oracle `denied:false`/partial enforcement, and coverage REGRESSION-FAIL.
+
+Post-Wave-7 Lead deterministic harness remediation now:
+
+- makes archive restore-settled checks treat both `null` and `undefined` as absent instead of crashing while reading `.elapsedMs`;
+- clicks the exact native Files label case (`Workspace files` vs `Files`) instead of missing the English Windows label;
+- makes PowerShell sandbox write probes fail honestly: a failed write no longer prints the success marker or exits 0;
+- accepts both raw and JSON-escaped Windows workspace paths in the controlled-Workspace capture oracle.
+
+These repairs do not close the central Windows browser/Host lifecycle, orphan-process, queue-flake, sandbox-enforcement or coverage findings. They only remove evidence-quality defects that were obscuring those product/platform measurements.

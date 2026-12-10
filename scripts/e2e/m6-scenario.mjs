@@ -401,7 +401,7 @@ function psq(value) {
 /** Build one platform-native write-and-report probe command. */
 function writeProbeCommand(text, path, successMarker) {
   if (process.platform === 'win32') {
-    return '[System.IO.File]::WriteAllText(' + psq(path) + ', ' + psq(text) + '); Write-Output ' + psq(successMarker)
+    return 'try { [System.IO.File]::WriteAllText(' + psq(path) + ', ' + psq(text) + '); Write-Output ' + psq(successMarker) + ' } catch { Write-Error $_; exit 1 }'
   }
   return 'printf ' + shq(text) + ' > ' + shq(path) + ' && echo ' + successMarker
 }

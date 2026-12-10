@@ -521,10 +521,11 @@ export async function runArchiveLifecycle(options) {
     // not achievable by native contract. The durable projection and the bounded
     // post-unarchive republish are asserted instead.
     notApplicable('the archived banner is rendered inside the archived main view', 'rc.5 native navigation closes/refuses an archived Session view (afterArchive.panelCount=' + String(afterArchive.panelCount) + '; openSearchResult and the sidebar refuse archived Sessions); the [data-fusion-archived-notice] hook is asserted through the bounded republish contract below')
-    check(restore.settled !== null, 'after unarchive the Host republish clears sessionArchived and re-enables Fusion controls within the bounded window', JSON.stringify(restore.settled ?? null))
-    check(restore.settled !== null && Number(restore.settled.elapsedMs) <= 10_000, 'the restored projection settles inside the bounded republish window', JSON.stringify(restore.settled === null ? null : { elapsedMs: restore.settled.elapsedMs }))
-    check(restore.settled !== null && restore.settled.online === 'true' && restore.settled.notice === 0, 'the restored Fusion controls are enabled and no archived notice remains', JSON.stringify(restore.settled ?? null))
-    check(restore.settled !== null && restore.settled.phase === 'paused', 'the restored projection still reports the paused phase', JSON.stringify(restore.settled ?? null))
+    const settledRestore = restore.settled ?? null
+    check(settledRestore !== null, 'after unarchive the Host republish clears sessionArchived and re-enables Fusion controls within the bounded window', JSON.stringify(settledRestore))
+    check(settledRestore !== null && Number(settledRestore.elapsedMs) <= 10_000, 'the restored projection settles inside the bounded republish window', JSON.stringify(settledRestore === null ? null : { elapsedMs: settledRestore.elapsedMs }))
+    check(settledRestore !== null && settledRestore.online === 'true' && settledRestore.notice === 0, 'the restored Fusion controls are enabled and no archived notice remains', JSON.stringify(settledRestore))
+    check(settledRestore !== null && settledRestore.phase === 'paused', 'the restored projection still reports the paused phase', JSON.stringify(settledRestore))
     check(archive.liveNoticeAfterStatus === false && archive.liveNoticeAfterDecision === false, 'no stale archived notice survives the restored control commands', JSON.stringify(record.archive.staleArchivedProjection))
     const domainB = readDomain(databasePath)
     const snapshotB = snapshot(domainB)

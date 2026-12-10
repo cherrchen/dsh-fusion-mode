@@ -361,7 +361,8 @@ if (SCENARIO === 'stop' || SCENARIO === 'deny' || SCENARIO === 'steer' || SCENAR
 if (SCENARIO === 'sandbox') {
   const captureText = capture.map((record) => String(record.text ?? '')).join('\n')
   const sandboxDriver = existsSync(join(EVIDENCE, 'sandbox-driver.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'sandbox-driver.json'), 'utf8')) : null
-  check(captureText.includes('Current working directory: "' + WORKSPACE + '"'), 'the real Lead and Sidekick sessions run in the controlled Workspace A', WORKSPACE)
+  const workspaceCaptureForms = [WORKSPACE, JSON.stringify(WORKSPACE).slice(1, -1)]
+  check(workspaceCaptureForms.some(form => captureText.includes('Current working directory: "' + form + '"')), 'the real Lead and Sidekick sessions run in the controlled Workspace A', WORKSPACE)
   check(captureText.includes('M6S-INSIDE-OK') && captureText.includes('"positive"') && captureText.includes('enforcement') && (captureText.includes('full') || captureText.includes('partial')), 'the legal workspace write executed inside the observed native sandbox enforcement mode', '')
   check((countOccurrences(captureText, 'Operation not permitted') + countOccurrences(captureText, 'Permission denied') + countOccurrences(captureText, 'EACCES')) >= 2 && countOccurrences(captureText, '"denied": true') >= 2, 'both unapproved outside writes were denied by the native sandbox', 'denials=' + String(countOccurrences(captureText, '"denied": true')))
   check(captureText.includes('M6S-APPROVED-WRITE') && captureText.includes('"mode": "danger-full-access"'), 'the explicitly approved escalation executed exactly through the native permission layer', '')

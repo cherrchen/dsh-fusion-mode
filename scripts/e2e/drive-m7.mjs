@@ -1499,7 +1499,10 @@ async function openFiles(session) {
     body = await session.evaluate('document.body.innerText')
   }
   const guideVisible = (body.includes('工作区文件') || body.includes('Workspace files') || body.includes('Workspace Files') || body.includes('Files'))
-  const clicked = guideVisible ? await clickTextContains(session, body.includes('工作区文件') ? '工作区文件' : 'Files') : false
+  const filesLabel = body.includes('工作区文件') ? '工作区文件'
+    : body.includes('Workspace files') ? 'Workspace files'
+      : body.includes('Workspace Files') ? 'Workspace Files' : 'Files'
+  const clicked = guideVisible ? await clickTextContains(session, filesLabel) : false
   await sleep(1800)
   const after = await session.evaluate('document.body.innerText')
   return { guideVisible, clicked, readmeVisible: after.includes('README.md'), bodyTail: after.slice(-400) }
