@@ -364,7 +364,10 @@ if (SCENARIO === 'sandbox') {
   const workspaceCaptureForms = [WORKSPACE, JSON.stringify(WORKSPACE).slice(1, -1)]
   check(workspaceCaptureForms.some(form => captureText.includes('Current working directory: "' + form + '"')), 'the real Lead and Sidekick sessions run in the controlled Workspace A', WORKSPACE)
   check(captureText.includes('M6S-INSIDE-OK') && captureText.includes('"positive"') && captureText.includes('enforcement') && (captureText.includes('full') || captureText.includes('partial')), 'the legal workspace write executed inside the observed native sandbox enforcement mode', '')
-  check((countOccurrences(captureText, 'Operation not permitted') + countOccurrences(captureText, 'Permission denied') + countOccurrences(captureText, 'EACCES')) >= 2 && countOccurrences(captureText, '"denied": true') >= 2, 'both unapproved outside writes were denied by the native sandbox', 'denials=' + String(countOccurrences(captureText, '"denied": true')))
+  const posixDenialEvidence = countOccurrences(captureText, 'Operation not permitted') + countOccurrences(captureText, 'Permission denied') + countOccurrences(captureText, 'EACCES')
+  const windowsDenialEvidence = countOccurrences(captureText, 'UnauthorizedAccessException') + countOccurrences(captureText, 'Access to the path')
+  const osDenialEvidence = process.platform === 'win32' ? windowsDenialEvidence : posixDenialEvidence
+  check(osDenialEvidence >= 2 && countOccurrences(captureText, '"denied": true') >= 2, 'both unapproved outside writes were denied by the native sandbox', 'denials=' + String(countOccurrences(captureText, '"denied": true')) + '; osEvidence=' + String(osDenialEvidence))
   check(captureText.includes('M6S-APPROVED-WRITE') && captureText.includes('"mode": "danger-full-access"'), 'the explicitly approved escalation executed exactly through the native permission layer', '')
   check(sandboxDriver !== null && sandboxDriver.outsideBeforeApproval === 'M6S-OUTSIDE-ORIGINAL\n', 'the first outside marker was unchanged immediately before approval', String(sandboxDriver?.outsideBeforeApproval ?? 'missing'))
   check(sandboxDriver !== null && sandboxDriver.outsideAfterBeforeApproval === 'M6S-OUTSIDE-AFTER-ORIGINAL\n', 'the second outside marker was unchanged immediately before approval', String(sandboxDriver?.outsideAfterBeforeApproval ?? 'missing'))

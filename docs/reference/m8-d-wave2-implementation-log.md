@@ -268,3 +268,14 @@ Post-Wave-7 Lead deterministic harness remediation now:
 - accepts both raw and JSON-escaped Windows workspace paths in the controlled-Workspace capture oracle.
 
 These repairs do not close the central Windows browser/Host lifecycle, orphan-process, queue-flake, sandbox-enforcement or coverage findings. They only remove evidence-quality defects that were obscuring those product/platform measurements.
+
+
+## 14. Wave 8 evidence integration
+
+Linux Wave 8 targeted regression validated `c95b455` as `SUPPORTED WITH RECORDED LIMITATIONS`: no regression; POSIX sandbox 46/46, m7 Stop 63/63, uninstall/archive 159/159 + 1 N/A, final archive generation 1/1, artifact identity byte-identical to Wave 7 because there was no production-code change. The queue two-Lead flake hit once in the uninstrumented full-suite first attempt and passed in isolated/full retry; it remains OPEN and must not be silently retried away.
+
+Windows Wave 8 validated the same candidate as `NOT SUPPORTED / CANDIDATE NOT VERIFIED`. The deterministic harness repairs were effective: m7 Stop 63/63, uninstall 62/62, archive no longer crashes on missing restore settlement, Workspace A oracle failure disappeared, and failed PowerShell writes no longer print success markers. However full suite remained 24/1223 failures, standalone browser lifecycle 12/17 failures, five parent-dead fake-Chrome fixture processes recurred after full suite, and process/listener query medians stayed around 2.1–3.0 seconds because per-pid PowerShell/CIM spawning remains. Coverage was correctly deferred.
+
+The decisive next Windows blocker is therefore not another broad test wave: it is a process-ownership redesign. The current inspector performs one PowerShell/CIM process per pid and roughly one 3-second listener query per port, which makes ownership verification, TERM/KILL re-verification and endpoint audits exceed their own budgets. Required design direction: batch process identity/listener enumeration, preserve point-in-time strong identity before any signal, use correct Windows native tree termination semantics, and keep unverifiable leftovers unsignalled. Only after that redesign should Windows Wave 9 remeasure lifecycle, orphan, archive timeout causality and full-suite cost.
+
+A smaller oracle correction is now implemented locally: the m6 sandbox denial oracle accepts Windows `.NET`/PowerShell access-denied evidence (`UnauthorizedAccessException`, `Access to the path`) instead of only POSIX `EACCES`/`Permission denied` text, while still requiring structured `"denied": true` and unchanged target files. This does not weaken the enforcement assertion and does not hide the separately recorded `enforcement:"partial"` platform limitation.
