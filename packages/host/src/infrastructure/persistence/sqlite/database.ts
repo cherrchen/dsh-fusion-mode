@@ -140,7 +140,47 @@ function parseDarwinProcessInstance(pid: number): ProcessInstanceObservation {
   }
 }
 
+/** Decode WMIC output, which is UTF-16LE when redirected or piped. */
+function decodeWmicOutput(output: Buffer): string {
+  if (output.length >= 2 && output[0] === 0xff && output[1] === 0xfe) return output.subarray(2).toString('utf16le')
+  const prefix = output.subarray(0, Math.min(output.length, 64))
+  let zeroes = 0
+  for (let index = 1; index < prefix.length; index += 2) if (prefix[index] === 0) zeroes += 1
+  if (zeroes >= 8) return output.toString('utf16le').replace(/^\uFEFF/u, '')
+  return output.toString('utf8').replace(/^\uFEFF/u, '')
+}
+
+/** Convert a WMI CIM datetime to the same UTC tick identity .NET exposes. */
+function windowsCimDateTimeTicks(value: string): string | null {
+  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.(\d{6})([+-]\d{3})$/u.exec(value)
+  if (match === null) return null
+  const [, year, month, day, hour, minute, second, microsecond, offsetText] = match
+  const localMs = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))
+  const utcMs = localMs - Number(offsetText) * 60_000
+  return ((BigInt(utcMs) + 62135596800000n) * 10000n + BigInt(microsecond!) * 10n).toString()
+}
+
+/** Try the low-cost native WMIC identity query before the PowerShell/CIM fallback. */
+function parseWindowsProcessInstanceWmic(pid: number): ProcessInstanceObservation | null {
+  try {
+    const output = execFileSync('wmic.exe', [
+      'process', 'where', '(ProcessId=' + String(pid) + ')',
+      'get', 'CreationDate', '/format:list',
+    ], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'ignore'] })
+    const text = decodeWmicOutput(output)
+    if (!/^CreationDate=/imu.test(text)) return { kind: 'dead' }
+    const match = /^CreationDate=([^\r\n]+)$/imu.exec(text)
+    if (match === null) return null
+    const ticks = windowsCimDateTimeTicks(match[1]!.trim())
+    return ticks === null ? null : { kind: 'identified', instanceId: 'win32:' + ticks }
+  } catch {
+    return null
+  }
+}
+
 function parseWindowsProcessInstance(pid: number): ProcessInstanceObservation {
+  const fast = parseWindowsProcessInstanceWmic(pid)
+  if (fast !== null) return fast
   const script = `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue | Select-Object -First 1; if ($null -eq $p) { 'null' } else { [pscustomobject]@{ creationTicks = [string]$p.CreationDate.ToUniversalTime().Ticks } | ConvertTo-Json -Compress }`
   try {
     const output = execFileSync('powershell.exe', [

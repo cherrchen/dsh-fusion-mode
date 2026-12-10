@@ -308,14 +308,15 @@ async function requestArchive(session) {
     await session.evaluate(`(() => { const row = [...document.querySelectorAll('[role=treeitem]')].find(row => (row.innerText || '').includes(${JSON.stringify(title)})); const button = row && row.querySelector('button[data-context-menu-trigger]'); if (button) button.click() })()`)
   }
   await waitFor(session, "document.querySelector('[role=menu]') !== null", 'the session context menu', 15_000)
-  const archive = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(item => (item.innerText || '').includes('归档会话'))", 'archive-session menu item')
+  const archive = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(item => (item.innerText || '').includes('归档会话') || (item.innerText || '').includes('Archive session'))", 'archive-session menu item')
   return { opened: true, triggerMode: mode, archive }
 }
 
 /** Restore the archived Session through the native toast or the sidebar filter. */
 async function unarchiveThroughUi(session) {
   // The stop-and-archive toast keeps an undo action for a short window.
-  const undo = await clickText(session, '撤销', 'anchor-toast undo')
+  let undo = await clickText(session, '撤销', 'anchor-toast undo')
+  if (!undo.clicked) undo = await clickText(session, 'Undo', 'anchor-toast undo')
   if (undo.clicked) {
     const restoreDeadline = Date.now() + 5000
     while (Date.now() < restoreDeadline) {
@@ -325,17 +326,17 @@ async function unarchiveThroughUi(session) {
     }
   }
   // Fallback: switch the native sidebar filter to show archived conversations.
-  const options = await clickElement(session, "[...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || '').includes('视图选项'))", 'view options')
+  const options = await clickElement(session, "[...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || '').includes('视图选项') || (button.getAttribute('aria-label') || '').includes('View options'))", 'view options')
   if (options.clicked) {
     await sleep(700)
-    const filter = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(item => (item.innerText || '').includes('全部对话') || (item.innerText || '').includes('显示已归档'))", 'show-archived filter')
+    const filter = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(item => (item.innerText || '').includes('全部对话') || (item.innerText || '').includes('显示已归档') || (item.innerText || '').includes('All conversations') || (item.innerText || '').includes('Show archived'))", 'show-archived filter')
     if (filter.clicked) await sleep(1400)
   }
   const rowExpression = "[...document.querySelectorAll('[role=treeitem]')].find(row => (row.innerText || '').includes(" + JSON.stringify(title) + '))'
   const row = await session.evaluate("(() => { const row = " + rowExpression + "; if (!row) return null; const button = row.querySelector(\"button[data-context-menu-trigger]\"); if (!button) return null; button.click(); return true })()")
   if (row !== true) return { method: 'none', clicked: { undo, options } }
   await sleep(900)
-  const unarchive = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(item => (item.innerText || '').includes('取消归档'))", 'unarchive menu item')
+  const unarchive = await clickElement(session, "[...document.querySelectorAll('[role=menuitem]')].find(item => (item.innerText || '').includes('取消归档') || (item.innerText || '').includes('Unarchive session') || (item.innerText || '').includes('Unarchive'))", 'unarchive menu item')
   await sleep(1600)
   return { method: 'sidebar-menu', clicked: undo, options, unarchive }
 }

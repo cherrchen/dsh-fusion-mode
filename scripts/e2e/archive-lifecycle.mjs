@@ -514,7 +514,7 @@ export async function runArchiveLifecycle(options) {
       liveAfterStatus: archive.liveNoticeAfterStatus ?? null,
       liveAfterDecision: archive.liveNoticeAfterDecision ?? null,
     }
-    check(String(afterArchive.body ?? '').includes('已停止并归档'), 'the native client reports that the session was stopped and archived', JSON.stringify(String(afterArchive.body ?? '').replace(/\n/gu, ' | ').slice(0, 300)))
+    check(/已停止并归档|stopped and archived/iu.test(String(afterArchive.body ?? '')), 'the native client reports that the session was stopped and archived', JSON.stringify(String(afterArchive.body ?? '').replace(/\n/gu, ' | ').slice(0, 300)))
     check(afterArchive.panelCount === 0, 'the archived Session leaves the native main view (rc.5 refuses to open archived Sessions)', String(afterArchive.panelCount))
     // rc.5 has no archived-Session view: the native sidebar refuses to open an
     // archived Session and closes the main view, so a banner inside that view is
