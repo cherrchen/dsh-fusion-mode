@@ -172,9 +172,9 @@ export const CleanupOutcome = Object.freeze({
 // Process inspection and signalling
 
 /** One inspection command run without throwing, keeping its exit status. */
-function execProbe(command, args) {
+function execProbe(command, args, encoding = 'utf8') {
   try {
-    const output = execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const output = execFileSync(command, args, { encoding, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 })
     return { ok: true, status: 0, output, error: null }
   } catch (error) {
     return {
@@ -327,6 +327,165 @@ function parseWindowsCommandLine(commandLine) {
   return argv.length > 0 ? argv : null
 }
 
+/** Convert one Win32_Process row into the strong process identity shape. */
+function windowsIdentityFromRow(value) {
+  if (value?.alive !== true) return null
+  const parentPid = Number.isInteger(value.parentProcessId) && value.parentProcessId > 0 ? value.parentProcessId : null
+  if (parentPid === null) return null
+  if (typeof value.creationTicks !== 'string' || value.creationTicks.length === 0) return null
+  const argv = parseWindowsCommandLine(value.commandLine)
+  return {
+    argv,
+    instanceId: 'win32:' + value.creationTicks,
+    parentPid,
+    startTime: value.creationTicks,
+    commandLine: typeof value.commandLine === 'string' ? value.commandLine : null,
+  }
+}
+
+/** Convert a WMI CIM datetime string to the same UTC tick identity .NET exposes. */
+export function windowsCimDateTimeTicks(value) {
+  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.(\d{6})([+-]\d{3})$/u.exec(String(value ?? ''))
+  if (match === null) return null
+  const [, year, month, day, hour, minute, second, microsecond, offsetText] = match
+  const localMs = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))
+  const offsetMinutes = Number(offsetText)
+  const utcMs = localMs - offsetMinutes * 60_000
+  const ticks = (BigInt(utcMs) + 62135596800000n) * 10000n + BigInt(microsecond) * 10n
+  return ticks.toString()
+}
+
+/**
+ * Decode WMIC stdout. WMIC writes UTF-16LE (normally with a BOM) when its
+ * output is redirected or piped, while interactive/code-page output may still
+ * be UTF-8-compatible ASCII.
+ */
+export function decodeWmicOutput(output) {
+  if (typeof output === 'string') return output.replace(/^\uFEFF/u, '')
+  if (Buffer.isBuffer(output) !== true) return String(output ?? '')
+  if (output.length >= 2 && output[0] === 0xff && output[1] === 0xfe) {
+    return output.subarray(2).toString('utf16le')
+  }
+  const prefix = output.subarray(0, Math.min(output.length, 64))
+  let zeroes = 0
+  for (let index = 1; index < prefix.length; index += 2) if (prefix[index] === 0) zeroes += 1
+  if (zeroes >= 8) return output.toString('utf16le').replace(/^\uFEFF/u, '')
+  return output.toString('utf8').replace(/^\uFEFF/u, '')
+}
+
+/** Parse `wmic ... /format:list` output into Win32_Process-like rows. */
+export function parseWmicProcessList(output) {
+  const rows = []
+  let current = {}
+  const flush = () => {
+    if (Number.isInteger(current.processId)) rows.push(current)
+    current = {}
+  }
+  for (const rawLine of output.split(/\r?\n/u)) {
+    const line = rawLine.trimEnd()
+    if (line.trim() === '') {
+      flush()
+      continue
+    }
+    const equals = line.indexOf('=')
+    if (equals <= 0) continue
+    const key = line.slice(0, equals)
+    const value = line.slice(equals + 1)
+    if (key === 'CommandLine') current.commandLine = value.length === 0 ? null : value
+    else if (key === 'CreationDate') current.creationTicks = windowsCimDateTimeTicks(value)
+    else if (key === 'ParentProcessId') current.parentProcessId = Number(value)
+    else if (key === 'ProcessId') current.processId = Number(value)
+  }
+  flush()
+  return rows
+    .filter(row => Number.isInteger(row.processId) && row.processId > 0)
+    .map(row => ({
+      alive: true,
+      processId: row.processId,
+      parentProcessId: row.parentProcessId,
+      commandLine: row.commandLine,
+      creationTicks: row.creationTicks,
+    }))
+}
+
+/** Try the fast native WMIC process query before the PowerShell/CIM fallback. */
+function readWindowsProcessInfosWmic(pids) {
+  const filter = pids.map(pid => 'ProcessId=' + String(pid)).join(' OR ')
+  const probe = execProbe('wmic.exe', [
+    'process', 'where', '(' + filter + ')',
+    'get', 'CommandLine,CreationDate,ParentProcessId,ProcessId', '/format:list',
+  ], 'buffer')
+  if (probe.ok !== true) return { ok: false, value: null, reason: probeFailureReason('WMIC process inspection', probe) }
+  const rows = parseWmicProcessList(decodeWmicOutput(probe.output))
+  if (rows.length === 0) return { ok: false, value: null, reason: 'WMIC returned no parseable process rows' }
+  const identities = new Map()
+  for (const row of rows) identities.set(row.processId, windowsIdentityFromRow(row))
+  return { ok: true, value: identities, reason: null }
+}
+
+/** Convert one optional native Windows identity into the inspector result shape. */
+function windowsIdentityResult(pid, native) {
+  if (!isPidAlive(pid)) {
+    return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
+  }
+  if (native === null) {
+    return {
+      available: true,
+      alive: true,
+      startTime: null,
+      parentPid: null,
+      instanceId: null,
+      argv: null,
+      commandLine: null,
+      reason: 'Windows process identity could not be read or was unstable; the process identity changed while it was being read; the native argv of the process could not be read',
+    }
+  }
+  const reasons = []
+  if (native.argv === null) reasons.push('the native argv of the process could not be read')
+  return {
+    available: true,
+    alive: true,
+    startTime: native.startTime,
+    parentPid: native.parentPid,
+    instanceId: native.instanceId,
+    argv: native.argv,
+    commandLine: native.commandLine,
+    reason: reasons.length === 0 ? null : reasons.join('; '),
+  }
+}
+
+/** Read a batch of Windows process rows in one PowerShell/CIM process. */
+function readWindowsProcessInfos(pids) {
+  const unique = [...new Set(pids.filter(pid => Number.isInteger(pid) && pid > 0))]
+  const live = unique.filter(pid => isPidAlive(pid))
+  if (live.length === 0) return { ok: true, value: new Map(), reason: null }
+  const filter = live.map(pid => 'ProcessId = ' + String(pid)).join(' OR ')
+  const script = `
+$rows = @(Get-CimInstance Win32_Process -Filter "${filter}" -ErrorAction Stop | ForEach-Object {
+  $creationTicks = $null
+  if ($null -ne $_.CreationDate) { $creationTicks = [string]$_.CreationDate.ToUniversalTime().Ticks }
+  [pscustomobject]@{
+    alive = $true
+    processId = [int]$_.ProcessId
+    parentProcessId = [int]$_.ParentProcessId
+    commandLine = if ($null -eq $_.CommandLine) { $null } else { [string]$_.CommandLine }
+    creationTicks = $creationTicks
+  }
+})
+[pscustomobject]@{ rows = $rows } | ConvertTo-Json -Compress -Depth 4`
+  const fast = readWindowsProcessInfosWmic(live)
+  if (fast.ok === true) return fast
+  const result = windowsPowerShellJson(script)
+  if (result.ok !== true || Array.isArray(result.value?.rows) !== true) {
+    return { ok: false, value: null, reason: result.reason ?? 'Windows batched process identity query failed' }
+  }
+  const identities = new Map()
+  for (const row of result.value.rows) {
+    if (Number.isInteger(row?.processId)) identities.set(row.processId, windowsIdentityFromRow(row))
+  }
+  return { ok: true, value: identities, reason: null }
+}
+
 /**
  * Query one Windows process row inside one PowerShell process. The row binds
  * pid, parent, CreationDate and CommandLine as one point-in-time object. The
@@ -335,6 +494,8 @@ function parseWindowsCommandLine(commandLine) {
  * but still not a kernel object handle.
  */
 function readWindowsProcessInfo(pid) {
+  const fast = readWindowsProcessInfosWmic([pid])
+  if (fast.ok === true) return fast.value.get(pid) ?? null
   // One Win32_Process row is a point-in-time process object: pid, parent,
   // CreationDate and CommandLine are read as the same instance. A second WMI
   // sample cannot remove the fundamental reuse race after the read, but it did
@@ -361,23 +522,19 @@ if ($null -ne $item.CreationDate) {
 } | ConvertTo-Json -Compress`
   const result = windowsPowerShellJson(script)
   if (result.ok !== true) return null
-  const value = result.value
-  if (value?.alive !== true || value?.stable !== true) return null
-  const parentPid = Number.isInteger(value.parentProcessId) && value.parentProcessId > 0 ? value.parentProcessId : null
-  if (parentPid === null) return null
-  if (typeof value.creationTicks !== 'string' || value.creationTicks.length === 0) return null
-  const argv = parseWindowsCommandLine(value.commandLine)
-  return {
-    argv,
-    instanceId: 'win32:' + value.creationTicks,
-    parentPid,
-    startTime: value.creationTicks,
-    commandLine: typeof value.commandLine === 'string' ? value.commandLine : null,
-  }
+  return windowsIdentityFromRow(result.value)
 }
 
 /** Enumerate Windows process ids/parents as structured records. */
 function readWindowsProcessTable() {
+  const fast = execProbe('wmic.exe', [
+    'process', 'get', 'CommandLine,ParentProcessId,ProcessId', '/format:list',
+  ], 'buffer')
+  if (fast.ok === true) {
+    const rows = parseWmicProcessList(decodeWmicOutput(fast.output))
+      .map(row => ({ processId: row.processId, parentProcessId: row.parentProcessId, commandLine: row.commandLine }))
+    if (rows.length > 0) return { ok: true, value: { rows }, reason: null }
+  }
   const script = `
 $rows = @(Get-CimInstance Win32_Process -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ processId = [int]$_.ProcessId; parentProcessId = [int]$_.ParentProcessId; commandLine = if ($null -eq $_.CommandLine) { $null } else { [string]$_.CommandLine } } })
 [pscustomobject]@{ rows = $rows } | ConvertTo-Json -Compress -Depth 4`
@@ -467,6 +624,29 @@ function readProcessIdentityFields(pid) {
 }
 
 /**
+ * Parse numeric `netstat -ano -p tcp` output without depending on localized
+ * state names. A TCP listener is identified by its peer port being zero.
+ */
+export function parseWindowsNetstatTcpListeners(output, port) {
+  const pids = []
+  let parseableRows = 0
+  for (const line of String(output).split(/\r?\n/u)) {
+    const fields = line.trim().split(/\s+/u)
+    if (fields.length < 5 || fields[0].toUpperCase() !== 'TCP') continue
+    const local = fields[1]
+    const remote = fields[2]
+    const localColon = local.lastIndexOf(':')
+    const remoteColon = remote.lastIndexOf(':')
+    const pid = Number(fields[fields.length - 1])
+    if (localColon < 0 || remoteColon < 0 || !Number.isInteger(pid) || pid <= 0) continue
+    if (Number(remote.slice(remoteColon + 1)) !== 0) continue
+    parseableRows += 1
+    if (Number(local.slice(localColon + 1)) === port) pids.push(pid)
+  }
+  return { parseableRows, pids: [...new Set(pids)] }
+}
+
+/**
  * The real OS process inspector.
  *
  * Every observation returns the identity the platform exposes. The creation
@@ -504,22 +684,12 @@ export function createSystemProcessInspector() {
       if (!isPidAlive(pid)) {
         return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
       }
-      let before
-      let native
-      let after
       if (process.platform === 'win32') {
-        // readWindowsProcessInfo already performs the before/after CreationDate
-        // samples inside one PowerShell process. Routing it through the generic
-        // ps-style bracket would make three independent PowerShell/CIM probes
-        // per pid, which is prohibitively slow for a browser process tree.
-        native = readNativeProcessInfo(pid)
-        before = { startTime: native?.startTime ?? null, parentPid: native?.parentPid ?? null, reason: native === null ? 'Windows process identity could not be read or was unstable' : null }
-        after = before
-      } else {
-        before = readProcessIdentityFields(pid)
-        native = readNativeProcessInfo(pid)
-        after = readProcessIdentityFields(pid)
+        return windowsIdentityResult(pid, readNativeProcessInfo(pid))
       }
+      const before = readProcessIdentityFields(pid)
+      const native = readNativeProcessInfo(pid)
+      const after = readProcessIdentityFields(pid)
       if (!isPidAlive(pid)) {
         return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
       }
@@ -557,6 +727,27 @@ export function createSystemProcessInspector() {
       }
     },
     /**
+     * Read multiple Windows process identities with one shared CIM query.
+     * Non-Windows platforms fall back to the native per-pid fast path.
+     */
+    readIdentities(pids) {
+      const unique = [...new Set(pids.filter(pid => Number.isInteger(pid) && pid > 0))]
+      const results = new Map()
+      if (process.platform !== 'win32') {
+        for (const pid of unique) results.set(pid, this.readIdentity(pid))
+        return results
+      }
+      const batch = readWindowsProcessInfos(unique)
+      for (const pid of unique) {
+        if (batch.ok !== true) {
+          results.set(pid, { available: false, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: batch.reason })
+        } else {
+          results.set(pid, windowsIdentityResult(pid, batch.value.get(pid) ?? null))
+        }
+      }
+      return results
+    },
+    /**
      * Enumerate one process group.
      * @param pgid - process group id.
      * @returns {{available: boolean, pids: number[], reason: string | null}} an
@@ -568,8 +759,12 @@ export function createSystemProcessInspector() {
         const table = readWindowsProcessTable()
         if (table.ok !== true) return { available: false, pids: [], reason: table.reason ?? 'Windows process table enumeration failed' }
         const rows = table.value.rows.filter(row => Number.isInteger(row.processId) && Number.isInteger(row.parentProcessId))
+        // Unlike POSIX process groups, Windows has no portable group object
+        // here; this inspector approximates the owned tree through persistent
+        // parent links. Those links remain in children after the root exits,
+        // so requiring the root pid itself to be alive would hide exactly the
+        // parent-dead orphans cleanup is responsible for reporting.
         const present = new Set(rows.map(row => row.processId))
-        if (!present.has(pgid)) return { available: true, pids: [], reason: null }
         const members = new Set([pgid])
         let progressed = true
         while (progressed === true) {
@@ -581,7 +776,8 @@ export function createSystemProcessInspector() {
             }
           }
         }
-        return { available: true, pids: [...members].sort((left, right) => left - right), reason: null }
+        const liveMembers = [...members].filter(pid => present.has(pid)).sort((left, right) => left - right)
+        return { available: true, pids: liveMembers, reason: null }
       }
       const probe = execProbe('pgrep', ['-g', String(pgid)])
       if (probe.ok) return { available: true, pids: parsePidLines(probe.output), reason: null }
@@ -616,6 +812,15 @@ export function createSystemProcessInspector() {
     listeningPids(port) {
       if (!Number.isInteger(port) || port <= 0 || port > 65535) return { available: false, pids: [], reason: 'invalid TCP port ' + String(port) }
       if (process.platform === 'win32') {
+        // netstat is the fast native first choice: it avoids a multi-second
+        // PowerShell process for every listener audit. PowerShell/CIM remains
+        // the fallback because netstat output/state wording is a platform
+        // contract rather than a stable API.
+        const netstat = execProbe('netstat.exe', ['-ano', '-p', 'tcp'])
+        if (netstat.ok === true) {
+          const parsed = parseWindowsNetstatTcpListeners(netstat.output, port)
+          if (parsed.parseableRows > 0) return { available: true, pids: parsed.pids, reason: null }
+        }
         const script = `
 try {
   # Do not use -LocalPort as a CIM filter: on Windows PowerShell 5.1 a
@@ -810,6 +1015,11 @@ export class ProcessOwnership {
       return { status: EXITED, record, reason: null }
     }
     const identity = this.#inspector.readIdentity(pid)
+    return this.#verifyWithIdentity(record, identity, ownedHandle)
+  }
+
+  /** Verify one record against an already observed identity. */
+  #verifyWithIdentity(record, identity, ownedHandle) {
     if (identity.available === false) {
       return { status: UNVERIFIABLE, record, reason: identity.reason ?? 'the process could not be inspected' }
     }
@@ -822,14 +1032,14 @@ export class ProcessOwnership {
         return {
           status: UNVERIFIED,
           record,
-          reason: 'pid ' + String(pid) + ' now names a different process instance (creation time changed)',
+          reason: 'pid ' + String(record.pid) + ' now names a different process instance (creation time changed)',
         }
       }
       if (record.instanceId !== null && identity.instanceId !== null && record.instanceId !== identity.instanceId) {
         return {
           status: UNVERIFIED,
           record,
-          reason: 'pid ' + String(pid) + ' now names a different process instance (instance id changed)',
+          reason: 'pid ' + String(record.pid) + ' now names a different process instance (instance id changed)',
         }
       }
       return { status: VERIFIED, record, reason: null }
@@ -838,26 +1048,26 @@ export class ProcessOwnership {
     // creation id captured at record time must equal the one the platform
     // reports now. Missing is unverifiable, different is unverified.
     if (record.startTime === null || identity.startTime === null) {
-      return { status: UNVERIFIABLE, record, reason: 'no creation time proves pid ' + String(pid) }
+      return { status: UNVERIFIABLE, record, reason: 'no creation time proves pid ' + String(record.pid) }
     }
     if (record.startTime !== identity.startTime) {
       return {
         status: UNVERIFIED,
         record,
-        reason: 'pid ' + String(pid) + ' now names a different process instance (creation time changed)',
+        reason: 'pid ' + String(record.pid) + ' now names a different process instance (creation time changed)',
       }
     }
     if (record.instanceId !== null) {
       // A recorded strong instance id (boot-scoped creation stamp) is the real
       // proof; the one-second lstart precision is only the legacy floor.
       if (identity.instanceId === null) {
-        return { status: UNVERIFIABLE, record, reason: 'no strong instance id is observable for pid ' + String(pid) }
+        return { status: UNVERIFIABLE, record, reason: 'no strong instance id is observable for pid ' + String(record.pid) }
       }
       if (record.instanceId !== identity.instanceId) {
         return {
           status: UNVERIFIED,
           record,
-          reason: 'pid ' + String(pid) + ' now names a different process instance (instance id changed)',
+          reason: 'pid ' + String(record.pid) + ' now names a different process instance (instance id changed)',
         }
       }
     }
@@ -867,7 +1077,7 @@ export class ProcessOwnership {
       return {
         status: UNKNOWN,
         record,
-        reason: 'pid ' + String(pid) + ' is a legacy descendant record without lineage proof',
+        reason: 'pid ' + String(record.pid) + ' is a legacy descendant record without lineage proof',
       }
     }
     if (record.origin === 'descendant' && record.instanceId === null) {
@@ -877,14 +1087,14 @@ export class ProcessOwnership {
       return {
         status: UNVERIFIED,
         record,
-        reason: 'the lineage descendant ' + String(pid) + ' has no recorded strong instance id',
+        reason: 'the lineage descendant ' + String(record.pid) + ' has no recorded strong instance id',
       }
     }
     // The durable root and a handle-less child always need a readable native
     // argv; a proven lineage does too.
     const argvRequired = record.origin === 'main' || record.origin === 'descendant' || record.token !== null
     if (argvRequired && identity.argv === null) {
-      return { status: UNVERIFIABLE, record, reason: 'the native argv of pid ' + String(pid) + ' cannot be read' }
+      return { status: UNVERIFIABLE, record, reason: 'the native argv of pid ' + String(record.pid) + ' cannot be read' }
     }
     if (record.origin === 'main' || record.origin === 'child') {
       if (record.token === null) return { status: VERIFIED, record, reason: null }
@@ -893,7 +1103,7 @@ export class ProcessOwnership {
         return {
           status: UNVERIFIED,
           record,
-          reason: 'pid ' + String(pid) + ' does not carry the exact --user-data-dir for this run',
+          reason: 'pid ' + String(record.pid) + ' does not carry the exact --user-data-dir for this run',
         }
       }
       return { status: VERIFIED, record, reason: null }
@@ -905,28 +1115,22 @@ export class ProcessOwnership {
       return {
         status: UNVERIFIED,
         record,
-        reason: 'the argv of pid ' + String(pid) + ' carries an ambiguous --user-data-dir',
+        reason: 'the argv of pid ' + String(record.pid) + ' carries an ambiguous --user-data-dir',
       }
     }
     if (argument.value !== null && argument.value !== record.token) {
       return {
         status: UNVERIFIED,
         record,
-        reason: 'pid ' + String(pid) + ' carries a different --user-data-dir',
+        reason: 'pid ' + String(record.pid) + ' carries a different --user-data-dir',
       }
     }
     return { status: VERIFIED, record, reason: null }
   }
 
-  /** Enumerate the owned process group, keeping "unavailable" distinct from empty. */
-  listGroup() {
-    if (this.#pgid === null) return { available: true, pids: [], reason: null }
-    return this.#inspector.listGroup(this.#pgid)
-  }
 
-  /** Probe one group member that has no record yet; it is never adopted here. */
-  #probeMember(pid) {
-    const identity = this.#inspector.readIdentity(pid)
+  /** Probe one unrecorded group member against an already observed identity. */
+  #probeMemberWithIdentity(pid, identity) {
     if (identity.available === false) {
       return { status: UNVERIFIABLE, reason: identity.reason ?? 'the process could not be inspected' }
     }
@@ -935,6 +1139,47 @@ export class ProcessOwnership {
       status: UNKNOWN,
       reason: 'pid ' + String(pid) + ' is in the owned process group but was never captured as an owned instance',
     }
+  }
+
+  /**
+   * Evaluate many records/members with one batched identity query where the
+   * platform supports it. This preserves the same decision logic as verify()
+   * while avoiding one PowerShell process per pid on Windows.
+   */
+  #evaluateMany(pids) {
+    const unique = [...new Set(pids.filter(pid => Number.isInteger(pid) && pid > 0))]
+    const states = new Map()
+    const needsIdentity = []
+    for (const pid of unique) {
+      const record = this.#records.get(pid)
+      if (record !== undefined) {
+        const ownedHandle = record.origin === 'child' && this.#isMainChildExited !== null
+        if (ownedHandle && this.#isMainChildExited()) {
+          states.set(pid, { status: EXITED, record, reason: null })
+          continue
+        }
+      }
+      needsIdentity.push(pid)
+    }
+    const identities = typeof this.#inspector.readIdentities === 'function'
+      ? this.#inspector.readIdentities(needsIdentity)
+      : new Map(needsIdentity.map(pid => [pid, this.#inspector.readIdentity(pid)]))
+    for (const pid of needsIdentity) {
+      const record = this.#records.get(pid)
+      const identity = identities.get(pid) ?? { available: false, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: 'the batched identity query returned no result for pid ' + String(pid) }
+      if (record === undefined) states.set(pid, this.#probeMemberWithIdentity(pid, identity))
+      else {
+        const ownedHandle = record.origin === 'child' && this.#isMainChildExited !== null
+        states.set(pid, this.#verifyWithIdentity(record, identity, ownedHandle))
+      }
+    }
+    return states
+  }
+
+  /** Enumerate the owned process group, keeping "unavailable" distinct from empty. */
+  listGroup() {
+    if (this.#pgid === null) return { available: true, pids: [], reason: null }
+    return this.#inspector.listGroup(this.#pgid)
   }
 
   /**
@@ -969,15 +1214,7 @@ export class ProcessOwnership {
       decision.warnings.push('[' + this.#label + '] process group ' + String(this.#pgid) + ' could not be enumerated (' + String(group.reason) + '); the remaining members cannot be proven')
     }
     const members = group.available ? group.pids : []
-    const states = new Map()
-    const consider = (pid) => {
-      if (states.has(pid)) return states.get(pid)
-      const result = this.#records.has(pid) ? this.verify(pid) : this.#probeMember(pid)
-      states.set(pid, result)
-      return result
-    }
-    for (const pid of members) consider(pid)
-    for (const pid of [...this.#records.keys()]) consider(pid)
+    const states = this.#evaluateMany([...members, ...this.#records.keys()])
     const verifiedPids = []
     for (const [pid, result] of states) {
       if (result.status === VERIFIED) verifiedPids.push(pid)
@@ -991,8 +1228,9 @@ export class ProcessOwnership {
     const individually = group.available
       ? verifiedPids.filter(pid => members.includes(pid) || this.#records.has(pid))
       : verifiedPids
+    const finalStates = this.#evaluateMany(individually)
     for (const pid of individually) {
-      if (this.verify(pid).status !== VERIFIED) continue
+      if (finalStates.get(pid)?.status !== VERIFIED) continue
       const result = this.#signalSink.sendPid(pid, signal)
       if (result.ok) decision.signalledPids.push(pid)
       else decision.errors.push('signal ' + signal + ' to pid ' + String(pid) + ' failed: ' + String(result.code))
@@ -1023,17 +1261,7 @@ export class ProcessOwnership {
       mainStatus: UNKNOWN,
       mainAlive: false,
     }
-    const states = new Map()
-    const consider = (pid) => {
-      if (states.has(pid)) return states.get(pid)
-      let result
-      if (this.#records.has(pid)) result = this.verify(pid)
-      else result = this.#probeMember(pid)
-      states.set(pid, result)
-      return result
-    }
-    for (const pid of audit.groupPids) consider(pid)
-    for (const pid of [...this.#records.keys()]) consider(pid)
+    const states = this.#evaluateMany([...audit.groupPids, ...this.#records.keys()])
     for (const [pid, result] of states) {
       if (result.status === VERIFIED) audit.verifiedPids.push(pid)
       else if (result.status === EXITED) audit.exitedPids.push(pid)
@@ -1064,20 +1292,27 @@ export class ProcessOwnership {
     let progress = true
     while (progress === true && pending.size > 0) {
       progress = false
+      const pendingIdentities = process.platform === 'win32' && typeof this.#inspector.readIdentities === 'function'
+        ? this.#inspector.readIdentities([...pending])
+        : new Map()
+      const parentStates = this.#evaluateMany([...this.#records.keys()])
       for (const pid of [...pending]) {
         if (this.#records.has(pid)) {
           pending.delete(pid)
           continue
         }
-        const before = this.#inspector.readIdentity(pid)
+        const before = pendingIdentities.get(pid) ?? this.#inspector.readIdentity(pid)
         if (before.available !== true || before.alive !== true
           || before.startTime === null || before.parentPid === null || before.argv === null
           || before.instanceId === null) continue
         const argument = profileArgument(before.argv)
         if (argument.known !== true || (argument.value !== null && argument.value !== this.#token)) continue
         if (!this.#records.has(before.parentPid)) continue
-        if (this.verify(before.parentPid).status !== VERIFIED) continue
-        const after = this.#inspector.readIdentity(pid)
+        if (parentStates.get(before.parentPid)?.status !== VERIFIED) continue
+        // Windows already reads pid/parent/CreationDate/CommandLine as one
+        // point-in-time Win32 row; repeating the same row read adds cost but no
+        // additional stability proof. POSIX keeps the before/after bracket.
+        const after = process.platform === 'win32' ? before : this.#inspector.readIdentity(pid)
         if (after.available !== true || after.alive !== true
           || after.startTime !== before.startTime || after.parentPid !== before.parentPid
           || after.instanceId !== before.instanceId) continue
@@ -1094,14 +1329,7 @@ export class ProcessOwnership {
       }
     }
     const verified = []
-    const states = new Map()
-    for (const pid of group.pids) {
-      const result = this.#records.has(pid) ? this.verify(pid) : this.#probeMember(pid)
-      states.set(pid, result)
-    }
-    for (const pid of [...this.#records.keys()]) {
-      if (!states.has(pid)) states.set(pid, this.verify(pid))
-    }
+    const states = this.#evaluateMany([...group.pids, ...this.#records.keys()])
     for (const [pid, result] of states) {
       if (result.status === VERIFIED) verified.push(this.#records.get(pid))
     }

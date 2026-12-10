@@ -167,6 +167,16 @@ function expectTerminateExit(exit: { code: number | null; signal: string | null 
   else expect(exit.code).toBe(posixCode)
 }
 
+/** Windows may release the final file handle shortly after process exit. */
+async function waitForPathRemoved(path: string, timeoutMs = process.platform === 'win32' ? 2000 : 0) {
+  const deadline = Date.now() + timeoutMs
+  while (true) {
+    if (!existsSync(path)) return true
+    if (Date.now() >= deadline) return false
+    await new Promise(resolveSleep => setTimeout(resolveSleep, 25))
+  }
+}
+
 describe('run-owned Host lifecycle', () => {
   it('H01 registers the Host before readiness and releases it on SIGTERM', async () => {
     const roots = makeRoots()
@@ -181,8 +191,8 @@ describe('run-owned Host lifecycle', () => {
     expectTerminateExit(exit, 143)
     expect(await waitForPidGone(ready.pid)).toBe(true)
     expect(await portReleased(ready.port)).toBe(true)
-    expect(existsSync(ready.tempDir)).toBe(false)
-    expect(existsSync(ready.runDir)).toBe(false)
+    expect(await waitForPathRemoved(ready.tempDir)).toBe(true)
+    expect(await waitForPathRemoved(ready.runDir)).toBe(true)
     expect(existsSync(roots.registryRoot) ? readdirSync(roots.registryRoot).filter(entry => entry.startsWith('run-')) : []).toEqual([])
   }, 30000)
 
@@ -202,8 +212,8 @@ describe('run-owned Host lifecycle', () => {
     const exit = await waitExit(child)
     expect(exit.code).toBe(1)
     expect(elapsed).toBeLessThan(10000)
-    expect(existsSync(failure.tempDir)).toBe(false)
-    expect(existsSync(failure.runDir)).toBe(false)
+    expect(await waitForPathRemoved(failure.tempDir)).toBe(true)
+    expect(await waitForPathRemoved(failure.runDir)).toBe(true)
     expect(existsSync(roots.registryRoot) ? readdirSync(roots.registryRoot).filter(entry => entry.startsWith('run-')) : []).toEqual([])
   }, 30000)
 
@@ -217,7 +227,7 @@ describe('run-owned Host lifecycle', () => {
     expect(failure.outcome, reportEvidence(failure.report)).toBe('VERIFIED_CLEAN')
     const exit = await waitExit(child)
     expect(exit.code).toBe(1)
-    expect(existsSync(failure.tempDir)).toBe(false)
+    expect(await waitForPathRemoved(failure.tempDir)).toBe(true)
   }, 30000)
 
   it('H04 SIGTERM before ready releases the Host, the port and the temporary state', async () => {
@@ -232,8 +242,8 @@ describe('run-owned Host lifecycle', () => {
     expectTerminateExit(exit, 143)
     expect(await waitForPidGone(hostState.pid)).toBe(true)
     expect(await portReleased(wait.port)).toBe(true)
-    expect(existsSync(wait.tempDir)).toBe(false)
-    expect(existsSync(wait.runDir)).toBe(false)
+    expect(await waitForPathRemoved(wait.tempDir)).toBe(true)
+    expect(await waitForPathRemoved(wait.runDir)).toBe(true)
   }, 30000)
 
   it('H05 SIGINT before ready releases the Host, the port and the temporary state', async () => {
@@ -247,8 +257,8 @@ describe('run-owned Host lifecycle', () => {
     expectTerminateExit(exit, 130)
     expect(await waitForPidGone(hostState.pid)).toBe(true)
     expect(await portReleased(wait.port)).toBe(true)
-    expect(existsSync(wait.tempDir)).toBe(false)
-    expect(existsSync(wait.runDir)).toBe(false)
+    expect(await waitForPathRemoved(wait.tempDir)).toBe(true)
+    expect(await waitForPathRemoved(wait.runDir)).toBe(true)
   }, 30000)
 
   it('H06 the ready timeout timer is released when the Host becomes ready first', async () => {
@@ -269,7 +279,7 @@ describe('run-owned Host lifecycle', () => {
     // A leaked ready timer would keep the fixture alive for the full 2500ms.
     expect(elapsed).toBeLessThan(2000)
     expect(state.stdout).not.toContain('did not print a tokenized URL')
-    expect(existsSync(ready.tempDir)).toBe(false)
+    expect(await waitForPathRemoved(ready.tempDir)).toBe(true)
   }, 30000)
 
   it('H07 a ready URL arriving after the timeout is a timeout, never a ready', async () => {
@@ -286,7 +296,7 @@ describe('run-owned Host lifecycle', () => {
     const exit = await waitExit(child)
     expect(exit.code).toBe(1)
     expect(state.stdout).not.toContain('HOST-RUNNER-READY')
-    expect(existsSync(failure.tempDir), reportEvidence(failure.report)).toBe(false)
+    expect(await waitForPathRemoved(failure.tempDir), reportEvidence(failure.report)).toBe(true)
   }, 30000)
 
   it('H08 a failure before the browser starts still releases the Host and the temporary state', async () => {
@@ -302,8 +312,8 @@ describe('run-owned Host lifecycle', () => {
     expect(exit.code).toBe(1)
     expect(await waitForPidGone(ready.pid)).toBe(true)
     expect(await portReleased(ready.port)).toBe(true)
-    expect(existsSync(ready.tempDir)).toBe(false)
-    expect(existsSync(ready.runDir)).toBe(false)
+    expect(await waitForPathRemoved(ready.tempDir)).toBe(true)
+    expect(await waitForPathRemoved(ready.runDir)).toBe(true)
   }, 40000)
 
   it('H09 a pre-existing Host belonging to another run is never touched', async () => {

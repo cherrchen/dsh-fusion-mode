@@ -21,7 +21,11 @@ import {
   ManagedBrowser,
   ProcessOwnership,
   createSystemProcessInspector,
+  decodeWmicOutput,
   launchManagedBrowser,
+  parseWindowsNetstatTcpListeners,
+  parseWmicProcessList,
+  windowsCimDateTimeTicks,
 } from '../../scripts/e2e/browser.mjs'
 import { reapStaleBrowserRuns } from '../../scripts/e2e/browser.mjs'
 import { createFakeInspector, createFakeSignalSink } from '../fixtures/e2e-chrome/fake-process-inspector.mjs'
@@ -1156,4 +1160,52 @@ describe('launch window', () => {
     expect(String(reuseFailure.message)).toContain('preserved as ownership evidence')
     try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
   }, 30000)
+})
+
+
+describe('Windows process inspection parsers', () => {
+  it('decodes WMIC UTF-16LE redirected output and UTF-8-compatible output', () => {
+    const text = 'CommandLine=node.exe\r\nProcessId=4242\r\n\r\n'
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])
+    expect(decodeWmicOutput(utf16)).toBe(text)
+    expect(decodeWmicOutput(Buffer.from(text, 'utf8'))).toBe(text)
+  })
+
+  it('converts WMI CIM datetimes to the same UTC tick identity across time-zone offsets', () => {
+    const epochTicks = '621355968000000000'
+    expect(windowsCimDateTimeTicks('19700101000000.000000+000')).toBe(epochTicks)
+    expect(windowsCimDateTimeTicks('19700101080000.000000+480')).toBe(epochTicks)
+    expect(windowsCimDateTimeTicks('19691231190000.000000-300')).toBe(epochTicks)
+    expect(windowsCimDateTimeTicks('19700101000000.123456+000')).toBe('621355968001234560')
+    expect(windowsCimDateTimeTicks('not-a-date')).toBeNull()
+  })
+
+  it('parses WMIC list rows with command lines, parents and creation identity', () => {
+    const commandLine = String.raw`"C:\node.exe" --user-data-dir=C:\tmp\profile`
+    const rows = parseWmicProcessList([
+      '',
+      `CommandLine=${commandLine}`,
+      'CreationDate=19700101000000.000000+000',
+      'ParentProcessId=100',
+      'ProcessId=4242',
+      '',
+    ].join('\r\n'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      processId: 4242,
+      parentProcessId: 100,
+      commandLine,
+      creationTicks: '621355968000000000',
+    })
+  })
+
+  it('parses netstat listeners by peer-port-zero shape without depending on localized state text', () => {
+    const output = [
+      '  TCP    127.0.0.1:49200        0.0.0.0:0              LISTENING       4242',
+      '  TCP    127.0.0.1:49201        127.0.0.1:54321        ESTABLISHED     5555',
+      '  TCP    [::]:49200             [::]:0                 LISTENING       4243',
+    ].join('\n')
+    expect(parseWindowsNetstatTcpListeners(output, 49200)).toEqual({ parseableRows: 2, pids: [4242, 4243] })
+    expect(parseWindowsNetstatTcpListeners(output, 49201).pids).toEqual([])
+  })
 })

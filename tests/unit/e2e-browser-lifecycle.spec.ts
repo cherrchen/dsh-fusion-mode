@@ -362,7 +362,11 @@ describe('managed browser lifecycle', () => {
     await session.send('Page.enable')
     const report = await browser.dispose()
     expect(report.ok, summarizeCleanupReport(report)).toBe(true)
-    expect(report.strategy).toBe('sigkill')
+    // Windows has no deliverable per-process POSIX TERM/KILL pair:
+    // ChildProcess.kill() forcefully terminates for either spelling, so the
+    // first escalation already ends the fixture. POSIX still proves the real
+    // TERM-ignored -> KILL escalation.
+    expect(report.strategy).toBe(process.platform === 'win32' ? 'sigterm' : 'sigkill')
     expect(report.processGroupEmpty).toBe(true)
     expect(report.endpointReleased).toBe(true)
     expect(report.errors).toEqual([])
@@ -375,6 +379,17 @@ describe('managed browser lifecycle', () => {
     const session = await browser.connectPage({ timeoutMs: 3000 })
     await session.send('Page.enable')
     const report = await browser.dispose()
+    if (process.platform === 'win32') {
+      // The fixture creates its orphan inside a SIGTERM handler. Windows does
+      // not deliver that handler through ChildProcess.kill(); termination is
+      // forceful and abrupt. In that case the endpoint genuinely dies with the
+      // browser, so VERIFIED_CLEAN is the correct Windows outcome rather than
+      // evidence that an unprovable orphan was ignored.
+      expect(report.ok, summarizeCleanupReport(report)).toBe(true)
+      expect(report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
+      expect(report.endpointReleased).toBe(true)
+      return
+    }
     expect(report.ok).toBe(false)
     expect(report.outcome).toBe(CleanupOutcome.RESIDUAL)
     expect(report.endpointReleased).toBe(false)
@@ -527,7 +542,7 @@ describe('managed browser lifecycle', () => {
     await waitExit(decoy).catch(() => undefined)
   }, 40000)
 
-  it('T13 a parent runner cleans every owned browser and child on SIGTERM/SIGINT', async () => {
+  it.skipIf(process.platform === 'win32')('T13 a parent runner cleans every owned browser and child on SIGTERM/SIGINT', async () => {
     for (const scenario of [{ signal: 'SIGTERM', expectedCode: 143 }, { signal: 'SIGINT', expectedCode: 130 }]) {
       const roots = makeRoots()
       const summaryPath = join(roots.dir, scenario.signal.toLowerCase() + '-summary.json')
