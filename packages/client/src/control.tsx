@@ -17,6 +17,8 @@ import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { historySelectionOf, returnToCurrentSidekick, setSidekickVisible, subscribeHistorySelection, historySelectionVersion, readPreferences, writePreferences } from './controller.ts'
 import { inputDockPanelStyle } from './plan.tsx'
+import { SidekickMenuHost } from './model-options.tsx'
+import type { FusionModelCatalogLike } from './catalog.ts'
 import { useFusionLead } from './projection.ts'
 import { statusTextOf } from './view.ts'
 import { FusionHistoryMenu } from './workbench.tsx'
@@ -41,6 +43,8 @@ export interface FusionStatusInjected {
   readonly setSidekickVisible: (sidekickSessionId: string, visible: boolean) => boolean
   /** Open one historical Sidekick read-only. */
   readonly openHistory: (sidekickSessionId: string) => boolean
+  /** Load the native model catalog for the persistent Sidekick menu. */
+  readonly catalog: () => Promise<FusionModelCatalogLike>
   /** Native open-tab inventory, used to render the current hide/show action. */
   readonly openTabs: {
     getSnapshot(): readonly { readonly sessionId: string; readonly kind: string; readonly contentId: string }[]
@@ -160,8 +164,13 @@ export function FusionStatusStrip(props: FusionStatusProps): ReactNode {
 /** Connected status view; the connection hook only runs for a real Fusion Lead. */
 function FusionStatusConnected(props: FusionStatusProps & { readonly view: FusionProjectionView }): ReactNode {
   const readiness = useFusionReadiness(props.readiness, String(props.sessionId))
-  return <FusionStatusView sessionId={String(props.sessionId)} view={props.view} t={props.t}
-    offline={!readiness.canWrite} readinessPhase={readiness.phase} injected={props} />
+  return (
+    <>
+      <SidekickMenuHost {...props} />
+      <FusionStatusView sessionId={String(props.sessionId)} view={props.view} t={props.t}
+        offline={!readiness.canWrite} readinessPhase={readiness.phase} injected={props} />
+    </>
+  )
 }
 
 /** Re-export the history selection helpers the pane header and menu use. */

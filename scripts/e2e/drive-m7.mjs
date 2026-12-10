@@ -836,11 +836,17 @@ async function probeApprovalWarningDetail(session) {
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
   })()`)
   if (target === null) return null
+  // Clicking/tapping is part of the native warning contract and is less racy
+  // than relying on synthetic pointer-enter hover promotion. Read only the
+  // dialog surface, not the whole body: whole-body text cannot distinguish a
+  // popover that opened from facts already visible in the card.
   await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: target.x, y: target.y })
-  await sleep(1200)
-  const text = await session.evaluate('document.body.innerText')
-  // Move the pointer far away again so the hover card never swallows the
-  // decision click that follows.
+  await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1 })
+  await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1 })
+  await sleep(700)
+  const text = await session.evaluate("[...document.querySelectorAll('[role=dialog]')].map(el => el.innerText || '').join('\\n')")
+  await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
   await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
   await sleep(400)
   return text
@@ -1161,7 +1167,19 @@ async function probeNativeModelMenu(session, openSecondLevel) {
     if (openSecondLevel && modelRow !== undefined && !modelRow.disabled) {
       const clicked = await clickElement(session, "[...document.querySelectorAll('[data-fusion-sidekick-model]')].find(el => el.getClientRects().length > 0)?.querySelector('button,[role=menuitem]') ?? null")
       if (clicked) {
-        await waitFor(session, "document.querySelectorAll('.fusion-sidekick-menu [role=menuitem]').length > 0", 'the Sidekick model second-level menu', 20_000)
+        try {
+          await waitFor(session, "document.querySelectorAll('.fusion-sidekick-menu [role=menuitem]').length > 0", 'the Sidekick model second-level menu', 20_000)
+        } catch (error) {
+          const diagnostics = await session.evaluate(`(() => {
+            const host = [...document.querySelectorAll('[data-fusion-sidekick-menu-host]')].map(el => el.getAttribute('data-fusion-sidekick-menu-open')).join(',')
+            return 'host=' + host + ';fusionMenuNodes=' + String(document.querySelectorAll('.fusion-sidekick-menu').length)
+              + ';fusionMenuItems=' + String(document.querySelectorAll('.fusion-sidekick-menu [role=menuitem]').length)
+              + ';menuItems=' + String(document.querySelectorAll('[role=menuitem]').length)
+              + ';sidekickRows=' + String(document.querySelectorAll('[data-fusion-sidekick-model]').length)
+              + ';bodyTail=' + document.body.innerText.slice(-180).replaceAll('\\n', ' | ')
+          })()`)
+          throw new Error(String(error && error.message) + ' — ' + JSON.stringify(diagnostics))
+        }
         // The loading placeholder row satisfies the presence wait long before
         // the Host catalog arrives; only a real (or a failed) catalog row ends
         // this wait, never the placeholder itself.
@@ -1173,7 +1191,7 @@ async function probeNativeModelMenu(session, openSecondLevel) {
     return { root, models }
   } catch (error) {
     await closeMenusIfOpen(session).catch(() => undefined)
-    return { error: String(error && error.message).slice(0, 300) }
+    return { error: String(error && error.message).slice(0, 1200) }
   }
 }
 

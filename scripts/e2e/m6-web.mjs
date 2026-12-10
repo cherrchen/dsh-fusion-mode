@@ -21,10 +21,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { zstdDecompressSync } from 'node:zlib'
 import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildPauseScript, buildStopActiveScript, buildAbandonScript, buildSandboxScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, SANDBOX_TASK_TEXT, SANDBOX_FINAL_TEXT, ALLOW_MARKER, PROBE_TOOL } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
+import { decodeSessionFrames } from './session-log.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -85,7 +85,7 @@ function readFrames(file) {
   try {
     return execFileSync('zstd', ['-dcq', file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   } catch {
-    return zstdDecompressSync(readFileSync(file)).toString('utf8')
+    return decodeSessionFrames(file)
   }
 }
 

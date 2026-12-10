@@ -68,7 +68,7 @@ import { CdpSession } from './cdp.mjs'
 
 /** Platform conventional Chrome executable; CHROME_PATH remains the explicit override. */
 export const DEFAULT_CHROME_PATH = process.platform === 'win32'
-  ? 'C\\devin\\chrome\\chrome-win64\\chrome.exe'
+  ? 'C:\\devin\\chrome\\chrome-win64\\chrome.exe'
   : process.platform === 'linux'
     ? '/usr/bin/google-chrome'
     : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'

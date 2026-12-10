@@ -5649,25 +5649,37 @@ function pushSandboxScope(
 /**
  * Render one fact value on a single line.
  *
- * The approval surface renders one fact per line, so a multi-line program or
- * command keeps its exact content with escaped line breaks and control
- * characters instead of being split into facts that no longer belong to their
- * label. The escaping is unambiguous: `\\` stays a literal backslash and every
- * invisible character shows as its JSON escape, so a complete fact is still the
- * exact value the user is authorizing.
+ * Ordinary text — critically including native Windows paths — stays exactly
+ * readable instead of turning every path separator into a doubled backslash.
+ * Control characters are shown as visible symbols or hexadecimal control
+ * tokens. The introducer `⟨` and the visible glyphs are themselves tokenized
+ * when they occur literally, so the rendering remains injective instead of
+ * letting model text counterfeit a line break.
  * @param value - bounded fact value.
- * @returns the same content with line breaks and control characters escaped.
+ * @returns the exact readable value with control characters made visible.
  */
 function oneLineFact(value: string): string {
-  return value
-    .replaceAll('\\', '\\\\')
-    // eslint-disable-next-line no-control-regex -- escaping invisible characters is the point of this renderer
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, character => {
-      const inner = JSON.stringify(character).slice(1, -1)
-      return inner === character
-        ? '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')
-        : inner
-    })
+  let rendered = ''
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    if (character === '⟨') {
+      rendered += '⟨U+27E8⟩'
+    } else if (character === '\n') {
+      rendered += '⏎'
+    } else if (character === '\r') {
+      rendered += '␍'
+    } else if (character === '\t') {
+      rendered += '⇥'
+    } else if (character === '⏎' || character === '␍' || character === '⇥') {
+      rendered += '⟨U+' + code.toString(16).toUpperCase().padStart(4, '0') + '⟩'
+    // eslint-disable-next-line no-control-regex -- detecting invisible characters is the point of this renderer
+    } else if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(character)) {
+      rendered += '⟨U+' + code.toString(16).toUpperCase().padStart(4, '0') + '⟩'
+    } else {
+      rendered += character
+    }
+  }
+  return rendered
 }
 
 /**

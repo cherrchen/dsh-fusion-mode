@@ -32,8 +32,8 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } 
 import { spawn, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { zstdDecompressSync } from 'node:zlib'
 import { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import { decodeSessionFrames } from './session-log.mjs'
 
 export const name = 'fusion-m8-b3-closeout-crash-child'
 
@@ -325,7 +325,7 @@ function decompressSessionLog(file) {
   // torn tail; the in-process decoder is the fallback when zstd is unavailable.
   const cli = spawnSync('zstd', ['-dcq', file], { maxBuffer: 256 * 1024 * 1024 })
   if (cli.stdout !== null && cli.stdout.length > 0) return cli.stdout.toString('utf8')
-  return zstdDecompressSync(readFileSync(file)).toString('utf8')
+  return decodeSessionFrames(file)
 }
 
 /** Read and project one persisted native Session log into bounded evidence. */

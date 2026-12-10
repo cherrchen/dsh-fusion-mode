@@ -222,3 +222,33 @@ pnpm docs:check                        PASS 0 errors / 0 warnings
 ```
 
 `node scripts/e2e/m7-uninstall.mjs` remains a local FAIL in the archive phase (154/159 in the latest run). The failure cluster is browser/archive-oracle instability; the final-generation oracle still observed `2 started / 7 ended`, so M8D-F10 remains OPEN and is not evidence of a missing product turn/end by itself.
+
+
+## 12. Linux Wave 6 integration and post-Wave-6 remediation
+
+Linux Wave 6 validated committed `e2337b1f` as `SUPPORTED WITH RECORDED LIMITATIONS`: engineering gates, full tests, zh/English browser lanes, m6 Stop/sandbox and writer/backup/alias/cleanup probes PASS; m7 Stop improved from 6 to 3 failures. The Worker also proved that the final bytes of the session artifact decode to a balanced turn lifecycle while the lane's one-shot final read can still observe a pre-compaction generation. Lead audit then found a second, older zstd magic-offset reader in `scripts/e2e/archive-lifecycle.mjs`; all session-artifact readers now use the frame-boundary `decodeSessionFrames` helper. The final archive oracle must therefore judge only the post-shutdown durable generation, not transient append bytes.
+
+Post-Wave-6 Lead remediation completed locally:
+
+- CMRR approval facts use an adjudicated injective presentation contract: ordinary text and Windows path separators remain readable, real control characters become visible glyphs or `⟨U+XXXX⟩` tokens, and literal counterfeits of those glyphs/introducers are tokenized. Focused CMRR approval-facts tests pass 14/14.
+- The Sidekick native model-menu overlay host is mounted inside the already proven Fusion status strip rather than as a fifth `conversation.input.dock` entry; opening the overlay never anchors to a native menu row that is about to unmount. This fixes the real-browser second-level menu once the current client bundle is rebuilt before packing.
+- The warning-detail probe uses the native click contract and reads only the dialog surface instead of ambiguous whole-body hover text.
+- The Windows default Chrome path literal was audited and is `C:\devin\chrome\chrome-win64\chrome.exe`; it still requires Windows runtime validation.
+- Windows DACL hardening now uses fast `icacls` reset/inheritance-removal/grant operations with the existing exact PowerShell implementation as fallback. The invariant remains owner-only, non-inherited DACLs; failure still throws rather than silently weakening storage privacy.
+
+Important measurement correction: most `pnpm e2e:m7:*` lanes pack `packages/bundle/lib` but do not themselves rebuild it. A browser lane can therefore test stale client code unless `pnpm build` is run first. After rebuilding, the real packed stop lane passed 63/63 locally.
+
+Post-Wave-6 local verification on macOS:
+
+```text
+pnpm lint                              PASS
+pnpm typecheck                         PASS
+pnpm test                              PASS 122 files / 1222 passed / 1 skipped
+pnpm e2e:m7:stop                       PASS 63/63 after rebuilding the packed client bundle
+node scripts/e2e/m7-uninstall.mjs      PASS 159/159 + 1 N/A; final archive generation 1 started / 1 ended
+pnpm build                             PASS
+pnpm pack:check                        PASS
+pnpm docs:check                        PASS 0 errors / 0 warnings
+```
+
+Windows Wave 6 remains mandatory before any Windows support claim. Coverage object anti-regression, Linux platform boundaries, browser-process enumeration cost and integrated Windows sandbox evidence remain open.

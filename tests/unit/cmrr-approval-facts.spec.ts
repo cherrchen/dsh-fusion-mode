@@ -79,6 +79,21 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     expect(facts!.complete).toBe(true)
   })
 
+  it('keeps Windows path separators readable instead of doubling them', () => {
+    const command = 'type C:\\tmp\\effective\\one.txt'
+    const turn = bashTurn({ command })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/workspace-a')
+    expect(factMap(facts!.summary).get('Command')).toBe(command)
+    expect(facts!.summary).not.toContain('C:\\\\tmp')
+  })
+
+  it('does not let literal backslash-n or visible glyphs counterfeit control characters', () => {
+    const command = 'printf "\\n ⏎"'
+    const turn = bashTurn({ command })
+    const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/workspace-a')
+    expect(factMap(facts!.summary).get('Command')).toBe(command.replace('⏎', '⟨U+23CE⟩'))
+  })
+
   it('honours an absolute workdir unchanged', () => {
     const turn = bashTurn({ command: 'touch marker.txt', workdir: '/var/tmp/absolute' })
     const facts = resolveOperationFacts(turn.events, turn.ask, 'bash', '/tmp/original')
@@ -117,7 +132,7 @@ describe('CMRR APR-01 — the approval card shows the real operation target (E1)
     expect(facts).not.toBeNull()
     const map = factMap(facts!.summary)
     // Newlines stay inside their own fact instead of splitting it.
-    expect(map.get('Program')).toBe(code.replaceAll('\n', '\\n'))
+    expect(map.get('Program')).toBe(code.replaceAll('\n', '⏎'))
     expect(map.get('Sandbox scope')).toMatch(/danger-full-access/)
     expect(map.get('Program label')).toBe('clean the build directory')
     // A PTC program escalates in the Session's effective working directory.

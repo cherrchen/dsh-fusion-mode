@@ -236,6 +236,7 @@ export function apply(ctx: ClientContext): void {
     setSidekickVisible: (sidekickSessionId: string, visible: boolean) => setSidekickVisible(ctx, String(sessionId), sidekickSessionId, visible),
     openHistory: (sidekickSessionId: string) => selectSidekickHistory(ctx, String(sessionId), sidekickSessionId),
     openTabs: ctx.sidebarRight.openTabs,
+    catalog: loadCatalog,
   })
 
   ctx.slots.inject('conversation.input.dock', function* () {

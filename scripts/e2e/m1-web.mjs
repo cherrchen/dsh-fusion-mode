@@ -29,8 +29,8 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { zstdDecompressSync } from 'node:zlib'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
+import { decodeSessionFrames } from './session-log.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -91,7 +91,7 @@ function readFrames(file) {
   try {
     return execFileSync('zstd', ['-dcq', file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   } catch {
-    return zstdDecompressSync(readFileSync(file)).toString('utf8')
+    return decodeSessionFrames(file)
   }
 }
 

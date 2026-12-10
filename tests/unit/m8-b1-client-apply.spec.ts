@@ -47,6 +47,7 @@ vi.mock('../../packages/client/src/recovery-card.tsx', () => ({ FusionRecoveryDo
 vi.mock('../../packages/client/src/plan.tsx', () => ({ FusionGlobalPlanDock: () => null }))
 vi.mock('../../packages/client/src/stats-pill.tsx', () => ({ FusionStatsPill: () => null }))
 vi.mock('../../packages/client/src/model-options.tsx', () => ({
+  SidekickMenuHost: () => null,
   SidekickOptions: () => null,
   sidekickMenuStore: { dispose: () => { h.effects.push('menu-disposed') } },
 }))

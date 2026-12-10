@@ -313,7 +313,7 @@ export interface SidekickMenuHostProps {
  */
 export function SidekickMenuHost(props: SidekickMenuHostProps): ReactNode {
   const snapshot = useSyncExternalStore(sidekickMenuStore.subscribe, sidekickMenuStore.getSnapshot, sidekickMenuStore.getSnapshot)
-  const view = useFusionLead(props.sessions, props.sessionId)
+  const view = useFusionLead(props.sessions, String(props.sessionId))
   const [catalog, setCatalog] = useState<CatalogState>({ status: 'idle' })
   const request = snapshot.request
   useEffect(() => {
@@ -326,7 +326,8 @@ export function SidekickMenuHost(props: SidekickMenuHostProps): ReactNode {
     )
     return () => { live = false }
   }, [request])
-  if (request === null || request.sessionId !== props.sessionId || view === null || !view.present) return null
+  const hostMarker = <span hidden data-fusion-sidekick-menu-host={String(props.sessionId)} data-fusion-sidekick-menu-open={request === null ? 'false' : 'true'} />
+  if (view === null || !view.present || request === null || request.sessionId !== String(props.sessionId)) return hostMarker
   const route = configuredSidekickRouteOf(view.routing.sidekick)
   let items: readonly MenuEntry[]
   let selectedId: string | undefined
@@ -372,7 +373,9 @@ export function SidekickMenuHost(props: SidekickMenuHostProps): ReactNode {
   const close = (): void => { sidekickMenuStore.close() }
   const anchor = request.anchor
   return (
-    <Menu
+    <>
+      {hostMarker}
+      <Menu
       open
       anchor={<span style={{ display: 'none' }} />}
       {...anchor === null ? {} : { anchorRef: { current: anchor } }}
@@ -385,7 +388,8 @@ export function SidekickMenuHost(props: SidekickMenuHostProps): ReactNode {
       onSelect={select}
       onClose={close}
       listClassName="fusion-sidekick-menu"
-    />
+      />
+    </>
   )
 }
 
@@ -416,8 +420,15 @@ function SidekickOptionsView(props: SidekickOptionsProps & { readonly view: Fusi
     // positions against and returns focus to.
     const focused = (() => {
       dismiss()
-      return document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement : null
+      if (!(document.activeElement instanceof HTMLElement) || document.activeElement === document.body) return null
+      // Some platforms do not focus a menu button on pointer click. In that
+      // case the active element can still be the row that is about to unmount;
+      // anchoring the persistent overlay to that detached row would suppress
+      // the portal entirely. The documented trigger is used when present, but
+      // a dying menu row is never a valid anchor.
+      return document.activeElement.closest('[role=menu],[role=menuitem],[role=menuitemradio]') === null
+        ? document.activeElement
+        : null
     })()
     sidekickMenuStore.open({ sessionId: String(props.sessionId), pane, anchor: focused, reportFailure })
   }

@@ -19,8 +19,8 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { zstdDecompressSync } from 'node:zlib'
 import { createRunContext } from './browser.mjs'
+import { decodeSessionFrames } from './session-log.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -70,7 +70,7 @@ function readFrames(file) {
   try {
     return execFileSync('zstd', ['-dcq', file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   } catch {
-    return zstdDecompressSync(readFileSync(file)).toString('utf8')
+    return decodeSessionFrames(file)
   }
 }
 

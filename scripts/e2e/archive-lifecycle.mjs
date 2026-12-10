@@ -32,11 +32,11 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { zstdDecompressSync } from 'node:zlib'
 import { DatabaseSync } from 'node:sqlite'
 import { TASK_TEXT, buildStopScript, prepareWorkspace } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
+import { decodeSessionFrames } from './session-log.mjs'
 
 const sleep = (ms) => new Promise(resolveSleep => setTimeout(resolveSleep, ms))
 const PROFILE = 'fusion-m7-archive'
@@ -44,26 +44,10 @@ const DRIVER = 'drive-m7-archive.mjs'
 
 /** Read one concatenated-frame Zstandard session artifact into events. */
 function readSessionEvents(file) {
-  const buffer = readFileSync(file)
-  const magic = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
-  const offsets = []
-  let index = 0
-  while ((index = buffer.indexOf(magic, index)) !== -1) {
-    offsets.push(index)
-    index += magic.length
-  }
   const events = []
-  for (const offset of offsets) {
-    let text = ''
-    try {
-      text = zstdDecompressSync(buffer.subarray(offset)).toString('utf8')
-    } catch {
-      continue
-    }
-    for (const line of text.split('\n')) {
-      if (line.trim() === '') continue
-      try { events.push(JSON.parse(line)) } catch { /* one torn or foreign frame is not evidence */ }
-    }
+  for (const line of decodeSessionFrames(file).split('\n')) {
+    if (line.trim() === '') continue
+    try { events.push(JSON.parse(line)) } catch { /* one torn or foreign frame is not evidence */ }
   }
   return events
 }
