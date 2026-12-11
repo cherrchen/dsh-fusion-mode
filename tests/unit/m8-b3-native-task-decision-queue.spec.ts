@@ -248,7 +248,14 @@ describe('DEC-B3-13/14 stopped native queue', () => {
       expect(harness.service.snapshot('lead-queue-domain-one')!.collaboration?.stopRequested).toBe(true)
       expect(harness.service.snapshot('lead-queue-domain-two')!.collaboration?.stopRequested).toBe(false)
       expect(harness.service.snapshot('lead-queue-domain-two')!.collaboration?.activeUserTaskId).not.toBe(harness.service.snapshot('lead-queue-domain-one')!.collaboration?.activeUserTaskId)
-      await until(() => harness.adapter.requests.length === 3 && secondLead.status === 'idle', 'second domain processed its own input')
+      // The first domain's task-decision request and the second domain's
+      // ordinary input are legitimately concurrent. Counting exactly three
+      // requests is therefore a race: when the decision request is scheduled
+      // first, the total moves 2 -> 3 -> 4 before the second Lead becomes idle.
+      // Wait for the second Lead's own completion and identify its occurrence
+      // instead of depending on the transient total.
+      await until(() => harness.adapter.requests.length >= 3 && secondLead.status === 'idle', 'second domain processed its own input')
+      expect(harness.adapter.requests.slice(2).some(request => request.messages.map(message => String(message.id)).includes(String(secondInput.id)))).toBe(true)
       expect(harness.service.snapshot('lead-queue-domain-one')!.collaboration?.epoch).toBeGreaterThan(1)
     } finally {
       await harness.dispose()

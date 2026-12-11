@@ -299,6 +299,10 @@ if (argv.includes('--fake-orphan')) {
     }
     const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n')
+    // A driver that is deliberately SIGKILLed leaves its CDP socket half-open.
+    // Windows reports that reset asynchronously; it is expected lifecycle input,
+    // not a browser crash, so the fixture must survive it and stay reaper-testable.
+    socket.on('error', () => { /* peer reset is normal when a test kills its driver */ })
     readFrames(socket, {
       onMessage: text => handleCommand(request.url, socket, text),
       onClose: () => { /* nothing to release per socket */ },
