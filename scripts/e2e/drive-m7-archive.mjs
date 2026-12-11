@@ -390,7 +390,7 @@ try {
   observation.steps.push({ step: 'plain-archive-request', ...archiveRequest })
   let dialogVisible = false
   try {
-    await waitFor(session, "document.querySelector('[role=dialog]') !== null || document.body.innerText.includes('停止并归档此会话')", 'the native stop-and-archive confirmation', 15_000)
+    await waitFor(session, "document.querySelector('[role=dialog]') !== null || document.body.innerText.includes('停止并归档此会话') || document.body.innerText.includes('Stop and archive this session')", 'the native stop-and-archive confirmation', 15_000)
     dialogVisible = true
   } catch (error) {
     observation.dialogError = String(error.message ?? error)
@@ -407,7 +407,7 @@ try {
       rowArchived: row === undefined ? null : row.getAttribute('aria-description'),
       panelPresent: document.querySelectorAll('[data-fusion-panel]').length > 0,
       approvals: document.querySelectorAll('[data-fusion-approval]').length,
-      stopToast: document.body.innerText.includes('已停止并归档'),
+      stopToast: document.body.innerText.includes('已停止并归档') || /stopped and archived/i.test(document.body.innerText),
       body: document.body.innerText.slice(0, 3000),
     }
   })()`)
@@ -416,13 +416,13 @@ try {
   observation.captureAfterRefusal = capturePath === undefined ? 0 : readLineCount(capturePath)
 
   // Confirm the stop-and-archive through the native dialog action.
-  const confirm = await clickElement(session, "[...document.querySelectorAll('[role=dialog] button')].find(button => (button.innerText || '').includes('停止并归档')) ?? [...document.querySelectorAll('button')].find(button => (button.innerText || '').trim() === '停止并归档')", 'stop-and-archive action')
+  const confirm = await clickElement(session, "[...document.querySelectorAll('[role=dialog] button')].find(button => (button.innerText || '').includes('停止并归档') || (button.innerText || '').includes('Stop and archive')) ?? [...document.querySelectorAll('button')].find(button => (button.innerText || '').trim() === '停止并归档' || (button.innerText || '').trim() === 'Stop and archive')", 'stop-and-archive action')
   observation.steps.push({ step: 'stop-and-archive', ...confirm })
   if (!confirm.clicked) throw new Error('the native stop-and-archive action was not found')
   const archiveStarted = Date.now()
   let observedNotice = false
   try {
-    await waitFor(session, "document.querySelectorAll('[data-fusion-archived-notice]').length > 0 || document.body.innerText.includes('已停止并归档') || document.querySelectorAll('[data-fusion-panel]').length === 0", 'the stop-and-archive transition', 25_000)
+    await waitFor(session, "document.querySelectorAll('[data-fusion-archived-notice]').length > 0 || document.body.innerText.includes('已停止并归档') || /stopped and archived/i.test(document.body.innerText) || document.querySelectorAll('[data-fusion-panel]').length === 0", 'the stop-and-archive transition', 25_000)
     observedNotice = await session.evaluate("document.querySelectorAll('[data-fusion-archived-notice]').length > 0")
   } catch (error) {
     observation.archiveTransitionError = String(error.message ?? error)
@@ -430,7 +430,7 @@ try {
   await sleep(250)
   observation.noticeAtTransition = observedNotice
   try {
-    await waitFor(session, "document.body.innerText.includes('已停止并归档')", 'the stopped-and-archived toast', 20_000)
+    await waitFor(session, "document.body.innerText.includes('已停止并归档') || /stopped and archived/i.test(document.body.innerText)", 'the stopped-and-archived toast', 20_000)
   } catch (error) {
     observation.toastError = String(error.message ?? error)
   }

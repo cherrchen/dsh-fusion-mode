@@ -110,6 +110,29 @@ function readFrames(socket, handlers) {
   socket.on('close', handlers.onClose)
 }
 
+let activeServer = null
+let orphanTransferStarted = false
+
+/** Move the DevTools port to the detached owner, then exit the main fixture. */
+function transferEndpointToOrphan() {
+  if (orphanTransferStarted) return
+  orphanTransferStarted = true
+  const orphanPort = activeServer?.address()?.port
+  if (!Number.isInteger(orphanPort) || orphanPort <= 0) {
+    shutdown(0)
+    return
+  }
+  try { activeServer.close() } catch { /* already closed */ }
+  spawnOrphan(orphanPort)
+  const deadline = Date.now() + 5000
+  const wait = setInterval(() => {
+    if (existsSync(userDataDir + '.orphan.ready') || Date.now() > deadline) {
+      clearInterval(wait)
+      shutdown(0)
+    }
+  }, 30)
+}
+
 /** Answer one DevTools command for the browser or page target. */
 function handleCommand(pathname, socket, text) {
   let message
@@ -127,6 +150,11 @@ function handleCommand(pathname, socket, text) {
       if (mode === 'normal') {
         respond({})
         setTimeout(() => shutdown(0), 20)
+        return
+      }
+      if (mode === 'orphan-endpoint') {
+        respond({})
+        setTimeout(() => transferEndpointToOrphan(), 20)
         return
       }
       if (mode === 'fail-close') {
@@ -224,18 +252,7 @@ if (argv.includes('--fake-orphan')) {
   process.on('SIGTERM', () => {
     if (mode === 'ignore-term') return
     if (mode === 'orphan-endpoint') {
-      const orphanPort = server.address().port
-      // Release the listening socket first so the detached endpoint owner can
-      // bind the same port before this process exits.
-      try { server.close() } catch { /* already closed */ }
-      spawnOrphan(orphanPort)
-      const deadline = Date.now() + 5000
-      const wait = setInterval(() => {
-        if (existsSync(userDataDir + '.orphan.ready') || Date.now() > deadline) {
-          clearInterval(wait)
-          shutdown(0)
-        }
-      }, 30)
+      transferEndpointToOrphan()
       return
     }
     shutdown(0)
@@ -287,6 +304,7 @@ if (argv.includes('--fake-orphan')) {
       onClose: () => { /* nothing to release per socket */ },
     })
   })
+  activeServer = server
   server.listen(0, '127.0.0.1', () => {
     const port = server.address().port
     if (mode !== 'no-devtools') writeDevToolsFile(port)

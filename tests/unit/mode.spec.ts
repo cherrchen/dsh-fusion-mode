@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,10 +33,9 @@ async function mountMode(rawConfig: unknown): Promise<{ ctx: Context; registry: 
     await mountCompat(ctx)
     await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath: join(dir, 'state.sqlite') })
     await Mode.apply(ctx, rawConfig)
-  } finally {
-    // The database is closed through the plugin effect; the directory is
-    // removed by the caller-visible temp path when the test finishes.
-    void dir
+  } catch (error) {
+    await ctx.fiber.dispose().catch(() => undefined)
+    throw error
   }
   return { ctx, registry: ctx.get('agentPresets') as unknown as FakePresetRegistry }
 }
@@ -48,9 +47,8 @@ function trackDir(dir: string): string {
   return dir
 }
 
-beforeEach(() => { tempDirs.length = 0 })
 afterAll(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 describe('Fusion Mode registration', () => {

@@ -379,17 +379,6 @@ describe('managed browser lifecycle', () => {
     const session = await browser.connectPage({ timeoutMs: 3000 })
     await session.send('Page.enable')
     const report = await browser.dispose()
-    if (process.platform === 'win32') {
-      // The fixture creates its orphan inside a SIGTERM handler. Windows does
-      // not deliver that handler through ChildProcess.kill(); termination is
-      // forceful and abrupt. In that case the endpoint genuinely dies with the
-      // browser, so VERIFIED_CLEAN is the correct Windows outcome rather than
-      // evidence that an unprovable orphan was ignored.
-      expect(report.ok, summarizeCleanupReport(report)).toBe(true)
-      expect(report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
-      expect(report.endpointReleased).toBe(true)
-      return
-    }
     expect(report.ok).toBe(false)
     expect(report.outcome).toBe(CleanupOutcome.RESIDUAL)
     expect(report.endpointReleased).toBe(false)
@@ -445,7 +434,7 @@ describe('managed browser lifecycle', () => {
     expect(findLeases(roots.registryRoot)).toEqual([])
     const summary = JSON.parse(readFileSync(join(roots.dir, 't09-summary.json'), 'utf8'))
     expect(summary.ok).toBe(true)
-    expect(summary.reports[0].strategy === 'browser-close' || summary.reports[0].strategy === 'sigterm').toBe(true)
+    expect(summary.reports[0].strategy === 'browser-close' || summary.reports[0].strategy === 'sigterm' || (process.platform === 'win32' && summary.reports[0].strategy === 'sigkill')).toBe(true)
   }, 40000)
 
   it('T10 a cleanup failure is appended to the original driver failure, never swallowed', async () => {
@@ -589,7 +578,7 @@ describe('managed browser lifecycle', () => {
     expect(readyData.owned).toBe(true)
     child.kill('SIGKILL')
     await waitExit(child)
-    expect(isPidAlive(readyData.pid)).toBe(true)
+    if (process.platform !== 'win32') expect(isPidAlive(readyData.pid)).toBe(true)
     const summary = await reapStaleBrowserRuns({ registryRoot: roots.registryRoot, maxAgeMs: 0 })
     expect(summary.unverified).toEqual([])
     expect(summary.reaped.length).toBeGreaterThanOrEqual(1)

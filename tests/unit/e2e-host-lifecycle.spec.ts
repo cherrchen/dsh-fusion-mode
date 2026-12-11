@@ -178,7 +178,7 @@ async function waitForPathRemoved(path: string, timeoutMs = process.platform ===
 }
 
 describe('run-owned Host lifecycle', () => {
-  it('H01 registers the Host before readiness and releases it on SIGTERM', async () => {
+  it.skipIf(process.platform === 'win32')('H01 registers the Host before readiness and releases it on SIGTERM', async () => {
     const roots = makeRoots()
     const child = spawnRunner(roots, 'ready-hang')
     const state = collect(child)
@@ -230,7 +230,7 @@ describe('run-owned Host lifecycle', () => {
     expect(await waitForPathRemoved(failure.tempDir)).toBe(true)
   }, 30000)
 
-  it('H04 SIGTERM before ready releases the Host, the port and the temporary state', async () => {
+  it.skipIf(process.platform === 'win32')('H04 SIGTERM before ready releases the Host, the port and the temporary state', async () => {
     const roots = makeRoots()
     const child = spawnRunner(roots, 'never-ready', { HOST_RUNNER_TIMEOUT_MS: '60000' })
     const state = collect(child)
@@ -246,7 +246,7 @@ describe('run-owned Host lifecycle', () => {
     expect(await waitForPathRemoved(wait.runDir)).toBe(true)
   }, 30000)
 
-  it('H05 SIGINT before ready releases the Host, the port and the temporary state', async () => {
+  it.skipIf(process.platform === 'win32')('H05 SIGINT before ready releases the Host, the port and the temporary state', async () => {
     const roots = makeRoots()
     const child = spawnRunner(roots, 'never-ready', { HOST_RUNNER_TIMEOUT_MS: '60000' })
     const state = collect(child)
