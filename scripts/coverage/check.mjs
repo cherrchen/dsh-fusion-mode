@@ -743,12 +743,26 @@ export function runCheck({
   candidateBaselinePath = undefined,
   baseRevision = undefined,
 } = {}) {
+  const verification = verifyRunManifest({ repoRoot, reportDir })
+  return evaluateCoverageHistory({ repoRoot, reportDir, manifestPath, baselinePath, acceptedBaselinePath, candidateBaselinePath, baseRevision, verification })
+}
+
+function readCoverageReport(repoRoot, reportDir) {
+  const coveragePath = join(repoRoot, reportDir, 'coverage-final.json')
+  if (!existsSync(coveragePath)) throw new Error('missing coverage-final.json in ' + join(repoRoot, reportDir))
+  return JSON.parse(readFileSync(coveragePath, 'utf8'))
+}
+
+/** Apply the existing baseline comparison to data admitted by an evidence verifier. */
+export function evaluateCoverageHistory({
+  repoRoot, reportDir, manifestPath, baselinePath, acceptedBaselinePath, candidateBaselinePath, baseRevision,
+  verification, admittedReport,
+}) {
   const manifest = manifestPath === undefined ? loadManifest() : loadManifest(manifestPath)
   const scope = resolveScope({ manifest, repoRoot })
   const findings = []
   const identityProblems = []
   if (scope.problems.length > 0) findings.push({ code: 'scope-problem', detail: JSON.stringify(scope.problems) })
-  const verification = verifyRunManifest({ repoRoot, reportDir })
   appendFindings(identityProblems, verification.problems)
   const sealed = verification.manifest
   if (!verification.ok || sealed === null) {
@@ -767,7 +781,7 @@ export function runCheck({
   let providerFiles
   let report
   try {
-    providerFiles = loadProviderReport(join(repoRoot, reportDir), repoRoot)
+    providerFiles = admittedReport?.providerFiles ?? loadProviderReport(join(repoRoot, reportDir), repoRoot)
     report = buildReport({ manifest, providerFiles, scope, repoRoot })
   } catch (error) {
     identityProblems.push({ code: 'report-unreadable', detail: error instanceof Error ? error.message : String(error) })
@@ -794,9 +808,7 @@ export function runCheck({
   }
   let currentObjects
   try {
-    const coveragePath = join(repoRoot, reportDir, 'coverage-final.json')
-    if (!existsSync(coveragePath)) throw new Error('missing coverage-final.json in ' + join(repoRoot, reportDir))
-    const coverage = JSON.parse(readFileSync(coveragePath, 'utf8'))
+    const coverage = admittedReport?.coverage ?? readCoverageReport(repoRoot, reportDir)
     const prepared = prepareCoverage({ coverage, repoRoot })
     if (prepared.problems.length > 0) {
       identityProblems.push({ code: 'invalid-report-data', detail: 'the coverage report has invalid counts or incomplete maps', problems: prepared.problems })

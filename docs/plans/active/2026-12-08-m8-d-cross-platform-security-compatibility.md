@@ -195,3 +195,9 @@ D0 将逐类核实并记录 ownership、authoritative source、sensitivity、当
 - 2026-12-08：Lead 已建立 D0 初版威胁模型与存储/数据清单；本地 macOS 复跑 `e2e:m5:lock` 33/33 PASS、`e2e:m4:headless` 118/118 PASS、`tests/unit/sqlite.spec.ts` 14/14 PASS、`tests/unit/m4-artifact-store.spec.ts` 9/9 PASS、fail-closed/recovery 3/3 PASS。Cloud VM 只读观察：Linux session 已在 entry HEAD 产生 m6/m7/sandbox/uninstall 等 evidence；Windows session 已在 entry HEAD 产生 m4 headless、m5 headless、m6 crash evidence。上述仅是进行中的原始痕迹，尚未收到 Worker 结构化最终报告，不作为正式验收。
 - 2026-12-08：维护者说明当前本机封锁 SSH；Lead 停止主动 SSH probe，不再把 SSH 可达性当作 Worker 状态依据。等待 Cloud Worker 最终结构化报告后再做证据整合。
 - 2026-12-08：M8-D-LINUX Wave 1 最终报告已收到并完成 Lead 初步整合：Linux 推荐 `SUPPORTED WITH RECORDED LIMITATIONS`；`m8-d-linux-wave1-report.md`、`m8-d-evidence-index.md`、`m8-d-finding-ledger.md` 已建立，21 个验收账本行已按 Linux/macOS 部分证据更新。raw evidence bundle/attachment bytes 尚未本地 hash/spot-verify；Windows 报告仍等待。
+
+## M8-D-CG — Cross-platform Coverage Governance
+
+2026-12-11，维护者批准进入 F30 Coverage 工程专项。决策见 [ADR-0040](../../decisions/ADR-0040-federated-formal-coverage.md)。依次完成 CG-0 原始缺口审计、CG-1 治理合同、CG-2 执行层、CG-3 正式合并、CG-4 本地门禁及三平台 Pilot、CG-5 剩余缺口整改、CG-6 统一候选和正式联合采集。CGE-01～44 随专项证据独立关闭。完整采集须等待三平台 Pilot；整个 M8-D 的其余平台安全和数据生命周期义务继续按原账本验收。
+
+补充复核确认 macOS、Linux、Windows 同源码 Pilot 均为 PASS / PILOT_ONLY。继续整改跨平台共同零命中并验证 Linux full Sandbox 环境，正式矩阵在候选冻结后启动。详情见 [M8-D-CG](../../reference/m8-d-coverage-governance.md)。

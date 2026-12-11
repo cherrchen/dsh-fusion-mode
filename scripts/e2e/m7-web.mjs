@@ -33,9 +33,9 @@ const SCENARIO = ['allow', 'deny', 'stop', 'simple', 'dual', 'lifecycle', 'lead-
   // M7-IRF review-fix scenarios (E3-RF-01/02/04/05).
   'settings', 'menu', 'stats', 'connection', ...TC_SCENARIOS].includes(process.env.M7_SCENARIO) ? process.env.M7_SCENARIO : 'allow'
 const targeted = targetedScenario(SCENARIO)
-const EVIDENCE = targeted === null
+const EVIDENCE = process.env.DSH_FUSION_E2E_EVIDENCE ?? (targeted === null
   ? join(REPO, 'evidence', 'm7', SCENARIO === 'allow' ? 'e2e-web' : 'e2e-web-' + SCENARIO)
-  : join(REPO, 'evidence', 'cmrr-cc-tc', SCENARIO)
+  : join(REPO, 'evidence', 'cmrr-cc-tc', SCENARIO))
 const HOME = join(tmpdir(), 'fusion-m7-web-' + SCENARIO + '-home-' + String(process.pid))
 const PROFILE = 'fusion-m7-web-' + SCENARIO
 const DOCUMENTS = join(HOME, 'documents')
@@ -321,7 +321,7 @@ function buildLifecycleScript(marker) {
 }
 
 rmSync(HOME, { recursive: true, force: true })
-rmSync(EVIDENCE, { recursive: true, force: true })
+if (process.env.DSH_FUSION_E2E_EVIDENCE === undefined) rmSync(EVIDENCE, { recursive: true, force: true })
 mkdirSync(HOME, { recursive: true })
 mkdirSync(EVIDENCE, { recursive: true })
 const approvalMarker = prepareWorkspace(HOME, WORKSPACE)

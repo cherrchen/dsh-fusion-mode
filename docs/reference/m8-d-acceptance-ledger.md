@@ -61,3 +61,7 @@
 - 2026-12-08：M8DE-03～05 已记录维护者转交的两个 session identity、Lead 环境 probe 与两份 Worker 最终报告。Linux/Windows raw evidence bundle、zip、attachment 与 candidate diff bytes 尚未由本地 Lead hash/spot-verify；除环境/Handoff 身份行外，不得将相关行视为最终关闭。
 
 - 2026-12-08：Wave 2 Cloud 报告已收到且 maintainer-supplied zip/report bytes 已由本地 Lead independent hash/spot-verify。Linux zip/report 与 Windows zip hash 匹配 worker-reported values；Windows report hash `b11975b4…` 已记录。Lead 已根据 raw failure evidence 实施新一轮 remediation，但该候选未 freeze、未重新打包、未跨平台 revalidate，不得视为最终验收。
+
+## M8-D-CG
+
+M8DE-41 / 46 保持 PARTIAL，M8DE-44 / 45 保持 BLOCKED。专项证据、CGE 验收及缺口见 [M8-D-CG](m8-d-coverage-governance.md)。

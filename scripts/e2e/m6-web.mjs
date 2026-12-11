@@ -35,9 +35,12 @@ const EVIDENCE = process.env.DSH_FUSION_E2E_EVIDENCE === undefined
   : resolve(process.env.DSH_FUSION_E2E_EVIDENCE)
 const HOME = join(tmpdir(), 'fusion-m6-web-' + SCENARIO + '-home-' + String(process.pid))
 const PROFILE = 'fusion-m6-web-' + SCENARIO
-const SANDBOX_DOCUMENTS = join(REPO, 'evidence', 'm6-s', 'runtime', 'documents')
+const SANDBOX_RUNTIME = process.env.DSH_FUSION_E2E_EVIDENCE === undefined
+  ? join(REPO, 'evidence', 'm6-s', 'runtime')
+  : join(EVIDENCE, 'sandbox-runtime')
+const SANDBOX_DOCUMENTS = join(SANDBOX_RUNTIME, 'documents')
 const WORKSPACE = SCENARIO === 'sandbox' ? join(SANDBOX_DOCUMENTS, 'deepseek-harness', 'default-workspace') : join(HOME, 'workspace')
-const EXTERNAL = join(REPO, 'evidence', 'm6-s', 'runtime', 'external-b')
+const EXTERNAL = join(SANDBOX_RUNTIME, 'external-b')
 const failures = []
 let checksRun = 0
 
@@ -137,7 +140,7 @@ const driverPath = join(REPO, 'scripts', 'e2e', 'drive-m6.mjs')
 rmSync(HOME, { recursive: true, force: true })
 rmSync(EVIDENCE, { recursive: true, force: true })
 if (SCENARIO === 'sandbox') {
-  rmSync(join(REPO, 'evidence', 'm6-s', 'runtime'), { recursive: true, force: true })
+  rmSync(SANDBOX_RUNTIME, { recursive: true, force: true })
 }
 mkdirSync(HOME, { recursive: true })
 mkdirSync(EVIDENCE, { recursive: true })

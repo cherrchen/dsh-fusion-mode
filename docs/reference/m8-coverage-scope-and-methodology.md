@@ -422,3 +422,7 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 3. 判定不硬编码测试文件/用例数量，而依据"无选择器的完整计划 + 真实结果文件 + 自洽计数"的合同。
 4. 完整分批运行合同尚未实现；分批/分片运行在当前阶段明确限定为非正式证据，未来由 M8-E 单独设计正式合同。
 5. 所有可能生成、接受或宣称正式基线的入口（run → collect → baseline build → baseline accept，以及 check/diff/merge）都消费同一正式资格判定；merge 输出永久标注 `NOT_ELIGIBLE`。
+
+## 16. M8-D 跨平台联合证据
+
+[ADR-0040](../decisions/ADR-0040-federated-formal-coverage.md) 定义 Formal Evidence Set。单次 Vitest Run 仍按 §15 验证，普通 Merge 仍用于诊断。联合验收沿用同一 Scope 和已接受历史基线。采集和验证命令、身份字段和 Pilot 状态见 [M8-D-CG](m8-d-coverage-governance.md)。

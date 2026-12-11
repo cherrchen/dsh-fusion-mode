@@ -760,8 +760,12 @@ describe('check command line and renderer coverage', () => {
     try {
       const result = runCheck({ repoRoot: tree, manifestPath: join(tree, MANIFEST_PATH) })
       expect(result.historicalMappings).toMatchObject([{ file, targetKey: '1:0:3:10', count: 0 }])
-      expect(result.coverageGate.recorded.regressions).toBe(1)
-      expect(result.verdict).not.toBe('PASS')
+      expect(result.coverageGate.recorded.regressions).toBe(2)
+      expect(result.findings.filter(finding => finding.code === 'object-regression')).toMatchObject([
+        { file, metric: 'statements', key: '1:0:3:10' },
+        { file, metric: 'lines', key: '1' },
+      ])
+      expect(result.verdict).toBe('REGRESSION-FAIL')
     } finally {
       spy.mockRestore()
     }

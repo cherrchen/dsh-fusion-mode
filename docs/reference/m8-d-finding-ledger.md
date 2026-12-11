@@ -51,3 +51,7 @@ Linux Wave 2 recommendation: `SUPPORTED WITH RECORDED LIMITATIONS`（full test 1
 Windows Wave 2 recommendation remains `CANDIDATE — NOT FULLY VERIFIED`（types/m5/m6/writer-lock/backup/alias/artifact/second-Host evidence positive；full test 44 failed、browser ownership backend absent-listener/performance/cleanup defects、ACL privacy missing、visual sandbox/approval blocked、coverage formal ineligible）。
 
 Raw report/evidence zip attachment bytes are still not locally hash-verified by Lead because `devin:///attachments_private` is not directly readable in this CLI context; hashes supplied by maintainer/worker are recorded but F13/F25-style verification remains open until bytes are transferred.
+
+## M8-D-CG
+
+[M8-D-CG](m8-d-coverage-governance.md) 按 CG-RDR-01～06 开展治理与 Pilot。F28/F29 保留 Wave 12 关闭结论。F30 保持 OPEN / BLOCKING，等待三平台联合证据及精确覆盖率。

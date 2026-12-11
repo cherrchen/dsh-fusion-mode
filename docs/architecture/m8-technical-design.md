@@ -213,6 +213,8 @@ M8-B2            = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS
 - 数据生命周期：无保留策略、无迁移前备份、无降级、卸载保留数据库 → 需形成正式清理路径与保留合同。
 - 平台专属代码覆盖率缺口必须纳入 M8-E 计划，不得因平台暂不可用而排除。
 
+[ADR-0040](../decisions/ADR-0040-federated-formal-coverage.md) 定义 M8-D-CG。联合验收分别验证源码覆盖率、历史防退化和实际平台义务。平台安全结论继续由 M8-D 验收账本裁定。
+
 ## F. M8-F — Release Engineering & Supply Chain
 
 **唯一正式发布 Artifact 合同**：

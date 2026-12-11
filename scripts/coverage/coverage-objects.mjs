@@ -94,8 +94,7 @@ export function extractCoverageObjects(fileCoverage) {
   const lineCounts = new Map()
   for (const statement of statements) {
     const line = statement.start.line
-    const current = lineCounts.get(line) ?? 0
-    if (statement.count > current) lineCounts.set(line, statement.count)
+    lineCounts.set(line, Math.max(lineCounts.get(line) ?? 0, statement.count))
   }
   const lines = [...lineCounts.entries()]
     .sort((left, right) => left[0] - right[0])

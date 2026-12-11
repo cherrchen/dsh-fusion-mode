@@ -525,3 +525,7 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 - **Formal sealed run**：`1043009e-9e70-4b22-a570-d4a013100e12`（四门 PASS；122 files / 1209 tests / 1208 passed / 1 skipped；Incremental & Cumulative 100%×4 CLEAN；Historical PASS 0/0/0/0，11 exact mappings）
 - **Packed candidate**：`844e6bef634d75033d470384b3861e345d9d6decb0889bb04278eb7f520ed901`（548,338 B / 122 members；双 pack 字节一致；隔离安装 hashes 一致；packed smoke 32/32）
 - **Accepted Baseline**：`38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`（未改变）
+
+## M8-D-CG 跨平台覆盖率治理
+
+[治理规格、缺口审计和 CGE 验收记录](m8-d-coverage-governance.md) 提供原始 macOS control 及联合证据的身份和复验入口。Wave 12 行为结论见 [M8-D 实施日志](m8-d-wave2-implementation-log.md)。
