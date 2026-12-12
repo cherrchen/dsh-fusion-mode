@@ -3,16 +3,28 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brandAs, type LeadSessionId } from '../../packages/contracts/src/index.ts'
 import { FusionDatabase, FUSION_APPLICATION_ID, RESTORE_OVERWRITE_CONFIRMATION, restorePreMigrationBackup, StorageUnavailableError } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
 import { FusionStore } from '../../packages/host/src/infrastructure/persistence/sqlite/fusion-store.ts'
-import { FUSION_SCHEMA_VERSION, MIGRATIONS } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
+import { FUSION_SCHEMA_VERSION, FusionSchemaTooNewError, MIGRATIONS, runMigrations } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
 import { recoverFusionState } from '../../packages/host/src/infrastructure/persistence/sqlite/recovery.ts'
 import { FusionCoordinator } from '../../packages/host/src/coordinator.ts'
 
 const dirs: string[] = []
 const handles: FusionDatabase[] = []
+const lstatOverrides = vi.hoisted(() => new Map<string, () => { isSymbolicLink(): boolean }>())
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...fs,
+    lstatSync: (path: string, ...options: unknown[]) => {
+      const override = lstatOverrides.get(path)
+      return override === undefined ? Reflect.apply(fs.lstatSync, undefined, [path, ...options]) : override()
+    },
+  }
+})
 
 function tempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'fusion-sqlite-'))
@@ -24,6 +36,18 @@ function open(path: string): FusionDatabase {
   const database = FusionDatabase.open({ path })
   handles.push(database)
   return database
+}
+
+function fixtureFileSymlink(target: string, path: string): void {
+  try {
+    symlinkSync(target, path, 'file')
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) throw error
+    // Windows standard users may lack file-symlink creation rights. Exercise
+    // the same lstat refusal for this exact pathname without elevating the test.
+    lstatOverrides.set(path, () => ({ isSymbolicLink: () => true }))
+  }
 }
 
 /** Create the M1 v1 evidence database exactly as M1 shipped it. */
@@ -59,6 +83,7 @@ function createV1Database(path: string): void {
 }
 
 afterEach(() => {
+  lstatOverrides.clear()
   while (handles.length > 0) {
     try {
       handles.pop()!.close()
@@ -238,6 +263,38 @@ describe('private durable database (E1)', () => {
     expect(readFileSync(path)).toEqual(before)
   })
 
+  it('rejects mismatched backup metadata without touching or locking the destination', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    createV1Database(path)
+    FusionDatabase.open({ path }).close()
+    const before = readFileSync(path)
+    const backupDir = join(dir, 'backups')
+    const backupPath = join(backupDir, readdirSync(backupDir).find(name => name.endsWith('.sqlite'))!)
+    const manifestPath = `${backupPath}.json`
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    const options = { backupPath, confirmOverwrite: RESTORE_OVERWRITE_CONFIRMATION }
+
+    const otherPath = join(dir, 'other.sqlite')
+    expect(() => restorePreMigrationBackup({ ...options, targetPath: otherPath })).toThrow(/original database path/)
+    expect(existsSync(otherPath)).toBe(false)
+
+    writeFileSync(manifestPath, '{')
+    expect(() => restorePreMigrationBackup(options)).toThrow(/manifest .* could not be read/)
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, kind: 'other' }))
+    expect(() => restorePreMigrationBackup(options)).toThrow(/incomplete or not a fusion backup/)
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, backupPath: otherPath }))
+    expect(() => restorePreMigrationBackup(options)).toThrow(/does not match the requested backup path/)
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, bytes: manifest.bytes + 1 }))
+    expect(() => restorePreMigrationBackup(options)).toThrow(/not the manifest's/)
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, sourceSchemaVersion: manifest.sourceSchemaVersion + 1 }))
+    expect(() => restorePreMigrationBackup(options)).toThrow(/does not match its manifest schema/)
+
+    expect(readFileSync(path)).toEqual(before)
+    expect(existsSync(`${path}.lock`)).toBe(false)
+    expect(readdirSync(dir).some(name => name.includes('.pre-restore-'))).toBe(false)
+  })
+
   it('migrates v8 approvals through v9, v10 and v11 and conservatively freezes undecidable rows', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
@@ -330,6 +387,24 @@ describe('private durable database (E1)', () => {
     expect(second.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
   })
 
+  it('rejects a future schema at the migration entry point before applying any migration', () => {
+    const db = new DatabaseSync(':memory:')
+    const futureVersion = FUSION_SCHEMA_VERSION + 1
+    try {
+      db.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)')
+      db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(futureVersion, '2026-12-11T00:00:00.000Z')
+      const before = db.prepare('SELECT name, sql FROM sqlite_schema ORDER BY name').all()
+
+      expect(() => runMigrations(db)).toThrow(FusionSchemaTooNewError)
+      expect(db.prepare('SELECT * FROM schema_migrations').all()).toEqual([
+        { version: futureVersion, applied_at: '2026-12-11T00:00:00.000Z' },
+      ])
+      expect(db.prepare('SELECT name, sql FROM sqlite_schema ORDER BY name').all()).toEqual(before)
+    } finally {
+      db.close()
+    }
+  })
+
   it('refuses a schema newer than this build before any write', () => {
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
@@ -376,14 +451,16 @@ describe('private durable database (E1)', () => {
     const path = join(dir, 'state.sqlite')
     const raw = new DatabaseSync(outside)
     raw.close()
-    symlinkSync(outside, path)
+    fixtureFileSymlink(outside, path)
     try {
       FusionDatabase.open({ path })
       throw new Error('expected the database symlink to be refused')
     } catch (error) {
       expect(error).toBeInstanceOf(StorageUnavailableError)
       expect((error as StorageUnavailableError).reason).toBe('open-failed')
+      expect((error as StorageUnavailableError).message).toMatch(/symbolic link/)
     }
+    expect(existsSync(`${path}.lock`)).toBe(false)
   })
 
   it('refuses a symlinked final private directory instead of trusting replaceable path identity', () => {
@@ -391,7 +468,7 @@ describe('private durable database (E1)', () => {
     const realDir = join(dir, 'real-private')
     const linkDir = join(dir, 'linked-private')
     mkdirSync(realDir, { recursive: true })
-    symlinkSync(realDir, linkDir, 'dir')
+    symlinkSync(realDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir')
     try {
       FusionDatabase.open({ path: join(linkDir, 'state.sqlite') })
       throw new Error('expected the symlinked private directory to be refused')
@@ -404,14 +481,16 @@ describe('private durable database (E1)', () => {
   it('refuses dangling database symlinks and hardlinked database files', () => {
     const dir = tempDir()
     const dangling = join(dir, 'dangling.sqlite')
-    symlinkSync(join(dir, 'missing-target.sqlite'), dangling)
+    fixtureFileSymlink(join(dir, 'missing-target.sqlite'), dangling)
     try {
       FusionDatabase.open({ path: dangling })
       throw new Error('expected the dangling symlink to be refused')
     } catch (error) {
       expect(error).toBeInstanceOf(StorageUnavailableError)
       expect((error as StorageUnavailableError).reason).toBe('open-failed')
+      expect((error as StorageUnavailableError).message).toMatch(/symbolic link/)
     }
+    expect(existsSync(`${dangling}.lock`)).toBe(false)
 
     const original = join(dir, 'original.sqlite')
     const raw = new DatabaseSync(original)
@@ -613,6 +692,73 @@ describe('private durable database (E1)', () => {
     })).toThrow(/injected failure/)
     expect(store.getCollaboration(lead)).toBeUndefined()
     expect(store.listCollaborations()).toHaveLength(0)
+  })
+
+  it('refuses a database path whose inspection fails for a reason other than ENOENT', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    const cause = Object.assign(new Error('test fixture denies database inspection'), { code: 'EACCES' })
+    lstatOverrides.set(path, () => { throw cause })
+    try {
+      FusionDatabase.open({ path })
+      throw new Error('expected the uninspectable database path to be refused')
+    } catch (error) {
+      expect(error).toBeInstanceOf(StorageUnavailableError)
+      expect((error as StorageUnavailableError).reason).toBe('open-failed')
+      expect((error as StorageUnavailableError).message).toMatch(/cannot inspect the database file/)
+      expect((error as StorageUnavailableError).cause).toBe(cause)
+    }
+    expect(existsSync(`${path}.lock`)).toBe(false)
+  })
+
+  it('treats an existing empty schema_migrations table as schema zero and backs it up', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    const raw = new DatabaseSync(path)
+    try {
+      raw.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)')
+    } finally {
+      raw.close()
+    }
+    const database = open(path)
+    expect(database.appliedMigrations).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(database.schemaVersion()).toBe(FUSION_SCHEMA_VERSION)
+    const backups = readdirSync(join(dir, 'backups'))
+    const manifestName = backups.find(name => name.endsWith('.sqlite.json'))!
+    const manifest = JSON.parse(readFileSync(join(dir, 'backups', manifestName), 'utf8'))
+    // An empty version table is version zero, so the pre-migration image is
+    // taken from the empty schema rather than from a later, guessed version.
+    expect(manifest.sourceSchemaVersion).toBe(0)
+    expect(manifest.targetSchemaVersion).toBe(FUSION_SCHEMA_VERSION)
+  })
+
+  it('quarantines WAL and SHM sidecars instead of deleting the previous image', () => {
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    createV1Database(path)
+    const database = open(path)
+    database.close()
+    handles.pop()
+    const backupDir = join(dir, 'backups')
+    const backupPath = join(backupDir, readdirSync(backupDir).find(name => name.endsWith('.sqlite'))!)
+    writeFileSync(`${path}-wal`, 'stray write-ahead log')
+    writeFileSync(`${path}-shm`, 'stray shared-memory index')
+    const result = restorePreMigrationBackup({ backupPath, confirmOverwrite: RESTORE_OVERWRITE_CONFIRMATION })
+    expect(result.quarantinedPaths).toHaveLength(3)
+    const walQuarantine = result.quarantinedPaths.find(quarantine => quarantine.includes('-wal.pre-restore-'))
+    const shmQuarantine = result.quarantinedPaths.find(quarantine => quarantine.includes('-shm.pre-restore-'))
+    expect(walQuarantine).toBeDefined()
+    expect(shmQuarantine).toBeDefined()
+    expect(result.quarantinedPaths.every(quarantine => existsSync(quarantine))).toBe(true)
+    // The previous sidecars are moved aside byte for byte, never deleted.
+    expect(readFileSync(walQuarantine!, 'utf8')).toBe('stray write-ahead log')
+    expect(readFileSync(shmQuarantine!, 'utf8')).toBe('stray shared-memory index')
+    const verify = new DatabaseSync(path, { readOnly: true })
+    try {
+      expect((verify.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number }).version).toBe(1)
+    } finally {
+      verify.close()
+    }
   })
 
   it('records the fusion application id and never exposes another domain', () => {

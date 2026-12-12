@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRegistry, mergeIntoRegistry, normalizeLayerReport } from '../../scripts/coverage/canonical-registry.mjs'
-import { assertSameTarget, executionMatrix, publishEvidenceSet, testResults, uniqueInputs, verifyEvidenceSet } from '../../scripts/coverage/formal-evidence.mjs'
+import { admitLayer, assertSameTarget, changedCodeIsExact, executionMatrix, gradeEvidenceSet, main, publishEvidenceSet, testResults, uniqueInputs, verifyEvidenceSet } from '../../scripts/coverage/formal-evidence.mjs'
 import { compareCoverageObjects, extractCoverageObjects } from '../../scripts/coverage/coverage-objects.mjs'
 import { evaluateObligations } from '../../scripts/coverage/federated-policy.mjs'
+import { fileDigest } from '../../scripts/coverage/layers/node-subprocess.mjs'
 
 const file = 'scripts/sample.mjs'
 const other = 'scripts/other.mjs'
@@ -93,6 +94,45 @@ describe('federated coverage contract', () => {
     expect(() => uniqueInputs([first, { ...first, digest: 'b' }])).toThrow(/conflicting layer identity/)
   })
 
+  it('rejects corrupted, mislabeled, or foreign layer envelopes before admitting any counts', async () => {
+    const target = { revision: 'local', program: 'program', identity: {}, dsh: '0.2.2-rc.5' }
+    const manifest = {
+      schemaVersion: 1,
+      layerId: '21a042f2-ce2e-4ca4-8196-4bba3b75e143',
+      layer: 'vitest',
+      scenario: 'vitest',
+      collector: 'sealed-vitest-run/v1',
+      environment: { platform: process.platform, arch: process.arch, node: process.version },
+      target,
+    }
+    const path = join(dir, 'layer-manifest.json')
+    const check = (envelope: object, digest?: string) => {
+      writeFileSync(path, JSON.stringify(envelope))
+      return admitLayer({
+        directory: dir, expected: digest ?? fileDigest(path), target,
+        repoRoot: process.cwd(), files: [], candidate: null,
+      })
+    }
+
+    writeFileSync(join(dir, 'coverage-final.json'), '{}')
+    writeFileSync(join(dir, 'run-manifest.json'), '{}')
+    await expect(check(manifest, 'different digest')).rejects.toThrow(/layer manifest digest mismatch/)
+    await expect(check({ ...manifest, layerId: 'invalid' })).rejects.toThrow(/invalid layer identity/)
+    await expect(check({ ...manifest, target: { ...target, revision: 'foreign' } })).rejects.toThrow(/source revision mismatch/)
+    await expect(check({ ...manifest, environment: { ...manifest.environment, node: 'v23.12.0' } })).rejects.toThrow(/invalid platform\/runtime evidence/)
+    await expect(check({ ...manifest, scenario: 'm7-stop' })).rejects.toThrow(/unexpected Vitest collector or run seal/)
+    await expect(check({ ...manifest, runSha256: 'different digest' })).rejects.toThrow(/unexpected Vitest collector or run seal/)
+    await expect(check({ ...manifest, layer: 'chromium' })).rejects.toThrow(/unknown formal collector/)
+  })
+
+  it('rejects malformed commands and unknown collection lanes without creating an output directory', async () => {
+    const output = join(dir, 'unused')
+    await expect(main(['inspect', output])).rejects.toThrow(/usage: pilot/)
+    await expect(main(['pilot', output, 'unexpected'])).rejects.toThrow(/usage: pilot/)
+    await expect(main(['collect', 'unknown', output])).rejects.toThrow(/unknown federated lane/)
+    expect(existsSync(output)).toBe(false)
+  })
+
   it('preserves historical lines whose current statement count has fallen to zero', () => {
     const previous = extractCoverageObjects({ ...fileEntry(), s: { 0: 1, 1: 0 } })
     const current = extractCoverageObjects(fileEntry())
@@ -111,6 +151,26 @@ describe('federated coverage contract', () => {
     expect(evaluateObligations([linux, windows], [obligation])[0]?.verdict).toBe('INCOMPLETE')
     expect(evaluateObligations([{ ...windows, lane: 'm7-stop' }], [obligation])[0]?.verdict).toBe('FAIL')
     expect(evaluateObligations([{ ...linux, platform: 'win32' }], [obligation])[0]?.verdict).toBe('PASS')
+  })
+
+  it('grades exact changes, native obligations and historical status independently', () => {
+    const pass = { verdict: 'PASS' }
+    const fail = { verdict: 'FAIL' }
+    const incomplete = { verdict: 'INCOMPLETE' }
+    const clean = { verdict: 'CLEAN', totals: { statements: { total: 2, covered: 2 } } }
+    expect(changedCodeIsExact(clean)).toBe(true)
+    expect(changedCodeIsExact({ ...clean, totals: { statements: { total: 2, covered: 1 } } })).toBe(false)
+    expect(changedCodeIsExact({ ...clean, verdict: 'UNCOVERED' })).toBe(false)
+    const inputs = {
+      matrix: [pass], obligations: [pass], changed: { incremental: { exact: true }, cumulative: { exact: true } },
+      history: { verdict: 'PASS', coverageGate: { recorded: { exactHistoricalMappings: 11 } } },
+    }
+    expect(gradeEvidenceSet(inputs)).toMatchObject({ verdict: 'PASS', eligibility: 'ELIGIBLE' })
+    expect(gradeEvidenceSet({ ...inputs, matrix: [incomplete] })).toMatchObject({ verdict: 'INCOMPLETE', eligibility: 'INCOMPLETE' })
+    expect(gradeEvidenceSet({ ...inputs, obligations: [fail] })).toMatchObject({ verdict: 'FAIL', gates: { platformObligations: 'FAIL' } })
+    expect(gradeEvidenceSet({ ...inputs, obligations: [incomplete] })).toMatchObject({ verdict: 'FAIL', gates: { platformObligations: 'INCOMPLETE' } })
+    expect(gradeEvidenceSet({ ...inputs, history: { ...inputs.history, verdict: 'REGRESSION-FAIL' } })).toMatchObject({ verdict: 'FAIL', gates: { historical: 'FAIL' } })
+    expect(gradeEvidenceSet({ ...inputs, changed: { ...inputs.changed, cumulative: { exact: false } } })).toMatchObject({ verdict: 'FAIL', gates: { changedCode: 'FAIL' } })
   })
 
   it('refuses unauthorized skips and failed assertions', () => {

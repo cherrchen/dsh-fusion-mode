@@ -1,4 +1,5 @@
-import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -253,11 +254,63 @@ describe('content-addressed artifact store (M4)', () => {
     expect(await exists(absolutePath(root, aged.relativePath))).toBe(true)
   })
 
+  it('rejects stale orphan previews when an object disappears or becomes a directory', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root, now: () => NOW })
+    const vanished = await store.put(encode('vanished orphan'), 'text/plain')
+    const replaced = await store.put(encode('replaced orphan'), 'text/plain')
+    const vanishedPath = absolutePath(root, vanished.relativePath)
+    const replacedPath = absolutePath(root, replaced.relativePath)
+    await utimes(vanishedPath, AGED, AGED)
+    await utimes(replacedPath, AGED, AGED)
+    const preview = await store.inspectOrphans([], 60_000)
+    const missing = preview.find(candidate => candidate.relativePath === vanished.relativePath)!
+    const directory = preview.find(candidate => candidate.relativePath === replaced.relativePath)!
+
+    await rm(vanishedPath)
+    await rm(replacedPath)
+    await mkdir(replacedPath)
+    const protectedChild = join(replacedPath, 'keep.txt')
+    await writeFile(protectedChild, 'keep')
+
+    await expect(store.deleteOrphanCandidate(missing)).resolves.toBe('missing')
+    await expect(store.deleteOrphanCandidate(directory)).resolves.toBe('changed')
+    expect(await readFile(protectedChild, 'utf8')).toBe('keep')
+  })
+
   it('treats a missing store root as empty', async () => {
     const root = join(await tempRoot(), 'not-created')
     const store = new ArtifactStore({ root, now: () => NOW })
     expect(await store.collectOrphans([], 0)).toEqual([])
     expect(await exists(root)).toBe(false)
+  })
+
+  it('leaves no private temporary file behind when the destination cannot be published', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root })
+    const payload = encode('occupied content address')
+    const contentHash = createHash('sha256').update(payload).digest('hex')
+    const objectDirectory = join(root, 'sha256', contentHash.slice(0, 2))
+    await mkdir(join(objectDirectory, contentHash + '.bin'), { recursive: true })
+
+    expect(await artifactErrorCode(() => store.put(payload))).toBe('io')
+    // Publication is all-or-nothing: no private temporary name survives, and the
+    // occupying path was not overwritten.
+    const remaining = await readdir(objectDirectory)
+    expect(remaining.filter(name => name.startsWith('.tmp-'))).toEqual([])
+    expect(remaining).toContain(contentHash + '.bin')
+    expect((await stat(join(objectDirectory, contentHash + '.bin'))).isDirectory()).toBe(true)
+  })
+
+  it('converges concurrent publications of identical bytes on one object', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root })
+    const payload = encode('concurrently published payload')
+    const published = await Promise.all([store.put(payload, 'text/plain'), store.put(payload, 'text/plain'), store.put(payload, 'text/plain')])
+    expect(published[1]).toEqual(published[0])
+    expect(published[2]).toEqual(published[0])
+    const objectDirectory = join(root, 'sha256', published[0]!.contentHash.slice(0, 2))
+    expect(await readdir(objectDirectory)).toEqual([published[0]!.contentHash + '.txt'])
   })
 
   it.skipIf(process.platform === 'win32')('creates private directories and files', async () => {

@@ -878,8 +878,7 @@ export function restorePreMigrationBackup(options: RestorePreMigrationBackupOpti
   mkdirSync(dirname(targetPath), { recursive: true, mode: 0o700 })
   const lockPath = `${targetPath}.lock`
   const lockNonce = acquireLock(lockPath, targetPath, now)
-  const quarantined: string[] = []
-  const movedBack: string[] = []
+  const quarantined: { original: string; path: string }[] = []
   let restorePublished = false
   try {
     const stamp = now().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
@@ -888,7 +887,7 @@ export function restorePreMigrationBackup(options: RestorePreMigrationBackupOpti
       if (!existsSync(current)) continue
       const quarantine = `${current}.pre-restore-${stamp}${suffix === '' ? '.sqlite' : ''}`
       renameSync(current, quarantine)
-      quarantined.push(quarantine)
+      quarantined.push({ original: current, path: quarantine })
     }
     publishPrivateFile(targetPath, bytes)
     restorePublished = true
@@ -908,19 +907,16 @@ export function restorePreMigrationBackup(options: RestorePreMigrationBackupOpti
       targetPath,
       backupPath,
       restoredSchemaVersion: manifest.sourceSchemaVersion,
-      quarantinedPaths: quarantined,
+      quarantinedPaths: quarantined.map(entry => entry.path),
     }
   } catch (error) {
     // Conservative rollback: if publication never completed and the previous
     // files are still quarantined, put them back. A partial restored target is
     // never silently treated as authoritative.
     if (restorePublished !== true && !existsSync(targetPath)) {
-      for (const quarantine of [...quarantined].reverse()) {
-        const original = quarantine.split('.pre-restore-')[0]
-        if (typeof original !== 'string' || original.length === 0) continue
+      for (const { original, path } of quarantined.reverse()) {
         try {
-          renameSync(quarantine, original)
-          movedBack.push(original)
+          renameSync(path, original)
         } catch {
           // Preserve the original restore failure; manual recovery evidence remains.
         }

@@ -539,7 +539,9 @@ function readWindowsProcessTable() {
 $rows = @(Get-CimInstance Win32_Process -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ processId = [int]$_.ProcessId; parentProcessId = [int]$_.ParentProcessId; commandLine = if ($null -eq $_.CommandLine) { $null } else { [string]$_.CommandLine } } })
 [pscustomobject]@{ rows = $rows } | ConvertTo-Json -Compress -Depth 4`
   const result = windowsPowerShellJson(script)
-  if (result.ok !== true || Array.isArray(result.value?.rows) !== true) return result
+  if (result.ok === true && !Array.isArray(result.value?.rows)) {
+    return { ok: false, value: null, reason: 'Windows process table response did not contain rows' }
+  }
   return result
 }
 
@@ -607,11 +609,6 @@ function readNativeProcessInfo(pid) {
  * can be bracketed by two comparable identity samples.
  */
 function readProcessIdentityFields(pid) {
-  if (process.platform === 'win32') {
-    const identity = readWindowsProcessInfo(pid)
-    if (identity === null) return { startTime: null, parentPid: null, reason: 'Windows process identity could not be read or was unstable' }
-    return { startTime: identity.startTime, parentPid: identity.parentPid, reason: null }
-  }
   const probe = execProbe('ps', ['-o', 'ppid=,lstart=', '-p', String(pid)])
   if (probe.ok !== true) {
     return { startTime: null, parentPid: null, reason: probeFailureReason('ps process identity', probe) }
@@ -757,7 +754,7 @@ export function createSystemProcessInspector() {
       if (!Number.isInteger(pgid) || pgid <= 0) return { available: true, pids: [], reason: null }
       if (process.platform === 'win32') {
         const table = readWindowsProcessTable()
-        if (table.ok !== true) return { available: false, pids: [], reason: table.reason ?? 'Windows process table enumeration failed' }
+        if (table.ok !== true) return { available: false, pids: [], reason: table.reason }
         const rows = table.value.rows.filter(row => Number.isInteger(row.processId) && Number.isInteger(row.parentProcessId))
         // Unlike POSIX process groups, Windows has no portable group object
         // here; this inspector approximates the owned tree through persistent
@@ -793,7 +790,7 @@ export function createSystemProcessInspector() {
       if (typeof token !== 'string' || token.length === 0) return { available: false, matches: [], reason: 'empty run marker' }
       if (process.platform === 'win32') {
         const table = readWindowsProcessTable()
-        if (table.ok !== true) return { available: false, matches: [], reason: table.reason ?? 'Windows process table enumeration failed' }
+        if (table.ok !== true) return { available: false, matches: [], reason: table.reason }
         const matches = table.value.rows
           .filter(row => Number.isInteger(row.processId) && typeof row.commandLine === 'string' && row.commandLine.includes(token))
           .map(row => ({ pid: row.processId, commandLine: row.commandLine }))
@@ -834,7 +831,7 @@ try {
   [pscustomobject]@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
 }`
         const result = windowsPowerShellJson(script)
-        if (result.ok !== true) return { available: false, pids: [], reason: result.reason ?? 'Windows TCP listener enumeration failed' }
+        if (result.ok !== true) return { available: false, pids: [], reason: result.reason }
         if (result.value?.ok !== true) return { available: false, pids: [], reason: String(result.value?.error ?? 'Get-NetTCPConnection failed') }
         const raw = Array.isArray(result.value?.pids) ? result.value.pids : []
         const pids = raw.map(Number).filter(pid => Number.isInteger(pid) && pid > 0)

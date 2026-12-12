@@ -242,6 +242,27 @@ describe('M8-B1-C Sidekick options rows', () => {
     })
   })
 
+  it('opens the persistent overlay without anchoring it to the dismissed native menu', async () => {
+    h.lead.value = viewOf()
+    const { dismiss } = await mountOptions()
+    const menu = document.createElement('div')
+    menu.setAttribute('role', 'menu')
+    container.before(menu)
+    const nativeItem = document.createElement('button')
+    nativeItem.setAttribute('role', 'menuitem')
+    menu.append(nativeItem)
+    nativeItem.focus()
+    expect(document.activeElement).toBe(nativeItem)
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-fusion-sidekick-model] button')!.click()
+    })
+
+    expect(dismiss).toHaveBeenCalledOnce()
+    expect(sidekickMenuStore.getSnapshot().request).toMatchObject({ pane: 'model', anchor: null })
+    menu.remove()
+  })
+
   it('opens the effort overlay', async () => {
     h.lead.value = viewOf()
     await mountOptions()

@@ -53,7 +53,8 @@ jobs:
           version: 11.25.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.9.0
+          # This workflow runs the same SQLite migration tests as CI.
+          node-version: 24.22.3
           cache: pnpm
 
       - name: Resolve the candidate release

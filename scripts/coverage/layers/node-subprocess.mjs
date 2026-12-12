@@ -1,4 +1,4 @@
-/** Collect an existing packed E2E lane with native per-process V8 coverage. */
+/** Collect a native scenario with per-process V8 coverage. */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -11,9 +11,11 @@ import { findSourceMappingUrl } from './script-source.mjs'
 
 export const NODE_LAYER = 'node-subprocess'
 export const NODE_CONTRACT = 'node-v8/direct-js/vitest-ast/v1'
+const PACKED_SOURCES = ['scripts/e2e/browser.mjs', 'scripts/e2e/session-log.mjs']
 export const NODE_SCENARIOS = Object.freeze({
-  'm7-stop': { driver: 'scripts/e2e/m7-web.mjs', variable: 'M7_SCENARIO', selection: 'stop' },
-  'm6-sandbox': { driver: 'scripts/e2e/m6-web.mjs', variable: 'M6_SCENARIO', selection: 'sandbox' },
+  'm7-stop': { driver: 'scripts/e2e/m7-web.mjs', environment: { M7_SCENARIO: 'stop' }, required: PACKED_SOURCES, packed: true },
+  'm6-sandbox': { driver: 'scripts/e2e/m6-web.mjs', environment: { M6_SCENARIO: 'sandbox' }, required: PACKED_SOURCES, packed: true },
+  'm2-cross-process': { driver: 'scripts/m2/cross-process.mjs', environment: {}, required: ['scripts/m2/cross-process.mjs'], packed: false },
 })
 export const LAYER_MANIFEST = 'layer-manifest.json'
 export const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
@@ -29,13 +31,13 @@ function rawDocuments(directory) {
 }
 
 /** Reconvert only the PID observed by the launcher. Descendant files are retained for audit. */
-export async function convertDirectNodeReport({ directory, raw, files, root, repoRoot, platform }) {
+export async function convertDirectNodeReport({ directory, raw, files, root, repoRoot, platform, required = PACKED_SOURCES }, useProvider = withCoverageProvider) {
   const document = readJson(join(directory, 'raw', raw.name))
   const fold = (value) => platform === 'win32' ? value.toLowerCase() : value
   const rootPath = root.replaceAll('\\', '/').replace(/\/$/, '')
   const originals = new Map(files.filter(file => /\.[cm]?js$/.test(file))
     .map(file => [fold((platform === 'win32' ? '/' : '') + rootPath + '/' + file), file]))
-  return withCoverageProvider(repoRoot, async (provider) => {
+  return useProvider(repoRoot, async (provider) => {
     const coverage = {}
     const seen = new Set()
     for (const script of document.result) {
@@ -55,7 +57,7 @@ export async function convertDirectNodeReport({ directory, raw, files, root, rep
       if (!entries.has(file)) throw new Error('provider did not map direct source: ' + file)
       coverage[file] = entries.get(file)
     }
-    if (!Object.hasOwn(coverage, 'scripts/e2e/browser.mjs') || !Object.hasOwn(coverage, 'scripts/e2e/session-log.mjs')) throw new Error('no in-scope direct scripts were collected')
+    if (required.some(file => !Object.hasOwn(coverage, file))) throw new Error('no in-scope direct scripts were collected')
     return Object.fromEntries(Object.entries(coverage).sort(([left], [right]) => left.localeCompare(right, 'en')))
   })
 }
@@ -75,7 +77,8 @@ export async function collectNodeSubprocess({ repoRoot, directory, files, scenar
         ...process.env,
         NODE_OPTIONS: '',
         NODE_V8_COVERAGE: join(directory, 'raw'),
-        [lane.variable]: lane.selection,
+        ...lane.environment,
+        M2_COVERAGE_EVIDENCE: join(directory, 'runtime'),
         DSH_FUSION_E2E_EVIDENCE: join(directory, 'runtime'),
         FUSION_E2E_REGISTRY_ROOT: join(directory, 'registry'),
       },
@@ -90,9 +93,11 @@ export async function collectNodeSubprocess({ repoRoot, directory, files, scenar
   const owned = raw.filter(item => item.pid === child.pid)
   if (owned.length !== 1) throw new Error('expected one direct subprocess V8 report for pid ' + child.pid)
   const checks = verifyScenario(directory, scenario, process.platform)
-  copyFileSync(checks.packed.file, join(directory, 'candidate.tgz'))
-  if (fileDigest(join(directory, 'candidate.tgz')) !== checks.packed.sha256) throw new Error('candidate artifact digest mismatch')
-  const report = await convertDirectNodeReport({ directory, raw: owned[0], files, root, repoRoot, platform: process.platform })
+  if (lane.packed) {
+    copyFileSync(checks.packed.file, join(directory, 'candidate.tgz'))
+    if (fileDigest(join(directory, 'candidate.tgz')) !== checks.packed.sha256) throw new Error('candidate artifact digest mismatch')
+  }
+  const report = await convertDirectNodeReport({ directory, raw: owned[0], files, root, repoRoot, platform: process.platform, required: lane.required })
   writeJson(join(directory, 'coverage-final.json'), report)
   const evidence = Object.fromEntries(nodeEvidenceFiles(scenario)
     .map(file => [file, fileDigest(join(directory, file))]))
@@ -101,7 +106,7 @@ export async function collectNodeSubprocess({ repoRoot, directory, files, scenar
     collector: NODE_CONTRACT, provider: target.identity.transformationContract, root, target,
     execution: { executable: process.execPath, argv: [driver], pid: child.pid, parentPid: process.pid, exitCode: 0, checks: checks.checks, cleanup: 'PASS' },
     environment: { platform: process.platform, arch: process.arch, node: process.version, v8: process.versions.v8 },
-    candidate: checks.packed.sha256, evidence, raw,
+    candidate: checks.packed?.sha256 ?? null, evidence, raw,
     limitations: ['Descendant raw coverage retained without process admission', 'Packed/generated code is not admitted by the direct-source mapping contract'],
   }
   return manifest
@@ -114,12 +119,22 @@ export function verifyRawDocuments(directory, recorded) {
 }
 
 export function nodeEvidenceFiles(scenario) {
+  if (scenario === 'm2-cross-process') return ['coverage-final.json', 'runtime/summary.json', 'execution.log']
   const files = ['coverage-final.json', 'candidate.tgz', 'runtime/checks.json', 'runtime/browser-run.json', 'execution.log']
   if (scenario === 'm6-sandbox') files.push('runtime/sandbox-driver.json', 'runtime/capture.jsonl')
   return files
 }
 
 export function verifyScenario(directory, scenario, platform) {
+  if (scenario === 'm2-cross-process') {
+    const { checks, processes } = readJson(join(directory, 'runtime', 'summary.json'))
+    const modes = ['seed', 'verify', 'crash', 'verify-uncertain', 'stop-then-crash', 'verify-stopped', 'try-open', 'hold-lock', 'try-open']
+    if (checks.length !== 19 || checks.some(check => check.ok !== true) || new Set(checks.map(check => check.name)).size !== 19
+      || processes.length !== modes.length || new Set(processes.map(record => record.pid)).size !== modes.length
+      || processes.some((record, index) => record.mode !== modes[index] || !Number.isInteger(record.pid) || record.pid <= 0
+        || !completedM2Phase(record, platform))) throw new Error('m2 cross-process assertions or process evidence failed')
+    return { checks: checks.length }
+  }
   const checks = readJson(join(directory, 'runtime', 'checks.json'))
   const browser = readJson(join(directory, 'runtime', 'browser-run.json'))
   if (checks.failures.length !== 0 || checks.checks <= 0 || browser.ok !== true) throw new Error('E2E assertions or cleanup failed')
@@ -133,4 +148,12 @@ export function verifyScenario(directory, scenario, platform) {
     }
   }
   return checks
+}
+
+function completedM2Phase(record, platform) {
+  if (record.mode === 'crash' || record.mode === 'stop-then-crash') {
+    if (platform === 'win32') return record.signal === null && Number.isInteger(record.exitCode) && record.exitCode !== 0
+    return record.signal === 'SIGKILL' && record.exitCode === null
+  }
+  return record.exitCode === 0 && record.signal === null
 }

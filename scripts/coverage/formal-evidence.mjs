@@ -134,14 +134,18 @@ async function verifyNode({ directory, repoRoot, manifest, files, candidate, cov
     requireEvidence(manifest.evidence[file] === fileDigest(join(directory, file)), 'subprocess evidence digest mismatch: ' + file)
   }
   const checks = verifyScenario(directory, manifest.scenario, manifest.environment.platform)
-  requireEvidence(runner.checks === checks.checks && manifest.candidate === checks.packed.sha256
-    && artifactIdentity(join(directory, 'candidate.tgz')).memberManifestSha256 === candidate.memberManifestSha256
-    && fileDigest(join(directory, 'candidate.tgz')) === checks.packed.sha256,
-  'packed candidate identity mismatch')
+  requireEvidence(runner.checks === checks.checks, 'subprocess check count mismatch')
+  if (scenario.packed) {
+    requireEvidence(manifest.candidate === checks.packed.sha256
+      && artifactIdentity(join(directory, 'candidate.tgz')).memberManifestSha256 === candidate.memberManifestSha256
+      && fileDigest(join(directory, 'candidate.tgz')) === checks.packed.sha256, 'packed candidate identity mismatch')
+  } else {
+    requireEvidence(manifest.candidate === null, 'source-only subprocess cannot attest to a packed candidate')
+  }
   const owned = verifyRawDocuments(directory, manifest.raw).filter(entry => entry.pid === runner.pid)
   requireEvidence(owned.length === 1, 'missing direct subprocess evidence')
   const reconverted = await convertDirectNodeReport({
-    directory, raw: owned[0], files, root: manifest.root, repoRoot, platform: manifest.environment.platform,
+    directory, raw: owned[0], files, root: manifest.root, repoRoot, platform: manifest.environment.platform, required: scenario.required,
   })
   requireEvidence(digest(coverage) === digest(reconverted), 'subprocess normalization mismatch')
   return { tests: [], runtime: true }
@@ -195,6 +199,29 @@ export function executionMatrix(inputs, required = MATRIX) {
   })
 }
 
+export function changedCodeIsExact(result) {
+  return result.verdict === 'CLEAN' && Object.values(result.totals).every(metric => metric.total === metric.covered)
+}
+
+function aggregateRows(rows) {
+  if (rows.every(row => row.verdict === 'PASS')) return 'PASS'
+  return rows.some(row => row.verdict === 'FAIL') ? 'FAIL' : 'INCOMPLETE'
+}
+
+/** Individual gate outcomes can be verified before a candidate reaches the complete matrix. */
+export function gradeEvidenceSet({ matrix, obligations, changed, history }) {
+  const gates = {
+    inputExecution: 'PASS', evidenceIntegrity: 'PASS', sourceIdentity: 'PASS', mappingCompatibility: 'PASS', mergeIntegrity: 'PASS',
+    matrix: aggregateRows(matrix),
+    platformObligations: aggregateRows(obligations),
+    changedCode: Object.values(changed).every(row => row.exact) ? 'PASS' : 'FAIL',
+    historical: history.verdict === 'PASS' && history.coverageGate.recorded.exactHistoricalMappings === 11 ? 'PASS' : 'FAIL',
+  }
+  const eligibility = gates.matrix === 'PASS' ? 'ELIGIBLE' : 'INCOMPLETE'
+  const verdict = eligibility === 'INCOMPLETE' ? 'INCOMPLETE' : Object.values(gates).every(gate => gate === 'PASS') ? 'PASS' : 'FAIL'
+  return { gates, eligibility, verdict }
+}
+
 function evaluateCoverage(coverage, context, target, registry, candidate, inputs, repoRoot, baselinePath) {
   const summary = buildCoverageSummary(coverage)
   const history = evaluateCoverageHistory({
@@ -205,20 +232,13 @@ function evaluateCoverage(coverage, context, target, registry, candidate, inputs
   const changed = Object.fromEntries(Object.entries(CHANGED_BASES).map(([name, base]) => {
     const scopeFiles = new Set(context.files)
     const result = judgeDiffCoverage({ repoRoot, changes: collectSourceChanges({ repoRoot, base }), coverage, scopeFiles })
-    return [name, { verdict: result.verdict, exact: result.verdict === 'CLEAN' && Object.values(result.totals).every(metric => metric.total === metric.covered), ...result }]
+    return [name, { exact: changedCodeIsExact(result), ...result }]
   }))
   const matrix = executionMatrix(inputs)
   const obligations = evaluateObligations(inputs)
   const baseline = readJson(baselinePath)
   const source = { ...target, identity: { ...target.identity } }
   delete source.identity.tool
-  const gates = {
-    inputExecution: 'PASS', evidenceIntegrity: 'PASS', sourceIdentity: 'PASS', mappingCompatibility: 'PASS', mergeIntegrity: 'PASS',
-    matrix: matrix.every(row => row.verdict === 'PASS') ? 'PASS' : 'INCOMPLETE',
-    platformObligations: obligations.every(row => row.verdict === 'PASS') ? 'PASS' : obligations.some(row => row.verdict === 'FAIL') ? 'FAIL' : 'INCOMPLETE',
-    changedCode: Object.values(changed).every(row => row.exact) ? 'PASS' : 'FAIL',
-    historical: history.verdict === 'PASS' && history.coverageGate.recorded.exactHistoricalMappings === 11 ? 'PASS' : 'FAIL',
-  }
   return {
     summary, history, changed,
     manifest: {
@@ -230,9 +250,8 @@ function evaluateCoverage(coverage, context, target, registry, candidate, inputs
         id, digest, lane, platform, provenance, summary: buildCoverageSummary(Object.fromEntries(report)).total,
       })),
       matrix, obligations, baseline: { sha256: ACCEPTED_BASELINE_SHA, historicalUniverse: historicalObjectUniverseFingerprint(baseline) },
-      bases: CHANGED_BASES, gates, baselineAcceptance: 'NOT_ELIGIBLE',
-      eligibility: gates.matrix === 'PASS' ? 'ELIGIBLE' : 'INCOMPLETE',
-      verdict: Object.values(gates).every(gate => gate === 'PASS') ? 'PASS' : gates.matrix === 'PASS' ? 'FAIL' : 'INCOMPLETE',
+      bases: CHANGED_BASES, baselineAcceptance: 'NOT_ELIGIBLE',
+      ...gradeEvidenceSet({ matrix, obligations, changed, history }),
     },
   }
 }
@@ -298,6 +317,12 @@ const PILOT_SELECTORS = [
   'tests/unit/m4-artifact-store.spec.ts', 'tests/unit/sqlite.spec.ts',
 ]
 
+export function pilotCoverage(summary) {
+  return Object.fromEntries(['scripts/e2e/browser.mjs', 'scripts/e2e/session-log.mjs',
+    'packages/host/src/infrastructure/persistence/windows-private-acl.ts',
+    'packages/client/src/model-options.tsx'].map(file => [file, summary[file]]))
+}
+
 /** A curated native platform pilot. Its filtered run is ineligible for formal import. */
 export async function runPlatformPilot(directory, repoRoot = REPO_ROOT) {
   repoRoot = realpathSync(repoRoot)
@@ -326,9 +351,7 @@ export async function runPlatformPilot(directory, repoRoot = REPO_ROOT) {
     schemaVersion: 1, kind: 'federated-coverage-pilot', eligibility: 'PILOT_ONLY', target,
     platform: node.environment, candidate: artifacts, registry: registry.digest,
     inputs: { vitest: diagnostic.runSha256, node: nodeInput.digest }, selectors: PILOT_SELECTORS,
-    matchedCoverage: Object.fromEntries(['scripts/e2e/browser.mjs', 'scripts/e2e/session-log.mjs',
-      'packages/host/src/infrastructure/persistence/windows-private-acl.ts',
-      'packages/client/src/model-options.tsx'].map(file => [file, summary[file]])),
+    matchedCoverage: pilotCoverage(summary),
     localObligations: evaluateObligations([{ lane: 'vitest', platform: node.environment.platform, tests,
       digest: diagnostic.runSha256, report }, nodeInput]),
   }
@@ -337,9 +360,9 @@ export async function runPlatformPilot(directory, repoRoot = REPO_ROOT) {
   return proof
 }
 
-export async function main([command, ...args]) {
+export async function main([command, ...args], { pilot = runPlatformPilot, evaluate = evaluateEvidenceSet } = {}) {
   if (command === 'pilot' && args.length === 1) {
-    const proof = await runPlatformPilot(resolve(args[0]))
+    const proof = await pilot(resolve(args[0]))
     console.log(JSON.stringify(proof, null, 2))
     return 0
   }
@@ -349,8 +372,8 @@ export async function main([command, ...args]) {
     return 0
   }
   requireEvidence(['inspect', 'build', 'verify'].includes(command) && args.length === (command === 'inspect' ? 2 : 3),
-    'usage: pilot <new-dir> | collect <vitest|m7-stop|m6-sandbox> <new-layer-dir> | inspect <input-index.json> <candidate.tgz> | build|verify <input-index.json> <candidate.tgz> <set-dir>')
-  const result = await evaluateEvidenceSet({ indexPath: resolve(args[0]), tarball: resolve(args[1]) })
+    'usage: pilot <new-dir> | collect <vitest|m7-stop|m6-sandbox|m2-cross-process> <new-layer-dir> | inspect <input-index.json> <candidate.tgz> | build|verify <input-index.json> <candidate.tgz> <set-dir>')
+  const result = await evaluate({ indexPath: resolve(args[0]), tarball: resolve(args[1]) })
   const manifest = command === 'inspect' ? result.manifest
     : command === 'build' ? publishEvidenceSet(resolve(args[2]), result) : verifyEvidenceSet(resolve(args[2]), result)
   const findings = result.history.coverageGate

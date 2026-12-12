@@ -10,12 +10,13 @@
  * @module tests/unit/e2e-process-ownership
  */
 
-import { EventEmitter } from 'node:events'
+import { spawn } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CleanupOutcome,
   ManagedBrowser,
@@ -169,6 +170,33 @@ function makeFakeBrowser(options: any = {}) {
 }
 
 describe('process instance identity', () => {
+  it('recognizes a reaped direct child without looking up its now reusable PID', async () => {
+    const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'] })
+    const closed = once(child, 'close')
+    try {
+      const pid = child.pid
+      if (pid === undefined) throw new Error('could not spawn the owned process')
+      const inspector = createSystemProcessInspector()
+      const readIdentity = vi.spyOn(inspector, 'readIdentity')
+      const ownership = new ProcessOwnership({
+        inspector,
+        isMainChildExited: () => child.exitCode !== null || child.signalCode !== null,
+      })
+      const record = ownership.observeChild(pid)
+      expect(ownership.verify(pid)).toEqual({ status: 'verified', record, reason: null })
+
+      child.stdin.end()
+      expect(await closed).toEqual([0, null])
+      readIdentity.mockClear()
+      expect(ownership.verify(pid)).toEqual({ status: 'exited', record, reason: null })
+      expect(readIdentity).not.toHaveBeenCalled()
+    } finally {
+      child.stdin.destroy()
+      if (child.exitCode === null && child.signalCode === null) child.kill()
+      await closed
+    }
+  })
+
   it('S01 a historical pid whose creation time changed is never signalled and keeps its pending record', () => {
     const fake = createFakeInspector()
     fake.setProcess(900, { alive: true, startTime: 'Mon Dec 1 18:00:00 2026', commandLine: 'foreign --user-data-dir=/tmp/x' })
@@ -937,7 +965,7 @@ describe('cleanup outcome and preserved ownership material', () => {
     mkdirSync(outsideProfile, { recursive: true })
     writeFileSync(join(outsideProfile, '.fusion-e2e-owner.json'), JSON.stringify({ schemaVersion: 1, runId: 'run-linked', rootRunId: 'run-linked', ownerPid: 999999 }))
     const linkParent = join(roots.dir, 'chrome-link')
-    symlinkSync(outside, linkParent, 'dir')
+    symlinkSync(outside, linkParent, process.platform === 'win32' ? 'junction' : 'dir')
     const profileDir = join(linkParent, 'profile')
     const runDir = join(roots.registryRoot, 'run-linked')
     mkdirSync(runDir, { recursive: true })

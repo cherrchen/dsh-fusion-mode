@@ -5661,7 +5661,7 @@ function pushSandboxScope(
 function oneLineFact(value: string): string {
   let rendered = ''
   for (const character of value) {
-    const code = character.codePointAt(0) ?? 0
+    const code = character.codePointAt(0)!
     if (character === '⟨') {
       rendered += '⟨U+27E8⟩'
     } else if (character === '\n') {
