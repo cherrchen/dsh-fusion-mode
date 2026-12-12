@@ -46,6 +46,9 @@ jobs:
       DSH_MATRIX_VERSION: ${{ matrix.dsh }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Engineering tests compare candidates with historical coverage baselines.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 11.25.0

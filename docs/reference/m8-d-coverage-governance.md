@@ -224,3 +224,5 @@ B 候选冻结为未提交的 HEAD `d98fdbf304b1ea7738f12d4dd3fa2d199e55ddea` �
 ### CI 执行环境
 
 首轮 GitHub CI 在 Node 24.9.0 中运行 SQLite 迁移时缺少 `DatabaseSync.serialize()`。CI 与运行同一迁移测试的候选升级 workflow 固定为 Stage B 已验证的 Node 24.22.3，保留既有 job 和门禁。仓库与发布包当前仍声明 Node 24.9.0 为最低版本；是否保留该版本并修复迁移兼容、或调整产品最低版本，需要单独裁决。CI 使用的版本不作为产品最低版本的证明。
+
+Node 调整后的首次远端验证确认 SQLite 失败已消失，并发现默认浅克隆无法读取联合覆盖测试所需的 Incremental、Cumulative 历史基线。CI 验证和候选升级 job 现在拉取完整 Git 历史；正式三平台原件继续使用原冻结身份。
