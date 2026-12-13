@@ -108,6 +108,7 @@
 - F26 已记录 ms 级 DACL 残余成本：维护者**接受**为 owner-only DACL 的平台成本。
 - **FC delta 处置 = 选项 B**：FC delta（FC-01/02 修复、FC-03 lane、harness 可移植性修复）作为 post-acceptance remediation 随本收尾一并提交，其验证边界（894/894 单元、真实 Windows ACL/身份/性能探针、真实 Linux 浏览器 lane 22/22、docs:check；未经候选冻结/三平台同候选 lanes/federated coverage）在本报告与账本中显式记录，不继承 `9b9c064…` 的 measured PASS。
 - M8-D 按 **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS（2026-12-13）** 关闭；M8-E 仍 NOT AUTHORIZED；tag/release/publish 仍为独立门禁。
+- 提交身份：closure/remediation commit `b6f27b9`（FC delta + 本裁决记录 + 计划归档）与 follow-up `e6d076d`（注册新 lane 至 coverage scope scenario-drivers 分类；orphan dev/ino spec 改用 rename-swap 消除 ext4 inode 回收非确定性）已推送 `origin/main`；final-main CI run `49107557663` 对 `e6d076d` 全部 success。
 
 ## 7. M8-E 衔接待办（FC-07 登记，未授权实施）
 
