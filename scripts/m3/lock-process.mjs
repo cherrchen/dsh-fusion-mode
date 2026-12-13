@@ -13,17 +13,18 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createM3EvidenceDirectory } from '../lib/m3-evidence-directory.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-')
-const RUN_DIR = join(REPO, 'evidence', 'm3', 'pf-04-lock', 'run-' + STAMP)
-mkdirSync(RUN_DIR, { recursive: true })
+const RUN_DIR = createM3EvidenceDirectory(REPO, STAMP, process.env.M3_LOCK_EVIDENCE)
 
 const PHASE = join(REPO, 'scripts', 'm3', 'lock-phase.ts')
+const CRASH_PHASE = join(REPO, 'scripts', 'm3', 'lock-takeover-crash-phase.ts')
 const NODE_FLAGS = ['--disable-warning=ExperimentalWarning', '--experimental-transform-types']
 
 let failures = 0
@@ -209,6 +210,48 @@ async function scenarioActiveTakeoverMarker() {
   }
 }
 
+
+/**
+ * M8D-F12: deterministic crash inside the exact takeover removal window.
+ *
+ * The child removes the observed stale main lock and is SIGKILLed before the
+ * witness and takeover marker release instructions can run. The resulting
+ * state is the worst legal interruption of the protocol: no main lock, one
+ * preserved takeover marker and one private witness name. A later normal
+ * acquisition must succeed because there is no owner left to protect; the
+ * marker is evidence of the interrupted cleanup and must neither become an
+ * ownership record nor be treated as a writer.
+ */
+async function scenarioCrashDuringTakeoverCleanup() {
+  scenario = 'crash during takeover cleanup'
+  const dir = mkdtempSync(join(tmpdir(), 'm3-lock-takeover-crash-'))
+  const dbPath = join(dir, 'state.sqlite')
+  const lockPath = dbPath + '.lock'
+  const takeoverPath = lockPath + '.takeover'
+  writeFileSync(lockPath, JSON.stringify({ pid: deadPid(), nonce: 'crash-window-stale', startedAt: new Date().toISOString(), databasePath: dbPath }))
+  const child = spawn(process.execPath, [...NODE_FLAGS, CRASH_PHASE], {
+    cwd: REPO,
+    env: { ...process.env, M3_LOCK_DB: dbPath },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const exit = await new Promise(function (resolve) {
+    child.once('exit', function (code, signal) { resolve({ code: code, signal: signal }) })
+  })
+  const terminated = exit !== null && typeof exit === 'object' && (exit.signal === 'SIGKILL' || (process.platform === 'win32' && exit.signal === null && exit.code !== 0))
+  check('takeover crash: the fault-injected child was killed in the exact removal window', terminated, JSON.stringify(exit))
+  check('takeover crash: the stale main lock was removed before the crash', existsSync(lockPath) === false)
+  check('takeover crash: the interrupted takeover marker survives as evidence', existsSync(takeoverPath) === true)
+  const marker = readFileSync(takeoverPath, 'utf8')
+  check('takeover crash: the surviving marker records the killed cleanup owner', marker.includes('"pid":' + String(child.pid)), marker)
+  const reopened = runPhase('try-open', dbPath)
+  check('takeover crash: a later process opens because no main lock owner remains', reopened.report !== null && reopened.report.opened === true, JSON.stringify(reopened.report))
+  check('takeover crash: the leftover marker is never treated as a writer lock', readFileSync(takeoverPath, 'utf8') === marker)
+  check('takeover crash: the reopened database closes without a main lock', existsSync(lockPath) === false)
+  const again = runPhase('try-open', dbPath)
+  check('takeover crash: the preserved marker does not block another normal open', again.report !== null && again.report.opened === true, JSON.stringify(again.report))
+  rmSync(dir, { recursive: true, force: true })
+}
+
 /**
  * PF-08: a leftover takeover marker without a main lock.
  *
@@ -245,6 +288,7 @@ await scenarioSigkill()
 scenarioNormalRelease()
 await scenarioStaleTakeoverMarker()
 await scenarioActiveTakeoverMarker()
+await scenarioCrashDuringTakeoverCleanup()
 scenarioAbsentLockWithTakeoverMarker()
 
 const summary = {

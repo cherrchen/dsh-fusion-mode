@@ -1712,6 +1712,14 @@ export class FusionTransaction {
     return row === undefined ? undefined : artifactOf(row)
   }
 
+  /** Read every large-object reference of this domain inside the transaction. */
+  artifacts(): readonly ArtifactRecord[] {
+    const rows = this.database.prepare(
+      'SELECT * FROM artifacts WHERE lead_session_id = ? ORDER BY created_at ASC, artifact_id ASC',
+    ).all(this.leadSessionId) as Row[]
+    return rows.map(artifactOf)
+  }
+
   /** Insert one collaboration aggregate. */
   insertCollaboration(record: CollaborationRecord): void {
     this.insert('collaborations', {

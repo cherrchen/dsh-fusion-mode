@@ -1,6 +1,6 @@
 # M8-D Security Threat Model（D0 审计快照）
 
-> 状态：**INITIAL / WAVE 1 AUDIT**。本文件记录 entry HEAD `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` 上可核实的安全边界、现有控制与缺口；它不是最终实现声明。后续实现、平台证据与维护者裁决必须回写本文或替代版本。
+> 状态：**FINAL-CANDIDATE THREE-PLATFORM EVIDENCE INTEGRATED**。§1～§8 保留 entry HEAD `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` 及 Wave 1/2 审计快照；§9 是最终候选 `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的当前控制状态。macOS/Linux/Windows 同候选证据均已整合；本文仍不是维护者最终签收，剩余开放边界必须按 §9.4 单独裁决。
 
 ## 1. 范围
 
@@ -65,6 +65,7 @@
 ### 4.4 Approval/redaction
 
 - approval facts 使用 bounded rendering 与 `redactSecretText` / `redactOperation`：Bearer token、`sk-...`、key/token/secret/password/credential/authorization/env 字段会被替换。
+- Host 内部失败诊断和执行权撤回拒绝原因在保存或记入告警前，复用自由文本中的 Bearer 和 `sk-...` 凭据脱敏。拒绝 Sidekick 直接输入后的回收异常仅保留固定事件描述，避免异常正文回带被拒输入。两条路径均有合成 canary 回归。
 - redaction 主要保护展示/诊断，不是 durable evidence 的普遍加密或通用日志 pipeline。
 
 ## 5. Abuse cases / threat scenarios
@@ -98,7 +99,7 @@
 | G-TM-05 In-memory Stop/Queue occurrence retention | HIGH | 单进程 fence 有证据；跨进程生命周期和内存增长/删除策略未决。 |
 | G-TM-06 No retention/cleanup authority | HIGH | OQ-010/NFR-08 未实现，且不能在 D-RDR-02 前实现删除。 |
 | G-TM-07 No pre-migration backup/restore contract | HIGH | 迁移只向前；恢复语义可能影响 epoch/effect/approval。 |
-| G-TM-08 Logging redaction incomplete | MEDIUM | approval rendering 有 redaction；全局 logger/audit/evidence export 未见统一 canary 测试。 |
+| G-TM-08 Logging redaction incomplete | MEDIUM | 审批展示和两条 Host 失败路径已有 canary；全局 logger/audit/evidence export 尚缺跨入口覆盖。 |
 | G-TM-09 Explicit `databasePath` boundary | MEDIUM | config 可指定任意绝对路径；这是部署能力还是风险接受需文档/验证。 |
 
 ## 6.1 Linux Wave 1 corroboration / new facts
@@ -141,3 +142,59 @@ Windows Worker final report（Lead integration: [m8-d-windows-wave1-report.md](.
 2. SQLite durable path identity已加强：final private directory symlink、database/WAL/SHM symlink（含 dangling）和 hardlinked database file 被拒绝。祖先路径 canonical trust 仍未强制，workspace sandbox hardlink boundary 不受影响。
 3. Migration/restore abuse surface已有低层控制：pre-migration consistent backup、manifest identity、explicit static restore token、live-writer refusal、current-state quarantine。restore 之后继续业务执行是否安全仍未被证明。
 4. Cleanup abuse surface已有低层控制：dry-run/hash-bound preview/explicit token/unchanged-file execution。用户授权 UI、writer-level transactional integration、durable audit 和 authoritative-history retention 尚未实现。
+
+## 9. Final-candidate control update（program `9b9c064…`）
+
+本节是当前候选的控制事实，不 retroactively 改写上面的 entry/Wave 快照。
+
+### 9.1 Gap disposition snapshot
+
+| Gap | Final-candidate status | Current evidence / remaining boundary |
+| --- | --- | --- |
+| G-TM-01 Windows hardlink/ACL/path semantics | PARTIALLY RESOLVED — DACL control verified; hardlink/ancestor boundaries remain | Final native Windows strict-standard-user suite passed the real PowerShell owner-only/non-inherited DACL artifact verification. SQLite/private artifact storage hardening is therefore not merely theoretical. Workspace pre-existing hardlink aliases and ancestor canonical trust remain recorded boundaries. |
+| G-TM-02 PID reuse / process identity | RESOLVED WITH RECORDED MACOS RESIDUAL | Linux boot-id+startTicks、Windows creation ticks、macOS one-second `ps lstart` are part of lock identity. Exact takeover-window SIGKILL fault injection passed 41/41 on macOS, Linux and Windows in the final same-candidate lanes. macOS same-second reuse remains the documented residual. |
+| G-TM-03 Root/ancestor symlink-reparse protection | OPEN WITH RECORDED BOUNDARY | Final private directory and database/WAL/SHM symlink/hardlink aliases are refused. Ancestor canonical trust and workspace pre-existing hardlink aliases remain explicit deployment/security boundaries. |
+| G-TM-04 Artifact Store production wiring unclear | PARTIALLY RESOLVED / SCOPED | Production composes per-domain artifact roots for manual orphan cleanup. There is still no automatic production artifact publication path and no automatic retention; cleanup scope is orphan artifact bytes only. |
+| G-TM-05 In-memory Stop/Queue occurrence retention | RESOLVED FOR PROCESS-LIFETIME FENCE / RESTART BOUNDARY RECORDED | `QueueOccurrenceFence` is bounded at 4096 ordinary identities with no TTL/LRU/capacity eviction; saturation fails closed. Stop snapshots physically queued identities independently. Process exit/teardown releases the fence; restart relies on durable SQLite admission plus DEC-B3-14 native queue-loss parity. |
+| G-TM-06 No retention/cleanup authority | RESOLVED FOR PHASE-1 ORPHAN ARTIFACTS / BROADER PURGE NOT SHIPPED | `/fusion cleanup-preview` + exact digest/token confirm implement durable preview, intent, per-candidate revalidation, terminal audit and crash recovery for orphan artifact bytes. Automatic deletion, quota enforcement and authoritative SQLite history purge remain unauthorized/not implemented. |
+| G-TM-07 No pre-migration backup/restore contract | CONTROLS IMPLEMENTED AND THREE-PLATFORM VALIDATED | Pre-migration serialize backup, atomic manifest, static restore token, live-writer refusal and quarantine exist; final macOS/Linux/Windows suites pass. Restore is a recovery primitive, not proof that post-restore business continuation is safe. |
+| G-TM-08 Logging redaction incomplete | CONTROLS IMPLEMENTED FOR CURRENT OPERATOR SURFACES | Approval rendering, default logger buffer, diagnostic export, `/fusion status`, Host failure/route/storage/final-flush diagnostics redact secret-shaped strings; incomplete approval rendering removes Allow. Authoritative durable evidence intentionally remains raw. |
+| G-TM-09 Explicit `databasePath` boundary | OPEN / DEPLOYMENT BOUNDARY | Arbitrary absolute path remains a deployment capability; private storage hardening does not make an attacker-controlled ancestor trusted. |
+
+### 9.2 Cleanup / crash interleaving invariant
+
+The implementation does not pretend that filesystem unlink can participate in SQLite rollback. The safety contract is instead:
+
+1. exact preview facts are durable before authorization;
+2. exact trusted user confirmation and execution intent are durable before deletion;
+3. deletion occurs in domain queue order but outside SQLite;
+4. references/quiescence are re-read before each remaining unlink;
+5. partial outcomes and terminal failure/completion are durable facts;
+6. crash recovery re-evaluates current state and never widens the digest-bound candidate set.
+
+This design was exercised in the final same-candidate suites on macOS, Linux and Windows by the real coordinator/SQLite/artifact-store matrix, including concurrent reference drift, permission failure, controlled ENOSPC execution-intent failure, truncating preview boundary, cross-domain digest rejection, trusted-command replay/tamper evidence, deletion crash and terminal-audit crash recovery. Orphan purge has no backup step by design; backup-failure evidence belongs to the migration-backup boundary and remains part of the maintainer scope adjudication.
+
+### 9.3 Evidence/redaction invariant
+
+Canonical durable evidence remains raw for causality, audit and idempotence. Secret-shaped strings are redacted only at operator-facing boundaries. If redaction makes an approval view incomplete, the user is not offered Allow. This deliberately favors fail-closed usability loss over hidden approval scope.
+
+
+### 9.5 Final three-platform evidence snapshot
+
+Final same-candidate evidence is integrated for program `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27`:
+
+- macOS/Linux/Windows formal vitest, packed Stop, packed Sandbox, m2 cross-process and m3 lock lanes all pass.
+- Behavior lanes pass on all three platforms: m4 118/118, m5 54/54, crash recovery 11/11, uninstall/archive lifecycle PASS, bench 7/7.
+- The 15-input federated Evidence Set `d619cad82e9306c19824257ff70e4e77d235c5c53026a4b1a4b7d85e8e9ba19b` is PASS/ELIGIBLE with all nine gates PASS and exact Incremental/Cumulative 100%×4 coverage.
+- Windows evidence came from a native Windows Server 2022 NTFS VM under strict standard user `DEVINBOX\dshfinal` with Medium integrity; Linux evidence came from a native Ubuntu KVM VM with real bubblewrap full enforcement.
+- AppleDouble-contaminated first bootstraps are diagnostics only. The canonical handoff transport has been corrected without changing candidate payload bytes.
+
+This closes the technical validation dimension of the threat-model update. It does not by itself constitute maintainer acceptance of the remaining recorded boundaries.
+
+### 9.4 Boundaries not closed by this candidate
+
+- Linux hosts without the validated bubblewrap/native prerequisite cannot claim the final full-enforcement result; Landlock ABI4 remains partial in such environments. The final Linux evidence itself used real bubblewrap and reached `full` enforcement.
+- Linux pre-existing hardlink aliases inside a writable workspace can write the same outside inode; symlink write-through is not equivalent to hardlink same-inode semantics.
+- Windows graceful process signal semantics differ from POSIX SIGTERM/SIGKILL; tests may record platform skips rather than simulate impossible semantics.
+- Windows DACL effectiveness was proven on native Windows for the validated artifact-storage paths; POSIX `chmod` output is still not evidence for other paths or deployments.
+- Ancestor canonical trust, arbitrary explicit `databasePath`, remote SMB/UNC filesystems and pre-existing workspace hardlink aliases remain recorded boundaries pending maintainer acceptance or future remediation.

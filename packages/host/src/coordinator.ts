@@ -27,6 +27,7 @@ import {
   resolveSearchLimit,
   utf8ByteLength,
   type ActivationContextRecord,
+  type AuditEventRecord,
   type CommunicationRecordView,
   type CommunicationSearchInput,
   type CommunicationSearchOutput,
@@ -184,6 +185,15 @@ import { authorizeRef, authorizeRefs, mintRef, referenceScopeOf, type ReferenceS
 import { FusionModeError } from './errors.ts'
 import type { FusionStore, FusionTransaction } from './infrastructure/persistence/sqlite/fusion-store.ts'
 import { recoverFusionState, type RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
+import { ArtifactStore } from './infrastructure/artifacts/artifact-store.ts'
+import {
+  executeOrphanArtifactCleanup,
+  ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+  previewOrphanArtifactCleanup,
+  type OrphanArtifactCleanupOutcome,
+  type OrphanArtifactCleanupPreview,
+  type OrphanArtifactCleanupResult,
+} from './infrastructure/artifacts/artifact-cleanup.ts'
 
 /** Batch statuses that still expect their Sidekick. */
 const OPEN_BATCH_STATUSES: readonly BatchRecord['status'][] = ['planned', 'delegating', 'active', 'awaiting-decision', 'interrupted', 'awaiting-review', 'rework']
@@ -213,6 +223,192 @@ function recoveryOccurrenceKeyOf(record: RecoveryCaseRecord): string | null {
   return null
 }
 
+/** Default minimum age of an orphan artifact before a manual preview may select it. */
+export const ORPHAN_ARTIFACT_CLEANUP_OLDER_THAN_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Maximum exact candidates one durable audit preview may carry. */
+export const ORPHAN_ARTIFACT_CLEANUP_PREVIEW_LIMIT = 256
+
+const CLEANUP_PREVIEW_EVENT = 'cleanup.orphan-artifacts.previewed'
+const CLEANUP_INTENT_EVENT = 'cleanup.orphan-artifacts.execution-intent'
+const CLEANUP_COMPLETED_EVENT = 'cleanup.orphan-artifacts.execution-completed'
+const CLEANUP_FAILED_EVENT = 'cleanup.orphan-artifacts.execution-failed'
+
+/** Result of one durable cleanup preview command. */
+export interface OrphanArtifactCleanupPreviewAdmission {
+  /** Exact digest-bound preview the Host persisted. */
+  readonly preview: OrphanArtifactCleanupPreview
+  /** Whether the command id had already been applied. */
+  readonly replayed: boolean
+}
+
+/** Result of one user-confirmed cleanup execution. */
+export interface OrphanArtifactCleanupExecutionAdmission {
+  /** Whether the command id had already been applied. */
+  readonly replayed: boolean
+  /** Terminal execution state; `failed` means no silent retry is in flight. */
+  readonly state: 'completed' | 'failed'
+  /** Execution result when the file pass reached its terminal outcomes. */
+  readonly result?: OrphanArtifactCleanupResult | undefined
+  /** Bounded operator-facing failure when the pass could not finish. */
+  readonly failure?: string | undefined
+}
+
+export interface PersistedCleanupIntent {
+  readonly seq: number
+  readonly commandId: string | null
+  readonly commandPayloadHash: string | null
+  readonly previewDigest: string
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function cleanupPreviewOfDetail(value: unknown): OrphanArtifactCleanupPreview | null {
+  if (!isPlainObject(value) || !isPlainObject(value.preview)) return null
+  const preview = value.preview as unknown as OrphanArtifactCleanupPreview
+  if (preview.kind !== 'orphan-artifact-cleanup-preview' || preview.previewVersion !== 1) return null
+  if (typeof preview.previewDigest !== 'string' || !/^[0-9a-f]{64}$/u.test(preview.previewDigest)) return null
+  if (!Array.isArray(preview.referencedRelativePaths) || !Array.isArray(preview.candidates)) return null
+  return preview
+}
+
+function cleanupPreviewFromEvents(events: readonly AuditEventRecord[], previewDigest: string): OrphanArtifactCleanupPreview | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]!
+    if (event.eventType !== CLEANUP_PREVIEW_EVENT) continue
+    const preview = cleanupPreviewOfDetail(event.detail)
+    if (preview?.previewDigest === previewDigest) return preview
+  }
+  return null
+}
+
+export function cleanupPreviewCommandId(value: unknown): string | null {
+  return isPlainObject(value) && typeof value.commandId === 'string' ? value.commandId : null
+}
+
+export function openCleanupIntents(events: readonly AuditEventRecord[]): Map<string, PersistedCleanupIntent> {
+  const open = new Map<string, PersistedCleanupIntent>()
+  for (const event of events) {
+    if (!isPlainObject(event.detail)) continue
+    const digest = event.detail.previewDigest
+    if (typeof digest !== 'string') continue
+    if (event.eventType === CLEANUP_INTENT_EVENT) {
+      open.set(digest, {
+        seq: event.seq,
+        commandId: typeof event.detail.commandId === 'string' ? event.detail.commandId : null,
+        commandPayloadHash: typeof event.detail.commandPayloadHash === 'string' ? event.detail.commandPayloadHash : null,
+        previewDigest: digest,
+      })
+    } else if (event.eventType === CLEANUP_COMPLETED_EVENT || event.eventType === CLEANUP_FAILED_EVENT) {
+      open.delete(digest)
+    }
+  }
+  return open
+}
+
+export function cleanupTerminalOfEvents(events: readonly AuditEventRecord[], previewDigest: string): { readonly state: 'completed' | 'failed'; readonly result?: OrphanArtifactCleanupResult | undefined; readonly failure?: string | undefined } | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]!
+    if (!isPlainObject(event.detail) || event.detail.previewDigest !== previewDigest) continue
+    if (event.eventType === CLEANUP_COMPLETED_EVENT) {
+      return {
+        state: 'completed',
+        result: isPlainObject(event.detail.result) ? event.detail.result as unknown as OrphanArtifactCleanupResult : undefined,
+      }
+    }
+    if (event.eventType === CLEANUP_FAILED_EVENT) {
+      return {
+        state: 'failed',
+        failure: typeof event.detail.error === 'string' ? event.detail.error : 'the cleanup execution failed without a durable error message',
+        ...isPlainObject(event.detail.result) ? { result: event.detail.result as unknown as OrphanArtifactCleanupResult } : {},
+      }
+    }
+  }
+  return null
+}
+
+function cleanupTerminalState(events: readonly AuditEventRecord[], previewDigest: string): 'completed' | 'failed' | null {
+  return cleanupTerminalOfEvents(events, previewDigest)?.state ?? null
+}
+
+export function cleanupPreviewForCommand(events: readonly AuditEventRecord[], commandId: string): OrphanArtifactCleanupPreview | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]!
+    if (event.eventType !== CLEANUP_PREVIEW_EVENT || cleanupPreviewCommandId(event.detail) !== commandId) continue
+    return cleanupPreviewOfDetail(event.detail)
+  }
+  return null
+}
+
+function artifactReferencesOf(tx: FusionTransaction): readonly string[] {
+  return [...new Set(tx.artifacts().map(record => record.relativePath))].sort()
+}
+
+/**
+ * Explain why a domain is not quiescent enough for destructive artifact cleanup.
+ *
+ * This is deliberately broader than the durable artifact-reference check: the
+ * filesystem scan and unlink can never join the SQLite transaction, so Phase 1
+ * cleanup is allowed only when no live execution, pending approval, uncertain
+ * recovery, unresolved native effect, live activation/handoff or open batch can
+ * still produce a new artifact reference. Historical stopped/cancelled rows do
+ * not block cleanup; their artifact rows remain protected by the reference set.
+ */
+export function cleanupDomainRefusals(tx: FusionTransaction): readonly string[] {
+  const collaboration = tx.collaboration()
+  if (collaboration === undefined) return ['the collaboration domain no longer exists']
+  const refusals: string[] = []
+  if (collaboration.phase !== 'idle' && collaboration.phase !== 'stopped') {
+    refusals.push('execution phase ' + collaboration.phase + ' is not idle or fully stopped')
+  }
+  if (collaboration.convergence === 'cancel-requested' || collaboration.convergence === 'uncertain') {
+    refusals.push('native execution convergence is ' + collaboration.convergence)
+  }
+  const pendingApprovals = [
+    ...tx.approvalsInState('pending'),
+    ...tx.approvalsInState('resolving'),
+    ...tx.approvalsInState('uncertain'),
+  ]
+  if (pendingApprovals.length > 0) refusals.push(String(pendingApprovals.length) + ' approval(s) are pending, resolving or uncertain')
+  const recoveryCases = tx.openRecoveryCases()
+  if (recoveryCases.length > 0) refusals.push(String(recoveryCases.length) + ' recovery case(s) are unresolved')
+  const liveActivations = tx.activations().filter(activation =>
+    activation.state === 'prepared' || activation.state === 'starting' || activation.state === 'started' || activation.state === 'uncertain')
+  if (liveActivations.length > 0) refusals.push(String(liveActivations.length) + ' activation(s) are live or uncertain')
+  const openHandoffs = [
+    ...tx.handoffsInPhase('prepared'),
+    ...tx.handoffsInPhase('committed'),
+    ...tx.handoffsInPhase('uncertain'),
+  ]
+  if (openHandoffs.length > 0) refusals.push(String(openHandoffs.length) + ' handoff(s) are pending or uncertain')
+  const unresolvedEffects = [
+    ...tx.effectsInState('intended'),
+    ...tx.effectsInState('sent'),
+    ...tx.effectsInState('uncertain'),
+  ]
+  if (unresolvedEffects.length > 0) refusals.push(String(unresolvedEffects.length) + ' native effect(s) are unresolved')
+  const openBatches = tx.batches().filter(batch => isOpenBatch(batch.status))
+  if (openBatches.length > 0) refusals.push(String(openBatches.length) + ' batch(es) are still open')
+  return refusals
+}
+
+function assertCleanupDomainQuiescent(tx: FusionTransaction): void {
+  const refusals = cleanupDomainRefusals(tx)
+  if (refusals.length > 0) {
+    throw new FusionModeError('INVALID_STATE', 'orphan artifact cleanup is refused while ' + refusals.join('; '))
+  }
+}
+
+function sameStringList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+export function errorTextOf(error: unknown): string {
+  return error instanceof Error ? error.name + ': ' + error.message : String(error)
+}
+
 /** The durable collaboration coordinator. */
 export class FusionCoordinator {
   private readonly store: FusionStore
@@ -233,6 +429,10 @@ export class FusionCoordinator {
 
   private readonly continuationTtlMs: number | null
 
+  private readonly artifactRootOf: ((leadSessionId: LeadSessionId) => string) | undefined
+
+  private readonly artifactStoreOf: ((leadSessionId: LeadSessionId, root: string) => ArtifactStore) | undefined
+
   private readonly authorities = new Map<string, ExecutionAuthority>()
 
   private readonly bindingsBySession = new Map<string, RoleBindingRecord>()
@@ -248,6 +448,8 @@ export class FusionCoordinator {
     this.routing = options.routing ?? {}
     this.sidekickPreset = options.sidekickPreset ?? null
     this.continuationTtlMs = options.continuationTtlMs ?? null
+    this.artifactRootOf = options.artifactRootOf
+    this.artifactStoreOf = options.artifactStoreOf
   }
 
   // --------------------------------------------------------- lifecycle
@@ -263,6 +465,263 @@ export class FusionCoordinator {
       this.logger?.warn(`fusion mode: recovery froze ${report.uncertain} domain(s) unclear and ${report.unknownEffects} unknown native effect(s)`)
     }
     return report
+  }
+
+  /**
+   * Build and persist one exact dry-run preview of aged orphan artifact bytes.
+   *
+   * The preview itself is durable audit state: a later confirmation may only
+   * name its digest, never a client-supplied file list. References are read
+   * again in the committing transaction so a concurrent reference change makes
+   * the preview stale instead of silently weakening protection.
+   * @param request - trusted Lead actor, optional command journal and test age override.
+   * @returns the persisted preview and whether this command was a replay.
+   */
+  async previewOrphanArtifactCleanupForDomain(request: {
+    readonly actor: TrustedActor
+    readonly control: ControlCommandRequest
+    readonly olderThanMs?: number
+  }): Promise<OrphanArtifactCleanupPreviewAdmission> {
+    const lead = request.actor.leadSessionId
+    return this.queue.run(lead, async () => {
+      const artifactStore = this.cleanupArtifactStore(lead)
+      const olderThanMs = request.olderThanMs ?? ORPHAN_ARTIFACT_CLEANUP_OLDER_THAN_MS
+      const initialReferences = this.store.transaction(lead, tx => {
+        this.validateControlActor(tx, request.actor)
+        assertCleanupDomainQuiescent(tx)
+        return artifactReferencesOf(tx)
+      })
+      const preview = await previewOrphanArtifactCleanup(
+        artifactStore,
+        initialReferences,
+        olderThanMs,
+        this.now,
+        ORPHAN_ARTIFACT_CLEANUP_PREVIEW_LIMIT,
+      )
+      return this.store.transaction(lead, tx => {
+        this.validateControlActor(tx, request.actor)
+        const stamp = this.nowIso()
+        const journal = this.journalControl(tx, 'cleanup-preview', request.control, stamp)
+        if (journal === 'replay') {
+          const existing = cleanupPreviewForCommand(this.store.listAuditEvents(lead), request.control.commandId)
+          if (existing === null) throw new FusionModeError('INVALID_STATE', 'the cleanup preview command was journaled but its durable preview is missing')
+          return { preview: existing, replayed: true }
+        }
+        assertCleanupDomainQuiescent(tx)
+        const committedReferences = artifactReferencesOf(tx)
+        if (!sameStringList(committedReferences, initialReferences)) {
+          throw new FusionModeError('CONFLICT', 'the artifact reference set changed while the cleanup preview was being built; preview again')
+        }
+        this.appendAudit(tx, CLEANUP_PREVIEW_EVENT, request.actor.sessionId, null, {
+          cleanupVersion: 1,
+          commandId: request.control.commandId,
+          preview,
+        })
+        return { preview, replayed: false }
+      })
+    })
+  }
+
+  /**
+   * Execute one previously persisted preview after explicit trusted user confirmation.
+   *
+   * The durable intent is committed before the first file deletion. File work
+   * then runs inside the per-domain command queue but outside SQLite, because a
+   * filesystem unlink cannot join a SQLite transaction; the completion or the
+   * failure is appended as a second durable fact. A crash between those facts
+   * is recovered by {@link recoverInterruptedOrphanArtifactCleanups}.
+   * @param request - trusted Lead actor, preview digest, explicit token and command journal.
+   * @returns the terminal execution admission.
+   */
+  async confirmOrphanArtifactCleanupForDomain(request: {
+    readonly actor: TrustedActor
+    readonly previewDigest: string
+    readonly confirm: string
+    readonly control: ControlCommandRequest
+  }): Promise<OrphanArtifactCleanupExecutionAdmission> {
+    if (request.confirm !== ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION) {
+      throw new FusionModeError('INVALID_ARGUMENT', 'orphan artifact cleanup requires the exact DELETE_PREVIEWED_ORPHAN_ARTIFACTS confirmation')
+    }
+    if (!/^[0-9a-f]{64}$/u.test(request.previewDigest)) {
+      throw new FusionModeError('INVALID_ARGUMENT', 'the cleanup preview digest must be the lowercase SHA-256 shown by cleanup-preview')
+    }
+    const lead = request.actor.leadSessionId
+    return this.queue.run(lead, async () => {
+      const prepared = this.store.transaction(lead, tx => {
+        this.validateControlActor(tx, request.actor)
+        const stamp = this.nowIso()
+        const journal = this.journalControl(tx, 'cleanup-confirm', request.control, stamp)
+        const events = this.store.listAuditEvents(lead)
+        const terminal = cleanupTerminalOfEvents(events, request.previewDigest)
+        if (terminal !== null) return { kind: 'terminal' as const, terminal }
+        const preview = cleanupPreviewFromEvents(events, request.previewDigest)
+        if (preview === null) {
+          throw new FusionModeError('INVALID_ARGUMENT', 'no durable orphan artifact cleanup preview matches this digest in this collaboration domain')
+        }
+        assertCleanupDomainQuiescent(tx)
+        const references = artifactReferencesOf(tx)
+        if (!sameStringList(references, preview.referencedRelativePaths)) {
+          throw new FusionModeError('CONFLICT', 'the artifact reference set changed after the cleanup preview; preview again before confirming')
+        }
+        const open = openCleanupIntents(events)
+        const other = [...open.values()].find(intent => intent.previewDigest !== request.previewDigest)
+        if (other !== undefined) {
+          throw new FusionModeError('CONFLICT', 'another interrupted orphan artifact cleanup must reach its durable terminal state before a new one can start')
+        }
+        let intent = open.get(request.previewDigest)
+        if (intent === undefined) {
+          if (journal === 'replay') {
+            throw new FusionModeError('INVALID_STATE', 'the cleanup confirmation command was journaled but its durable execution intent is missing')
+          }
+          this.appendAudit(tx, CLEANUP_INTENT_EVENT, request.actor.sessionId, null, {
+            cleanupVersion: 1,
+            commandId: request.control.commandId,
+            commandPayloadHash: request.control.payloadHash,
+            previewDigest: request.previewDigest,
+          })
+          intent = {
+            seq: tx.collaboration()!.seq,
+            commandId: request.control.commandId,
+            commandPayloadHash: request.control.payloadHash,
+            previewDigest: request.previewDigest,
+          }
+        }
+        return { kind: 'execute' as const, intent }
+      })
+      if (prepared.kind === 'terminal') {
+        return { replayed: true, state: prepared.terminal.state, result: prepared.terminal.result, failure: prepared.terminal.failure }
+      }
+      return this.executePersistedCleanupIntent(lead, prepared.intent)
+    })
+  }
+
+  /**
+   * Finish user-authorized cleanup intents interrupted by a Host crash.
+   *
+   * This is not automatic retention: every recovered intent already carries a
+   * trusted user confirmation and an exact digest-bound preview. References are
+   * strictly re-read before any remaining unlink; drift closes the intent as a
+   * failure and requires a fresh preview instead of deleting from stale facts.
+   * @returns how many durable intents reached a terminal audit state.
+   */
+  async recoverInterruptedOrphanArtifactCleanups(): Promise<number> {
+    let recovered = 0
+    for (const collaboration of this.store.listCollaborations()) {
+      const lead = collaboration.leadSessionId
+      recovered += await this.queue.run(lead, async () => {
+        let count = 0
+        for (;;) {
+          const events = this.store.listAuditEvents(lead)
+          const intent = [...openCleanupIntents(events).values()].sort((left, right) => left.seq - right.seq)[0]
+          if (intent === undefined) break
+          const outcome = await this.executePersistedCleanupIntent(lead, intent)
+          if (outcome.replayed) {
+            throw new FusionModeError('INVALID_STATE', 'the interrupted cleanup intent is inconsistent: its terminal fact already exists in the durable journal')
+          }
+          count += 1
+        }
+        return count
+      })
+    }
+    return recovered
+  }
+
+  /** Execute one durable cleanup intent while its domain queue is already held. */
+  private async executePersistedCleanupIntent(lead: LeadSessionId, intent: PersistedCleanupIntent): Promise<OrphanArtifactCleanupExecutionAdmission> {
+    const initialEvents = this.store.listAuditEvents(lead)
+    const alreadyTerminal = cleanupTerminalState(initialEvents, intent.previewDigest)
+    if (alreadyTerminal !== null) return { replayed: true, state: alreadyTerminal }
+    const preview = cleanupPreviewFromEvents(initialEvents, intent.previewDigest)
+    const artifactStore = this.cleanupArtifactStore(lead)
+    const prepared = this.store.transaction(lead, tx => {
+      const quiescenceFailure = (() => {
+        try {
+          assertCleanupDomainQuiescent(tx)
+          return null
+        } catch (error) {
+          return errorTextOf(error)
+        }
+      })()
+      const references = artifactReferencesOf(tx)
+      const authorization = intent.commandId === null ? undefined : tx.controlCommand(intent.commandId)
+      const failure = preview === null
+        ? 'the durable cleanup preview named by the interrupted intent is missing or unreadable'
+        : quiescenceFailure !== null
+          ? quiescenceFailure + '; the interrupted preview is closed without further deletion'
+          : authorization?.kind !== 'cleanup-confirm' || authorization.state !== 'accepted' || authorization.payloadHash !== intent.commandPayloadHash
+            ? 'the interrupted cleanup intent has no exact accepted trusted user confirmation command; it is closed without deletion'
+            : sameStringList(references, preview.referencedRelativePaths)
+              ? null
+              : 'the artifact reference set changed while the Host was interrupted; the interrupted preview is closed without further deletion'
+      if (failure !== null) {
+        this.appendAudit(tx, CLEANUP_FAILED_EVENT, null, null, {
+          cleanupVersion: 1,
+          intentSeq: intent.seq,
+          previewDigest: intent.previewDigest,
+          error: failure,
+          partialOutcomes: [],
+        })
+        return { references, failure }
+      }
+      return { references, failure: null }
+    })
+    if (prepared.failure !== null) return { replayed: false, state: 'failed', failure: prepared.failure }
+    const outcomes: OrphanArtifactCleanupOutcome[] = []
+    let result: OrphanArtifactCleanupResult | undefined
+    let failure: string | null = null
+    try {
+      result = await executeOrphanArtifactCleanup({
+        store: artifactStore,
+        preview: preview!,
+        referencedRelativePaths: prepared.references,
+        confirm: ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+        now: this.now,
+        onOutcome: outcome => outcomes.push(outcome),
+        revalidateCandidate: () => {
+          const currentReferences = this.store.transaction(lead, tx => {
+            assertCleanupDomainQuiescent(tx)
+            return artifactReferencesOf(tx)
+          })
+          if (!sameStringList(currentReferences, prepared.references)) {
+            throw new FusionModeError('CONFLICT', 'the artifact reference set changed during filesystem cleanup; remaining candidates were not deleted')
+          }
+        },
+      })
+    } catch (error) {
+      failure = errorTextOf(error)
+    }
+    return this.store.transaction(lead, tx => {
+      const currentReferences = artifactReferencesOf(tx)
+      const drift = !sameStringList(currentReferences, prepared.references)
+      const terminalFailure = failure ?? (drift ? 'the artifact reference set changed during filesystem cleanup; partial outcomes were audited and no retry is in flight' : null)
+      if (terminalFailure !== null) {
+        this.appendAudit(tx, CLEANUP_FAILED_EVENT, null, null, {
+          cleanupVersion: 1,
+          intentSeq: intent.seq,
+          previewDigest: intent.previewDigest,
+          error: terminalFailure,
+          partialOutcomes: outcomes,
+          ...result === undefined ? {} : { result },
+        })
+        return { replayed: false, state: 'failed' as const, failure: terminalFailure, ...result === undefined ? {} : { result } }
+      }
+      this.appendAudit(tx, CLEANUP_COMPLETED_EVENT, null, null, {
+        cleanupVersion: 1,
+        intentSeq: intent.seq,
+        previewDigest: intent.previewDigest,
+        result: result!,
+      })
+      return { replayed: false, state: 'completed' as const, result: result! }
+    })
+  }
+
+  /** Compose the artifact store of one domain for manual cleanup. */
+  private cleanupArtifactStore(lead: LeadSessionId): ArtifactStore {
+    if (this.artifactRootOf === undefined) {
+      throw new FusionModeError('STORAGE_UNAVAILABLE', 'the Fusion artifact cleanup store is not composed for this Host')
+    }
+    const root = this.artifactRootOf(lead)
+    return this.artifactStoreOf?.(lead, root) ?? new ArtifactStore({ root, now: this.now })
   }
 
   /**

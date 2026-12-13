@@ -78,12 +78,28 @@ export interface PtcEvidenceEvent {
   readonly data: unknown
 }
 
-/** Internal per-Session bucket: arrival order plus the still-open calls. */
+/** Internal evidence entry: public record plus the causal facts used to pair it. */
+interface EvidenceEntry {
+  /** Exact identity tuple of the nested dispatch. */
+  readonly identityKey: string
+  /** Current public record. */
+  record: PtcToolCallEvidence
+  /** Durable sequence of the start event, when one was observed. */
+  startSeq?: number
+  /** Durable sequence of the settle event, when one was observed. */
+  settleSeq?: number
+}
+
+/** Internal per-Session bucket: occurrence order, exact identities and still-open calls. */
 interface SessionEvidenceBucket {
-  /** Every paired record of this Session, in first-seen order. */
-  readonly records: Map<string, PtcToolCallEvidence>
-  /** Opaque subCallIds without a settle event yet. */
+  /** Every occurrence of this Session, in first-seen order. */
+  readonly entries: Map<string, EvidenceEntry>
+  /** Occurrence keys by exact root/parent/sub identity tuple. */
+  readonly byIdentity: Map<string, Set<string>>
+  /** Occurrence keys with a start and without a settle event yet. */
   readonly pending: Set<string>
+  /** Next distinct-occurrence discriminator for malformed reused identities. */
+  nextCollision: number
 }
 
 /** Options of one Session release. */
@@ -128,11 +144,27 @@ export class PtcEvidenceIndex {
     if (event.type === 'tool/ptc-dispatch-start') {
       const data = event.data as PtcDispatchStartData
       const bucket = this.bucketOf(sessionId)
-      const previous = bucket.records.get(data.subCallId)
-      // A settle event may be observed before its start during a replay or an
-      // out-of-order delivery. The settled occurrence is a fact already; a
-      // later start must not downgrade it to pending or erase its result.
-      if (previous !== undefined && previous.status !== 'pending') return previous
+      const identityKey = identityKeyOf(data)
+      const duplicate = this.entriesOfIdentity(bucket, identityKey).find(entry => entry.startSeq === event.seq)
+      if (duplicate !== undefined) return duplicate.record
+
+      // A settle can be delivered before its start by live notification replay.
+      // Durable sequence still decides causality: only exactly one unmatched
+      // later settle may be completed by this late-arriving start. Several such
+      // settles are ambiguous and stay unattributed rather than being paired by
+      // arrival order.
+      const unmatchedSettles = this.entriesOfIdentity(bucket, identityKey).filter(entry => entry.startSeq === undefined && entry.settleSeq !== undefined && entry.settleSeq > event.seq)
+      if (unmatchedSettles.length === 1) {
+        const entry = unmatchedSettles[0]!
+        entry.startSeq = event.seq
+        entry.record = {
+          ...entry.record,
+          arguments: data.arguments,
+          startedSeq: event.seq,
+        }
+        return entry.record
+      }
+
       const record: PtcToolCallEvidence = {
         sessionId,
         rootCallId: data.rootCallId,
@@ -143,29 +175,47 @@ export class PtcEvidenceIndex {
         status: 'pending',
         startedSeq: event.seq,
       }
-      bucket.records.set(data.subCallId, record)
-      bucket.pending.add(data.subCallId)
+      const entry: EvidenceEntry = { identityKey, record, startSeq: event.seq }
+      const key = this.addEntry(bucket, entry)
+      bucket.pending.add(key)
       return record
     }
     if (event.type === 'tool/ptc-dispatch') {
       const data = event.data as PtcDispatchData
       const bucket = this.bucketOf(sessionId)
-      const previous = bucket.records.get(data.subCallId)
+      const identityKey = identityKeyOf(data)
+      const duplicate = this.entriesOfIdentity(bucket, identityKey).find(entry => entry.settleSeq === event.seq)
+      if (duplicate !== undefined) return duplicate.record
+
+      // Reuse of one opaque subCallId across turns or batches is not one call.
+      // Pair only when exactly one still-open start of the same full identity
+      // precedes this result. A replayed old result is deduplicated above; an
+      // ambiguous or startless result becomes its own settled occurrence rather
+      // than rewriting a newer call.
+      const candidates = this.entriesOfIdentity(bucket, identityKey).filter(entry => entry.startSeq !== undefined && entry.settleSeq === undefined && entry.startSeq <= event.seq)
+      const pair = candidates.length === 1 ? candidates[0] : undefined
+      const base = pair?.record
       const record: PtcToolCallEvidence = {
         sessionId,
         rootCallId: data.rootCallId,
         parentCallId: data.parentCallId,
         subCallId: data.subCallId,
         toolName: data.name,
-        arguments: previous?.arguments ?? data.arguments,
+        arguments: base?.arguments ?? data.arguments,
         status: data.isError ? 'failure' : 'success',
-        startedSeq: previous?.startedSeq ?? event.seq,
+        startedSeq: base?.startedSeq ?? event.seq,
         settledSeq: event.seq,
         ...data.content === undefined ? {} : { content: data.content },
         ...data.error === undefined ? {} : { errorText: data.error.message ?? data.error.reason ?? data.error.code ?? data.error.name ?? 'tool call failed' },
       }
-      bucket.records.set(data.subCallId, record)
-      bucket.pending.delete(data.subCallId)
+      if (pair !== undefined) {
+        pair.settleSeq = event.seq
+        pair.record = record
+        bucket.pending.delete(this.keyOfEntry(bucket, pair))
+        return record
+      }
+      const entry: EvidenceEntry = { identityKey, record, settleSeq: event.seq }
+      this.addEntry(bucket, entry)
       return record
     }
     return undefined
@@ -178,7 +228,7 @@ export class PtcEvidenceIndex {
    */
   records(sessionId: string): readonly PtcToolCallEvidence[] {
     const bucket = this.bySession.get(sessionId)
-    return bucket === undefined ? [] : [...bucket.records.values()]
+    return bucket === undefined ? [] : [...bucket.entries.values()].map(entry => entry.record)
   }
 
   /**
@@ -235,7 +285,7 @@ export class PtcEvidenceIndex {
   /** Number of indexed calls across every Session. */
   get size(): number {
     let total = 0
-    for (const bucket of this.bySession.values()) total += bucket.records.size
+    for (const bucket of this.bySession.values()) total += bucket.entries.size
     return total
   }
 
@@ -260,8 +310,41 @@ export class PtcEvidenceIndex {
   private bucketOf(sessionId: string): SessionEvidenceBucket {
     const existing = this.bySession.get(sessionId)
     if (existing !== undefined) return existing
-    const bucket: SessionEvidenceBucket = { records: new Map(), pending: new Set() }
+    const bucket: SessionEvidenceBucket = { entries: new Map(), byIdentity: new Map(), pending: new Set(), nextCollision: 0 }
     this.bySession.set(sessionId, bucket)
     return bucket
   }
+
+  /** Add one occurrence and index it under its exact identity tuple. */
+  private addEntry(bucket: SessionEvidenceBucket, entry: EvidenceEntry): string {
+    const key = 'occurrence-' + String(bucket.nextCollision++)
+    bucket.entries.set(key, entry)
+    const keys = bucket.byIdentity.get(entry.identityKey) ?? new Set<string>()
+    keys.add(key)
+    bucket.byIdentity.set(entry.identityKey, keys)
+    return key
+  }
+
+  /** Find the internal key of one entry by identity; the entry object is unique in its bucket. */
+  private keyOfEntry(bucket: SessionEvidenceBucket, wanted: EvidenceEntry): string {
+    for (const key of bucket.byIdentity.get(wanted.identityKey) ?? []) {
+      if (bucket.entries.get(key) === wanted) return key
+    }
+    throw new Error('internal evidence occurrence index is inconsistent')
+  }
+
+  /** Read every occurrence carrying one exact identity tuple. */
+  private entriesOfIdentity(bucket: SessionEvidenceBucket, identityKey: string): EvidenceEntry[] {
+    const entries: EvidenceEntry[] = []
+    for (const key of bucket.byIdentity.get(identityKey) ?? []) {
+      const entry = bucket.entries.get(key)
+      if (entry !== undefined) entries.push(entry)
+    }
+    return entries
+  }
+}
+
+/** Unambiguous lookup key of the producer's full root/parent/sub identity tuple. */
+function identityKeyOf(data: PtcDispatchStartData): string {
+  return JSON.stringify([data.rootCallId, data.parentCallId, data.subCallId])
 }

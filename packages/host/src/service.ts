@@ -119,7 +119,7 @@ import {
   normalizeTokenUsage,
 } from '@dsh-fusion-mode/contracts'
 import { fusionArchiveActivityOf } from './archive-admission.ts'
-import { nativeUserRequestIdOf } from './domain/queue-occurrence.ts'
+import { QueueOccurrenceFence, nativeUserRequestIdOf } from './domain/queue-occurrence.ts'
 import { FusionCoordinator } from './coordinator.ts'
 import {
   autoOpenSidekickOf,
@@ -150,6 +150,7 @@ import { dispatchNativeEffect, KnownEffectFailure, type DispatchOutcome, type Ef
 import { ActivationHandleRegistry } from './infrastructure/dsh/activation/handle-registry.ts'
 import { FusionDatabase, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
 import { FusionStore } from './infrastructure/persistence/sqlite/fusion-store.ts'
+import { artifactRootForDomain, ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION } from './infrastructure/artifacts/index.ts'
 import type { RecoveryReport } from './infrastructure/persistence/sqlite/recovery.ts'
 import { PtcEvidenceIndex, type PtcToolCallEvidence } from './evidence.ts'
 import { causalCallSequence, normalizeEvidenceEvent } from './evidence/index.ts'
@@ -158,6 +159,7 @@ import { effectiveAgentPreset } from './effective-preset.ts'
 import { isFusionRolePreset, nativeSubagentDenial, restrictNativeSubagentTools } from './native-capabilities.ts'
 import { FUSION_HANDOFF_RECORD, FUSION_PROJECTION_RECORD, appendFusionHandoff, appendFusionProjection, registerFusionProjection } from './projection.ts'
 import { hashPayload } from './domain/identity.ts'
+import { redactSecretText } from './security/redaction.ts'
 import { fusionExecutionDenial } from './domain/admission.ts'
 import {
   DEFAULT_FALLBACK_CONFIG,
@@ -568,18 +570,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
 
 
-  private readonly knownLeadUserMessages = new Map<string, Set<string>>()
-
-  private readonly preStopLeadUserMessages = new Map<string, Set<string>>()
-
   /**
-   * User occurrences that were still queued when the Stop committed.
+   * Exact process-local Stop/Queue occurrence fences, one per Lead domain.
    *
-   * They are the only pre-Stop user messages the new execution generation may
-   * carry. A pre-Stop occurrence that was already consumed and later re-enters
-   * the inbox is a replay, never a new user action.
+   * Each fence stores one record per distinct native user occurrence instead of
+   * copying the same identity through active/pre-Stop/stopped-queue sets. It is
+   * causal lifecycle state, not a cache: no TTL, LRU or capacity eviction may
+   * remove a replay fence while this native process can still observe that
+   * occurrence. Process exit/teardown is the safe release boundary; post-Stop
+   * execution admission itself is separately durable in SQLite.
    */
-  private readonly stoppedQueueUserMessages = new Map<string, Set<string>>()
+  private readonly queueOccurrenceFences = new Map<string, QueueOccurrenceFence>()
 
   /**
    * Occurrences a native queue mutation discarded in this synchronous turn.
@@ -751,6 +752,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // The derived PTC evidence cache is plugin-scoped runtime state; a new
       // instance rehydrates a live Fusion Session from its durable log on demand.
       this.evidence.clear()
+      this.queueOccurrenceFences.clear()
     }, 'fusion-mode.native-delegation-lifecycle')
     const config = parseConfig(rawConfig)
     this.sidekickPreset = config.sidekickPreset === undefined ? FUSION_SIDEKICK_MODE_ID : config.sidekickPreset
@@ -777,6 +779,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         nextSessionId: () => 'fusion-sidekick-' + randomUUID(),
         routing: this.routing,
         sidekickPreset: this.sidekickPreset,
+        artifactRootOf: leadSessionId => artifactRootForDomain(path, String(leadSessionId)),
       })
       const opened = database
       this.ctx.effect(() => async () => {
@@ -787,9 +790,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
         opened.close()
       }, 'fusion-mode.database')
       recovery = coordinator.recover()
+      const cleanupCoordinator = coordinator
+      void cleanupCoordinator.recoverInterruptedOrphanArtifactCleanups().then(
+        this.noteRecoveredOrphanArtifactCleanups.bind(this),
+        this.noteOrphanArtifactCleanupRecoveryFailure.bind(this),
+      )
       this.openRecoveryCases(coordinator, recovery)
       if (recovery.uncertain > 0 || recovery.unknownEffects > 0) {
-        this.ctx.logger.warn('fusion mode: recovery froze ' + recovery.uncertain + ' domain(s) and ' + recovery.unknownEffects + ' unknown effect(s); user review is required')
+        this.ctx.logger.warn(redactSecretText('fusion mode: recovery froze ' + recovery.uncertain + ' domain(s) and ' + recovery.unknownEffects + ' unknown effect(s); user review is required'))
       }
     } catch (error) {
       failure = error instanceof StorageUnavailableError ? error.reason + ': ' + error.message : String(error)
@@ -849,9 +857,10 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   /** Record one internal failure visibly. */
   private note(message: string): void {
-    this.failures.push(message)
+    const diagnostic = redactSecretText(message)
+    this.failures.push(diagnostic)
     if (this.failures.length > 50) this.failures.shift()
-    this.ctx.logger.warn(message)
+    this.ctx.logger.warn(diagnostic)
   }
 
   /**
@@ -1204,15 +1213,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.withdrawDomainRuntime(leadSessionId, leadAgent, outcome?.persisted === true)
     if (outcome?.persisted === true && !outcome.alreadyStopped) this.convergeIfIdle(leadSessionId)
     if (outcome?.persisted === true && leadAgent !== undefined) {
-      this.preStopLeadUserMessages.set(leadSessionId, new Set(this.knownLeadUserMessages.get(leadSessionId) ?? []))
       // Snapshot the occurrences that were still queued at the Stop boundary:
       // they stay eligible for the new user's re-authorisation, while a replay
       // of an occurrence consumed before the Stop never becomes eligible again.
-      this.stoppedQueueUserMessages.set(leadSessionId, new Set(
+      this.queueOccurrenceFence(leadSessionId).snapshotStop(
         [...leadAgent.inbox.nextTurn, ...leadAgent.inbox.nextStep]
           .filter(message => userSourceKindOf(message) === 'user')
           .map(message => String(message.id)),
-      ))
+      )
       this.removeStoppedFusionInboxMessages(leadAgent)
       if (this.shouldHoldLead(leadAgent)) this.holdStoppedLead(leadAgent)
     }
@@ -1414,6 +1422,16 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.withdrawDomainRuntime(leadSessionId, this.ctx.get('agents')?.get(sessionIdOf(leadSessionId)))
     this.publishProjection(leadSessionId)
   }
+  /** Report completed user-authorized cleanup recovery without logging empty startup noise. */
+  private noteRecoveredOrphanArtifactCleanups(recovered: number): void {
+    if (recovered > 0) this.ctx.logger.info(redactSecretText('fusion mode: completed ' + String(recovered) + ' user-authorized orphan artifact cleanup intent(s) after restart'))
+  }
+
+  /** Report a failed cleanup recovery pass without retrying or hiding it. */
+  private noteOrphanArtifactCleanupRecoveryFailure(error: unknown): void {
+    this.note('fusion mode: could not finish a user-authorized orphan artifact cleanup after restart: ' + String(error))
+  }
+
   /**
    * Read the deployment defaults a newly created Fusion Lead Session inherits.
    *
@@ -1561,6 +1579,59 @@ export default class DshFusionModeService extends Service implements FusionModeR
           + '; in-flight requests, executing tools and pending approvals are not interrupted' + applied,
       }
     }
+    if (input.action === 'cleanup-preview') {
+      const outcome = await coordinator.previewOrphanArtifactCleanupForDomain({
+        actor: target.actor,
+        control: control('cleanup-preview'),
+      })
+      const bytes = outcome.preview.candidates.reduce((total, candidate) => total + candidate.bytes, 0)
+      const sample = outcome.preview.candidates.slice(0, 5).map(candidate => candidate.relativePath).join(', ')
+      return {
+        ok: true,
+        text: (outcome.replayed ? 'orphan artifact cleanup preview already recorded: ' : 'orphan artifact cleanup preview: ')
+          + String(outcome.preview.candidates.length) + ' candidate file(s) selected'
+          + (outcome.preview.truncated ? ' of ' + String(outcome.preview.totalCandidateCount) + ' aged orphan(s)' : '')
+          + ', ' + String(bytes) + ' byte(s), digest ' + outcome.preview.previewDigest
+          + (sample.length === 0 ? '' : '; first candidates: ' + sample)
+          + '; authoritative SQLite history is not deleted. To delete exactly this preview, run /fusion cleanup-confirm '
+          + outcome.preview.previewDigest + ' ' + ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION,
+      }
+    }
+    if (input.action === 'cleanup-confirm') {
+      const previewDigest = input.args[0]
+      const confirmation = input.args[1]
+      if (previewDigest === undefined || confirmation === undefined) {
+        return { ok: false, text: 'usage: /fusion cleanup-confirm <previewDigest> ' + ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION + ' — copy the digest shown by the preview you observed' }
+      }
+      if (!/^[0-9a-f]{64}$/u.test(previewDigest)) {
+        return { ok: false, text: 'the cleanup preview digest must be the lowercase SHA-256 shown by cleanup-preview' }
+      }
+      if (confirmation !== ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION) {
+        return { ok: false, text: 'orphan artifact cleanup requires the exact ' + ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION + ' confirmation; nothing was deleted' }
+      }
+      const outcome = await coordinator.confirmOrphanArtifactCleanupForDomain({
+        actor: target.actor,
+        previewDigest,
+        confirm: confirmation,
+        control: control('cleanup-confirm'),
+      })
+      this.publishProjection(leadSessionId)
+      if (outcome.state === 'failed') {
+        return {
+          ok: false,
+          text: 'orphan artifact cleanup reached a durable failure state: ' + redactSecretText(String(outcome.failure ?? 'unknown failure'))
+            + '; no automatic retry is in flight and no authoritative SQLite history was deleted',
+        }
+      }
+      const summary = outcome.result?.summary ?? { deleted: 0, missing: 0, changed: 0, protected: 0 }
+      return {
+        ok: true,
+        text: (outcome.replayed ? 'orphan artifact cleanup was already applied: ' : 'orphan artifact cleanup completed: ')
+          + String(summary.deleted) + ' deleted, ' + String(summary.missing) + ' already missing, '
+          + String(summary.changed) + ' changed and preserved, ' + String(summary.protected) + ' protected'
+          + '; authoritative SQLite history, approvals, recovery state and other domains were not deleted',
+      }
+    }
     if (input.action === 'recover') {
       const caseId = input.args[0]
       const observedVersion = input.args[1]
@@ -1666,7 +1737,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         lastError = error
       }
     }
-    const detail = lastError instanceof Error ? lastError.message : String(lastError)
+    const detail = redactSecretText(lastError instanceof Error ? lastError.message : String(lastError))
     return {
       error: effort === undefined
         ? 'the model selection was refused: ' + detail
@@ -2113,7 +2184,8 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @param reason - real failure, recorded for diagnostics and the refusal.
    */
   private revokeDomainRuntime(leadSessionId: string, reason: string): void {
-    if (!this.runtimeRevoked.has(leadSessionId)) this.runtimeRevoked.set(leadSessionId, reason)
+    const refusal = redactSecretText(reason)
+    if (!this.runtimeRevoked.has(leadSessionId)) this.runtimeRevoked.set(leadSessionId, refusal)
     this.settleDomainApprovals(leadSessionId, 'cancelled')
     this.clearDomainNudges(leadSessionId)
     this.withdrawDomainRuntime(leadSessionId, this.ctx.get('agents')?.get(sessionIdOf(leadSessionId)))
@@ -2312,9 +2384,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** The service logger adapted to the infrastructure logger contract. */
   private storageLogger(): FusionLogger {
     return {
-      warn: message => this.ctx.logger.warn(message),
-      info: message => this.ctx.logger.info(message),
-      error: message => this.ctx.logger.error(message),
+      warn: message => this.ctx.logger.warn(redactSecretText(message)),
+      info: message => this.ctx.logger.info(redactSecretText(message)),
+      error: message => this.ctx.logger.error(redactSecretText(message)),
     }
   }
 
@@ -3311,9 +3383,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     })
     this.ctx.on('agent/inbox/inserted', ({ agent, message }) => {
       if (effectiveAgentPreset(agent.session) === FUSION_MODE_ID && agent.session.header.parentSession === undefined && userSourceKindOf(message) === 'user') {
-        const known = this.knownLeadUserMessages.get(String(agent.session.id)) ?? new Set<string>()
-        known.add(String(message.id))
-        this.knownLeadUserMessages.set(String(agent.session.id), known)
+        this.queueOccurrenceFence(String(agent.session.id)).observe(String(message.id))
       }
       if (!this.shouldHoldLead(agent)) return
       const sessionId = String(agent.session.id)
@@ -3324,7 +3394,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
         this.holdStoppedLead(agent)
         return
       }
-      if (this.preStopLeadUserMessages.get(sessionId)?.has(String(message.id)) === true) {
+      const fence = this.queueOccurrenceFence(sessionId)
+      if (fence.isSaturated && !fence.has(String(message.id))) {
+        // A bounded replay fence must never evict an old consumed identity to
+        // make room for this one. Once saturated, an unknown post-Stop identity
+        // is unprovable in this process and fails closed.
+        this.note('fusion mode: the queue occurrence replay fence of ' + sessionId + ' is saturated; refusing an unprovable post-Stop input')
+        this.holdStoppedLead(agent)
+        agent.inbox.remove(message.id)
+        return
+      }
+      if (fence.isPreStop(String(message.id))) {
         if (this.isReplayedPreStopOccurrence(sessionId, String(message.id))) {
           // The occurrence was consumed before the Stop. A replayed copy is not
           // a new user action and may never be re-authorised.
@@ -3488,8 +3568,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
           const id = String(message.id)
           if (userSourceKindOf(message) !== 'user') return false
           if (decision.nativeMessageIds.includes(id)) return true
-          return this.knownLeadUserMessages.get(String(agent.session.id))?.has(id) === true
-            && this.preStopLeadUserMessages.get(String(agent.session.id))?.has(id) !== true
+          return this.queueOccurrenceFence(String(agent.session.id)).isKnownPostStop(id)
         })
         return selectedTurnInput ? next() : { kind: 'reject' as const }
       }
@@ -3710,8 +3789,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
               }
             }
             if (refusal.scope !== 'refused') this.publishProjection(String(leadSessionId))
-          } catch (error) {
-            this.note('fusion mode: could not retire the Sidekick Session after direct input: ' + String(error))
+          } catch {
+            // Upstream failure details can contain the private input being refused.
+            this.note('fusion mode: could not retire the Sidekick Session after direct input')
           }
         }
         agent?.cancel({ kind: 'user' })
@@ -3928,7 +4008,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (coordinator === null) return
     if (effectiveAgentPreset(session) !== FUSION_MODE_ID || session.header.parentSession !== undefined) return
     const messageId = (event.data as { readonly id?: unknown }).id
-    if (typeof messageId === 'string' && this.preStopLeadUserMessages.get(sessionId)?.has(messageId) === true) return
+    if (typeof messageId === 'string' && this.queueOccurrenceFence(sessionId).isPreStop(messageId)) return
     const source = (event.data as { readonly source?: { readonly kind?: string } }).source
     if (source?.kind !== 'user') return
     // An authorised queue occurrence is already recorded by its durable
@@ -4031,6 +4111,15 @@ export default class DshFusionModeService extends Service implements FusionModeR
     })
   }
 
+  /** Read or create the exact process-local queue occurrence fence of one Lead domain. */
+  private queueOccurrenceFence(leadSessionId: string): QueueOccurrenceFence {
+    const existing = this.queueOccurrenceFences.get(leadSessionId)
+    if (existing !== undefined) return existing
+    const fence = new QueueOccurrenceFence()
+    this.queueOccurrenceFences.set(leadSessionId, fence)
+    return fence
+  }
+
   /**
    * Whether one pre-Stop user occurrence was already consumed before the Stop.
    * @param leadSessionId - domain key.
@@ -4038,15 +4127,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
    * @returns true when the occurrence is a replay of consumed pre-Stop input.
    */
   private isReplayedPreStopOccurrence(leadSessionId: string, messageId: string): boolean {
-    if (this.preStopLeadUserMessages.get(leadSessionId)?.has(messageId) !== true) return false
-    return this.stoppedQueueUserMessages.get(leadSessionId)?.has(messageId) !== true
+    return this.queueOccurrenceFence(leadSessionId).isReplayedPreStop(messageId)
   }
 
   /** Every still-pending proven native user occurrence of one Lead, in native claim order. */
   private pendingUserOccurrences(agent: Agent): { nativeMessageId: string; text: string }[] {
     const occurrences: { nativeMessageId: string; text: string }[] = []
     const leadSessionId = this.coordinatorImpl?.bindingOf(String(agent.session.id))?.leadSessionId
-    const stoppedQueue = leadSessionId === undefined ? undefined : this.stoppedQueueUserMessages.get(String(leadSessionId))
+    const stoppedFence = leadSessionId === undefined ? undefined : this.queueOccurrenceFences.get(String(leadSessionId))
     for (const message of [...agent.inbox.nextStep, ...agent.inbox.nextTurn]) {
       // A message merely sitting in the native queue is not proof that a user
       // sent it: either the native prompt request identity proves a real browser
@@ -4054,7 +4142,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // queue (the only non-browser user-send identity available). Replayed and
       // unprovable input never reaches this enumeration: the insertion boundary
       // refuses it while the Stop is effective.
-      const proven = nativeUserRequestIdOf(message) !== undefined || stoppedQueue?.has(String(message.id)) === true
+      const proven = nativeUserRequestIdOf(message) !== undefined || stoppedFence?.isQueuedAtStop(String(message.id)) === true
       if (!proven) continue
       occurrences.push({ nativeMessageId: String(message.id), text: userTextOf(message) })
     }
@@ -5051,7 +5139,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
           }
           handle.agent.followup(prepared.message)
         } catch (error) {
-          await flushSession(this.ctx, handle.agent).catch(() => undefined)
+          await this.flushSession(handle.agent)
           await handle.dispose().catch(() => undefined)
           throw error
         }
@@ -5059,7 +5147,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
         return {
           id: 'resume:' + String(plan.sessionId),
           dispose: async () => {
-            await flushSession(this.ctx, handle.agent)
+            await this.flushSession(handle.agent)
             await handle.dispose()
           },
         } satisfies NativeReceipt
@@ -5135,7 +5223,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     this.settling.add(sessionId)
     try {
       await entry.handle.agent.whenIdle()
-      await flushSession(this.ctx, entry.handle.agent)
+      await this.flushSession(entry.handle.agent)
       const report = this.closingText.get(sessionId) ?? ''
       const archiveWithdrawn = this.archiveWithdrawn.has(String(entry.leadSessionId))
       const outcome = await coordinator.settleActivation({
@@ -5321,6 +5409,17 @@ export default class DshFusionModeService extends Service implements FusionModeR
     return this.ctx.get('agents')?.get(sessionIdOf(String(leadSessionId)))
   }
 
+  /** Flush one Agent's session log before suspending it. */
+  private async flushSession(agent: Agent): Promise<void> {
+    try {
+      const sessions = this.ctx.get('sessions')
+      if (sessions === undefined) return
+      await sessions.flush(agent.session)
+    } catch (error) {
+      this.ctx.logger.warn(redactSecretText('fusion mode: final session flush failed: ' + String(error)))
+    }
+  }
+
   /**
    * Hold one Sidekick approval open until the user decides or the turn ends.
    *
@@ -5408,7 +5507,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       operationSummary: operation.summary,
       state: 'pending',
       title: 'Sidekick requests ' + request.toolName,
-      summary: request.reason === undefined ? '' : request.reason.slice(0, 500),
+      summary: request.reason === undefined ? '' : redactSecretText(request.reason).slice(0, 500),
       createdAt,
       stateUpdatedAt: createdAt,
       decisionCommandId: null,
@@ -5567,12 +5666,6 @@ function boundedText(value: string, limit = 300): string {
 }
 
 /** Replace obvious credentials in a free-form string. */
-function redactSecretText(value: string): string {
-  return value
-    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/giu, '$1[redacted]')
-    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[redacted]')
-}
-
 /** Redact one operation value by key and shape. */
 function redactOperation(value: unknown, depth = 0): unknown {
   if (depth > 4) return '[truncated]'
@@ -5661,7 +5754,7 @@ function pushSandboxScope(
 function oneLineFact(value: string): string {
   let rendered = ''
   for (const character of value) {
-    const code = character.codePointAt(0) ?? 0
+    const code = character.codePointAt(0)!
     if (character === '⟨') {
       rendered += '⟨U+27E8⟩'
     } else if (character === '\n') {
@@ -6008,16 +6101,6 @@ function sidekickNameOf(activationId: string): string {
   return 'sidekick-' + suffix
 }
 
-/** Flush one Agent's session log before suspending it. */
-async function flushSession(ctx: Context, agent: Agent): Promise<void> {
-  const sessions = ctx.get('sessions')
-  if (sessions === undefined) return
-  try {
-    await sessions.flush(agent.session)
-  } catch (error) {
-    ctx.logger.warn('fusion mode: final session flush failed: ' + String(error))
-  }
-}
 
 /** Map one native turn end reason onto the report stop reason. */
 function stopReasonOf(reason: TurnEndReason | undefined): string {

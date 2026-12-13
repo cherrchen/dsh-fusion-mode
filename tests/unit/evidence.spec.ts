@@ -14,7 +14,7 @@ const start = (overrides: Partial<{ rootCallId: string; parentCallId: string; su
   },
 })
 
-const settle = (overrides: Partial<{ isError: boolean; content: unknown; error: unknown }> = {}) => ({
+const settle = (overrides: Partial<{ rootCallId: string; parentCallId: string; subCallId: string; name: string; isError: boolean; content: unknown; error: unknown }> = {}) => ({
   type: 'tool/ptc-dispatch',
   seq: 11,
   data: {
@@ -179,5 +179,82 @@ describe('PTC raw-tool evidence index', () => {
     expect(index.size).toBe(0)
     expect(index.sessionCount()).toBe(0)
     expect(index.records('session-a')).toHaveLength(0)
+  })
+  it('keeps reuse of one opaque subCallId across turns as separate occurrences', () => {
+    const index = new PtcEvidenceIndex()
+    index.ingest('session-a', start())
+    index.ingest('session-a', settle())
+    index.ingest('session-a', { ...start(), seq: 20 })
+    index.ingest('session-a', { ...settle(), seq: 21 })
+    const records = index.records('session-a')
+    expect(records).toHaveLength(2)
+    expect(records.map(record => [record.startedSeq, record.settledSeq])).toEqual([[10, 11], [20, 21]])
+    expect(index.pendingCount('session-a')).toBe(0)
+  })
+
+  it('never lets a replayed old settle complete a newer occurrence that reuses the identity', () => {
+    const index = new PtcEvidenceIndex()
+    index.ingest('session-a', start())
+    index.ingest('session-a', settle())
+    index.ingest('session-a', { ...start(), seq: 20 })
+    index.ingest('session-a', settle())
+    const records = index.records('session-a')
+    expect(records).toHaveLength(2)
+    expect(records[0]?.settledSeq).toBe(11)
+    expect(records[1]?.status).toBe('pending')
+    expect(records[1]?.settledSeq).toBeUndefined()
+    expect(index.pendingCount('session-a')).toBe(1)
+  })
+
+  it('keeps an ambiguous reused identity unsettled instead of pairing by arrival order', () => {
+    const index = new PtcEvidenceIndex()
+    index.ingest('session-a', start())
+    index.ingest('session-a', { ...start(), seq: 20 })
+    index.ingest('session-a', { ...settle(), seq: 21 })
+    const records = index.records('session-a')
+    expect(records).toHaveLength(3)
+    expect(records.slice(0, 2).map(record => record.status)).toEqual(['pending', 'pending'])
+    expect(records[2]).toMatchObject({ status: 'success', startedSeq: 21, settledSeq: 21 })
+    expect(index.pendingCount('session-a')).toBe(2)
+  })
+
+  it('separates the same subCallId under a different parent call inside one Session', () => {
+    const index = new PtcEvidenceIndex()
+    index.ingest('session-a', start({ parentCallId: 'parent-a', subCallId: 'shared-sub' }))
+    index.ingest('session-a', start({ parentCallId: 'parent-b', subCallId: 'shared-sub' }))
+    index.ingest('session-a', settle({ parentCallId: 'parent-b', subCallId: 'shared-sub' }))
+    const records = index.records('session-a')
+    expect(records).toHaveLength(2)
+    expect(records.find(record => record.parentCallId === 'parent-a')?.status).toBe('pending')
+    expect(records.find(record => record.parentCallId === 'parent-b')?.status).toBe('success')
+  })
+
+  it('rebuilds reused occurrences from the trusted log after terminal release', () => {
+    const index = new PtcEvidenceIndex()
+    const events = [start(), settle(), { ...start(), seq: 20 }, { ...settle(), seq: 21 }]
+    for (const event of events) index.ingest('session-a', event)
+    expect(index.releaseSession('session-a')).toBe(true)
+    index.rehydrate('session-a', events)
+    const records = index.records('session-a')
+    expect(records).toHaveLength(2)
+    expect(records.map(record => [record.startedSeq, record.settledSeq])).toEqual([[10, 11], [20, 21]])
+  })
+
+  it('fails closed when the occurrence reverse index loses its entry object', () => {
+    const index = new PtcEvidenceIndex()
+    index.ingest('session-a', start())
+    const internal = index as unknown as {
+      bySession: Map<string, { entries: Map<string, unknown>; byIdentity: Map<string, Set<string>> }>
+      keyOfEntry(bucket: unknown, wanted: unknown): string
+    }
+    const bucket = internal.bySession.get('session-a')!
+    const wanted = [...bucket.entries.values()][0]
+    const identity = [...bucket.byIdentity.keys()][0]!
+    const key = [...bucket.byIdentity.get(identity)!][0]!
+    bucket.entries.set(key, { replaced: true })
+    expect(() => internal.keyOfEntry(bucket, wanted)).toThrow(/internal evidence occurrence index is inconsistent/)
+    bucket.entries.set(key, wanted)
+    bucket.byIdentity.delete(identity)
+    expect(() => internal.keyOfEntry(bucket, wanted)).toThrow(/internal evidence occurrence index is inconsistent/)
   })
 })

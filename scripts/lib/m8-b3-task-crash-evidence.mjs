@@ -131,11 +131,15 @@ export function buildCleanupReport({ work, kept, entries, alive = isProcessAlive
   return {
     workDirectory: work,
     kept,
-    residualProcesses: entries.map(entry => ({
-      caseId: entry.id,
-      pid: entry.childPid,
-      alive: entry.childPid !== null ? alive(entry.childPid) : false,
-    })),
+    residualProcesses: entries.map(entry => {
+      const exit = entry.kill?.exit
+      const exited = exit !== null && typeof exit === 'object' && exit.timeout !== true
+      return {
+        caseId: entry.id,
+        pid: entry.childPid,
+        alive: entry.childPid !== null && !exited ? alive(entry.childPid) : false,
+      }
+    }),
     residualLocks: existsSync(work) ? readdirSync(work).filter(name => name.includes('.lock')) : [],
     recoveredDatabasesPreserved: entries.every(entry => Array.isArray(entry.recoveredDatabaseCopy)
       && entry.recoveredDatabaseCopy.length > 0

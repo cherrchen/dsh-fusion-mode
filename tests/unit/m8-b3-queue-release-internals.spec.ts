@@ -12,7 +12,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { brandAs } from '../../packages/contracts/src/index.ts'
-import { nativeUserRequestIdOf } from '../../packages/host/src/domain/queue-occurrence.ts'
+import { nativeUserRequestIdOf, QueueOccurrenceFence } from '../../packages/host/src/domain/queue-occurrence.ts'
 import { mountFusionHarness, nativeUserMessage, holdingProbeTool, until, type FusionHarness } from '../native/support/fusion-harness.ts'
 import { textResponse, toolCallResponse } from '../native/support/mock-adapter.ts'
 
@@ -118,17 +118,22 @@ describe('DEC-B3-13 queue release internals', () => {
   it('keeps the hold and withdraws run-time authority when the durable admission fails', async () => {
     const { harness, agent, queued } = await stoppedWithQueuedOccurrence('lead-admission-failure')
     const coordinator = harness.service['coordinatorImpl']
+    const credential = 'sk-fusionRegressionCanary'
     try {
       harness.service['coordinatorImpl'] = new Proxy(coordinator, {
         get(target, property, receiver) {
-          if (property === 'noteUserInput') return () => { throw new Error('injected admission failure') }
+          if (property === 'noteUserInput') return () => { throw new Error('injected admission failure: ' + credential) }
           return Reflect.get(target, property, receiver)
         },
       })
       harness.service['admitStoppedUserQueue'](agent, String(queued.id))
       expect(harness.service.diagnostics.some(message => message.includes('could not record the post-Stop user queue authorisation'))).toBe(true)
+      expect(harness.service.diagnostics.join('\n')).toContain('injected admission failure: [redacted]')
+      expect(harness.service.diagnostics.join('\n')).not.toContain(credential)
       expect(harness.service['stoppedLeadHolds'].has('lead-admission-failure')).toBe(true)
-      expect(harness.service['runtimeRevoked'].has('lead-admission-failure')).toBe(true)
+      expect(harness.service['runtimeRevoked'].get('lead-admission-failure')).toBe(
+        'the post-Stop user queue authorisation could not be recorded: Error: injected admission failure: [redacted]',
+      )
     } finally {
       harness.service['coordinatorImpl'] = coordinator
       await harness.dispose()
@@ -220,6 +225,24 @@ describe('DEC-B3-13 queue release internals', () => {
       harness.service['releasedStoppedLeads'].delete('lead-idle-rehold')
       await harness.ctx.emit('agent/status', { agent, status: 'idle' } as never)
       expect(harness.service['stoppedLeadHolds'].has('lead-idle-rehold')).toBe(true)
+    } finally {
+      await harness.dispose()
+    }
+  })
+
+  it('fails closed when the bounded replay fence saturates and the inserted identity is unknown', async () => {
+    const { harness, agent } = await stoppedWithQueuedOccurrence('lead-saturated-fence')
+    try {
+      const fence = new QueueOccurrenceFence(1)
+      fence.observe('ordinary-occurrence')
+      fence.observe('overflow-occurrence')
+      expect(fence.isSaturated).toBe(true)
+      harness.service['queueOccurrenceFences'].set('lead-saturated-fence', fence)
+      const unknown = nativeUserMessage('unknown after saturation')
+      await harness.ctx.emit('agent/inbox/inserted', { agent, message: unknown } as never)
+      expect(fence.has(String(unknown.id))).toBe(false)
+      expect(harness.service.diagnostics.some(message => message.includes('queue occurrence replay fence of lead-saturated-fence is saturated'))).toBe(true)
+      expect(harness.service['stoppedLeadHolds'].has('lead-saturated-fence')).toBe(true)
     } finally {
       await harness.dispose()
     }

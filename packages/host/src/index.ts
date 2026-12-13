@@ -86,8 +86,8 @@ export {
   assertUserTaskStatusTransition,
 } from './domain/handoff.ts'
 export { deriveEffectKey, deriveOperationKey, hashPayload } from './domain/identity.ts'
-export { FusionDatabase, FUSION_APPLICATION_ID, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
-export type { FusionDatabaseOptions, StorageFailureReason, StorageLogger } from './infrastructure/persistence/sqlite/database.ts'
+export { FusionDatabase, FUSION_APPLICATION_ID, RESTORE_OVERWRITE_CONFIRMATION, restorePreMigrationBackup, StorageUnavailableError } from './infrastructure/persistence/sqlite/database.ts'
+export type { FusionDatabaseOptions, RestorePreMigrationBackupOptions, StaticRestoreResult, StorageFailureReason, StorageLogger } from './infrastructure/persistence/sqlite/database.ts'
 export { FusionStore, FusionTransaction } from './infrastructure/persistence/sqlite/fusion-store.ts'
 export type { StoredEvidenceRecord } from './infrastructure/persistence/sqlite/fusion-store.ts'
 export { FUSION_SCHEMA_VERSION, MIGRATIONS, runMigrations } from './infrastructure/persistence/sqlite/migrations.ts'

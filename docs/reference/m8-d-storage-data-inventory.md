@@ -1,6 +1,6 @@
 # M8-D Storage & Data Inventory（D0 审计快照）
 
-> 状态：**INITIAL / WAVE 1 AUDIT**。本文件盘点 entry HEAD `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` 的 Fusion 存储位置、数据权威、敏感类别、引用/删除风险与 Schema v12 字段。它不是保留政策裁决；任何生产删除必须等待 D-RDR-02。
+> 状态：**FINAL-CANDIDATE THREE-PLATFORM EVIDENCE INTEGRATED**。§1～§10 保留 entry HEAD `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` 及 Wave 1/2 审计事实；§11 是最终候选 `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的当前实现合同。本文仍不是维护者最终签收；任何自动生产删除仍超出 D-RDR-02 Phase 1 授权。
 
 ## 1. Storage locations
 
@@ -11,7 +11,7 @@
 | Takeover marker | `<database>.lock.takeover` | stale cleanup single-writer marker | temp `0600` + hardlink publish | existing marker blocks automatic takeover。 |
 | Witness hardlink | `<database>.lock.witness-<uuid>` transient | stale-lock inode verification | same directory | transient；异常残留需检查但非所有权记录。 |
 | SQLite WAL/SHM | `<database>-wal`, `<database>-shm` | SQLite durability implementation | chmod `0600` when present | backup 必须包含一致 SQLite 语义，不能简单复制活跃文件。 |
-| Artifact object tree | ArtifactStore root 下 `sha256/<xx>/<hash><ext>` | content-addressed bytes; DB rows record references | temp/object dirs attempt `0700`, file `0600` | 当前搜索未发现生产 service wiring；root 来源/生命周期待确认。 |
+| Artifact object tree | ArtifactStore root 下 `sha256/<xx>/<hash><ext>` | content-addressed bytes; DB rows record references | temp/object dirs attempt `0700`, file `0600`；Windows owner-only DACL hardening | 最终候选按数据库路径和 Lead Session identity 派生每域 root；当前生产写入路径仍无自动 artifact 发布，手动 orphan cleanup wiring 已接通。 |
 | Native DSH state/history | DSH upstream owned | upstream authority, not Fusion authority | upstream controlled | Fusion 不得重建/复制为第二权威。 |
 | Devin/test artifacts | `.work/`, `evidence/` etc. | engineering evidence only | workspace permissions | 不得读取真实隐私数据；`.work` is gitignored。 |
 
@@ -38,7 +38,7 @@
 | Filesystem paths | database path, artifact relative path, workspace paths embedded in text/evidence | 用户目录结构泄露 | private dirs `0700` on POSIX；cross-platform未证。 |
 | Model/route/deployment data | `route_json`, `fusion_settings`, `route_overrides`, defaults | 低到中；可暴露内部供应商/模型命名 | not secret by design。 |
 | Native identity / occurrence data | session ids, native message ids, call ids, event seq, operation keys | 可追踪用户行为；对完整性关键 | primary keys/indexes; not secrets but integrity-critical。 |
-| Artifact bytes | content-addressed object files | arbitrary large payload sensitivity | hash integrity; no encryption; production wiring unclear。 |
+| Artifact bytes | content-addressed object files | arbitrary large payload sensitivity | hash integrity; no encryption; orphan bytes只能经 durable preview + trusted `/fusion` confirmation 删除。 |
 
 ## 4. In-memory Stop/Queue occurrence state
 
@@ -55,12 +55,14 @@ Security role:
 2. snapshot pre-Stop consumed vs still-queued occurrences；
 3. admit only durable-authorized pending user occurrences after Stop。
 
-Current lifecycle concern:
+Initial lifecycle concern:
 
 - these sets are not durable across Host restart；
 - no production TTL/LRU/capacity deletion exists；
 - naive deletion can either replay consumed input or drop still-authorized queue occurrences；
 - therefore M8-D must design bounded retention from causality, not simple age/size eviction。
+
+Final-candidate resolution: `QueueOccurrenceFence` implements the causal bounded lifecycle. It has no TTL, LRU or capacity eviction; after 4096 distinct ordinary identities it saturates and post-Stop unprovable input fails closed. Identities physically queued at Stop remain direct causal evidence even when ordinary observation saturated. Plugin teardown/process exit releases the process-local fence; restart never treats it as durable authority because DEC-B3-14 accepts native queue loss and post-Stop execution admission is independently durable in SQLite.
 
 ## 5. Schema v12 inventory
 
@@ -531,7 +533,7 @@ user_tasks
 | Queue occurrence id sets | stopped Lead can still admit user-approved pending occurrences | replay consumed input or drop authorized user input。 |
 | Native Session ids/bindings | live/resumable native sessions or historical audit | role/session identity confusion。 |
 
-## 7. Initial observations requiring Wave 1 verification
+## 7. Initial observations requiring Wave 1 verification（historical entry audit）
 
 1. **Artifact Store appears present but not wired**: repository search finds `ArtifactStore` implementation and schema rows, but no production `new ArtifactStore` call in `packages/host/src`; confirm whether large-object storage is dormant, unfinished, or instantiated indirectly.
 2. **No retention implementation**: no deployment-level TTL, prune, vacuum, quota, user cleanup UI/command, backup or purge contract is present.
@@ -566,7 +568,67 @@ Windows Worker final report（Lead integration: [m8-d-windows-wave1-report.md](.
 
 1. **Pre-migration backup**：older-version database 在单写者锁内先 serialize 为一致 SQLite image，原子发布到 `backups/`，校验 quick_check/application/schema 并写 SHA-256 manifest；backup failure blocks migration。
 2. **Static restore primitive**：`restorePreMigrationBackup` 要求显式 `REPLACE_EXISTING_FUSION_DATABASE` token、校验 manifest/hash/schema/integrity、拒绝 live writer、quarantine current DB/WAL/SHM 后恢复；恢复后继续业务执行的安全性仍未被证明。
-3. **Orphan artifact cleanup primitive**：`inspectOrphans` 不删除；preview token 绑定 exact candidates/references/age policy；execute 只删除 identity unchanged 且仍无引用的文件，protected/changed outcomes deterministic。尚无生产 wiring、可信用户 UI、durable audit 或自动 retention。
+3. **Orphan artifact cleanup primitive**：`inspectOrphans` 不删除；preview digest 绑定候选、引用与年龄阈值。执行依赖调用方提供最新的权威引用集和显式确认，逐项重验文件身份。SQLite Writer 事务是同步的，文件删除则是异步且不能随 SQL 回滚；最终候选的生产 wiring、崩溃恢复与一致性合同见 §11。
 4. **Writer/process/path hardening**：lock record 增加 process-instance identity；database open 拒绝 final private directory symlink、db/WAL/SHM symlink（含 dangling）与 hardlinked database file。ancestor trust 与 workspace sandbox hardlink boundary 仍未关闭。
 
-这些变化的 macOS unit evidence 已记录于 [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md)；Linux/Windows Wave 2 revalidation pending。
+这些变化的 macOS unit evidence 已记录于 [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md)；该 Wave 2 pending 表述是历史快照，最终状态以 §11 的 final-candidate 三平台证据为准。
+
+## 11. Final-candidate data-lifecycle update（program `9b9c064…`）
+
+以下内容是当前候选实现合同；macOS/Linux/Windows 最终同候选证据均已形成并完成三平台 federated coverage 验证。
+
+### 11.1 Queue occurrence retention
+
+- 生产实现使用 `QueueOccurrenceFence`，默认上限 4096 个普通 occurrence identity。
+- fence 不使用 TTL、LRU 或容量驱逐；饱和后未知的 post-Stop input 被拒绝并记录诊断，而不是遗忘旧 consumed identity。
+- Stop 时仍直接快照 native queue 中真实存在的 identity；这些 identity 是独立因果证据，不因普通观察饱和而丢失。
+- fence 只在插件 teardown/进程退出时整体释放。Host restart 后不从内存 fence 恢复权威；执行 admission 继续以 SQLite durable admission 为准。
+- 该实现只解决进程内 replay fence 的有界生命周期，不改变 DEC-B3-14 的 native queue restart-loss 边界。
+
+### 11.2 Cross-Batch evidence retention
+
+- PTC evidence index 是 derived cache，不是业务权威；SQLite `tool_evidence` 与 native trusted event log 才是权威来源。
+- release 以整个 Session bucket 为单位；普通 release 在 pending call 存在时拒绝。只有 Agent/Session terminal disposal 或 plugin teardown 可 `allowPending`。
+- 同一 opaque `subCallId` 跨 turn/Batch 复用不再被折叠为一个对象。exact root/parent/sub identity、start/settle sequence 和 occurrence collision discriminator 共同决定 pairing；重复 settle 去重，ambiguous reused identity 不按到达顺序误配。
+- released bucket 可由 trusted event stream `rehydrate`；reverse-index inconsistency fail closed，而不是猜测配对。
+
+### 11.3 User-authorized orphan artifact cleanup
+
+生产入口是 `/fusion cleanup-preview` 与 `/fusion cleanup-confirm <previewDigest> DELETE_PREVIEWED_ORPHAN_ARTIFACTS`。模型、Lead、Sidekick 和定时器都不能授权删除。
+
+1. preview 在 domain queue 内生成，读取 live references、active/open batch、pending approval、uncertain recovery 和 unresolved effect；非 quiescent domain 直接拒绝。
+2. preview digest 绑定 references、age policy、精确 candidate bytes identity、候选顺序、total count 和 bounded selection boundary；preview 本身写入 durable audit。
+3. confirm 只接受用户复制的 lowercase SHA-256 digest 和精确 token。确认命令先在 SQLite 写入 execution intent，再执行文件删除；replay 只返回已有 terminal fact。
+4. 文件 unlink 不能加入 SQLite transaction，因此实现采用 durable intent + per-candidate revalidation + terminal audit：每个候选删除前重新在 Writer authority 内检查 quiescence/reference set；任何 drift、权限失败或注入崩溃都会记录 partial outcomes 并把 intent 关闭为 failed，剩余文件不会被陈旧 preview 继续删除。controlled ENOSPC 注入证明：execution intent 无法 durable 写入时不会删除任何文件，失败事务回滚后同一用户命令只有在新的 durable intent commit 后才能执行。
+5. Host 在 intent 与 terminal fact 之间崩溃时，startup recovery 只恢复已经具有 exact accepted trusted confirmation 的 intent；缺少 preview、授权或 reference set 漂移时 fail closed。Terminal audit 自身因崩溃丢失时，恢复逻辑会按同一 intent 重估当前状态，不扩大授权文件集。
+6. authoritative SQLite history、approval、recovery state、control journal 和其他 domain 不由该命令删除。当前实现范围是 orphan artifact bytes，不是整域历史 purge。
+
+### 11.4 Backup / restore boundary
+
+- Schema 保持 v12；older-version open 在 writer lock 内先 serialize 一致 image，原子发布备份并校验 integrity/application id/schema/versioned manifest。backup failure blocks migration；orphan purge 本身不创建 backup，因此验收 oracle 中的 backup-failure 边界需要在维护者裁决中明确归属到 migration-backup 控制。
+- static restore 仍需显式 `REPLACE_EXISTING_FUSION_DATABASE` token、manifest/hash/schema validation、live-writer refusal 和 current DB/WAL/SHM quarantine。
+- restore 后继续业务执行不是自动安全结论；恢复后的 epoch/approval/effect/queue authority 只能按恢复点事实解释，不得视为继续执行授权。
+
+### 11.5 Redaction boundary
+
+- durable authoritative evidence 不改写、不破坏原文；secret-shaped canary 可以保留在 canonical evidence/operation fingerprint 中。
+- operator-facing approval rendering、默认 logger buffer、in-memory diagnostic export、`/fusion status`、Host failure/route/storage/final-flush 诊断均经 `redactSecretText` 或有界 rendering。
+- redaction 使 approval view incomplete 时移除 Allow affordance；不得让用户批准无法完整检查的操作。
+
+
+### 11.6 Remaining recorded boundaries
+
+- Artifact root/ancestor canonical trust、workspace pre-existing hardlink alias、真实远端 SMB/UNC 矩阵仍是 recorded platform/security boundaries；不得由本文件声称关闭。
+- macOS writer process identity使用一秒级 `ps lstart`，同秒 PID reuse 是残余限制；Linux/Windows 的最终同候选验证已经通过，但该 macOS 精度残余不会因跨平台 PASS 消失。
+- 当前没有 automatic retention、quota enforcement 或 authoritative SQLite history purge。任何此类能力都超出 D-RDR-02 Phase 1，需要另行维护者授权。
+
+### 11.7 Final three-platform validation snapshot
+
+Final program `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` now has same-candidate macOS/Linux/Windows evidence:
+
+- full suites pass on all three platforms with zero failures (macOS 1462 passed + 1 approved skip; Linux 1462 passed + 1 registered skip; Windows 1457 passed + 6 registered conditional/platform skips);
+- writer-lock/cross-process lanes pass 41/41 and 19/19 on all three platforms;
+- uninstall/archive lifecycle passes 62/62 uninstall plus 97/97 archive + 1 N/A on all three platforms;
+- the 15-input federated Evidence Set `d619cad82e9306c19824257ff70e4e77d235c5c53026a4b1a4b7d85e8e9ba19b` is PASS/ELIGIBLE with exact Incremental/Cumulative 100%×4 coverage.
+
+These results validate the data-lifecycle implementation in the measured environments. They do not widen the scope of cleanup: automatic retention, quota enforcement, whole-domain deletion and authoritative SQLite history purge remain unimplemented and unauthorized.

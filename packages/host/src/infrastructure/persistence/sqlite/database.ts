@@ -72,6 +72,14 @@ export interface FusionDatabaseOptions {
   readonly now?: () => Date
   /** Optional logger; absence keeps the database silent. */
   readonly logger?: StorageLogger
+  /** Deterministic lock fault-injection hooks used only by engineering lanes. */
+  readonly faultInjection?: LockFaultInjectionHooks | undefined
+}
+
+/** Deterministic takeover fault-injection hooks. */
+export interface LockFaultInjectionHooks {
+  /** Runs after the stale main-lock unlink and before witness/takeover release. */
+  readonly afterStaleLockReap?: ((lockPath: string) => void) | undefined
 }
 
 /** Contents of the single-writer lock file. */
@@ -416,7 +424,7 @@ function releaseWitness(witnessed: string): void {
  * @param expected - record this process observed as stale.
  * @returns whether the lock file was cleared.
  */
-function reapObserved(path: string, expected: OwnershipRecord): boolean {
+function reapObserved(path: string, expected: OwnershipRecord, faultInjection?: LockFaultInjectionHooks): boolean {
   const witnessed = witness(path)
   if (witnessed === null) return false
   const moved = observeRecord(witnessed)
@@ -441,6 +449,7 @@ function reapObserved(path: string, expected: OwnershipRecord): boolean {
     releaseWitness(witnessed)
     return false
   }
+  faultInjection?.afterStaleLockReap?.(path)
   releaseWitness(witnessed)
   return true
 }
@@ -499,7 +508,7 @@ function releaseTakeover(lockPath: string, nonce: string): void {
  * @param stale - record observed as stale by the acquisition loop.
  * @param now - clock used for the takeover marker.
  */
-function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date): void {
+function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date, faultInjection?: LockFaultInjectionHooks): void {
   const takeover = claimTakeover(lockPath, now)
   try {
     const current = observeLock(lockPath)
@@ -519,7 +528,7 @@ function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date)
       // never delete a lock while its owner may still hold it.
       throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' is still recorded to live process ' + current.record.pid + '; refusing to take it over')
     }
-    if (reapObserved(lockPath, { pid: stale.pid, nonce: stale.nonce })) return
+    if (reapObserved(lockPath, { pid: stale.pid, nonce: stale.nonce }, faultInjection)) return
     if (observeLock(lockPath).kind === 'absent') return
     throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' changed owner during takeover; retry the open')
   } finally {
@@ -712,7 +721,7 @@ function asStorageFailure(error: unknown, path: string): StorageUnavailableError
 /** Convenience re-export for callers that compare versions without importing migrations. */
 export { FUSION_SCHEMA_VERSION }
 /** Take the single-writer lock, taking over only a provably stale lock. */
-function acquireLock(lockPath: string, databasePath: string, now: () => Date): string {
+function acquireLock(lockPath: string, databasePath: string, now: () => Date, faultInjection?: LockFaultInjectionHooks): string {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const observation = observeLock(lockPath)
     if (observation.kind === 'absent') {
@@ -743,7 +752,7 @@ function acquireLock(lockPath: string, databasePath: string, now: () => Date): s
       )
     }
     try {
-      takeOverStaleLock(lockPath, observation.record, now)
+      takeOverStaleLock(lockPath, observation.record, now, faultInjection)
     } catch (error) {
       if (error instanceof StorageUnavailableError && error.reason === 'locked' && attempt >= 2) throw error
       // A concurrent cleaner may have won; retry the observation loop.
@@ -878,8 +887,7 @@ export function restorePreMigrationBackup(options: RestorePreMigrationBackupOpti
   mkdirSync(dirname(targetPath), { recursive: true, mode: 0o700 })
   const lockPath = `${targetPath}.lock`
   const lockNonce = acquireLock(lockPath, targetPath, now)
-  const quarantined: string[] = []
-  const movedBack: string[] = []
+  const quarantined: { original: string; path: string }[] = []
   let restorePublished = false
   try {
     const stamp = now().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
@@ -888,7 +896,7 @@ export function restorePreMigrationBackup(options: RestorePreMigrationBackupOpti
       if (!existsSync(current)) continue
       const quarantine = `${current}.pre-restore-${stamp}${suffix === '' ? '.sqlite' : ''}`
       renameSync(current, quarantine)
-      quarantined.push(quarantine)
+      quarantined.push({ original: current, path: quarantine })
     }
     publishPrivateFile(targetPath, bytes)
     restorePublished = true
@@ -908,19 +916,16 @@ export function restorePreMigrationBackup(options: RestorePreMigrationBackupOpti
       targetPath,
       backupPath,
       restoredSchemaVersion: manifest.sourceSchemaVersion,
-      quarantinedPaths: quarantined,
+      quarantinedPaths: quarantined.map(entry => entry.path),
     }
   } catch (error) {
     // Conservative rollback: if publication never completed and the previous
     // files are still quarantined, put them back. A partial restored target is
     // never silently treated as authoritative.
     if (restorePublished !== true && !existsSync(targetPath)) {
-      for (const quarantine of [...quarantined].reverse()) {
-        const original = quarantine.split('.pre-restore-')[0]
-        if (typeof original !== 'string' || original.length === 0) continue
+      for (const { original, path } of quarantined.reverse()) {
         try {
-          renameSync(quarantine, original)
-          movedBack.push(original)
+          renameSync(path, original)
         } catch {
           // Preserve the original restore failure; manual recovery evidence remains.
         }
@@ -986,7 +991,7 @@ export class FusionDatabase {
     }
     const lockPath = `${path}.lock`
     const preOpenSize = existsSync(path) ? statSync(path).size : 0
-    const lockNonce = acquireLock(lockPath, path, now)
+    const lockNonce = acquireLock(lockPath, path, now, options.faultInjection)
     let db: DatabaseSync | undefined
     try {
       db = new DatabaseSync(path)

@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { assertSupportedInstallation, DshCompatUnsupportedError } from '../packages/host/src/compat.ts'
+import { applyCompatReport, assertSupportedInstallation, DshCompatUnsupportedError } from '../packages/host/src/compat.ts'
 import {
   classifyInstallation,
   compatEnforcement,
@@ -260,5 +260,37 @@ describe('the gate policy', () => {
     const warning = assertSupportedInstallation(report, 'warn')
     expect(warning).toContain(`${COMPAT_ENFORCEMENT_ENV}=warn`)
     expect(warning).toContain(SUPPORTED_DSH_RELEASES[0])
+  })
+})
+
+describe('applying the gate verdict', () => {
+  it('logs the upgrade warning exactly once when applying a warned report', () => {
+    const report = classifyInstallation(reader('0.9.9'))
+    const warnings: string[] = []
+    const plugins: string[] = []
+    const ctx = {
+      logger: { warn: (message: string) => warnings.push(message) },
+      plugin: (_service: unknown, appliedReport: unknown) => {
+        expect(appliedReport).toBe(report)
+        plugins.push('mounted')
+      },
+    }
+    applyCompatReport(ctx as never, report, 'warn')
+    expect(plugins).toEqual(['mounted'])
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(`${COMPAT_ENFORCEMENT_ENV}=warn`)
+  })
+
+  it('mounts a supported report without an upgrade warning', () => {
+    const report = classifyInstallation(reader(SUPPORTED_DSH_RELEASES[0]))
+    const warnings: string[] = []
+    let mounted = false
+    const ctx = {
+      logger: { warn: (message: string) => warnings.push(message) },
+      plugin: () => { mounted = true },
+    }
+    applyCompatReport(ctx as never, report, 'enforce')
+    expect(mounted).toBe(true)
+    expect(warnings).toEqual([])
   })
 })

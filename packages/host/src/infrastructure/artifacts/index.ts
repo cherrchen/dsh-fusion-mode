@@ -11,5 +11,5 @@
 
 export { ArtifactIntegrityError, ArtifactStore } from './artifact-store.ts'
 export type { ArtifactOrphanCandidate, ArtifactStoreOptions, StoredArtifact } from './artifact-store.ts'
-export { ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION, executeOrphanArtifactCleanup, previewOrphanArtifactCleanup } from './artifact-cleanup.ts'
+export { artifactRootForDomain, ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION, executeOrphanArtifactCleanup, previewOrphanArtifactCleanup } from './artifact-cleanup.ts'
 export type { OrphanArtifactCleanupOutcome, OrphanArtifactCleanupPreview, OrphanArtifactCleanupResult } from './artifact-cleanup.ts'

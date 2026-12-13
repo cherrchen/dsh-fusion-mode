@@ -12,7 +12,7 @@
 import type { ApprovalMetadataState, ConvergenceStatus, ExecutionPhase, FusionRole } from './domain.ts'
 
 /** One user control action understood by the Host control path. */
-export type ControlCommandKind = 'stop' | 'pause' | 'resume' | 'recover' | 'approval-decision'
+export type ControlCommandKind = 'stop' | 'pause' | 'resume' | 'recover' | 'approval-decision' | 'cleanup-preview' | 'cleanup-confirm'
 
 /** Outcome of one control command, in declaration order of acceptance. */
 export type ControlCommandState = 'accepted' | 'rejected' | 'conflict' | 'not-authorized' | 'stale'

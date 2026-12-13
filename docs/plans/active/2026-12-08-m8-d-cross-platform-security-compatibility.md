@@ -152,7 +152,7 @@ D0 将逐类核实并记录 ownership、authoritative source、sensitivity、当
 
 | Gate | 问题 | 当前状态 |
 | --- | --- | --- |
-| D-RDR-01 | 最终正式支持哪些 Host/OS/Execution Environment | DECIDED C：macOS/Linux/Windows 均为支持目标；证据仍未完成 |
+| D-RDR-01 | 最终正式支持哪些 Host/OS/Execution Environment | DECIDED C：macOS/Linux/Windows 均为支持目标；final same-candidate 三平台技术验证已完成，维护者对剩余边界仍需裁决 |
 | D-RDR-02 | 历史数据保留、自动清理、容量配额及敏感数据删除政策 | DECIDED B：默认保守可配置；Phase 1 仅手动预览+用户授权，无自动删除 |
 | D-RDR-03 | 是否需要 Schema 迁移、新持久化字段、新恢复合同或降级支持 | DECIDED A/C hybrid：保持 v12；批准迁移前一致备份与静态恢复合同 |
 
@@ -161,7 +161,7 @@ D0 将逐类核实并记录 ownership、authoritative source、sensitivity、当
 ## Acceptance and evidence structure
 
 - 固定账本：[M8-D Acceptance Ledger](../../reference/m8-d-acceptance-ledger.md)（M8DE-01～50）。
-- M8-D evidence index、threat model、platform capability matrix、storage/data inventory、cleanup contract、migration/backup/restore contract、三平台报告、cross-platform coverage report、final verification report 将在实际证据形成后建立；未形成前不把计划文本当作证据。
+- M8-D evidence index、threat model、platform capability matrix、storage/data inventory、cleanup contract、migration/backup/restore contract、三平台报告、cross-platform coverage report 与 [final verification report](../../reference/m8-d-final-verification-report.md) 已在实际证据形成后建立；未形成前的计划文本不作为证据。
 - Cloud Worker 报告是本计划的输入，不是独立正式架构计划。
 - 证据必须可关联实际 run、命令、身份、平台与候选；不得仅凭总结文本宣称 PASS。
 
@@ -201,3 +201,5 @@ D0 将逐类核实并记录 ownership、authoritative source、sensitivity、当
 2026-12-11，维护者批准进入 F30 Coverage 工程专项。决策见 [ADR-0040](../../decisions/ADR-0040-federated-formal-coverage.md)。依次完成 CG-0 原始缺口审计、CG-1 治理合同、CG-2 执行层、CG-3 正式合并、CG-4 本地门禁及三平台 Pilot、CG-5 剩余缺口整改、CG-6 统一候选和正式联合采集。CGE-01～44 随专项证据独立关闭。完整采集须等待三平台 Pilot；整个 M8-D 的其余平台安全和数据生命周期义务继续按原账本验收。
 
 补充复核确认 macOS、Linux、Windows 同源码 Pilot 均为 PASS / PILOT_ONLY。继续整改跨平台共同零命中并验证 Linux full Sandbox 环境，正式矩阵在候选冻结后启动。详情见 [M8-D-CG](../../reference/m8-d-coverage-governance.md)。
+- 2026-12-12：final candidate `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的 macOS/Linux/Windows 同候选证据已整合。15 条 federated lanes 全部准入，`inspect/build/verify` 均 exit 0，Evidence Set ID `d619cad82e9306c19824257ff70e4e77d235c5c53026a4b1a4b7d85e8e9ba19b`，九项门禁 PASS，Incremental/Cumulative exact 100%×4，Historical PASS。Linux archive `201b58d7…` 与 Windows archive `c43e7ad9…` 已独立 hash/extract/spot-check；Windows 内部 SHA256SUMS 796/796 通过。AppleDouble transport defect 已作为 M8D-F33 记录并纠正，canonical clean handoff `e61de0dd…` reconstruction 精确重建同一 program。M8-D 当日状态是 **TECHNICAL VALIDATION COMPLETE / READY FOR MAINTAINER REVIEW WITH RECORDED OPEN ADJUDICATIONS**，仍未授权 commit/push；maintainer acceptance、final-main CI 与 release 是后续独立门禁。详见 [final verification report](../../reference/m8-d-final-verification-report.md)。post-closeout `pnpm docs:check` 已 exit 0（0 errors / 0 warnings），日志保留在 final evidence directory。
+- 2026-12-13：维护者在 pre-commit whitespace hook 阻断后明确裁决：接受 `tests/unit/m8-d-orphan-cleanup.spec.ts` 与 `tests/unit/service-coverage.spec.ts` 各删除一个 EOF 多余空行所造成的 whitespace-only / test-only / non-semantic 差异，并命令 commit/push。measured final evidence 仍严格绑定 `9b9c064…`；commit-tree hygiene fingerprint 为 `c4712d74…`；final-main CI verification 是 push 后的独立门禁。

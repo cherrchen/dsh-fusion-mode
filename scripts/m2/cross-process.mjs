@@ -29,12 +29,12 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createM2EvidenceDirectory } from '../lib/m2-evidence-directory.mjs'
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const PHASE = join(REPO_ROOT, 'scripts', 'm2', 'phase.ts')
 const RUN_ID = 'm2-cross-process-' + new Date().toISOString().replace(/[:.]/gu, '-')
-const RUN_DIR = join(REPO_ROOT, 'evidence', 'm2', 'g2-08-09', RUN_ID)
-mkdirSync(RUN_DIR, { recursive: true })
+const RUN_DIR = createM2EvidenceDirectory(REPO_ROOT, RUN_ID, process.env.M2_COVERAGE_EVIDENCE)
 
 const checks = []
 const processes = []

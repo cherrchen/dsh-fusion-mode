@@ -13,6 +13,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { dirname, join } from 'node:path'
 import { ArtifactIntegrityError, type ArtifactOrphanCandidate, type ArtifactStore } from './artifact-store.ts'
 
 /** Required explicit confirmation for deleting previewed orphan artifact bytes. */
@@ -30,9 +31,13 @@ export interface OrphanArtifactCleanupPreview {
   readonly olderThanMs: number
   /** Sorted reference paths used to compute protection. */
   readonly referencedRelativePaths: readonly string[]
-  /** Sorted exact candidates. */
+  /** Sorted exact candidates this preview authorizes. */
   readonly candidates: readonly ArtifactOrphanCandidate[]
-  /** SHA-256 binding references, age policy and exact candidates. */
+  /** Total aged orphan candidates visible before the bounded preview selection. */
+  readonly totalCandidateCount: number
+  /** Whether unlisted aged orphans remain for a later preview after this one completes. */
+  readonly truncated: boolean
+  /** SHA-256 binding references, age policy, exact candidates and the selection boundary. */
   readonly previewDigest: string
 }
 
@@ -86,11 +91,16 @@ export async function previewOrphanArtifactCleanup(
   referencedRelativePaths: readonly string[],
   olderThanMs: number,
   now: () => Date = () => new Date(),
+  maxCandidates: number = Number.POSITIVE_INFINITY,
 ): Promise<OrphanArtifactCleanupPreview> {
   if (!Number.isFinite(olderThanMs) || olderThanMs < 0) throw new ArtifactIntegrityError('io', 'orphan artifact cleanup requires a non-negative age threshold')
+  if (maxCandidates !== Number.POSITIVE_INFINITY && (!Number.isInteger(maxCandidates) || maxCandidates < 1)) {
+    throw new ArtifactIntegrityError('io', 'orphan artifact cleanup preview requires a positive integer candidate limit')
+  }
   const referenced = [...new Set(referencedRelativePaths)].sort()
-  const candidates = [...await store.inspectOrphans(referenced, olderThanMs)]
+  const inspected = [...await store.inspectOrphans(referenced, olderThanMs)]
     .sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+  const candidates = inspected.slice(0, maxCandidates)
   const base = {
     kind: 'orphan-artifact-cleanup-preview' as const,
     previewVersion: 1 as const,
@@ -98,6 +108,8 @@ export async function previewOrphanArtifactCleanup(
     olderThanMs,
     referencedRelativePaths: referenced,
     candidates,
+    totalCandidateCount: inspected.length,
+    truncated: inspected.length > candidates.length,
   }
   return { ...base, previewDigest: digestPreview(base) }
 }
@@ -116,6 +128,17 @@ export async function executeOrphanArtifactCleanup(options: {
   readonly referencedRelativePaths: readonly string[]
   readonly confirm: typeof ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION
   readonly now?: () => Date
+  /** Synchronous observer of each per-candidate outcome before the next deletion. */
+  readonly onOutcome?: (outcome: OrphanArtifactCleanupOutcome) => void
+  /**
+   * Last authoritative validation immediately before a candidate unlink.
+   *
+   * The throwing side uses this hook to re-check writer-owned references as
+   * close to the filesystem effect as possible. A throw aborts the remaining
+   * candidates; already-produced outcomes stay partial facts for the caller's
+   * durable terminal audit.
+   */
+  readonly revalidateCandidate?: (candidate: ArtifactOrphanCandidate) => void | Promise<void>
 }): Promise<OrphanArtifactCleanupResult> {
   if (options.confirm !== ORPHAN_ARTIFACT_CLEANUP_CONFIRMATION) {
     throw new ArtifactIntegrityError('io', 'orphan artifact cleanup requires the explicit DELETE_PREVIEWED_ORPHAN_ARTIFACTS confirmation')
@@ -128,6 +151,8 @@ export async function executeOrphanArtifactCleanup(options: {
     olderThanMs: preview.olderThanMs,
     referencedRelativePaths: preview.referencedRelativePaths,
     candidates: preview.candidates,
+    totalCandidateCount: preview.totalCandidateCount,
+    truncated: preview.truncated,
   }
   if (preview.kind !== 'orphan-artifact-cleanup-preview' || preview.previewVersion !== 1 || digestPreview(base) !== preview.previewDigest) {
     throw new ArtifactIntegrityError('io', 'the orphan artifact cleanup preview is malformed or no longer matches its digest')
@@ -136,11 +161,17 @@ export async function executeOrphanArtifactCleanup(options: {
   const outcomes: OrphanArtifactCleanupOutcome[] = []
   for (const candidate of preview.candidates) {
     if (referenced.has(candidate.relativePath)) {
-      outcomes.push({ relativePath: candidate.relativePath, result: 'protected' })
+      const outcome = { relativePath: candidate.relativePath, result: 'protected' as const }
+      outcomes.push(outcome)
+      options.onOutcome?.(outcome)
       continue
     }
-    const result = await options.store.deleteOrphanCandidate(candidate)
-    outcomes.push({ relativePath: candidate.relativePath, result })
+    const validation = options.revalidateCandidate?.(candidate)
+    if (validation !== undefined) await validation
+    const result = options.store.deleteOrphanCandidateSync(candidate)
+    const outcome = { relativePath: candidate.relativePath, result }
+    outcomes.push(outcome)
+    options.onOutcome?.(outcome)
   }
   const summary = { deleted: 0, missing: 0, changed: 0, protected: 0 }
   for (const outcome of outcomes) summary[outcome.result] += 1
@@ -150,4 +181,20 @@ export async function executeOrphanArtifactCleanup(options: {
     outcomes,
     summary,
   }
+}
+
+/**
+ * Resolve the per-domain artifact root owned by one Fusion database.
+ *
+ * The root is a sibling of the database rather than a workspace path. The
+ * domain directory name is a keyed-independent hash of the Session id so a
+ * native identity can never traverse or overwrite another domain's tree, and
+ * content addressing inside one root never becomes a cross-domain grant.
+ * @param databasePath - absolute path of the owning Fusion SQLite database.
+ * @param leadSessionId - collaboration domain identity.
+ * @returns the absolute per-domain artifact root.
+ */
+export function artifactRootForDomain(databasePath: string, leadSessionId: string): string {
+  const domain = createHash('sha256').update('dsh-fusion-mode artifact domain\0' + leadSessionId).digest('hex').slice(0, 24)
+  return join(dirname(databasePath), 'artifacts', 'domain-' + domain)
 }

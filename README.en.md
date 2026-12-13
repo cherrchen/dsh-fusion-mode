@@ -31,8 +31,8 @@ Core design principles:
 
 | Scenario | Requirement |
 | --- | --- |
-| As a plugin user | DSH `0.2.2-rc.5` (exact match, not a range); install via `dsh plugin`, with no local Node toolchain |
-| From source | Node.js `>=24.9.0` (the DSH `0.2.2` engines floor); pnpm `11.25.0` (corepack recommended) |
+| As a plugin user | DSH `0.2.2-rc.5` with a Host running Node.js `>=24.22.3`; install via `dsh plugin` |
+| From source | Node.js `>=24.22.3`; pnpm `11.25.0` (corepack recommended) |
 
 ## Quick Start
 

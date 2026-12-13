@@ -212,11 +212,12 @@ function barePackageName(specifier) {
   return specifier.split('/').slice(0, 2).join('/')
 }
 
-function main() {
+/** Pack and check the owned temporary archive. */
+export function main(pack = packTarball) {
   const failures = []
   const assert = (ok, message) => { if (!ok) failures.push(message) }
 
-  const { dir, tarball } = packTarball()
+  const { dir, tarball } = pack()
   try {
     const members = readTarGz(tarball)
     const names = [...members.keys()].sort()
@@ -231,7 +232,7 @@ function main() {
     const manifestEntry = members.get('package/package.json')
     if (manifestEntry === undefined) {
       console.error('[pack:check] no package/package.json — cannot continue')
-      process.exit(1)
+      return 1
     }
     const pkg = JSON.parse(manifestEntry.toString('utf8'))
 
@@ -323,13 +324,14 @@ function main() {
     if (failures.length > 0) {
       for (const failure of failures) console.error(`[pack:check] FAIL ${failure}`)
       console.error(`[pack:check] ${failures.length} missing member(s)`)
-      process.exit(1)
+      return 1
     }
     console.log('[pack:check] the packed artifact is complete')
+    return 0
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
 
 // `smoke:packed` imports packTarball; only check when invoked directly.
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main()

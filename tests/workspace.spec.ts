@@ -56,8 +56,10 @@ describe('the workspace shape', () => {
     expect([...versions]).toEqual(['0.0.0'])
   })
 
-  it('targets the DSH Node floor on the publishable package', () => {
-    expect(manifests.get('bundle')?.engines?.node).toBe('>=24.9.0')
+  it('declares the verified Node floor in the workspace and publishable package', () => {
+    const workspace = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as Manifest
+    expect(workspace.engines?.node).toBe('>=24.22.3')
+    expect(manifests.get('bundle')?.engines?.node).toBe('>=24.22.3')
   })
 })
 

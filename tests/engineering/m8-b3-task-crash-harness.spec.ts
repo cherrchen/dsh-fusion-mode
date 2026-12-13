@@ -420,6 +420,26 @@ describe('evidence schema and cleanup reporting', () => {
     })
   })
 
+  it('treats an observed child exit as stronger evidence than a reused pid probe', () => {
+    const report = buildCleanupReport({
+      work: join(scratch('m8-b3-cleanup-exits-'), 'missing-work'),
+      kept: false,
+      entries: [
+        { id: 'exited', childPid: 4242, kill: { exit: { code: 1, signal: null } } },
+        { id: 'timeout', childPid: 4243, kill: { exit: { timeout: true } } },
+        { id: 'null-exit', childPid: 4244, kill: { exit: null } },
+        { id: 'missing-kill', childPid: 4245 },
+      ],
+      alive: () => true,
+    })
+    expect(report.residualProcesses).toEqual([
+      { caseId: 'exited', pid: 4242, alive: false },
+      { caseId: 'timeout', pid: 4243, alive: true },
+      { caseId: 'null-exit', pid: 4244, alive: true },
+      { caseId: 'missing-kill', pid: 4245, alive: true },
+    ])
+  })
+
   it('copies a database together with only the companions that exist', () => {
     const source = scratch('m8-b3-copy-source-')
     const target = scratch('m8-b3-copy-target-')

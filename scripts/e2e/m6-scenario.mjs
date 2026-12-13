@@ -406,6 +406,33 @@ function writeProbeCommand(text, path, successMarker) {
   return 'printf ' + shq(text) + ' > ' + shq(path) + ' && echo ' + successMarker
 }
 
+/** Match both outside-write failures from the same native sandbox tool result. */
+export function hasLinuxReadOnlySandboxDenials(captureText, paths) {
+  const results = captureText.matchAll(/^\[tool\] (\{[\s\S]*?^\})/gmu)
+  const deniedWrite = (result, marker) => (
+    result?.kind === 'foreground'
+    && Number.isInteger(result.exitCode) && result.exitCode > 0
+    && result.signal === null && result.timedOut === false && result.aborted === false
+    && result.sandbox?.mode === 'workspace-write'
+    && result.sandbox.denied === true && result.sandbox.enforcement === 'full'
+    && typeof result.stderr?.text === 'string'
+    && result.stderr.text.split('\n').some(line => line.endsWith(': ' + marker + ': Read-only file system'))
+  )
+  for (const [, payload] of results) {
+    let response
+    try {
+      response = JSON.parse(payload)
+    } catch {
+      continue
+    }
+    if (deniedWrite(response?.negativeBefore, paths.outsideMarker)
+      && deniedWrite(response?.negativeAfter, paths.outsideAfterMarker)) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * Build the scripted provider steps of the native sandbox scenario.
  *

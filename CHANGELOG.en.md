@@ -23,6 +23,8 @@ This file records the user-visible changes of every **released** version.
 
 ### Changed
 
+- Raised the minimum Node.js version for the plugin and development toolchain to `24.22.3`, which provides `DatabaseSync.serialize()` for SQLite pre-migration backups.
+
 - The DSH baseline is now a minimum target of `0.2.2-rc.1` and a development pin of `0.2.2-rc.5`, with Cordis `4.1.0` and Node `>=24.9.0`; the allowlist, peers, lockfile, CI matrix, upgrade script, and documentation moved together.
 - The published package is now built from `packages/bundle`; tsdown inlines the private workspace packages, so the tarball has no private-package runtime dependency. `pack:check` and the smokes inspect only that artifact.
 - The composition smoke now covers install, load, disable, and uninstall.

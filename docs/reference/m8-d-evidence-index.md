@@ -18,8 +18,8 @@
 
 | Worker | Session | Platform probe | Prompt SHA-256 | Final report state |
 | --- | --- | --- | --- | --- |
-| M8-D-LINUX | `devin-7387a3dafb24421d94172a63de644864` | Ubuntu kernel `6.8.0-1060-aws` / x86_64 | `909b7bf68458ffd484df4ea4af6d6baf933681773328bc46a2416da9895c7123` | Final report received and integrated in [m8-d-linux-wave1-report.md](./m8-d-linux-wave1-report.md); raw bundle pending local spot-verification |
-| M8-D-WINDOWS | `devin-897df11bd13a47c3a5aa71c5a1a34360` | Windows Server 2022 build `20348` / x64 / Node `win32` | `94d8506c9c5ad456c2fc340bff035ba1cfeb741ab4f3af558c3ff4eb852fdb74` | Final report received and integrated in [m8-d-windows-wave1-report.md](./m8-d-windows-wave1-report.md); raw zip pending local spot-verification |
+| M8-D-LINUX | `devin-7387a3dafb24421d94172a63de644864` | Ubuntu kernel `6.8.0-1060-aws` / x86_64 | `909b7bf68458ffd484df4ea4af6d6baf933681773328bc46a2416da9895c7123` | Historical Wave 1 final report received and integrated in [m8-d-linux-wave1-report.md](./m8-d-linux-wave1-report.md); Wave 1 raw-bundle limitation remains historical and is superseded for final acceptance by §7 final evidence |
+| M8-D-WINDOWS | `devin-897df11bd13a47c3a5aa71c5a1a34360` | Windows Server 2022 build `20348` / x64 / Node `win32` | `94d8506c9c5ad456c2fc340bff035ba1cfeb741ab4f3af558c3ff4eb852fdb74` | Historical Wave 1 final report received and integrated in [m8-d-windows-wave1-report.md](./m8-d-windows-wave1-report.md); Wave 1 raw-zip limitation remains historical and is superseded for final acceptance by §7 final evidence |
 
 ## 3. Linux Wave 1 worker-reported artifacts
 
@@ -73,8 +73,8 @@ Canonical implementation record: [m8-d-wave2-implementation-log.md](./m8-d-wave2
 
 ## 5. Local audit documents
 
-- [m8-d-security-threat-model.md](./m8-d-security-threat-model.md) — D0 initial threat model.
-- [m8-d-storage-data-inventory.md](./m8-d-storage-data-inventory.md) — D0 storage/data inventory including Schema v12 fields.
+- [m8-d-security-threat-model.md](./m8-d-security-threat-model.md) — D0/Wave audit plus final-candidate control update.
+- [m8-d-storage-data-inventory.md](./m8-d-storage-data-inventory.md) — D0 storage/data inventory plus final-candidate data-lifecycle update.
 - [m8-d-linux-wave1-report.md](./m8-d-linux-wave1-report.md) — Lead integration record of the Linux Worker final report.
 - [m8-d-finding-ledger.md](./m8-d-finding-ledger.md) — running ledger of defects, limitations, harness gaps, and evidence gaps.
 - [m8-d-wave1-consolidated-decision-package.md](./m8-d-wave1-consolidated-decision-package.md) — consolidated Wave 1 findings and D-RDR decision package.
@@ -102,7 +102,7 @@ Local Lead has now independently hashed the maintainer-supplied local files: Lin
 
 This patch is a handoff candidate only; it is uncommitted and must not be treated as upstream committed state.
 
-## 6. Current evidence gaps
+## 6. Evidence gaps at the Wave 2/4 transition（historical）
 
 1. Wave 2 Linux/Windows zip+report bytes are now independently hash-verified locally; Wave 1 raw bundles still retain their original verification limitations.
 2. Windows zip contains backslash-bearing entry names, so exact byte-preserving analysis is possible but it is not a portable extracted checkout layout.
@@ -121,3 +121,81 @@ Maintainer-supplied Wave 3 report hash `92dd10f985869a47222569dce16509124eb4fc0c
 ## 5.4 Linux Wave 4 worker-reported result
 
 Linux Wave 4 validated remote committed HEAD `395ce44b77fadcb68a8f6c29b7444ecbba825901` without a patch and reported `SUPPORTED WITH RECORDED LIMITATIONS`. Maintainer/worker-reported hashes: report `d3ca967fa516cbfb3e8acb413d9577b0bf9d3fdeef768c3fa4bb0d3526efcdf7` (15,234 B), evidence zip `ae02075f38003bde93da0f1f06b2428aadef74290e718ea494f0015d7324a2ca` (1,719,311 B). The report is especially important because it falsified the Lead's committed claim that the send-button selector had been fixed: the drivers in `395ce44b` remained Chinese-only. That finding is corrected only in the post-Wave-4 remediation, not in the Wave 4 tested commit.
+
+## 7. Final-candidate evidence bundle（2026-12-12, three-platform integrated）
+
+This section supersedes the historical statement above that no unified candidate exists and also supersedes the earlier macOS-only/pending state. The earlier `de240743b31d1bc9ebbca7dcfdce1d99f27dbd65b33f047139e26fb76794b799` bundle remains diagnostic-only after the Windows SIGKILL-matrix harness investigation and must not be reused as final evidence.
+
+| Item | Identity / location |
+| --- | --- |
+| Final program fingerprint | `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` |
+| Base revision | `d98fdbf304b1ea7738f12d4dd3fa2d199e55ddea` plus the frozen uncommitted patch/untracked-file set |
+| Final evidence directory | `evidence/m8-d/final-candidate-20261212T125033Z/` |
+| Canonical integration summary | `evidence/m8-d/final-candidate-20261212T125033Z/final-integration-summary.json` |
+| Reference packed artifact | compressed SHA-256 `71064a4c07ee4cb8b4044a6def7b39d4d1213a7136ef30eace92efac4bd32763`; uncompressed tar SHA-256 `b40ae79fa0834ffe7c0640887e7de8136d9c5bbd4634c9d674f921a5f8cb408d`; 126 members |
+| Packed key members | `package/package.json` `d2a86f6679c359e8f5afcbb202e001436ae21d50c75478a2cdfadf7ddb603b0d`; `package/lib/index.js` `9cc47a2f9201410cf4ebda15194eeb247cfcebdc867e6f2a64d154af20f016d4`; `package/lib/client.js` `86c4eb01ee8434a783912fc597875a73cce2104bb505a07e39ce4c95a3f3a233` |
+| Member manifest SHA-256 | `6538cd0f17a70f9bd9878a6a6bea359b0bbddf97ba9a3c29a8ec2186d570c993` |
+| Canonical clean handoff archive | `m8d-final-handoff.tar.gz`, SHA-256 `e61de0dd87dab7b209996cc7fc5dd66d1b40576ad7296bd3fd524da40b5c99fb` |
+| Original AppleDouble handoff diagnostic | `m8d-final-handoff-appledouble-original.tar.gz`, SHA-256 `ac275157b460a390a8a7a0a5a826874ab258e5a695d71911720a4ebbda6a1340` |
+| Clean untracked payload | `handoff/untracked-files.tar.gz`, SHA-256 `b170f20798fe718ed50aa33c88d5982e97e0889e8cf38c9a8585c5c18a9e4d91` |
+| Original untracked payload transport | SHA-256 `b2d551de83773dfb17ba40379f4ab78cb6ff1cc2a1cff39e48a6dbb6631982ed`; contained 22 non-manifest AppleDouble metadata entries plus the same 22 real payload files |
+| Payload equivalence proof | `handoff-diagnostics/untracked-payload-comparison.json`; all 22 real payload files byte-for-byte match live candidate files |
+| Clean reconstruction | `handoff-clean-reconstruction/target-identity.json`; zero `._*` files and exact final program fingerprint |
+
+### External final archives
+
+| Platform | Archive | SHA-256 / bytes | Independent verification |
+| --- | --- | --- | --- |
+| Linux | `external-evidence/m8d-final2-linux-evidence.tar.gz` | `201b58d7e007576e8d34887e5b7e0c5e51712cb96b5318425fc399f3e2b4eca5` / 16,718,688 | outer hash matched; extracted; lane manifests recomputed; command exits all zero; `logs-contaminated-attempt1/` kept diagnostic-only |
+| Windows | `external-evidence/m8d-final2-windows-evidence.zip` | `c43e7ad9a2476e2ee9d1f7783e09049f5b57b2b05e6694b1af1784db547ae4c3` / 18,805,742 | outer hash and zip CRC matched; backslash entries safely normalized on extraction; internal SHA256SUMS 796/796 verified with zero missing/mismatch; command exits all zero |
+| Windows invalid bootstrap diagnostic | `external-evidence/m8d-final2-invalid-bootstrap-diagnostic.zip` | `356b544b7aff6b533d0c6b92769aaf74d1983ec23d3442ed2f157fd9070d3cc1` / 33,073 | diagnostic only; proves the AppleDouble-contaminated bootstrap was stopped before candidate measurement |
+
+### Final federated input lanes
+
+| `macos-vitest` | `2ea6d083-8186-4177-a6c5-7130eadfca08` | `86c4742016a33b8dec63363e256cfe0541a667c8cee7bd4149306eb4c55c78f2` |
+| `macos-stop` | `f7df7cde-a2af-4cd4-80a4-a303338a242d` | `428806ecc91decbc1ff7771fa551bb0a570c646c58d0da0561b059854260fc5c` |
+| `macos-sandbox` | `a290fccc-c5d3-4015-b970-aaaf05c320b6` | `07a293b449d02585d729c1f0dcef1a82837195bd8b6ec7e4facfe37d4ec07014` |
+| `macos-m2-cross-process` | `856695ac-ebbd-4b31-899a-e8efa752401b` | `699ea0eb734fd065ce902d94aa31218fe2cac8879a75d29c8eff49e02d888bd7` |
+| `macos-m3-lock` | `910b31b6-4916-47a7-8298-aaff60b2a869` | `dae59b9645600d83d111108805e3cd6730af8b7ddcc6e1350d0d8c2d419bab9e` |
+| `linux-vitest` | `3711afff-5e48-412f-8f17-29d011bf70ab` | `8a7216af22ffc887367ccb42f1632eaf8c92defd02221278a10f5c844d1647bf` |
+| `linux-stop` | `3ed7b12c-57b1-4174-903e-d9080be2c27f` | `4710131b93677e3af03fc20bbdf8857f0b9960cd0b0b6fe97361c0f11f673781` |
+| `linux-sandbox` | `69920cfd-0c4b-49e8-bc0b-8b6a93841452` | `f30f422f436aa20ea69c4f0d721af80f847f6d88d553e59777e7b9f2f98712ef` |
+| `linux-m2-cross-process` | `bbccef4a-45f3-4f34-ab14-27b5d8eab196` | `13040346dd0dcdfaaa2624d8809745fff4dc10212a7bad3e2a190b2572da4b0d` |
+| `linux-m3-lock` | `96316df0-88bf-42f0-9c79-87a4eba590e6` | `0b1ef8d7abd72482644100056bff43d0ae668b9afe95caf55b4da2bfd821a406` |
+| `windows-vitest` | `d20a7584-eec4-4d30-986a-8e0ae1d98cd7` | `9ff2a1798128a6edc39e63061f4e4a6a753ae7b9173583105ef9f6192fe7801c` |
+| `windows-stop` | `eecadb83-73df-4db7-bb98-730600a0b65c` | `77f482e3c101f865dacb3c745375bdaf881cf272431df4d774dbbdd3cc975aa1` |
+| `windows-sandbox` | `8c625baf-3bc7-4c85-bbe9-d880cde6bc20` | `340295d4238b84a573478f5415343a4f06287cc8e2944808ee819da326c5eb17` |
+| `windows-m2-cross-process` | `351570f2-cc5a-4cce-b6f2-ea55e05ab2b8` | `c581b9adcdf76f45689fad9fa8a62cbf41111212b9f40dcc3a09bc47efd77a80` |
+| `windows-m3-lock` | `85fcfb2b-ae64-4bfc-ad50-4521384fb601` | `900b1066ccf3ce394eb90346d38842d383ee29555354f5dbd61df704c7a4d285` |
+
+`inspect`, `build`, and `verify` all exited 0. The final Evidence Set is `formal-evidence-set/` with Evidence Set ID `d619cad82e9306c19824257ff70e4e77d235c5c53026a4b1a4b7d85e8e9ba19b`; manifest file SHA-256 `7f2b9d5def564aad810ab6cf9b6908a6df0e649e416f5fc95f52a33e6d41283d`; verdict PASS / ELIGIBLE; all nine gates PASS. Incremental coverage is exactly statements 1803/1803, branches 975/975, functions 277/277, lines 1447/1447. Cumulative coverage is exactly statements 4202/4202, branches 3121/3121, functions 724/724, lines 3367/3367. Historical regression is PASS with zero regressions/unverified/anomalies/unresolved objects.
+
+### Platform behavior/performance evidence copies
+
+| Platform | Evidence copied under | Result summary |
+| --- | --- | --- |
+| macOS | existing `macos-*` lane directories plus `macos-final-summary.json` | `verify:all` 1462 passed / 1 approved skip / 0 failed; stop 63/63; sandbox 46/46; m2 19/19; m3 lock 41/41; m4 118/118; m5 54/54; crash 11/11; uninstall/archive 159/159 + 1 N/A; bench 7/7 |
+| Linux | `linux-command-logs/`, `linux-behavior/`, `linux-*` lane directories | vitest 1462 passed / 0 failed / 1 registered skip; stop 63/63; sandbox 46/46 with real bwrap full enforcement and EROFS negatives; m2 19/19; m3 lock 41/41; m4 118/118; m5 54/54; crash 11/11; uninstall 62/62 + archive 97/97 + 1 N/A; bench 7/7 |
+| Windows | `windows-command-logs/`, `windows-behavior/`, `windows-*` lane directories | vitest 1457 passed / 0 failed / 6 registered conditional/platform skips; stop 63/63; sandbox 46/46; m2 19/19; m3 lock 41/41; m4 118/118; m5 54/54; crash 11/11; uninstall 62/62 + archive 97/97 + 1 N/A; bench 7/7; strict standard-user evidence retained |
+
+The machine-generated concise spot-check is `platform-evidence-spot-check.json`; it is a convenience index, not a replacement for the raw command logs and behavior evidence.
+
+### Packed artifact identity across platforms
+
+| Platform | compressed SHA-256 | uncompressed/member identity |
+| --- | --- | --- |
+| macOS reference | `71064a4c07ee4cb8b4044a6def7b39d4d1213a7136ef30eace92efac4bd32763` | uncompressed `b40ae79f…`; member manifest `6538cd0f…`; 126 members |
+| Linux | `61b8371a6eac9219e5dae937eae5128e7b5cb3854b45dc61be9a095e4df9ea8d` | same uncompressed/member identity |
+| Windows | `b496c3f4fef62ac9026e40424b210f2fa8a39d46dc2a61baf27fc78135a6b8f3` | same uncompressed/member identity |
+
+Compressed gzip bytes remain platform representations and are not canonical content identity.
+
+### Remaining evidence limitations
+
+1. `inspect/build/verify` stderr contains Node `MaxListenersExceededWarning` because the 15-input federation exceeds the default process-listener threshold. Exit codes, seals, reports and gates are unaffected; the warning is preserved in `final-*.stderr` as evidence-tooling noise.
+2. The original AppleDouble handoff bytes are preserved only as diagnostics. The canonical clean handoff reconstructs the exact same program and the real payload files are byte-identical; no platform lane needs to be rerun for this transport correction.
+3. Archive-lifecycle `summary.json` records `checkCount` before the final turn-balance check, while canonical `checks.json` and console output correctly report 97 pass records + 1 N/A with zero failures. This inherited metadata inconsistency is documented as evidence-tooling noise; the raw checks array is authoritative.
+4. The specific independent real-browser Queue FIFO/claim/release lane remains not separately identified (M8D-F11), even though the final full suites and behavior lanes pass. Maintainer adjudication is required before treating that focused lane as unnecessary.
+5. The final run does not re-measure the residual Windows SQLite DACL-hardening cost attribution (M8D-F26) and does not by itself adjudicate the CMRR Windows-path presentation contract (M8D-F27) or backup-failure scope (M8D-F31).
+6. Closeout documentation edits after the measured candidate freeze are evidence-integration changes, not a new measured candidate. They do not alter program fingerprint inputs. The canonical handoff intentionally remains the freeze-time execution input: its `source.patch` does not contain post-validation closeout documentation edits, and that separation is deliberate. The post-closeout documentation check passed with 0 errors / 0 warnings; `.work` diagnostic scratch was moved outside the repository during the checker run and restored unchanged.
+7. Maintainer authorized commit/push on 2026-12-13 after explicitly accepting the whitespace-only EOF hygiene difference: measured program `9b9c064…` becomes commit-tree hygiene fingerprint `c4712d74…` only because one extra EOF blank line was removed from each of two test files. No new three-platform run is claimed for `c4712d74…`; final-main CI verification remains a post-push gate.

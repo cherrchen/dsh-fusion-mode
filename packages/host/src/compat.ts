@@ -31,6 +31,7 @@ import {
   type CompatEnforcement,
   type CompatReport,
 } from './compat/dsh-version.ts'
+import { redactSecretText } from './security/redaction.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -124,9 +125,27 @@ export function assertSupportedInstallation(
  * it.
  * @param ctx - the row's context.
  */
-export function apply(ctx: Context): void {
-  const report = classifyInstallation()
-  const warning = assertSupportedInstallation(report, compatEnforcement())
-  if (warning !== undefined) ctx.logger.warn(warning)
+/**
+ * Apply one already-classified verdict to a Context.
+ *
+ * The report/enforcement pair is a parameter rather than hidden module state so
+ * the exact warned and unwarned startup paths are executable evidence; the
+ * production `apply` below remains the only path that probes the installation.
+ * @param ctx - the row's context.
+ * @param report - installation verdict to apply.
+ * @param enforcement - enforcement mode of this composition.
+ */
+export function applyCompatReport(ctx: Context, report: CompatReport, enforcement: CompatEnforcement): void {
+  const warning = assertSupportedInstallation(report, enforcement)
+  if (warning !== undefined) ctx.logger.warn(redactSecretText(warning))
   ctx.plugin(DshFusionModeCompatService, report)
+}
+
+/**
+ * Judge the installation, then either refuse to provide the service or provide
+ * it.
+ * @param ctx - the row's context.
+ */
+export function apply(ctx: Context): void {
+  applyCompatReport(ctx, classifyInstallation(), compatEnforcement())
 }

@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -53,6 +54,46 @@ function scratch(prefix: string): string {
 
 function fixture(name: string): string {
   return join(FIXTURES, name)
+}
+
+type CrashMatrixCliResult = {
+  exitCode?: number
+  record?: { failures?: unknown[] }
+  report?: {
+    startedAt?: string
+    entries?: unknown[]
+    cleanup?: unknown
+    passed?: boolean
+    realParentSigkill?: boolean
+  }
+}
+
+function preserveFailedMatrixEvidence({ result, evidenceRoot, destinationRoot = process.env.DSH_FUSION_CRASH_MATRIX_FAILURE_EVIDENCE ?? join(REPO, 'evidence', 'm8-b3', 'task-crash-recovery', 'vitest-failures'), copy = cpSync }: {
+  result: CrashMatrixCliResult | null | undefined
+  evidenceRoot: string
+  destinationRoot?: string
+  copy?: typeof cpSync
+}) {
+  if (result?.exitCode === 0) return null
+  mkdirSync(destinationRoot, { recursive: true })
+  const destination = join(destinationRoot, 'failure-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + String(process.pid) + '-' + randomUUID())
+  let copyError: string | null = null
+  try {
+    copy(evidenceRoot, destination, { recursive: true })
+  } catch (error) {
+    copyError = String(error)
+  }
+  return {
+    destination,
+    copyError,
+    exitCode: result?.exitCode ?? null,
+    runRoot: result?.report?.startedAt ?? null,
+    passed: result?.report?.passed ?? null,
+    realParentSigkill: result?.report?.realParentSigkill ?? null,
+    failures: result?.record?.failures ?? [],
+    entries: result?.report?.entries ?? [],
+    cleanup: result?.report?.cleanup ?? null,
+  }
 }
 
 afterEach(() => {
@@ -364,6 +405,72 @@ describe('matrix orchestration and failure classification', () => {
     expect(result?.record.failures.map(failure => failure.id)).toEqual(['stop-before-commit.harness-completed'])
   })
 
+  it('preserves a failed matrix run outside the disposable scratch root with its diagnostics', () => {
+    const evidenceRoot = scratch('m8-b3-preserve-source-')
+    const destinationRoot = scratch('m8-b3-preserve-target-')
+    writeFileSync(join(evidenceRoot, 'run.json'), JSON.stringify({ passed: false }) + '\n')
+    const result = {
+      exitCode: 1,
+      record: { failures: [{ id: 'case.check', detail: { observed: false } }] },
+      report: {
+        startedAt: join(evidenceRoot, 'run-root'),
+        entries: [{ id: 'case', verdict: 'FAIL' }],
+        cleanup: { residualLocks: ['case.sqlite.lock'] },
+        passed: false,
+        realParentSigkill: true,
+      },
+    }
+    const preserved = preserveFailedMatrixEvidence({ result, evidenceRoot, destinationRoot })
+    expect(preserved).toMatchObject({
+      copyError: null,
+      exitCode: 1,
+      runRoot: join(evidenceRoot, 'run-root'),
+      passed: false,
+      realParentSigkill: true,
+      failures: [{ id: 'case.check', detail: { observed: false } }],
+      entries: [{ id: 'case', verdict: 'FAIL' }],
+      cleanup: { residualLocks: ['case.sqlite.lock'] },
+    })
+    expect(preserved?.destination.startsWith(destinationRoot)).toBe(true)
+    expect(readJsonFile(join(preserved?.destination ?? '', 'run.json'))).toEqual({ passed: false })
+    expect(existsSync(join(evidenceRoot, 'run.json'))).toBe(true)
+  })
+
+  it('uses the configured lane evidence directory for a preserved matrix failure', () => {
+    const evidenceRoot = scratch('m8-b3-preserve-env-source-')
+    const destinationRoot = scratch('m8-b3-preserve-env-target-')
+    writeFileSync(join(evidenceRoot, 'run.json'), JSON.stringify({ passed: false }) + '\n')
+    const previous = process.env.DSH_FUSION_CRASH_MATRIX_FAILURE_EVIDENCE
+    process.env.DSH_FUSION_CRASH_MATRIX_FAILURE_EVIDENCE = destinationRoot
+    try {
+      const preserved = preserveFailedMatrixEvidence({ result: { exitCode: 1 }, evidenceRoot })
+      expect(preserved?.destination.startsWith(destinationRoot)).toBe(true)
+      expect(readJsonFile(join(preserved?.destination ?? '', 'run.json'))).toEqual({ passed: false })
+    } finally {
+      if (previous === undefined) delete process.env.DSH_FUSION_CRASH_MATRIX_FAILURE_EVIDENCE
+      else process.env.DSH_FUSION_CRASH_MATRIX_FAILURE_EVIDENCE = previous
+    }
+  })
+
+  it('does not copy a successful matrix run and reports a preservation error without hiding it', () => {
+    const destinationRoot = scratch('m8-b3-preserve-empty-')
+    expect(preserveFailedMatrixEvidence({
+      result: { exitCode: 0 },
+      evidenceRoot: join(destinationRoot, 'missing-source'),
+      destinationRoot,
+      copy: () => { throw new Error('copy must not run for a passing matrix') },
+    })).toBeNull()
+    const preserved = preserveFailedMatrixEvidence({
+      result: { exitCode: 1, record: { failures: [] }, report: { entries: [], cleanup: null, passed: false } },
+      evidenceRoot: join(destinationRoot, 'missing-source'),
+      destinationRoot,
+      copy: () => { throw new Error('copy denied') },
+    })
+    expect(preserved?.copyError).toContain('copy denied')
+    expect(preserved?.exitCode).toBe(1)
+    expect(existsSync(preserved?.destination ?? '')).toBe(false)
+  })
+
   it('runs the complete real SIGKILL matrix with independently killed child processes', async () => {
     const evidenceRoot = scratch('m8-b3-matrix-')
     const lines: unknown[][] = []
@@ -377,6 +484,7 @@ describe('matrix orchestration and failure classification', () => {
       process.exitCode = exitCode
     }
     expect(result).not.toBeNull()
+    expect(preserveFailedMatrixEvidence({ result, evidenceRoot })).toBeNull()
     expect(result?.exitCode).toBe(0)
     expect(result?.record.failures).toEqual([])
     const report = result?.report

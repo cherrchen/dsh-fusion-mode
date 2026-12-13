@@ -17,6 +17,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
+import { lstatSync, unlinkSync } from 'node:fs'
 import { chmod, link, lstat, mkdir, open, readdir, readFile, unlink } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { ArtifactState } from '@dsh-fusion-mode/contracts'
@@ -299,23 +300,32 @@ export class ArtifactStore {
    * @param candidate - exact candidate returned by {@link inspectOrphans}.
    * @returns `deleted`, `missing` or `changed`.
    */
-  async deleteOrphanCandidate(candidate: ArtifactOrphanCandidate): Promise<'deleted' | 'missing' | 'changed'> {
+  deleteOrphanCandidateSync(candidate: ArtifactOrphanCandidate): 'deleted' | 'missing' | 'changed' {
     const absolutePath = this.absolutePathOf(candidate.relativePath)
     let fileStat
     try {
-      fileStat = await lstat(absolutePath)
+      fileStat = lstatSync(absolutePath)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'
       throw new ArtifactIntegrityError('io', 'could not inspect previewed orphan artifact ' + candidate.relativePath, { cause: error })
     }
     if (!fileStat.isFile() || fileStat.size !== candidate.bytes || new Date(fileStat.mtimeMs).toISOString() !== candidate.modifiedAt) return 'changed'
     try {
-      await unlink(absolutePath)
+      unlinkSync(absolutePath)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'
       throw new ArtifactIntegrityError('io', 'could not delete previewed orphan artifact ' + candidate.relativePath, { cause: error })
     }
     return 'deleted'
+  }
+
+  /**
+   * Async compatibility wrapper around the synchronous exact deletion primitive.
+   * New cleanup execution uses the synchronous form so authoritative
+   * revalidation and unlink cannot be interleaved by another Host event.
+   */
+  async deleteOrphanCandidate(candidate: ArtifactOrphanCandidate): Promise<'deleted' | 'missing' | 'changed'> {
+    return this.deleteOrphanCandidateSync(candidate)
   }
 
   /**

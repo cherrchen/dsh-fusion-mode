@@ -23,6 +23,8 @@
 
 ### Changed
 
+- 插件与开发工具链的 Node.js 最低版本升至 `24.22.3`，覆盖 SQLite 迁移前备份所需的 `DatabaseSync.serialize()`。
+
 - DSH 基线调整为最低目标 `0.2.2-rc.1`、开发 Pin `0.2.2-rc.5`，Cordis `4.1.0`，Node `>=24.9.0`；同步 allowlist、peer、lockfile、CI 矩阵、升级脚本与文档。
 - 发布包改为由 `packages/bundle` 构建；tsdown 将私有 workspace 包内联，tarball 不再依赖私有包；`pack:check` 与冒烟只针对该产物。
 - 组合冒烟扩展为安装、加载、禁用、卸载四个生命周期阶段。

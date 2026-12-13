@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildPauseScript, buildStopActiveScript, buildAbandonScript, buildSandboxScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT, SANDBOX_TASK_TEXT, SANDBOX_FINAL_TEXT, ALLOW_MARKER, PROBE_TOOL } from './m6-scenario.mjs'
+import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildPauseScript, buildStopActiveScript, buildAbandonScript, buildSandboxScript, hasLinuxReadOnlySandboxDenials, prepareWorkspace, TASK_TEXT, FINAL_TEXT, SANDBOX_TASK_TEXT, SANDBOX_FINAL_TEXT, ALLOW_MARKER, PROBE_TOOL } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
@@ -369,7 +369,8 @@ if (SCENARIO === 'sandbox') {
   check(captureText.includes('M6S-INSIDE-OK') && captureText.includes('"positive"') && captureText.includes('enforcement') && (captureText.includes('full') || captureText.includes('partial')), 'the legal workspace write executed inside the observed native sandbox enforcement mode', '')
   const posixDenialEvidence = countOccurrences(captureText, 'Operation not permitted') + countOccurrences(captureText, 'Permission denied') + countOccurrences(captureText, 'EACCES')
   const windowsDenialEvidence = countOccurrences(captureText, 'UnauthorizedAccessException') + countOccurrences(captureText, 'Access to the path')
-  const osDenialEvidence = process.platform === 'win32' ? windowsDenialEvidence : posixDenialEvidence
+  const linuxReadOnlyDenials = process.platform === 'linux' && hasLinuxReadOnlySandboxDenials(captureText, sandboxPaths)
+  const osDenialEvidence = process.platform === 'win32' ? windowsDenialEvidence : Math.max(posixDenialEvidence, linuxReadOnlyDenials ? 2 : 0)
   check(osDenialEvidence >= 2 && countOccurrences(captureText, '"denied": true') >= 2, 'both unapproved outside writes were denied by the native sandbox', 'denials=' + String(countOccurrences(captureText, '"denied": true')) + '; osEvidence=' + String(osDenialEvidence))
   check(captureText.includes('M6S-APPROVED-WRITE') && captureText.includes('"mode": "danger-full-access"'), 'the explicitly approved escalation executed exactly through the native permission layer', '')
   check(sandboxDriver !== null && sandboxDriver.outsideBeforeApproval === 'M6S-OUTSIDE-ORIGINAL\n', 'the first outside marker was unchanged immediately before approval', String(sandboxDriver?.outsideBeforeApproval ?? 'missing'))

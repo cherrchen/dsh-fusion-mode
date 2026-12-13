@@ -65,6 +65,7 @@ import type {
   TaskProgressRecord,
   UserTaskId,
 } from '@dsh-fusion-mode/contracts'
+import type { ArtifactStore } from './infrastructure/artifacts/artifact-store.ts'
 import type { FusionStore } from './infrastructure/persistence/sqlite/fusion-store.ts'
 
 /** Minimal logger the coordinator and database use. */
@@ -540,6 +541,10 @@ export interface FusionCoordinatorOptions {
    * trusted host clock rather than a model-reported time.
    */
   readonly continuationTtlMs?: number | null
+  /** Resolve the private artifact root of one domain; required for user-authorized cleanup. */
+  readonly artifactRootOf?: (leadSessionId: LeadSessionId) => string
+  /** Artifact-store factory used by production composition and deterministic cleanup fault injection tests. */
+  readonly artifactStoreOf?: (leadSessionId: LeadSessionId, root: string) => ArtifactStore
 }
 
 /** Inputs of the Lead-only batch acceptance command. */

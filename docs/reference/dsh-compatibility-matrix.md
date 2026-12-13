@@ -23,9 +23,9 @@ M8-B3-FR 未扩大 allowlist。实际安装树复核、同包原生集成结果�
 
 | 项 | 值 |
 | :--- | :--- |
-| Node.js | `>=24.9.0`（DSH `0.2.2` 的 `engines` 下限） |
+| Node.js | `>=24.22.3`（插件与工作区下限；迁移备份使用 `DatabaseSync.serialize()`） |
 | pnpm | `11.25.0` |
-| 验证平台 | macOS arm64、Node `24.18.0`（本地）；CI 使用 Node `24.9.0` |
+| 验证平台 | Stage B 在 macOS、Linux、Windows 使用 Node `24.22.3`；CI 同样固定为 `24.22.3` |
 | Cordis | `4.1.0`（DSH `0.2.2` 声明 `~4.1.0`） |
 | 最低支持 DSH | `0.2.2-rc.5` |
 | 开发 Pin | `0.2.2-rc.5` |

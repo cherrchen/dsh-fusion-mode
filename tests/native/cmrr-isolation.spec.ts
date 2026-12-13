@@ -158,7 +158,7 @@ describe('CMRR R05 — a failed durable retirement still fences the poisoned Sid
     const originalRefusal = coordinator.refuseSidekickInput.bind(coordinator)
     let sidekickSessionId = ''
     const spy = vi.spyOn(coordinator, 'refuseSidekickInput').mockImplementation((leadSessionId, sessionId, reason) => {
-      if (String(sessionId) === sidekickSessionId) throw new Error('injected: the durable retirement cannot be written')
+      if (String(sessionId) === sidekickSessionId) throw new Error('injected retirement failure with private input: ' + CANARY)
       return originalRefusal(leadSessionId, sessionId, reason)
     })
     try {
@@ -175,6 +175,7 @@ describe('CMRR R05 — a failed durable retirement still fences the poisoned Sid
       sidekick!.session.append('user/message', createUserMessage({ content: [{ type: 'text', text: CANARY }], source: { kind: 'user' } }), { surfaceOp: 'append' })
 
       await until(() => harness.service.diagnostics.some(line => line.includes('could not retire the Sidekick Session')), 'the retirement failure was noted')
+      expect(harness.service.diagnostics.join('\n')).not.toContain(CANARY)
       // The retirement was attempted against the exact Session.
       expect(spy).toHaveBeenCalled()
       expect(spy.mock.calls.some(call => String(call[1]) === sidekickSessionId)).toBe(true)

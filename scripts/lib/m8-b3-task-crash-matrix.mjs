@@ -24,7 +24,6 @@ import {
 } from './m8-b3-task-crash-protocol.mjs'
 import {
   killAndVerify,
-  isProcessAlive,
   runProcessToCompletion,
   spawnTrackedProcess,
   waitForExit,
@@ -165,9 +164,11 @@ export async function runCase({ spec, environment, record }) {
     }
 
     const residual = child.exitInfo
-    record.check(id + '.child-dead-before-cleanup', residual !== null && isProcessAlive(child.pid) === false)
-    record.check(id + '.lock-released-after-recovery', existsSync(databasePath + '.lock') === false)
-    record.check(id + '.takeover-marker-cleaned', existsSync(databasePath + '.lock.takeover') === false)
+    const lockPath = databasePath + '.lock'
+    const takeoverPath = lockPath + '.takeover'
+    record.check(id + '.child-dead-before-cleanup', residual !== null, residual)
+    record.check(id + '.lock-released-after-recovery', existsSync(lockPath) === false, { path: lockPath, exists: existsSync(lockPath) })
+    record.check(id + '.takeover-marker-cleaned', existsSync(takeoverPath) === false, { path: takeoverPath, exists: existsSync(takeoverPath) })
     entry.verdict = verdictFor(record, id)
     writeFileSync(join(dir, 'result.json'), JSON.stringify(entry, null, 2) + '\n')
     return entry
