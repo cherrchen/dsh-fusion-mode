@@ -1,6 +1,6 @@
 # M8-D Final Verification Report（Technical Validation Complete / Maintainer Review Pending）
 
-> 状态：**TECHNICAL VALIDATION COMPLETE / COMMIT-PUSH COMPLETE / FINAL-MAIN CI PASS / READY FOR MAINTAINER REVIEW WITH RECORDED OPEN ADJUDICATIONS**。本文是 measured final program `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的人类可读收口报告。它不是维护者最终签收，不授权 tag/release/publish；维护者已在 2026-12-13 接受 whitespace-only post-validation hygiene 并命令 commit/push。implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975` 已推送到 `origin/main`，final-main CI run `49071709770` 对该 SHA 判定 success。本文也不替代 [acceptance ledger](./m8-d-acceptance-ledger.md)、[finding ledger](./m8-d-finding-ledger.md)、[coverage governance](./m8-d-coverage-governance.md) 或 [evidence index](./m8-d-evidence-index.md) 中的逐项原始身份。
+> 状态：**COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS（2026-12-13）**。本文是 measured final program `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的人类可读收口报告。它不是维护者最终签收，不授权 tag/release/publish；维护者已在 2026-12-13 接受 whitespace-only post-validation hygiene 并命令 commit/push。implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975` 已推送到 `origin/main`，final-main CI run `49071709770` 对该 SHA 判定 success。本文也不替代 [acceptance ledger](./m8-d-acceptance-ledger.md)、[finding ledger](./m8-d-finding-ledger.md)、[coverage governance](./m8-d-coverage-governance.md) 或 [evidence index](./m8-d-evidence-index.md) 中的逐项原始身份。
 
 ## 1. Final candidate identity
 
@@ -150,9 +150,14 @@ The maintainer-authorized implementation/closeout commit is `4ae1ce2ce934526ed25
 
 ## 11. Final gate statement
 
-M8-D is ready for maintainer review on the basis of the evidence above. Commit/push and final-main CI verification are complete for implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975`. The remaining ordered gates are:
+M8-D reached final maintainer acceptance with recorded limitations on 2026-12-13 (adjudication record: §12 below and [FC closeout report](./m8-d-fc-closeout-report.md) §8). Commit/push and final-main CI verification are complete for implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975`; the M8-D-FC remediation delta was committed under the maintainer-adjudicated Option B disposition. The remaining gate is unchanged:
 
-1. maintainer adjudicates the recorded open limitations/boundaries and decides final M8-D acceptance;
-2. release engineering/publication remains outside M8-D and unauthorized.
+1. release engineering/publication remains outside M8-D and unauthorized.
 
 The post-closeout documentation-check gate is already complete: `pnpm docs:check` exit 0, 0 errors / 0 warnings.
+
+## 12. M8-D-FC（2026-12-13）
+
+维护者批准的有限 Final Closeout 已在 `4ae1ce2…` 之上执行完毕；完整记录见 [m8-d-fc-closeout-report.md](./m8-d-fc-closeout-report.md)。要点：F11 独立真实浏览器 Queue FIFO/claim/release lane 在真实 Linux Chrome 上通过（22/22）；F26 Windows SQLite 残余成本完成真实测量与归因；FC-01（ACL 暴露窗口）与 FC-02（cleanup 文件身份/再加固）两个真实缺陷在 Windows 上复现并最小修复。FC delta 构成新 program identity（改动产品源），未经候选冻结/三平台 lanes/federated coverage，不继承本文 `9b9c064…` 证据；其处置（新候选流程 vs post-acceptance remediation）是新增维护者裁决项。本文 §1–§10 的 measured evidence 结论不变。
+
+**2026-12-13 维护者最终裁决**：维护者命令关闭 M8-D 并提交/推送。§4 全部裁决项裁决完毕——F03/F04/F34、F26 残余成本与 macOS PID 残余接受为 recorded limitations，F27/F31 裁决接受；FC delta 按**选项 B** 作为 post-acceptance remediation 提交（验证边界见 [FC 收尾报告](./m8-d-fc-closeout-report.md) §3/§8）。**M8-D = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；计划归档 `docs/plans/completed/`；M8-E 与 tag/release/publish 仍 NOT AUTHORIZED。

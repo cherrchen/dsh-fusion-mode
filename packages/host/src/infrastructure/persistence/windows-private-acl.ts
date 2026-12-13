@@ -16,7 +16,10 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 
 const POWERSHELL_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -47,11 +50,20 @@ foreach ($path in $paths) {
 
 let cachedCurrentUserSid: string | null | undefined
 
+/**
+ * The Windows accessory binaries are resolved through System32 explicitly:
+ * a same-named tool earlier in PATH (for example MSYS whoami) must not shadow
+ * the native utility whose output format this parsing relies on.
+ */
+function system32(name: string): string {
+  return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name)
+}
+
 /** Read the current user's SID through the fast native whoami utility. */
 function currentUserSid(): string | null {
   if (cachedCurrentUserSid !== undefined) return cachedCurrentUserSid
   try {
-    const output = execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const output = execFileSync(system32('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     const match = /,"(S-1-5-[^"]+)"\s*$/u.exec(output.trim())
     cachedCurrentUserSid = match?.[1] ?? null
   } catch {
@@ -60,17 +72,54 @@ function currentUserSid(): string | null {
   return cachedCurrentUserSid
 }
 
-/** Reset inherited defaults, remove them, then grant exactly the current user. */
+/**
+ * Replace every target DACL with an owner-only descriptor through icacls /restore.
+ *
+ * The previous `/reset` then `/grant` sequence left a real exposure window:
+ * between the two invocations the object carried the inherited parent DACL
+ * (e.g. `BUILTIN\Users:(I)(M)` on a broadly shared parent), and a process that
+ * died between them left that broad state behind permanently. `/restore`
+ * instead applies each entry's complete SDDL descriptor in a single
+ * SetSecurityInfo call, so no path ever carries a broadened intermediate ACL —
+ * and a foreign explicit ACE is removed by the replacement, matching the old
+ * reset+grant end state exactly.
+ */
 function hardenWithIcacls(paths: readonly string[]): boolean {
   const sid = currentUserSid()
   if (sid === null) return false
   try {
+    const byParent = new Map<string, { name: string; directory: boolean }[]>()
     for (const path of paths) {
-      execFileSync('icacls.exe', [path, '/reset', '/Q'], { stdio: ['ignore', 'pipe', 'pipe'] })
+      let stats: ReturnType<typeof statSync>
+      try {
+        stats = statSync(path)
+      } catch {
+        continue // missing paths are skipped, exactly like the fallback's Test-Path
+      }
+      const name = basename(path)
+      // A restore file entry is one text line; names that could not round-trip
+      // through it go through the PowerShell fallback instead.
+      // oxlint-disable-next-line no-control-regex -- the aclfile is a line format; control characters must be rejected.
+      if (name === '' || name !== name.trim() || /[\x00-\x1f]/u.test(name)) return false
+      const list = byParent.get(dirname(path)) ?? []
+      list.push({ name, directory: stats.isDirectory() })
+      byParent.set(dirname(path), list)
     }
-    for (const path of paths) {
-      const permission = statSync(path).isDirectory() ? `*${sid}:(OI)(CI)F` : `*${sid}:F`
-      execFileSync('icacls.exe', [path, '/inheritance:r', '/grant:r', permission, '/Q'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const [parent, entries] of byParent) {
+      const lines: string[] = []
+      const seen = new Set<string>()
+      for (const entry of entries) {
+        if (seen.has(entry.name)) continue
+        seen.add(entry.name)
+        lines.push(entry.name, entry.directory ? `D:PAR(A;OICI;FA;;;${sid})` : `D:P(A;;FA;;;${sid})`)
+      }
+      const aclPath = join(tmpdir(), `fusion-private-acl-${randomUUID()}.acl`)
+      writeFileSync(aclPath, lines.join('\r\n') + '\r\n', 'utf16le')
+      try {
+        execFileSync(system32('icacls.exe'), [parent, '/restore', aclPath, '/Q'], { stdio: ['ignore', 'pipe', 'pipe'] })
+      } finally {
+        rmSync(aclPath, { force: true })
+      }
     }
     return true
   } catch {

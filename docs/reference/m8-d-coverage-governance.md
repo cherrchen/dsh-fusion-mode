@@ -303,3 +303,11 @@ packed artifact identity 也按合同闭合：macOS compressed SHA `71064a4c07ee
 2026-12-13 维护者在接受 whitespace-only post-validation hygiene 后命令 commit/push：repository pre-commit hook 要求删除 `tests/unit/m8-d-orphan-cleanup.spec.ts` 与 `tests/unit/service-coverage.spec.ts` 文件末尾各一个多余空行。这使 byte-level program fingerprint 从 measured `9b9c064…` 变为 commit-tree `c4712d74…`。维护者明确接受该 test-only non-semantic 差异，不要求重新采集三平台 lanes；本节所有 PASS/ELIGIBLE 结果仍严格绑定 measured `9b9c064…`，不得改写为 `c4712d74…` 的三平台测量。implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975` 已推送到 `origin/main`；final-main CI run `49071709770` 对该 SHA 判定 success。该远端门禁不创造新的三平台 measured coverage evidence。
 
 Stage B Evidence Set ID `24e1d6c973bde08cf5eb4e301d7a5182cd0b967a5b97d27c1b5e9ab5d8e72b01` 现在仅是历史证据；M8DE-41/44/45 的最终状态只能绑定本节 `d619cad8…`。
+
+## M8-D-FC coverage note（2026-12-13）
+
+M8-D Final Closeout 在 `4ae1ce2…`（measured `9b9c064…` / commit-tree `c4712d74…`）之上产生了新的源码 delta：`packages/host/src/infrastructure/persistence/windows-private-acl.ts`、`packages/host/src/infrastructure/artifacts/artifact-store.ts`、`scripts/e2e/browser.mjs`、新 lane `scripts/e2e/m8-d-fc-queue-fifo.mjs` 以及两个 spec 的 oracle 更新。该 delta 改变 product/engineering/test-harness 多个域的文件字节，因此工作树 program identity 不再等于 `9b9c064…` 或 `c4712d74…`。
+
+按联合 Coverage 合同纪律：上表所有 PASS/ELIGIBLE 结果严格绑定 measured `9b9c064…`，不得改写为 FC delta 的测量；FC delta 若被维护者接受为新候选，必须重新走候选冻结与新 Evidence Set 流程（Incremental 基线随新候选更新），不得继承 `d619cad8…` 的 PASS；若作为 post-acceptance remediation 提交，其验证边界（单元 894/894 + 真实平台探针/lane，无 federated coverage）必须显式记录。此为 FC-05 裁决建议的组成部分，见 [m8-d-fc-closeout-report.md](./m8-d-fc-closeout-report.md) §4/§6。
+
+2026-12-13 维护者裁决：FC delta 按**选项 B**（post-acceptance remediation）提交，验证边界已显式记录于收尾报告 §3/§8；`d619cad8…` Evidence Set 继续严格绑定 `9b9c064…`，FC delta 未获得 federated coverage 证据、不继承其 PASS。

@@ -195,7 +195,25 @@ Compressed gzip bytes remain platform representations and are not canonical cont
 1. `inspect/build/verify` stderr contains Node `MaxListenersExceededWarning` because the 15-input federation exceeds the default process-listener threshold. Exit codes, seals, reports and gates are unaffected; the warning is preserved in `final-*.stderr` as evidence-tooling noise.
 2. The original AppleDouble handoff bytes are preserved only as diagnostics. The canonical clean handoff reconstructs the exact same program and the real payload files are byte-identical; no platform lane needs to be rerun for this transport correction.
 3. Archive-lifecycle `summary.json` records `checkCount` before the final turn-balance check, while canonical `checks.json` and console output correctly report 97 pass records + 1 N/A with zero failures. This inherited metadata inconsistency is documented as evidence-tooling noise; the raw checks array is authoritative.
-4. The specific independent real-browser Queue FIFO/claim/release lane remains not separately identified (M8D-F11), even though the final full suites and behavior lanes pass. Maintainer adjudication is required before treating that focused lane as unnecessary.
-5. The final run does not re-measure the residual Windows SQLite DACL-hardening cost attribution (M8D-F26) and does not by itself adjudicate the CMRR Windows-path presentation contract (M8D-F27) or backup-failure scope (M8D-F31).
+4. M8D-F11 closed by M8-D-FC-03 on 2026-12-13: the independent real-browser lane `scripts/e2e/m8-d-fc-queue-fifo.mjs` ran on real Linux Chrome, run `2026-12-13T11-25-58-860Z`, 22/22 PASS — Queue FIFO hold/dock order, trusted-stop queue retention (DEC-B3-14), trusted-send release admission bound to `stoppedEpoch:2` (DEC-B3-13), provider claim order B→C→D→RELEASE, drain, VERIFIED_CLEAN. Evidence `.work/m8-d-fc/queue-fifo/2026-12-13T11-25-58-860Z/`.
+5. M8D-F26 closed by M8-D-FC-04 on 2026-12-13: real-Windows measurement on the fixed DACL path reports open.fresh p50 161 ms, existing-v12 p50 76 ms, migrate v1→v12 ~195 ms, restore p50 68 ms (`.work/m8-d-fc/fc04-perf-output.txt`); the dominant ~2 s/object cost was the PowerShell fallback reached through MSYS `whoami` shadowing, now fixed by System32 pinning + atomic `icacls /restore`. The final run still does not by itself adjudicate the CMRR Windows-path presentation contract (M8D-F27) or backup-failure scope (M8D-F31).
 6. Closeout documentation edits after the measured candidate freeze are evidence-integration changes, not a new measured candidate. They do not alter program fingerprint inputs. The canonical handoff intentionally remains the freeze-time execution input: its `source.patch` does not contain post-validation closeout documentation edits, and that separation is deliberate. The post-closeout documentation check passed with 0 errors / 0 warnings; `.work` diagnostic scratch was moved outside the repository during the checker run and restored unchanged.
 7. Maintainer authorized commit/push on 2026-12-13 after explicitly accepting the whitespace-only EOF hygiene difference: measured program `9b9c064…` becomes commit-tree hygiene fingerprint `c4712d74…` only because one extra EOF blank line was removed from each of two test files. No new three-platform run is claimed for `c4712d74…`. Implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975` was pushed to `origin/main`, and final-main CI run `49071709770` completed with conclusion `success` for that SHA.
+
+## 8. M8-D Final Closeout（M8-D-FC, 2026-12-13）
+
+维护者批准的有限收口，基线 `main` `4ae1ce2…`。收口报告：[m8-d-fc-closeout-report.md](./m8-d-fc-closeout-report.md)。
+
+| 项 | 证据 | 结果 |
+| --- | --- | --- |
+| FC-01 Windows ACL 暴露窗口复现+整改 | `.work/m8-d-fc/probes/fc01-*`（语义/kill-window/restore 边界/端到端验证） | 缺陷复现并修复：`icacls /restore` 原子 SDDL 加固 + System32 `whoami.exe`/`icacls.exe` 钉死；最终 DACL 不变、外来 ACE 剥离、无中间宽松状态 |
+| FC-02 Cleanup 文件身份+再加固 | `.work/m8-d-fc/probes/fc02-*` | (dev,ino) 身份核验 + always-reharden；伪造 size+mtime 的替换文件报 `changed`；真实 Windows 端到端验证通过 |
+| FC-03 F11 独立 Queue lane | `.work/m8-d-fc/queue-fifo/2026-12-13T11-25-58-860Z/` | 真实 Linux Chrome 22/22 PASS（详见 §4/F11 行与收口报告 §3） |
+| FC-04 F26 性能重测 | `.work/m8-d-fc/fc04-perf-output.txt` | open/migrate/restore 残余成本已测量并归因（详见 §5/F26 行与收口报告 §3） |
+| FC-05 剩余裁决建议 | 收口报告 §4 | F03/F04/F27/F31/F34 + macOS PID + 残余边界 + FC delta 处置的建议矩阵；未自行接受 |
+| FC-06 文档收口 | 本索引、acceptance/finding/CG 账本、roadmap、final report、收口报告 | 已同步 |
+| FC-07 M8-E 待办登记 | 收口报告 §7 | 已登记，未授权实施 |
+
+**验证边界**：FC delta 改动产品源与 harness，工作树 program identity 不再是 `9b9c064…`/`c4712d74…`；验证止于单元（894/894）+ 真实平台探针/lane，未经候选冻结、三平台同候选 lanes 与 federated coverage，不继承旧候选 PASS。
+
+**维护者最终裁决（2026-12-13）**：§4 全部裁决项裁决完毕，FC delta 按选项 B 提交；M8-D = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS（记录见 [m8-d-fc-closeout-report.md](m8-d-fc-closeout-report.md) §8）。

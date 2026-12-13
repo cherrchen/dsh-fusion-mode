@@ -230,12 +230,17 @@ function probeFailureReason(label, probe) {
  */
 function profileArgument(argv) {
   if (!Array.isArray(argv) || argv.length === 0) return { known: false, value: null }
+  // Some Chrome builds rewrite /proc/<pid>/cmdline into one joined string, so
+  // the whole command line arrives as a single argv element; splitting that
+  // element restores the real flag boundaries while a plain executable path
+  // (no spaces) still scans as exactly itself.
+  const args = argv.length === 1 ? argv[0].split(/\s+/) : argv
   let value = null
-  for (let i = 1; i < argv.length; i += 1) {
-    const arg = argv[i]
+  for (let i = 1; i < args.length; i += 1) {
+    const arg = args[i]
     if (arg === '--') break
     if (arg !== '--user-data-dir' && !arg.startsWith('--user-data-dir=')) continue
-    const next = arg === '--user-data-dir' ? argv[++i] : arg.slice('--user-data-dir='.length)
+    const next = arg === '--user-data-dir' ? args[++i] : arg.slice('--user-data-dir='.length)
     if (value !== null || next === undefined || next === '' || (arg === '--user-data-dir' && next.startsWith('--'))) return { known: false, value: null }
     value = next
   }

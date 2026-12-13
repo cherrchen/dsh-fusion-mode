@@ -130,6 +130,15 @@ export interface ArtifactOrphanCandidate {
   readonly bytes: number
   /** UTC modification time at inspection time. */
   readonly modifiedAt: string
+  /**
+   * Device identifier of the inspected object. Unlike `bytes`/`modifiedAt`,
+   * the (device, inode) pair changes when a file is deleted and recreated, so
+   * a forged size or timestamp cannot pass a replacement off as the previewed
+   * file.
+   */
+  readonly device: number
+  /** Inode / file index of the inspected object; see {@link device}. */
+  readonly inode: number
 }
 
 /**
@@ -280,13 +289,11 @@ export class ArtifactStore {
     const candidates = await this.inspectOrphans(referencedRelativePaths, olderThanMs)
     const collected: string[] = []
     for (const candidate of candidates) {
-      try {
-        await unlink(this.absolutePathOf(candidate.relativePath))
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-        throw new ArtifactIntegrityError('io', 'could not collect orphaned artifact ' + candidate.relativePath, { cause: error })
-      }
-      collected.push(candidate.relativePath)
+      // Re-verify the exact inspected file identity before unlinking, just like
+      // the preview-bound deletion: a replaced file must not be collected under
+      // the old candidate's identity.
+      const result = this.deleteOrphanCandidateSync(candidate)
+      if (result === 'deleted') collected.push(candidate.relativePath)
     }
     return collected
   }
@@ -309,7 +316,8 @@ export class ArtifactStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'
       throw new ArtifactIntegrityError('io', 'could not inspect previewed orphan artifact ' + candidate.relativePath, { cause: error })
     }
-    if (!fileStat.isFile() || fileStat.size !== candidate.bytes || new Date(fileStat.mtimeMs).toISOString() !== candidate.modifiedAt) return 'changed'
+    if (!fileStat.isFile() || fileStat.dev !== candidate.device || fileStat.ino !== candidate.inode
+      || fileStat.size !== candidate.bytes || new Date(fileStat.mtimeMs).toISOString() !== candidate.modifiedAt) return 'changed'
     try {
       unlinkSync(absolutePath)
     } catch (error) {
@@ -409,21 +417,20 @@ export class ArtifactStore {
         relativePath,
         bytes: fileStat.size,
         modifiedAt: new Date(fileStat.mtimeMs).toISOString(),
+        device: fileStat.dev,
+        inode: fileStat.ino,
       })
     }
   }
 }
 
-const hardenedArtifactDirectories = new Set<string>()
-
-/** Harden artifact directories in one platform batch; repeated Windows ACL writes are cached per process. */
+/** Harden artifact directories in one platform batch on every publication. */
 async function hardenArtifactDirectories(paths: readonly string[]): Promise<void> {
   if (process.platform === 'win32') {
-    const pending = paths.filter(path => !hardenedArtifactDirectories.has(path))
-    if (pending.length > 0) {
-      hardenWindowsPrivatePaths(pending)
-      for (const path of pending) hardenedArtifactDirectories.add(path)
-    }
+    // No per-process cache: a path-keyed cache stays stale when a directory is
+    // deleted and recreated (new inode) or its DACL is changed afterwards,
+    // and each re-harden is a single atomic icacls /restore per parent.
+    hardenWindowsPrivatePaths(paths)
     return
   }
   for (const path of paths) await chmod(path, 0o700)

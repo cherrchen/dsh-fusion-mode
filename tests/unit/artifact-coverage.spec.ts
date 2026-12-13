@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { chmod, mkdtemp, readdir, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -133,7 +133,7 @@ describe('artifact store filesystem failures', () => {
     const aged = await store.put(encode('aged orphan'), 'text/plain')
     const agedPath = absolutePath(root, aged.relativePath)
     await utimes(agedPath, AGED, AGED)
-    deny('unlink', agedPath)
+    denySync('unlinkSync', agedPath)
 
     expect(await artifactErrorCode(() => store.collectOrphans([], 60_000))).toBe('io')
     expect((await stat(agedPath)).size).toBe(encode('aged orphan').byteLength)
@@ -145,6 +145,8 @@ describe('artifact store filesystem failures', () => {
       relativePath: 'sha256/aa/' + 'a'.repeat(64) + '.bin',
       bytes: 7,
       modifiedAt: AGED.toISOString(),
+      device: 0,
+      inode: 0,
     }
     const store = new VanishingOrphanStore(root, stale)
     await expect(store.collectOrphans([], 0)).resolves.toEqual([])
@@ -203,7 +205,7 @@ describe('artifact store filesystem failures', () => {
     await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('caches repeated Windows directory ACL hardening while still hardening every private file', async () => {
+  it('re-hardens Windows artifact directories on every put while still hardening every private file', async () => {
     const nativePlatform = process.platform
     const root = await tempRoot()
     const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -211,7 +213,7 @@ describe('artifact store filesystem failures', () => {
     Object.defineProperty(process, 'platform', { ...descriptor, value: 'win32' })
     try {
       const store = new ArtifactStore({ root })
-      const payload = encode('windows acl cache payload')
+      const payload = encode('windows acl recheck payload')
       const first = await store.put(payload, 'text/plain')
       const second = await store.put(payload, 'text/plain')
       expect(second).toEqual(first)
@@ -219,9 +221,30 @@ describe('artifact store filesystem failures', () => {
       Object.defineProperty(process, 'platform', descriptor as PropertyDescriptor)
     }
     if (nativePlatform === 'win32') return
+    // The directory harden is NOT cached per process: a path-keyed cache stays
+    // stale across directory replacement or DACL drift, so each put re-applies
+    // the (single atomic) ACL write for the directory batch.
     const calls = windowsAcl.harden.mock.calls.map(([paths]) => paths)
-    expect(calls.filter(paths => Array.isArray(paths) && paths.length === 3)).toHaveLength(1)
+    expect(calls.filter(paths => Array.isArray(paths) && paths.length === 3)).toHaveLength(2)
     expect(calls.filter(paths => Array.isArray(paths) && paths.length === 1 && String(paths[0]).includes('.tmp-')).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('reports a replaced orphan as changed even when size and mtime are forged', async () => {
+    const root = await tempRoot()
+    const store = new ArtifactStore({ root, now: () => NOW })
+    const stored = await store.put(encode('identity-bound orphan'), 'text/plain')
+    const path = absolutePath(root, stored.relativePath)
+    await utimes(path, AGED, AGED)
+    const [candidate] = await store.inspectOrphans([], 60_000)
+    expect(candidate).toBeDefined()
+    // Replace the file wholesale and forge the previewed size + mtime back:
+    // only the recorded (device, inode) identity can still detect the swap.
+    rmSync(path, { force: true })
+    const payload = encode('identity-bound orphan')
+    writeFileSync(path, payload)
+    await utimes(path, AGED, AGED)
+    await expect(store.deleteOrphanCandidate(candidate!)).resolves.toBe('changed')
+    expect((await stat(path)).size).toBe(payload.byteLength)
   })
 
   it('hardens the private root, object directory and published file', async () => {

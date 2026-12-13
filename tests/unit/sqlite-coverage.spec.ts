@@ -178,12 +178,20 @@ interface Win32Routes {
   readonly powershell?: () => string | Buffer
 }
 
+/** SDDL lines captured from the aclfile of each mocked icacls /restore call. */
+const restoreDescriptors: string[] = []
+
 /** Answer the Windows identity and ACL utilities with the given outputs. */
 function routeWin32(routes: Win32Routes): void {
+  restoreDescriptors.length = 0
   state.exec = (command, args) => {
     if (command === 'wmic.exe') return routes.wmic !== undefined ? routes.wmic() : Buffer.from('CreationDate=' + CIM_DATE + '\r\n')
-    if (command === 'whoami.exe') return routes.whoami !== undefined ? routes.whoami() : '"desktop\\user","S-1-5-21-77"\r\n'
-    if (command === 'icacls.exe') return routes.icacls !== undefined ? routes.icacls(args) : ''
+    if (command.endsWith('whoami.exe')) return routes.whoami !== undefined ? routes.whoami() : '"desktop\\user","S-1-5-21-77"\r\n'
+    if (command.endsWith('icacls.exe')) {
+      const restoreIndex = args.indexOf('/restore')
+      if (restoreIndex >= 0) restoreDescriptors.push(readFileSync(args[restoreIndex + 1]!, 'utf16le'))
+      return routes.icacls !== undefined ? routes.icacls(args) : ''
+    }
     if (command === 'powershell.exe') return routes.powershell !== undefined ? routes.powershell() : ''
     return missingFile()
   }
@@ -627,13 +635,13 @@ describe('win32 process-instance observation', () => {
     expect(database.appliedMigrations).toEqual(MIGRATIONS.map(migration => migration.version))
     const held = JSON.parse(readFileSync(`${path}.lock`, 'utf8')) as { processInstanceId?: string }
     expect(held.processInstanceId).toBe('win32:' + win32Ticks(CIM_DATE))
-    const icacls = state.calls.filter(call => call.command === 'icacls.exe')
-    expect(icacls.length).toBeGreaterThan(0)
-    const resets = icacls.filter(call => call.args.includes('/reset'))
-    const grants = icacls.filter(call => call.args.includes('/grant:r')).map(call => call.args[3])
-    expect(resets.length).toBeGreaterThanOrEqual(2)
-    expect(grants).toContain('*S-1-5-21-77:(OI)(CI)F')
-    expect(grants).toContain('*S-1-5-21-77:F')
+    const restores = state.calls.filter(call => call.command.endsWith('icacls.exe') && call.args.includes('/restore'))
+    expect(restores.length).toBeGreaterThan(0)
+    // Every hardened object gets one atomic SDDL descriptor through /restore;
+    // the intermediate /reset window must not exist.
+    expect(state.calls.some(call => call.command.endsWith('icacls.exe') && call.args.includes('/reset'))).toBe(false)
+    expect(restoreDescriptors.join('\n')).toContain('D:PAR(A;OICI;FA;;;S-1-5-21-77)')
+    expect(restoreDescriptors.join('\n')).toContain('D:P(A;;FA;;;S-1-5-21-77)')
   })
 
   it('decodes a UTF-16LE WMIC output without a byte-order mark', () => {
@@ -758,7 +766,7 @@ describe('windows private ACL hardening', () => {
     routeWin32({})
     const harden = await freshHarden()
     harden([])
-    expect(state.calls.some(call => call.command === 'whoami.exe' || call.command === 'icacls.exe')).toBe(false)
+    expect(state.calls.some(call => call.command.endsWith('whoami.exe') || call.command.endsWith('icacls.exe'))).toBe(false)
   })
 
   it('falls back to the encoded PowerShell script when whoami cannot report the user SID', async () => {
@@ -797,20 +805,20 @@ describe('windows private ACL hardening', () => {
     const file = join(dir, 'secret.txt')
     writeFileSync(file, 'x')
     harden([dir, file])
-    expect(state.calls.filter(call => call.command === 'whoami.exe')).toHaveLength(1)
-    const grants = state.calls
-      .filter(call => call.command === 'icacls.exe' && call.args.includes('/grant:r'))
-      .map(call => call.args[3])
-    expect(grants).toContain('*S-1-5-21-77:(OI)(CI)F')
-    expect(grants).toContain('*S-1-5-21-77:F')
-    expect(state.calls.filter(call => call.command === 'icacls.exe' && call.args.includes('/reset'))).toHaveLength(2)
-    const beforeSecondCall = state.calls.filter(call => call.command === 'whoami.exe').length
+    expect(state.calls.filter(call => call.command.endsWith('whoami.exe'))).toHaveLength(1)
+    const restores = state.calls.filter(call => call.command.endsWith('icacls.exe') && call.args.includes('/restore'))
+    expect(restores.length).toBeGreaterThan(0)
+    const descriptors = restoreDescriptors.join('\n')
+    expect(descriptors).toContain('D:PAR(A;OICI;FA;;;S-1-5-21-77)')
+    expect(descriptors).toContain('D:P(A;;FA;;;S-1-5-21-77)')
+    expect(state.calls.some(call => call.command.endsWith('icacls.exe') && call.args.includes('/reset'))).toBe(false)
+    const beforeSecondCall = state.calls.filter(call => call.command.endsWith('whoami.exe')).length
     harden([file])
     // The user SID is read once per process, not once per storage operation.
-    expect(state.calls.filter(call => call.command === 'whoami.exe')).toHaveLength(beforeSecondCall)
+    expect(state.calls.filter(call => call.command.endsWith('whoami.exe'))).toHaveLength(beforeSecondCall)
   })
 
-  it('falls back to PowerShell when resetting inherited ACLs fails', async () => {
+  it('falls back to PowerShell when the icacls restore fails', async () => {
     setPlatform('win32')
     routeWin32({
       icacls: () => {
@@ -822,20 +830,19 @@ describe('windows private ACL hardening', () => {
     expect(state.calls.some(call => call.command === 'powershell.exe')).toBe(true)
   })
 
-  it('falls back to PowerShell when granting the owner-only rule fails', async () => {
+  it('skips missing paths inside the atomic icacls restore batch', async () => {
     setPlatform('win32')
-    routeWin32({
-      icacls: args => {
-        if (args.includes('/grant:r')) throw new Error('injected icacls grant failure')
-        return ''
-      },
-    })
+    routeWin32({})
     const harden = await freshHarden()
     const dir = tempDir()
     const file = join(dir, 'secret.txt')
     writeFileSync(file, 'x')
-    harden([dir, file])
-    expect(state.calls.some(call => call.command === 'powershell.exe')).toBe(true)
+    harden([file, join(dir, 'missing.txt')])
+    const restores = state.calls.filter(call => call.command.endsWith('icacls.exe') && call.args.includes('/restore'))
+    expect(restores.length).toBeGreaterThan(0)
+    expect(state.calls.some(call => call.command === 'powershell.exe')).toBe(false)
+    expect(restoreDescriptors.join('\n')).toContain('secret.txt')
+    expect(restoreDescriptors.join('\n')).not.toContain('missing.txt')
   })
 
   it('propagates a PowerShell fallback failure instead of leaving storage untreated', async () => {

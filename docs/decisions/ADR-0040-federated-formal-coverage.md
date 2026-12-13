@@ -1,6 +1,6 @@
 # ADR-0040 — 跨平台与跨执行层正式覆盖率
 
-- 状态：维护者已批准 CG-RDR-01～06，实施和验收见 [M8-D active plan](../plans/active/2026-12-08-m8-d-cross-platform-security-compatibility.md)
+- 状态：维护者已批准 CG-RDR-01～06，实施和验收见 [M8-D archived plan](../plans/completed/2026-12-08-m8-d-cross-platform-security-compatibility.md)
 - 日期：2026-12-11
 - 范围：M8-D-CG / M8D-F30
 
