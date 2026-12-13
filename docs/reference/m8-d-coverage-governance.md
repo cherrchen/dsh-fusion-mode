@@ -97,7 +97,7 @@ pnpm coverage:federated verify .work/m8-d/cg/inputs.json .work/m8-d/cg/candidate
 | CGE-38 | Exact ×4，两基线 | Incremental / Cumulative 各四指标精确 100% | PASS |
 | CGE-39 | 平台义务 | 三平台原生 oracle 与 Windows 普通用户 ACL 补证 | PASS |
 | CGE-40 | 历史防退化 | 正式联合复算 0 regressions / 0 unverified / 0 anomalies / 0 unresolved，11 项映射通过 | PASS |
-| CGE-41 | 工程验证 | macOS verify:all、compat、scope、docs、diff | PARTIAL，本地工程链 PASS，最终联合门限及两平台待复核 |
+| CGE-41 | 工程验证 | macOS/Linux/Windows verify:all、compat、scope、docs、diff、final-main CI | PASS，最终联合门限、两平台门禁和 pushed commit CI 均已通过 |
 | CGE-42 | M8D-F30 | 正式联合覆盖门禁通过 | RESOLVED |
 | CGE-43 | M8-D 状态同步 | Finding、验收账本、计划与路线图 | PASS，保留 M8DE-41/44/45/46 原判定 |
 | CGE-44 | 文档／证据／资源 | ADR、证据索引、原件和失败运行回收记录 | PARTIAL，远端原件和最终验收待补 |
@@ -300,6 +300,6 @@ packed artifact identity 也按合同闭合：macOS compressed SHA `71064a4c07ee
 
 `inspect/build/verify` 的 stderr 均含 Node `MaxListenersExceededWarning`（15 个输入触发 process listener 默认阈值）。它没有改变 exit code、seal、manifest 或任何 gate；作为证据工具诊断噪声保留在 `final-*.stderr` 中，不能被解释为产品运行时失败。若未来修改证据工具消除该 warning，将产生新的 program fingerprint，不能 retroactively 修改本候选身份。
 
-2026-12-13 维护者在接受 whitespace-only post-validation hygiene 后命令 commit/push：repository pre-commit hook 要求删除 `tests/unit/m8-d-orphan-cleanup.spec.ts` 与 `tests/unit/service-coverage.spec.ts` 文件末尾各一个多余空行。这使 byte-level program fingerprint 从 measured `9b9c064…` 变为 commit-tree `c4712d74…`。维护者明确接受该 test-only non-semantic 差异，不要求重新采集三平台 lanes；本节所有 PASS/ELIGIBLE 结果仍严格绑定 measured `9b9c064…`，不得改写为 `c4712d74…` 的三平台测量。
+2026-12-13 维护者在接受 whitespace-only post-validation hygiene 后命令 commit/push：repository pre-commit hook 要求删除 `tests/unit/m8-d-orphan-cleanup.spec.ts` 与 `tests/unit/service-coverage.spec.ts` 文件末尾各一个多余空行。这使 byte-level program fingerprint 从 measured `9b9c064…` 变为 commit-tree `c4712d74…`。维护者明确接受该 test-only non-semantic 差异，不要求重新采集三平台 lanes；本节所有 PASS/ELIGIBLE 结果仍严格绑定 measured `9b9c064…`，不得改写为 `c4712d74…` 的三平台测量。implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975` 已推送到 `origin/main`；final-main CI run `49071709770` 对该 SHA 判定 success。该远端门禁不创造新的三平台 measured coverage evidence。
 
 Stage B Evidence Set ID `24e1d6c973bde08cf5eb4e301d7a5182cd0b967a5b97d27c1b5e9ab5d8e72b01` 现在仅是历史证据；M8DE-41/44/45 的最终状态只能绑定本节 `d619cad8…`。

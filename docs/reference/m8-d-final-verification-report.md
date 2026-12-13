@@ -1,6 +1,6 @@
 # M8-D Final Verification Report（Technical Validation Complete / Maintainer Review Pending）
 
-> 状态：**TECHNICAL VALIDATION COMPLETE / READY FOR MAINTAINER REVIEW WITH RECORDED OPEN ADJUDICATIONS / COMMIT-PUSH ORDERED**。本文是 measured final program `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的人类可读收口报告。它不是维护者最终签收，不授权 tag/release/publish；维护者已在 2026-12-13 接受 whitespace-only post-validation hygiene 并命令 commit/push，final-main CI 仍是独立 post-push 门禁。本文也不替代 [acceptance ledger](./m8-d-acceptance-ledger.md)、[finding ledger](./m8-d-finding-ledger.md)、[coverage governance](./m8-d-coverage-governance.md) 或 [evidence index](./m8-d-evidence-index.md) 中的逐项原始身份。
+> 状态：**TECHNICAL VALIDATION COMPLETE / COMMIT-PUSH COMPLETE / FINAL-MAIN CI PASS / READY FOR MAINTAINER REVIEW WITH RECORDED OPEN ADJUDICATIONS**。本文是 measured final program `9b9c0640179abf2a1bdb463fd0d72a7e3a376988d0d287dfa94ebef1bb274f27` 的人类可读收口报告。它不是维护者最终签收，不授权 tag/release/publish；维护者已在 2026-12-13 接受 whitespace-only post-validation hygiene 并命令 commit/push。implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975` 已推送到 `origin/main`，final-main CI run `49071709770` 对该 SHA 判定 success。本文也不替代 [acceptance ledger](./m8-d-acceptance-ledger.md)、[finding ledger](./m8-d-finding-ledger.md)、[coverage governance](./m8-d-coverage-governance.md) 或 [evidence index](./m8-d-evidence-index.md) 中的逐项原始身份。
 
 ## 1. Final candidate identity
 
@@ -15,6 +15,8 @@
 | Final evidence directory | `evidence/m8-d/final-candidate-20261212T125033Z/` |
 | Canonical integration summary | `evidence/m8-d/final-candidate-20261212T125033Z/final-integration-summary.json` |
 | Canonical clean handoff archive | `m8d-final-handoff.tar.gz`, SHA-256 `e61de0dd87dab7b209996cc7fc5dd66d1b40576ad7296bd3fd524da40b5c99fb` |
+| Implementation/closeout commit | `4ae1ce2ce934526ed259dd2c086d12f1388ff975`, tree `e68a1340a727fec3ccda0ad91327ac3281250eab` |
+| Final-main CI | run `49071709770`, conclusion `success`; releases, macOS/Ubuntu verify jobs and aggregate gate all success |
 
 Reference packed artifact identity:
 
@@ -44,9 +46,7 @@ This does **not** mean:
 
 - maintainer final acceptance has been granted;
 - every open product/platform/security boundary has been accepted;
-- the candidate has been committed or pushed;
-- final-main CI has been verified for the pushed commit;
-- any release or npm publication is authorized.
+- any release, tag or npm publication is authorized.
 
 ## 3. Platform evidence provenance
 
@@ -138,6 +138,8 @@ The canonical handoff archive is deliberately immutable after validation. Its `s
 
 One additional controlled difference exists between the measured tree and the committed tree: the repository pre-commit whitespace hook rejected one extra EOF blank line in each of `tests/unit/m8-d-orphan-cleanup.spec.ts` and `tests/unit/service-coverage.spec.ts`. Removing those two blank lines changes the byte-level program fingerprint from measured `9b9c064…` to commit-tree `c4712d74…`. The maintainer explicitly adjudicated this on 2026-12-13 as whitespace-only, test-only, non-semantic post-validation hygiene and authorized commit/push without recollecting the three-platform lanes. This is a recorded exception boundary; it is not evidence that a new three-platform run occurred on `c4712d74…`.
 
+The maintainer-authorized implementation/closeout commit is `4ae1ce2ce934526ed259dd2c086d12f1388ff975` with tree `e68a1340a727fec3ccda0ad91327ac3281250eab`. It was pushed to `origin/main`; post-commit target identity recomputation reports revision `4ae1ce2…`, program `c4712d74…`, DSH `0.2.2-rc.5`. Final-main CI run `49071709770` completed with conclusion `success`: the releases job, Ubuntu 22.04/Ubuntu latest/macOS verify jobs and aggregate gate all succeeded. The CI evidence copy is `final-main-ci-run.json` in the final evidence directory. This verifies the remote engineering gate for the pushed commit; it does not create new three-platform measured coverage evidence and does not replace maintainer final acceptance.
+
 ## 10. Evidence-quality caveats
 
 1. `inspect/build/verify` stderr contains Node `MaxListenersExceededWarning` because the 15-input federation exceeds the default process-listener threshold. Exit code, seal, manifest and gates are unaffected; the warning is preserved in `final-*.stderr`.
@@ -148,12 +150,9 @@ One additional controlled difference exists between the measured tree and the co
 
 ## 11. Final gate statement
 
-M8-D is ready for maintainer review on the basis of the evidence above. The remaining ordered gates are:
+M8-D is ready for maintainer review on the basis of the evidence above. Commit/push and final-main CI verification are complete for implementation/closeout commit `4ae1ce2ce934526ed259dd2c086d12f1388ff975`. The remaining ordered gates are:
 
 1. maintainer adjudicates the recorded open limitations/boundaries and decides final M8-D acceptance;
-2. final-main CI must be verified for the pushed commit;
-3. release engineering/publication remains outside M8-D and unauthorized.
-
-Commit/push authorization itself has already been given by the maintainer after the whitespace-only hygiene adjudication.
+2. release engineering/publication remains outside M8-D and unauthorized.
 
 The post-closeout documentation-check gate is already complete: `pnpm docs:check` exit 0, 0 errors / 0 warnings.
