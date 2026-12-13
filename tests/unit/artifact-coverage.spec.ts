@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { rmSync, writeFileSync } from 'node:fs'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { chmod, mkdtemp, readdir, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -239,9 +239,13 @@ describe('artifact store filesystem failures', () => {
     expect(candidate).toBeDefined()
     // Replace the file wholesale and forge the previewed size + mtime back:
     // only the recorded (device, inode) identity can still detect the swap.
-    rmSync(path, { force: true })
+    // Create the replacement while the original still exists so the inode is
+    // guaranteed different — a delete+recreate can recycle the freed inode on
+    // filesystems like ext4, which would make (dev,ino) legitimately match.
     const payload = encode('identity-bound orphan')
-    writeFileSync(path, payload)
+    const swapPath = `${path}.swap`
+    writeFileSync(swapPath, payload)
+    renameSync(swapPath, path)
     await utimes(path, AGED, AGED)
     await expect(store.deleteOrphanCandidate(candidate!)).resolves.toBe('changed')
     expect((await stat(path)).size).toBe(payload.byteLength)

@@ -189,6 +189,10 @@
           "reason": "Scenario driver: launches the real packed Host and Chromium, captures the representative visual matrix and builds the review index. Its behaviour is the assertion it performs, not reusable engineering logic."
         },
         {
+          "pattern": "scripts/e2e/m8-d-fc-queue-fifo.mjs",
+          "reason": "Scenario driver: launches the real packed Host and Chromium and asserts the native Queue FIFO/claim/release lifecycle for M8-D-FC (F11). Its behaviour is the assertion it performs, not reusable engineering logic."
+        },
+        {
           "pattern": "scripts/m3/lock-takeover-crash-phase.ts",
           "reason": "Scenario fault-injection child: it enters the exact takeover removal window and intentionally SIGKILLs itself. Its behaviour is the fault it performs under the m3 lock-process driver, not reusable engineering logic."
         }
@@ -461,6 +465,7 @@
           "scripts/e2e/m8-b3-closeout-crash-child.mjs",
           "scripts/e2e/m8-b3-closeout-capabilities.mjs",
           "scripts/e2e/m8-b3-closeout-visual.mjs",
+          "scripts/e2e/m8-d-fc-queue-fifo.mjs",
           "scripts/m3/lock-takeover-crash-phase.ts"
         ],
         "statisticalDomain": {
