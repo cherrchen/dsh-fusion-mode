@@ -75,7 +75,7 @@
 | 证据 | 位置 | 说明 |
 | --- | --- | --- |
 | 最终 formal run | `evidence/m8-e/e7/formal-run-5/` | run `5c8a98d9-191e-4973-85a4-f26df8f872a7`；四门 PASS；collect/gate/identity |
-| 独立复核 | `evidence/m8-e/e7/independent-verification.md` | 最终独立 sealed 复测（run `8cbd7101…`，3,393 tests）四门 PASS、逐文件 100%、5 个新 Oracle 测试通过、changed-code 与候选复现一致 |
+| 独立复核 | `evidence/m8-e/e7/independent-verification.md` | 最终独立 sealed 复测（re-cut `9923c0a`；run `06b9a1fc-53a9-4f9d-83ba-8270f8556cf4`，3,393 tests）四门 PASS、179/179 逐文件 100%、5 个新 Oracle 测试通过、changed-code 与候选复现一致；上一轮 `8cbd7101…` 为 pre-re-cut |
 | macOS 平台 lanes | `evidence/m8-e/e7/lanes/` | vitest `16789905…`（manifest `3214936c…`）；stop `c16577e0…`（63/63）；sandbox `be2e0f0b…`（46/46）；m2 `8818efd3…`（19/19）；m3 `d76f8222…`（41/41）；均 cleanup PASS |
 | macOS Evidence Set 预检 | `evidence/m8-e/e7/input-macos.json` + `evidence-set-inspect-macos.log` | 非平台门全 PASS；darwin 全部 obligations PASS；matrix/obligations 仅因 linux/win32 缺失而 INCOMPLETE（预期负向控制） |
 | Changed-code | `evidence/m8-e/e7/changed-code/incremental.json` / `cumulative.json` | 精确 100% ×4，CLEAN |

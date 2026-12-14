@@ -32,7 +32,7 @@
 | Product | 103 | **11,016 / 11,016** | **9,266 / 9,266** | **2,037 / 2,037** | **9,177 / 9,177** |
 | Engineering | 76 | **11,083 / 11,083** | **8,510 / 8,510** | **1,567 / 1,567** | **9,431 / 9,431** |
 
-**最终独立复核（2026-12-14）**：独立 Integration/Verification Worker 在 `.work/e7-verify2/coverage` 重新执行 sealed 全量 run（`8cbd7101-9f83-452d-8238-f19838a27630`；260 files / 3,393 tests：3,392 passed / 1 skipped），四门 PASS；Product/Engineering 与上表完全一致，179 个 file entry 无任何非 100% 条目；`coverage:check --require-complete` PASS（0 completion problems / 0 regressions / 0 unverified / 11 exact mappings / 0 unresolved）；5 个新 Oracle 测试全部通过；changed-code 与候选双 pack 身份与 Lead 一致；`verify:all`、compat、scope、docs、diff 全部通过；macOS Evidence Set 预检的非平台门与 darwin obligations 全 PASS。报告见 `evidence/m8-e/e7/independent-verification.md`。
+**最终独立复核（2026-12-14，re-cut `9923c0a`）**：独立 Integration/Verification Worker 在 `9923c0a` 的隔离 worktree 中重新执行 sealed 全量 run（`06b9a1fc-53a9-4f9d-83ba-8270f8556cf4`；260 files / 3,393 tests：3,392 passed / 1 skipped），四门 PASS；Product/Engineering 与上表完全一致，179/179 file entry 精确 100%；`coverage:check --require-complete` PASS（0 completion problems / 0 regressions / 0 unverified / 11 exact mappings / 0 unresolved）；5 个新 Oracle 测试通过；changed-code 两 base CLEAN，候选双 pack 与 `170b8f2c…` 一致；`verify:all`、compat、scope、docs、diff 全部通过；macOS Evidence Set 预检的非平台门与 darwin obligations 全 PASS。上一轮 `8cbd7101…` 是 pre-re-cut（`0ac93f76…` / harness `43167121…`）的独立复核，已被本轮取代。报告见 `evidence/m8-e/e7/independent-verification.md`。
 
 ## 3. Before / after（E0 → final）
 
