@@ -1,10 +1,10 @@
 # M8-E 会话交接（2026-12-14 状态 → 下次继续）
 
-> 用途：在上下文压缩、Agent 更换或隔日继续时，凭本文件恢复 M8-E 的准确状态、证据路径与下一步。**本文件不是签收记录**；M8-E 仍未 commit/push，未进入 M8-F。
+> 用途：在上下文压缩、Agent 更换或隔日继续时，凭本文件恢复 M8-E 的准确状态、证据路径与下一步。**本文件不是签收记录**；M8-E 已本地 commit（`7276f24a…`），未 push，未进入 M8-F。
 
 ## 0. 一句话状态
 
-**macOS 正式验收已完成：Product 103/103、Engineering 76/76 文件四指标精确 100%，changed-code 100%×4，Historical PASS，`verify:all` PASS；E-06 最终 mutation campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；macOS 五条平台 lane 已采集并通过预检。三平台联合证据（Linux/Windows 真实 lane）仍未运行，E-13 BLOCKED。** 维护者尚未授权 commit/push。
+**macOS 正式验收已完成：Product 103/103、Engineering 76/76 文件四指标精确 100%，changed-code 100%×4，Historical PASS，`verify:all` PASS；E-06 最终 mutation campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；macOS 五条平台 lane 已采集并通过预检。三平台联合证据（Linux/Windows 真实 lane）仍未运行，E-13 BLOCKED。** 维护者已授权本地 commit（`7276f24a…`）；push 未授权。
 
 ## 1. 当前正式结果（唯一权威）
 
@@ -109,7 +109,7 @@
 
 1. **E-13 三平台联合证据 = BLOCKED**：Linux/Windows 真实 lane 未运行；E-10/E-12/E-17 的平台部分未关闭。
 2. **独立复核**：Round 2 已完成（`8cbd7101…`），见 `evidence/m8-e/e7/independent-verification.md`；结论为 Product/Engineering/Test Quality PASS，G8-07/Commit/M8-F BLOCKED。
-3. **CI `coverage` job 未在远端运行**（未 commit/push）；本地 YAML 已校验、负向 CLI 已验证。
+3. **CI `coverage` job 未在远端运行**（已本地 commit，未 push）；本地 YAML 已校验、负向 CLI 已验证。
 4. Recorded limitations 保持：macOS same-second PID-reuse、F03 ancestor canonical trust、F04 workspace hardlink、F34 evidence tooling 噪声等。
 5. 真实 Chromium packed canonical mapping 由平台 lane 提供；本机 browser 覆盖以 fake CDP/HTTP fixture + packed Stop/Sandbox lanes 为主。
 
@@ -117,4 +117,4 @@
 
 - 审阅最终报告、`git diff packages/` 与 E-06 final-campaign/recheck。
 - 提供真实 Linux/Windows 环境（或授权外部 Worker 执行 handoff）。
-- 批准后才可 commit/push/tag/release/publish 或进入 M8-F。
+- 批准后才可 push/tag/release/publish 或进入 M8-F（本地 commit 已执行）。

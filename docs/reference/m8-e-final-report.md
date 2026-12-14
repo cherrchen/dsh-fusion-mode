@@ -1,6 +1,6 @@
 # M8-E Final Report — Test Coverage & Quality Engineering
 
-> 状态：**BLOCKED — macOS 正式验收完成，三平台联合证据未完成**（2026-12-13）。本报告是 M8-E 的最终交付记录；不授权 commit/push/tag/release/publish，不进入 M8-F。Linux/Windows 真实环境在本会话不可达（无主机/VM），E-13 保持 BLOCKED；其余本地义务已闭合。
+> 状态：**BLOCKED — macOS 正式验收完成，三平台联合证据未完成**（2026-12-14）。本报告是 M8-E 的最终交付记录。维护者已授权本地 commit（`7276f24a8d9f41b11ebf5990f95b5922d44968ee`）；push / tag / release / publish 未执行，不进入 M8-F。Linux/Windows 真实环境在本会话不可达（无主机/VM），E-13 保持 BLOCKED；其余本地义务已闭合。
 
 ## 1. Entry & baseline
 
@@ -133,8 +133,8 @@
 | Engineering Coverage | **PASS（macOS formal run；三平台联合待外部）** |
 | Test Quality Acceptance | **PASS**（高风险谓词证据完整；final campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；3 个缺失 Oracle 经返工后 killed；残余文本断言清理为 follow-up） |
 | G8-07 Evidence Readiness | **NOT READY**（三平台 Evidence Set 未生成） |
-| Commit / Push Readiness | **NOT READY / NOT AUTHORIZED**（维护者未授权） |
+| Commit / Push Readiness | **Commit = EXECUTED（`7276f24a…`）；Push = NOT EXECUTED / NOT AUTHORIZED**；tag / release / publish 未执行 |
 | M8-F Readiness | **BLOCKED**（M8-E 未正式完成） |
 | **M8-E overall** | **BLOCKED — macOS obligations complete, platform obligations open** |
 
-停止并等待维护者审查；不 commit/push/归档计划/改版本/tag/release/publish，不进入 M8-F。
+停止并等待维护者审查；不 push/归档计划/改版本/tag/release/publish，不进入 M8-F。

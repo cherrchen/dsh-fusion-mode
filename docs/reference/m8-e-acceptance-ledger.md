@@ -45,7 +45,7 @@
 | E-14 | 关键安全合同 Oracle + Mutation/负向对照通过 | E-06 Phase 1/2A–2D：高风险谓词均有 killed 反例；最终全量 campaign 见 `evidence/m8-e/e06/final-campaign/` | **PASS（macOS 范围，含记录项）** |
 | E-15 | `verify:all` / compat / coverage / packed / docs / diff 全部门禁 | `verify:all` exit 0；compat PASS；coverage:check PASS；coverage:gate PASS；scope OK；`docs:check` 0 errors / 0 warnings（`.work` 移出后运行）；git diff --check clean；packed gates 32/32、types:packed、smoke:packed PASS | **PASS** |
 | E-16 | 100% 强制门禁在真实失败时非零退出（负向验证） | synthetic checkout：完整 → exit 0；一个 uncovered branch → exit 1 `COMPLETION-FAIL`；测试门禁独立 PASS | **PASS** |
-| E-17 | 最终报告六项判定（Technical / Product / Engineering / Quality / G8-07 / Commit / M8-F） | [m8-e-final-report.md](./m8-e-final-report.md) §11 | **DONE（verdict: BLOCKED on E-13）** |
+| E-17 | 最终报告六项判定（Technical / Product / Engineering / Quality / G8-07 / Commit / M8-F） | [m8-e-final-report.md](./m8-e-final-report.md) §11 | **DONE（verdict: BLOCKED on E-13；local commit `7276f24a…` executed，push pending）** |
 
 ## §D-FC M8-D-FC delta 覆盖义务
 
