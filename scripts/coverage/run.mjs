@@ -172,7 +172,7 @@ export function readTestResultCounts(resultsPath) {
     }
     return { counts, error: null }
   } catch (error) {
-    return { counts: null, error: 'cannot parse the Vitest JSON test report: ' + (error instanceof Error ? error.message : String(error)) }
+    return { counts: null, error: 'cannot parse the Vitest JSON test report: ' + String(error) }
   }
 }
 
@@ -294,6 +294,15 @@ export function verifyIdentity({ repoRoot = REPO_ROOT, reportDir = DEFAULT_REPOR
   return { verification, manifest: verification.manifest, exitCode, requireFormal }
 }
 
+/**
+* Formal verification problems, or an empty list when there are none.
+* @param verification - verification result from {@link verifyIdentity} or executeRun.
+* @returns the formal problem list.
+*/
+export function verificationProblems(verification) {
+  return verification?.formalProblems ?? []
+}
+
 /** Describe the test counts for human output. */
 function describeCounts(counts) {
   if (counts === null || counts === undefined) return 'counts unavailable (exit status only)'
@@ -337,9 +346,8 @@ export function renderRunSummary(result) {
   lines.push('formal baseline eligibility: ' + String(execution.formalBaselineEligibility ?? 'NOT_RUN'))
   for (const problem of execution.formalEligibilityProblems ?? []) lines.push('  formal eligibility problem: ' + JSON.stringify(problem))
   if (result.countsError !== null && result.countsError !== undefined) lines.push('  WARNING: ' + result.countsError)
-  if (result.verification !== null && result.verification !== undefined && (result.verification.formalProblems ?? []).length > 0) {
-    for (const problem of result.verification.formalProblems) lines.push('  verification problem: ' + JSON.stringify(problem))
-  }
+  const formalProblems = verificationProblems(result.verification)
+  for (const problem of formalProblems) lines.push('  verification problem: ' + JSON.stringify(problem))
   lines.push('test execution success, test suite completeness, coverage evidence integrity and formal baseline eligibility are reported separately; none substitutes for another')
   return lines
 }
@@ -381,14 +389,17 @@ function printUsage() {
 /**
  * Run the command line.
  * @param argv - process arguments after the script path.
+ * @param options - execution overrides.
+ * @param options.execute - run executor (injectable for tests).
+ * @param options.repoRoot - repository root override for hermetic callers.
  * @returns the process exit code.
  */
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2), { execute = executeRun, repoRoot = undefined } = {}) {
   let options
   try {
     options = parseRunArgs(argv)
   } catch (error) {
-    console.error('coverage run refused: ' + (error instanceof Error ? error.message : String(error)))
+    console.error('coverage run refused: ' + String(error))
     return USAGE_EXIT_CODE
   }
   if (options.help) {
@@ -396,16 +407,16 @@ export async function main(argv = process.argv.slice(2)) {
     return 0
   }
   if (options.printIdentity) {
-    const result = verifyIdentity({ reportDir: options.reportDir, requireFormal: options.requireFormal })
+    const result = verifyIdentity({ reportDir: options.reportDir, requireFormal: options.requireFormal, repoRoot })
     const lines = renderIdentitySummary({ ...result, requireFormal: options.requireFormal })
     for (const line of lines) console.log(line)
     return result.exitCode
   }
   let result
   try {
-    result = await executeRun({ reportDir: options.reportDir, extraArgs: options.extraArgs })
+    result = await execute({ reportDir: options.reportDir, extraArgs: options.extraArgs, repoRoot })
   } catch (error) {
-    console.error('coverage run could not start: ' + (error instanceof Error ? error.message : String(error)))
+    console.error('coverage run could not start: ' + String(error))
     return USAGE_EXIT_CODE
   }
   for (const line of renderRunSummary(result)) console.log(line)

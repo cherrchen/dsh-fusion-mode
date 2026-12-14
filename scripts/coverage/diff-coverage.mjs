@@ -35,7 +35,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { extractCoverageObjects, statementKey, branchKey, functionKey } from './coverage-objects.mjs'
 import { validateCoverageEntry, normalizeReportForMerge } from './merge.mjs'
@@ -282,7 +282,7 @@ export function judgeDiffCoverage({ changes, coverage, repoRoot = process.cwd(),
     knownFiles: scopeFiles === undefined ? undefined : [...scopeFiles],
     strict: true,
   })
-  for (const problem of normalizedCoverage.problems) invalid.push({ ...problem, detail: problem.detail ?? 'the coverage report carries an unusable file key' })
+  for (const problem of normalizedCoverage.problems) invalid.push(problem)
   const objectsByFile = new Map()
   for (const [key, entry] of normalizedCoverage.files) {
     const structureProblems = validateCoverageEntry(key, entry)
@@ -290,7 +290,7 @@ export function judgeDiffCoverage({ changes, coverage, repoRoot = process.cwd(),
       for (const problem of structureProblems) invalid.push(problem)
       continue
     }
-    const mapSpec = sourceMaps instanceof Map ? sourceMaps.get(key) : (sourceMaps === undefined ? undefined : sourceMaps[key])
+    const mapSpec = sourceMaps instanceof Map ? sourceMaps.get(key) : sourceMaps[key]
     if (mapSpec !== undefined && mapSpec !== null) {
       const map = mapSpec.map ?? mapSpec
       const resolveSource = mapSpec.resolveSource ?? ((sourceIndex) => {
@@ -506,8 +506,38 @@ export function parseDiffArgs(argv) {
   return options
 }
 
+/**
+ * Load the coverage report of a verified run directory.
+ * @param reportDir - absolute report directory.
+ * @returns the parsed coverage and any read problem.
+ */
+export function readCoverageReport(reportDir) {
+  const coveragePath = join(reportDir, 'coverage-final.json')
+  if (!existsSync(coveragePath)) return { coverage: null, problems: [{ code: 'report-missing', file: coveragePath }] }
+  try {
+    return { coverage: JSON.parse(readFileSync(coveragePath, 'utf8')), problems: [] }
+  } catch (error) {
+    return { coverage: null, problems: [{ code: 'report-invalid', detail: String(error) }] }
+  }
+}
+
+/**
+ * Resolve the coverage scope of one repository.
+ * @param repoRoot - repository root.
+ * @returns the in-scope file set and any scope problem.
+ */
+export function loadReportScope(repoRoot) {
+  try {
+    const manifest = loadManifest(join(repoRoot, 'scripts', 'coverage', 'scope.manifest.json'))
+    const scope = resolveScope({ manifest, repoRoot })
+    return { scopeFiles: new Set(scope.domains.flatMap(domain => domain.included)), problems: [] }
+  } catch (error) {
+    return { scopeFiles: null, problems: [{ code: 'scope-unavailable', detail: String(error) }] }
+  }
+}
+
 /** Resolve the supplied source maps of one CLI run. */
-function loadCliSourceMaps({ repoRoot, specifications }) {
+export function loadCliSourceMaps({ repoRoot, specifications }) {
   const sourceMaps = new Map()
   if (specifications.length === 0) return sourceMaps
   for (const specification of specifications) {
@@ -543,7 +573,7 @@ export function runDiffCoverageCli({ argv = process.argv.slice(2), repoRoot = pr
   try {
     options = parseDiffArgs(argv)
   } catch (error) {
-    stderr('diff coverage invalid: ' + String(error instanceof Error ? error.message : error))
+    stderr('diff coverage invalid: ' + String(error))
     return 2
   }
   const invalid = []
@@ -553,17 +583,17 @@ export function runDiffCoverageCli({ argv = process.argv.slice(2), repoRoot = pr
     try {
       changes = collectSourceChanges({ repoRoot, base: options.base, candidate: options.candidate })
     } catch (error) {
-      invalid.push({ code: 'invalid-base', detail: String(error instanceof Error ? error.message : error) })
+      invalid.push({ code: 'invalid-base', detail: String(error) })
     }
   }
   const reportDir = resolve(repoRoot, options.reportDir)
   let verification = null
   if (invalid.length === 0) {
     try {
-      const relativeReportDir = isAbsolute(reportDir) ? relative(repoRoot, reportDir) : options.reportDir
+      const relativeReportDir = relative(repoRoot, reportDir)
       verification = verifyRunManifest({ repoRoot, reportDir: relativeReportDir, requireFormal: false })
     } catch (error) {
-      invalid.push({ code: 'manifest-unreadable', detail: String(error instanceof Error ? error.message : error) })
+      invalid.push({ code: 'manifest-unreadable', detail: String(error) })
     }
   }
   const diagnosticRun = verification !== null && verification.ok === true && verification.formal !== true && options.allowDiagnostic === true
@@ -582,30 +612,20 @@ export function runDiffCoverageCli({ argv = process.argv.slice(2), repoRoot = pr
   }
   let coverage = null
   if (invalid.length === 0) {
-    const coveragePath = join(reportDir, 'coverage-final.json')
-    if (!existsSync(coveragePath)) invalid.push({ code: 'report-missing', file: coveragePath })
-    else {
-      try {
-        coverage = JSON.parse(readFileSync(coveragePath, 'utf8'))
-      } catch (error) {
-        invalid.push({ code: 'report-invalid', detail: String(error instanceof Error ? error.message : error) })
-      }
-    }
+    const report = readCoverageReport(reportDir)
+    coverage = report.coverage
+    invalid.push(...report.problems)
   }
   let scopeFiles
   let sourceMaps = new Map()
   if (invalid.length === 0) {
-    try {
-      const manifest = loadManifest(join(repoRoot, 'scripts', 'coverage', 'scope.manifest.json'))
-      const scope = resolveScope({ manifest, repoRoot })
-      scopeFiles = new Set(scope.domains.flatMap(domain => domain.included))
-    } catch (error) {
-      invalid.push({ code: 'scope-unavailable', detail: String(error instanceof Error ? error.message : error) })
-    }
+    const scope = loadReportScope(repoRoot)
+    scopeFiles = scope.scopeFiles
+    invalid.push(...scope.problems)
     try {
       sourceMaps = loadCliSourceMaps({ repoRoot, specifications: options.sourceMaps })
     } catch (error) {
-      invalid.push({ code: 'source-map-invalid', detail: String(error instanceof Error ? error.message : error) })
+      invalid.push({ code: 'source-map-invalid', detail: String(error) })
     }
   }
   const result = invalid.length > 0

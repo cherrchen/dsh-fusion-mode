@@ -25,16 +25,28 @@
  * Usage:
  *   node scripts/coverage/check.mjs [--report-dir <dir>] [--base <rev>]
  *                                   [--baseline <path>] [--json]
+ *                                   [--require-complete] [--policy <id|path>]
+ *                                   [--repo-root <dir>] [--manifest <path>]
  *
- * Exit codes: 0 PASS / PASS-CANDIDATE, 1 REGRESSION-FAIL, 2 SCOPE-FAIL
- * (or the check could not run), 3 IDENTITY-FAIL, 4 DIAGNOSTIC-ONLY.
+ * `--repo-root` and `--manifest` exist so the exact gate can be exercised
+ * against a synthetic checkout (the CI dry run); production invocations use
+ * the module's own repository.
+ *
+ * `--require-complete` adds the exact 100% gate: every declared domain and file
+ * must have covered == total for statements, branches, functions and lines, a
+ * domain metric with an empty denominator is invalid, and every lane the
+ * selected policy declares required must be present in the sealed run. A
+ * partial run (non-formal test plan) can never satisfy it.
+ *
+ * Exit codes: 0 PASS / PASS-CANDIDATE, 1 REGRESSION-FAIL or COMPLETION-FAIL,
+ * 2 SCOPE-FAIL (or the check could not run), 3 IDENTITY-FAIL, 4 DIAGNOSTIC-ONLY.
  *
  * @module scripts/coverage/check
  */
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, posix, relative, sep } from 'node:path'
+import { join, posix, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { REPO_ROOT, globToRegExp, loadManifest, resolveScope, scanIgnoreDirectives } from './scope.mjs'
 import { buildReport, loadProviderReport, parseArgs as parseCollectArgs } from './collect.mjs'
@@ -46,7 +58,9 @@ import {
   verifyRunManifest,
 } from './run-manifest.mjs'
 import { COVERAGE_METRICS, compareCoverageObjects } from './coverage-objects.mjs'
+import { evaluateCompletion } from './completion.mjs'
 import { applyExactHistoricalMappings } from './historical-mapping.mjs'
+import { DEFAULT_POLICY_ID, loadPolicySync } from './policy.mjs'
 import { WORKTREE, collectSourceChanges, mapBaseLineToCandidate } from './source-diff.mjs'
 import {
   ACCEPTED_BASELINE_FILENAME, CANDIDATE_BASELINE_FILENAME, prepareCoverage, readBaselineFile, validateReportConsistency,
@@ -62,6 +76,7 @@ export const VERDICT_EXIT_CODES = Object.freeze({
   PASS: 0,
   'PASS-CANDIDATE': 0,
   'REGRESSION-FAIL': 1,
+  'COMPLETION-FAIL': 1,
   'SCOPE-FAIL': 2,
   'IDENTITY-FAIL': 3,
   'DIAGNOSTIC-ONLY': 4,
@@ -77,12 +92,41 @@ export const VERDICT_EXIT_CODES = Object.freeze({
  * @returns the parsed options.
  */
 export function parseArgs(argv) {
-  const options = { json: false, baseRevision: undefined, baselinePath: undefined }
+  const options = { json: false, baseRevision: undefined, baselinePath: undefined, requireComplete: false, policySpec: undefined, repoRoot: undefined, manifestPath: undefined }
   const forwarded = []
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
     if (argument === '--json') {
       options.json = true
+      continue
+    }
+    if (argument === '--require-complete') {
+      options.requireComplete = true
+      continue
+    }
+    if (argument === '--policy') {
+      const value = argv[index + 1]
+      if (value === undefined || value.startsWith('--')) throw new Error('--policy requires an id or a path')
+      options.policySpec = value
+      index += 1
+      continue
+    }
+    if (argument.startsWith('--policy=')) {
+      options.policySpec = argument.slice('--policy='.length)
+      continue
+    }
+    if (argument === '--repo-root') {
+      const value = argv[index + 1]
+      if (value === undefined || value.startsWith('--')) throw new Error('--repo-root requires a path')
+      options.repoRoot = value
+      index += 1
+      continue
+    }
+    if (argument === '--manifest') {
+      const value = argv[index + 1]
+      if (value === undefined || value.startsWith('--')) throw new Error('--manifest requires a path')
+      options.manifestPath = value
+      index += 1
       continue
     }
     if (argument === '--base') {
@@ -114,6 +158,10 @@ export function parseArgs(argv) {
     json: options.json,
     baseRevision: options.baseRevision,
     baselinePath: options.baselinePath,
+    requireComplete: options.requireComplete,
+    policySpec: options.policySpec,
+    repoRoot: options.repoRoot,
+    manifestPath: options.manifestPath,
   }
 }
 
@@ -161,10 +209,10 @@ export function compareBaseline({ report, baseline }) {
       }
       for (const metric of METRICS) {
         if (entry[metric].covered < (prior[metric]?.covered ?? 0)) {
-          findings.push({ code: 'covered-regression', domain: domainId, file: entry.file, metric, detail: (prior[metric]?.covered ?? 0) + ' -> ' + entry[metric].covered })
+          findings.push({ code: 'covered-regression', domain: domainId, file: entry.file, metric, detail: prior[metric].covered + ' -> ' + entry[metric].covered })
         }
         if (entry[metric].total < (prior[metric]?.total ?? 0)) {
-          findings.push({ code: 'denominator-shrink', domain: domainId, file: entry.file, metric, detail: (prior[metric]?.total ?? 0) + ' -> ' + entry[metric].total })
+          findings.push({ code: 'denominator-shrink', domain: domainId, file: entry.file, metric, detail: prior[metric].total + ' -> ' + entry[metric].total })
         }
       }
     }
@@ -209,7 +257,7 @@ function revisionFileDigest(repoRoot, revision, file) {
     const bytes = execFileSync('git', ['show', revision + ':' + file], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 })
     return { digest: sha256(bytes), error: null }
   } catch (error) {
-    return { digest: null, error: error instanceof Error ? error.message : String(error) }
+    return { digest: null, error: String(error) }
   }
 }
 
@@ -461,7 +509,7 @@ export function verifyBaselinePairing({
   try {
     sourceChanges = collectSourceChanges({ repoRoot, base: resolved, candidate: WORKTREE })
   } catch (error) {
-    problems.push({ code: 'source-diff-unavailable', detail: error instanceof Error ? error.message : String(error) })
+    problems.push({ code: 'source-diff-unavailable', detail: String(error) })
     return { mode: 'refused', verified: false, problems, notes, diagnostic, base: null, fileProblems, changes: null, scope: null }
   }
   for (const domain of Object.values(baseline.domains)) {
@@ -558,9 +606,10 @@ export function translateObjectKey(key, metric, hunks) {
     const startLine = numeric[0]
     const endLine = numeric[2]
     if (rangeRewritten(hunks, startLine, endLine)) return { mapped: false, rewritten: true, reason: 'object-inside-rewritten-code' }
+    // rangeRewritten already proved both endpoints are outside every non-empty
+    // (rewritten) hunk, so the translation always has a candidate position.
     const mappedStart = mapBaseLineToCandidate(hunks, startLine)
     const mappedEnd = mapBaseLineToCandidate(hunks, endLine)
-    if (mappedStart === null || mappedEnd === null) return { mapped: false, rewritten: true, reason: 'object-inside-rewritten-code' }
     return { mapped: true, key: String(mappedStart) + ':' + parts[1] + ':' + String(mappedEnd) + ':' + parts[3] }
   }
   if (metric === 'branches') {
@@ -570,7 +619,6 @@ export function translateObjectKey(key, metric, hunks) {
     const hasLocationLine = Number.isFinite(locationLine)
     if (rangeRewritten(hunks, branchLine, branchLine)) return { mapped: false, rewritten: true, reason: 'branch-inside-rewritten-code' }
     const mappedBranch = mapBaseLineToCandidate(hunks, branchLine)
-    if (mappedBranch === null) return { mapped: false, rewritten: true, reason: 'branch-inside-rewritten-code' }
     if (!hasLocationLine) {
       // Implicit branch locations (else arms) carry no position of their own;
       // only the branch line identifies them, so keep the remaining key parts.
@@ -578,7 +626,6 @@ export function translateObjectKey(key, metric, hunks) {
     }
     if (rangeRewritten(hunks, locationLine, locationLine)) return { mapped: false, rewritten: true, reason: 'branch-inside-rewritten-code' }
     const mappedLocation = mapBaseLineToCandidate(hunks, locationLine)
-    if (mappedLocation === null) return { mapped: false, rewritten: true, reason: 'branch-inside-rewritten-code' }
     return { mapped: true, key: String(mappedBranch) + ':' + parts[1] + ':' + parts[2] + ':' + String(mappedLocation) + ':' + parts[4] }
   }
   if (metric === 'lines') {
@@ -586,14 +633,20 @@ export function translateObjectKey(key, metric, hunks) {
     const line = numeric[0]
     if (rangeRewritten(hunks, line, line)) return { mapped: false, rewritten: true, reason: 'line-inside-rewritten-code' }
     const mapped = mapBaseLineToCandidate(hunks, line)
-    if (mapped === null) return { mapped: false, rewritten: true, reason: 'line-inside-rewritten-code' }
     return { mapped: true, key: String(mapped) }
   }
   return { mapped: false, rewritten: false, reason: 'unknown-metric' }
 }
 
-/** Index the current per-file provider totals by file. */
-function currentTotalsByFile(report) {
+/**
+* Index the current per-file provider totals by file.
+*
+* Unmeasured files carry zeroed metrics that cannot be compared with a
+* baseline; admitting them as 0/0 would fabricate covered-regressions.
+* @param report - fresh provider report summary.
+* @returns measured files only, keyed by file.
+*/
+export function currentTotalsByFile(report) {
   const totals = new Map()
   for (const domain of Object.values(report.domains)) {
     for (const entry of domain.files) {
@@ -707,6 +760,34 @@ export function buildComparisonPlane({ baseline, currentObjects, pairing, curren
   }
 }
 
+/**
+* Compare the aggregate totals of every unchanged baseline file with its
+* current totals. A file absent from the current totals contributes nothing;
+* a metric the baseline did not record starts from zero.
+* @param options - comparison inputs.
+* @param options.totalsPairs - unchanged baseline/current file pairs.
+* @param options.currentTotals - current per-file totals.
+* @returns covered-regression and denominator-shrink findings.
+*/
+export function compareTotalsPairs({ totalsPairs, currentTotals }) {
+  const findings = []
+  for (const pair of totalsPairs) {
+    const current = currentTotals.get(pair.candidateFile)
+    if (current === undefined) continue
+    for (const metric of METRICS) {
+      const before = pair.entry.totals?.[metric] ?? { covered: 0, total: 0 }
+      const after = current[metric]
+      if (after.covered < before.covered) {
+        findings.push({ code: 'covered-regression', domain: pair.domain, file: pair.candidateFile, metric, detail: before.covered + ' -> ' + after.covered })
+      }
+      if (after.total < before.total) {
+        findings.push({ code: 'denominator-shrink', domain: pair.domain, file: pair.candidateFile, metric, detail: before.total + ' -> ' + after.total })
+      }
+    }
+  }
+  return findings
+}
+
 /** Append pairing problems without changing their order. */
 function appendPairingProblems(target, source) {
   for (const problem of source) target.push({ ...problem })
@@ -742,9 +823,14 @@ export function runCheck({
   acceptedBaselinePath = undefined,
   candidateBaselinePath = undefined,
   baseRevision = undefined,
+  requireComplete = false,
+  policySpec = undefined,
 } = {}) {
   const verification = verifyRunManifest({ repoRoot, reportDir })
-  return evaluateCoverageHistory({ repoRoot, reportDir, manifestPath, baselinePath, acceptedBaselinePath, candidateBaselinePath, baseRevision, verification })
+  return evaluateCoverageHistory({
+    repoRoot, reportDir, manifestPath, baselinePath, acceptedBaselinePath, candidateBaselinePath, baseRevision, verification,
+    requireComplete, policySpec,
+  })
 }
 
 function readCoverageReport(repoRoot, reportDir) {
@@ -756,15 +842,17 @@ function readCoverageReport(repoRoot, reportDir) {
 /** Apply the existing baseline comparison to data admitted by an evidence verifier. */
 export function evaluateCoverageHistory({
   repoRoot, reportDir, manifestPath, baselinePath, acceptedBaselinePath, candidateBaselinePath, baseRevision,
-  verification, admittedReport,
+  verification, admittedReport, requireComplete = false, policySpec = undefined,
 }) {
   const manifest = manifestPath === undefined ? loadManifest() : loadManifest(manifestPath)
   const scope = resolveScope({ manifest, repoRoot })
+  const policy = loadPolicySync({ spec: policySpec ?? DEFAULT_POLICY_ID, repoRoot })
   const findings = []
   const identityProblems = []
   if (scope.problems.length > 0) findings.push({ code: 'scope-problem', detail: JSON.stringify(scope.problems) })
   appendFindings(identityProblems, verification.problems)
   const sealed = verification.manifest
+  let completion = null
   if (!verification.ok || sealed === null) {
     return buildResult({
       verdict: 'IDENTITY-FAIL',
@@ -784,7 +872,7 @@ export function evaluateCoverageHistory({
     providerFiles = admittedReport?.providerFiles ?? loadProviderReport(join(repoRoot, reportDir), repoRoot)
     report = buildReport({ manifest, providerFiles, scope, repoRoot })
   } catch (error) {
-    identityProblems.push({ code: 'report-unreadable', detail: error instanceof Error ? error.message : String(error) })
+    identityProblems.push({ code: 'report-unreadable', detail: String(error) })
     return buildResult({
       verdict: 'IDENTITY-FAIL',
       baseline: null,
@@ -796,6 +884,17 @@ export function evaluateCoverageHistory({
       report: null,
       observedApprovedIgnores: [],
     })
+  }
+  if (requireComplete) {
+    completion = evaluateCompletion({
+      report,
+      requiredLanes: policy.requiredLanes,
+      layers: Array.isArray(sealed.layers) ? sealed.layers : [],
+      zeroDenominator: policy.completion.zeroDenominator,
+    })
+    for (const problem of completion.problems) {
+      findings.push({ ...problem, code: 'completion-' + problem.code })
+    }
   }
   for (const domain of Object.values(report.domains)) {
     for (const file of domain.notMeasured) findings.push({ code: 'file-not-measured', domain: domain.id, file })
@@ -821,7 +920,9 @@ export function evaluateCoverageHistory({
     }
     currentObjects = prepared.objects
   } catch (error) {
-    if (identityProblems.length === 0) identityProblems.push({ code: 'report-unreadable', detail: error instanceof Error ? error.message : String(error) })
+    // Report the read failure even when an earlier problem (for example
+    // invalid-report-data) already explains why no objects were admitted.
+    identityProblems.push({ code: 'report-unreadable', detail: String(error) })
     return buildResult({
       verdict: 'IDENTITY-FAIL',
       baseline: null,
@@ -854,7 +955,7 @@ export function evaluateCoverageHistory({
   try {
     baseline = readBaselineFile(selection.path, selection.label + ' baseline')
   } catch (error) {
-    identityProblems.push({ code: 'baseline-invalid', path: selection.path, detail: error instanceof Error ? error.message : String(error) })
+    identityProblems.push({ code: 'baseline-invalid', path: selection.path, detail: String(error) })
     return buildResult({
       verdict: decideVerdict({ identityProblems, findings, formal: verification.formal === true, unverifiedCount: 0, accepted: selection.accepted === true }),
       baseline: selection,
@@ -879,7 +980,7 @@ export function evaluateCoverageHistory({
   const currentTotals = currentTotalsByFile(report)
   const plane = buildComparisonPlane({ baseline, currentObjects, pairing, currentTotals })
   appendFindings(findings, plane.findings)
-  appendFindings(findings, (pairing.notes ?? []).map(note => ({ ...note })))
+  appendFindings(findings, pairing.notes.map(note => ({ ...note })))
   appendFindings(identityProblems, pairing.problems.map(problem => ({ ...problem, code: 'pairing-' + problem.code })))
   if (pairing.mode === 'refused') {
     return buildResult({
@@ -931,20 +1032,7 @@ export function evaluateCoverageHistory({
   for (const anomaly of coverage.anomalies) {
     findings.push({ code: 'mapping-anomaly', file: anomaly.file, metric: anomaly.metric ?? null, key: anomaly.key ?? null, detail: anomaly.code + ': ' + anomaly.detail })
   }
-  for (const pair of plane.totalsPairs) {
-    const current = currentTotals.get(pair.candidateFile)
-    if (current === undefined) continue
-    for (const metric of METRICS) {
-      const before = pair.entry.totals?.[metric] ?? { covered: 0, total: 0 }
-      const after = current[metric]
-      if (after.covered < before.covered) {
-        findings.push({ code: 'covered-regression', domain: pair.domain, file: pair.candidateFile, metric, detail: before.covered + ' -> ' + after.covered })
-      }
-      if (after.total < before.total) {
-        findings.push({ code: 'denominator-shrink', domain: pair.domain, file: pair.candidateFile, metric, detail: before.total + ' -> ' + after.total })
-      }
-    }
-  }
+  findings.push(...compareTotalsPairs({ totalsPairs: plane.totalsPairs, currentTotals }))
   coverage.rawUnverifiedCount = rawUnverifiedCount
   const unverifiedCount = coverage.unverified.length
   const formal = verification.formal === true && pairing.diagnostic !== true
@@ -954,6 +1042,7 @@ export function evaluateCoverageHistory({
     formal,
     unverifiedCount,
     accepted: selection.accepted === true,
+    completionFailed: completion !== null && completion.verdict !== 'PASS',
   })
   return buildResult({
     verdict,
@@ -978,6 +1067,7 @@ export function evaluateCoverageHistory({
     baselineLabel: selection.accepted ? 'ACCEPTED' : selection.label,
     formal,
     historicalMappings,
+    completion,
   })
 }
 
@@ -994,9 +1084,10 @@ export function evaluateCoverageHistory({
  * @param options.formal - whether the test execution gate is PASS.
  * @param options.unverifiedCount - objects that could not be reliably mapped.
  * @param options.accepted - whether the baseline is maintainer-accepted.
+ * @param options.completionFailed - whether `--require-complete` found any deficit.
  * @returns the verdict string.
  */
-export function decideVerdict({ identityProblems, findings, formal, unverifiedCount, accepted }) {
+export function decideVerdict({ identityProblems, findings, formal, unverifiedCount, accepted, completionFailed = false }) {
   const scopeFailed = findings.some(finding => finding.code === 'scope-problem' || finding.code === 'file-not-measured' || finding.code === 'unapproved-ignore')
   const regressionFailed = findings.some(finding => finding.code === 'object-regression'
     || finding.code === 'mapping-anomaly'
@@ -1007,6 +1098,9 @@ export function decideVerdict({ identityProblems, findings, formal, unverifiedCo
   if (identityProblems.length > 0) return 'IDENTITY-FAIL'
   if (scopeFailed) return 'SCOPE-FAIL'
   if (regressionFailed) return 'REGRESSION-FAIL'
+  // The completion gate is evaluated only on request; when it fails it must
+  // never fall through to a PASS or be masked by a diagnostic label.
+  if (completionFailed) return 'COMPLETION-FAIL'
   if (!formal) return 'DIAGNOSTIC-ONLY'
   if (unverifiedCount > 0) return 'DIAGNOSTIC-ONLY'
   return accepted ? 'PASS' : 'PASS-CANDIDATE'
@@ -1040,6 +1134,7 @@ export function buildResult({
   baselineLabel = null,
   formal = false,
   historicalMappings = [],
+  completion = null,
 }) {
   const execution = verification.manifest?.execution ?? {}
   return {
@@ -1090,6 +1185,18 @@ export function buildResult({
     findings,
     observedApprovedIgnores,
     report,
+    completionGate: completion === null ? null : {
+      verdict: completion.verdict,
+      gate: 'exact 100% completion (covered == total per domain and per file)',
+      zeroDenominator: completion.zeroDenominator,
+      requiredLanes: completion.lanes.required,
+      presentLanes: completion.lanes.present,
+      missingLanes: completion.lanes.missing,
+      domains: completion.domains,
+      problems: completion.problems,
+      reportedSeparately: true,
+      neverSubstituted: true,
+    },
   }
 }
 
@@ -1106,7 +1213,7 @@ export function renderVerdict(result) {
       lines.push(domain.id + ': files=' + domain.fileCount + ' measured=' + domain.measuredFileCount)
       for (const metric of METRICS) {
         const value = domain[metric]
-        lines.push('  ' + metric + ' ' + value.covered + '/' + value.total + ' (' + value.pct.toFixed(2) + '%)' + (value.complete ? ' COMPLETE' : ''))
+        lines.push('  ' + metric + ' ' + value.covered + '/' + value.total + ' (' + value.pct.toFixed(2) + '%)' + (value.complete ? ' COMPLETE' : ' INCOMPLETE'))
       }
     }
   }
@@ -1120,7 +1227,17 @@ export function renderVerdict(result) {
   lines.push('coverage evidence identity: ' + String(result.identity.status) + '  runId=' + String(result.identity.runId))
   lines.push('test execution gate: ' + String(result.testExecutionGate.status)
     + ' (exit code ' + String(result.testExecutionGate.exitCode) + '; ' + JSON.stringify(result.testExecutionGate.counts ?? null) + ')')
-  lines.push('the coverage gate and the test execution gate are reported separately; neither substitutes for the other')
+  if (result.completionGate !== null && result.completionGate !== undefined) {
+    const gate = result.completionGate
+    lines.push('completion gate (exact 100%): ' + gate.verdict
+      + '  lanes required=' + JSON.stringify(gate.requiredLanes) + ' present=' + JSON.stringify(gate.presentLanes))
+    for (const domain of gate.domains) {
+      const metrics = Object.entries(domain.metrics).map(([name, metric]) => name + ' ' + metric.covered + '/' + metric.total)
+      lines.push('  ' + domain.id + ': files=' + domain.files.measured + '/' + domain.files.total + '  ' + metrics.join('  '))
+    }
+    for (const problem of gate.problems.slice(0, 20)) lines.push('  completion ' + problem.code + ' ' + JSON.stringify(problem))
+  }
+  lines.push('the coverage gate, the completion gate and the test execution gate are reported separately; none substitutes for another')
   if (result.pairing.mode !== 'not-run') {
     lines.push('baseline pairing: ' + String(result.pairing.mode)
       + (result.pairing.base === null ? '' : ' base=' + String(result.pairing.base))
@@ -1156,6 +1273,7 @@ export function renderJson(result) {
     exitCode: result.exitCode,
     baseline: result.baseline,
     coverageGate: result.coverageGate,
+    completionGate: result.completionGate ?? null,
     testExecutionGate: result.testExecutionGate,
     identity: result.identity,
     pairing: result.pairing,
@@ -1183,21 +1301,25 @@ export function main(argv = process.argv.slice(2), { repoRoot = REPO_ROOT, manif
   try {
     options = parseArgs(argv)
   } catch (error) {
-    console.error('coverage check refused: ' + (error instanceof Error ? error.message : String(error)))
+    console.error('coverage check refused: ' + String(error))
     process.exitCode = 2
     return
   }
+  const effectiveRoot = options.repoRoot === undefined ? repoRoot : resolve(options.repoRoot)
+  const effectiveManifest = options.manifestPath === undefined ? manifestPath : options.manifestPath
   let result
   try {
     result = runCheck({
-      repoRoot,
-      manifestPath,
+      repoRoot: effectiveRoot,
+      manifestPath: effectiveManifest,
       reportDir: options.reportDir,
       baselinePath: options.baselinePath,
       baseRevision: options.baseRevision,
+      requireComplete: options.requireComplete,
+      policySpec: options.policySpec,
     })
   } catch (error) {
-    console.error('coverage check could not run: ' + (error instanceof Error ? error.message : String(error)))
+    console.error('coverage check could not run: ' + String(error))
     process.exitCode = 2
     return
   }

@@ -25,6 +25,9 @@ export default defineConfig({
       // components resolve the same implementation by source file instead,
       // with the one missing leaf utility substituted by an equivalent shim.
       '@deepseek-ai/dsh-client-ui-primitives': workspace('./tests/support/primitives-real.ts'),
+      // The published snapshot-store engine carries zustand and immer the same
+      // way; the settings form model resolves this equivalent implementation.
+      '@deepseek-ai/dsh-client-store': workspace('./tests/support/client-store.ts'),
       'clsx': workspace('./tests/support/clsx.ts'),
     },
   },

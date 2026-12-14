@@ -30,12 +30,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadManifest, REPO_ROOT, resolveScope } from './scope.mjs'
 import { verifyRunManifest } from './run-manifest.mjs'
-import { CANDIDATE_BASELINE_PATH, HISTORICAL_BASELINE_STATUS, buildCandidateBaseline, writeCandidateBaseline } from './baseline.mjs'
+import { HISTORICAL_BASELINE_STATUS, buildCandidateBaseline, writeCandidateBaseline } from './baseline.mjs'
 
 const METRICS = ['statements', 'branches', 'functions', 'lines']
 const DEFAULT_REPORT_DIR = 'coverage'
 const IDENTITY_EXIT_CODE = 3
-const DIAGNOSTIC_EXIT_CODE = 4
 const ERROR_EXIT_CODE = 2
 
 /**
@@ -138,7 +137,7 @@ export function loadProviderReport(reportDir, repoRoot = REPO_ROOT) {
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'))
   } catch (error) {
-    throw collectionError('report-unreadable', 'cannot parse ' + path + ': ' + (error instanceof Error ? error.message : String(error)))
+    throw collectionError('report-unreadable', 'cannot parse ' + path + ': ' + String(error))
   }
   const files = new Map()
   for (const [key, value] of Object.entries(raw)) {
@@ -339,15 +338,89 @@ export function renderSummaryMarkdown(report) {
 /**
  * Read the raw Istanbul report (`coverage-final.json`) if present.
  * @param reportDir - absolute report directory.
- * @returns the parsed report, or null when it cannot be read.
+ * @returns the parsed report and any read problem.
  */
-function readCoverageFinal(reportDir) {
+export function readCoverageFinal(reportDir) {
   const path = join(reportDir, 'coverage-final.json')
   if (!existsSync(path)) return { coverage: null, error: 'missing coverage-final.json in ' + reportDir }
   try {
     return { coverage: JSON.parse(readFileSync(path, 'utf8')), error: null }
   } catch (error) {
-    return { coverage: null, error: 'cannot parse coverage-final.json: ' + (error instanceof Error ? error.message : String(error)) }
+    return { coverage: null, error: 'cannot parse coverage-final.json: ' + String(error) }
+  }
+}
+
+/**
+ * Read one required coverage report, throwing the exact collection problem.
+ * @param reportDir - absolute report directory.
+ * @returns the parsed report.
+ */
+export function readCoverageFinalOrThrow(reportDir) {
+  const { coverage, error } = readCoverageFinal(reportDir)
+  if (coverage === null) throw collectionError('report-missing', String(error))
+  return coverage
+}
+
+/** Resolve the scope manifest a collection run classifies with. */
+export function resolveCollectionManifest({ scopeManifestPath = undefined, repoRoot = REPO_ROOT } = {}) {
+  return scopeManifestPath === undefined ? loadManifest(join(repoRoot, 'scripts', 'coverage', 'scope.manifest.json')) : loadManifest(scopeManifestPath)
+}
+
+/**
+ * Build the tool and run context of one collected report from its sealed run.
+ * @param sealed - verified sealed run manifest.
+ * @param manifest - parsed scope manifest.
+ * @param absoluteReportDir - report directory used for the manifest path.
+ * @returns the tool identity and run context recorded on the report.
+ */
+export function collectionReportContext(sealed, manifest, absoluteReportDir) {
+  const identityTool = sealed.identity?.tool ?? {}
+  return {
+    tool: {
+      vitest: identityTool.vitest ?? 'unknown',
+      coverageProvider: identityTool.coverageProvider ?? 'unknown',
+      provider: sealed.identity?.transformationContract?.provider ?? manifest.measurement.provider,
+      node: identityTool.node ?? process.version,
+      platform: String(identityTool.platform ?? process.platform) + '-' + String(identityTool.arch ?? process.arch),
+    },
+    run: {
+      runId: sealed.runId,
+      status: sealed.status,
+      startedAt: sealed.startedAt,
+      finishedAt: sealed.finishedAt,
+      testExecutionGate: sealed.execution?.testExecutionGate ?? 'NOT_RUN',
+      testSuiteCompleteness: sealed.execution?.testSuiteCompleteness ?? 'NOT_RUN',
+      coverageEvidenceIntegrity: sealed.execution?.coverageEvidenceIntegrity ?? 'NOT_RUN',
+      formalBaselineEligibility: sealed.execution?.formalBaselineEligibility ?? 'NOT_RUN',
+      testPlan: sealed.execution?.plan?.kind ?? 'unclassified',
+      manifestPath: join(absoluteReportDir, 'run-manifest.json'),
+    },
+  }
+}
+
+/**
+ * Describe one refused collection for the command line.
+ * @param error - the thrown value.
+ * @returns the stable code, message and optional structured detail.
+ */
+export function collectionFailure(error) {
+  return {
+    code: error instanceof Error && typeof error.code === 'string' ? error.code : 'collection-error',
+    message: error instanceof Error ? error.message : String(error),
+    detail: error instanceof Error ? error.detail : undefined,
+  }
+}
+
+/** Build the structured detail recorded when a baseline write is refused. */
+export function collectionRefusalDetail(collected) {
+  return {
+    testExecutionGate: collected.verification.testExecutionGate,
+    testSuiteCompleteness: collected.verification.testSuiteCompleteness,
+    coverageEvidenceIntegrity: collected.verification.coverageEvidenceIntegrity,
+    formalBaselineEligibility: collected.verification.formalBaselineEligibility,
+    testPlan: collected.manifest.execution?.plan ?? null,
+    formalProblems: collected.verification.formalProblems ?? [],
+    counts: collected.manifest.execution?.counts ?? null,
   }
 }
 
@@ -371,7 +444,7 @@ export function collectCoverage({
   producedAt = new Date().toISOString(),
 } = {}) {
   const absoluteReportDir = join(repoRoot, reportDir)
-  const manifest = scopeManifestPath === undefined ? loadManifest() : loadManifest(scopeManifestPath)
+  const manifest = resolveCollectionManifest({ scopeManifestPath, repoRoot })
   const scope = resolveScope({ manifest, repoRoot })
   if (scope.problems.length > 0) {
     throw collectionError('scope-problem', 'the scope manifest does not classify every executable file', scope.problems)
@@ -382,32 +455,15 @@ export function collectCoverage({
   }
   const sealed = verification.manifest
   const providerFiles = loadProviderReport(absoluteReportDir, repoRoot)
-  const identityTool = sealed.identity?.tool ?? {}
+  const context = collectionReportContext(sealed, manifest, absoluteReportDir)
   const report = buildReport({
     manifest,
     providerFiles,
     scope,
     repoRoot,
-    tool: {
-      vitest: identityTool.vitest ?? 'unknown',
-      coverageProvider: identityTool.coverageProvider ?? 'unknown',
-      provider: sealed.identity?.transformationContract?.provider ?? manifest.measurement.provider,
-      node: identityTool.node ?? process.version,
-      platform: String(identityTool.platform ?? process.platform) + '-' + String(identityTool.arch ?? process.arch),
-    },
+    tool: context.tool,
     sourceFingerprint: sealed.identity.coverageSourceFingerprint,
-    run: {
-      runId: sealed.runId,
-      status: sealed.status,
-      startedAt: sealed.startedAt,
-      finishedAt: sealed.finishedAt,
-      testExecutionGate: sealed.execution?.testExecutionGate ?? 'NOT_RUN',
-      testSuiteCompleteness: sealed.execution?.testSuiteCompleteness ?? 'NOT_RUN',
-      coverageEvidenceIntegrity: sealed.execution?.coverageEvidenceIntegrity ?? 'NOT_RUN',
-      formalBaselineEligibility: sealed.execution?.formalBaselineEligibility ?? 'NOT_RUN',
-      testPlan: sealed.execution?.plan?.kind ?? 'unclassified',
-      manifestPath: join(absoluteReportDir, 'run-manifest.json'),
-    },
+    run: context.run,
   })
   const identity = buildReportIdentityFromManifest({ manifest: sealed, scope, repoRoot })
   return { verification, manifest: sealed, report, identity, providerFiles, absoluteReportDir, scope, producedAt }
@@ -429,7 +485,7 @@ export function runCollection({
   reportDir = DEFAULT_REPORT_DIR,
   scopeManifestPath = undefined,
   writeBaseline = false,
-  candidateBaselinePath = CANDIDATE_BASELINE_PATH,
+  candidateBaselinePath = undefined,
   producedAt = new Date().toISOString(),
   allowDiagnostic = false,
 } = {}) {
@@ -450,19 +506,10 @@ export function runCollection({
           + ', coverage evidence integrity ' + String(collected.verification.coverageEvidenceIntegrity)
           + ', formal baseline eligibility ' + String(collected.verification.formalBaselineEligibility)
           + ' (pass --allow-diagnostic only for a diagnostic candidate that can never be accepted)',
-        {
-          testExecutionGate: collected.verification.testExecutionGate,
-          testSuiteCompleteness: collected.verification.testSuiteCompleteness,
-          coverageEvidenceIntegrity: collected.verification.coverageEvidenceIntegrity,
-          formalBaselineEligibility: collected.verification.formalBaselineEligibility,
-          testPlan: collected.manifest.execution?.plan ?? null,
-          formalProblems: collected.verification.formalProblems ?? [],
-          counts: collected.manifest.execution?.counts ?? null,
-        },
+        collectionRefusalDetail(collected),
       )
     }
-    const { coverage, error } = readCoverageFinal(absoluteReportDir)
-    if (coverage === null) throw collectionError('report-missing', String(error))
+    const coverage = readCoverageFinalOrThrow(absoluteReportDir)
     const candidate = buildCandidateBaseline({
       manifest: collected.manifest,
       scope: collected.scope,
@@ -472,14 +519,21 @@ export function runCollection({
       generatedAt: producedAt,
       allowDiagnostic,
     })
-    const path = writeCandidateBaseline(candidate, { path: candidateBaselinePath })
+    // The candidate path is repository-relative by default: a synthetic
+    // checkout must never write the real repository's baseline files.
+    const destination = candidateBaselinePath ?? join(repoRoot, 'scripts', 'coverage', 'baseline.candidate.json')
+    const path = writeCandidateBaseline(candidate, { path: destination })
     baseline = { path, runId: candidate.measurementContext.runId, candidate }
   }
   return { ...collected, identityPath, baseline }
 }
 
-/** Print the collected domains and the two separate gates. */
-function renderCollectionSummary(result) {
+/**
+ * Render the collected domains and the separately reported gates.
+ * @param result - result of {@link runCollection}.
+ * @returns the summary lines.
+ */
+export function renderCollectionSummary(result) {
   const lines = []
   for (const domain of Object.values(result.report.domains)) {
     lines.push(domain.id + ': files=' + domain.fileCount + '/' + domain.measuredFileCount + ' measured')
@@ -513,20 +567,26 @@ function renderCollectionSummary(result) {
 
 /**
  * Run the command line.
+ *
+ * `repoRoot` and `manifestPath` exist so the command path can be exercised
+ * against a synthetic checkout; production calls use the module defaults.
  * @param argv - process arguments after the script path.
+ * @param options - execution overrides.
+ * @param options.repoRoot - repository root; defaults to the module root.
+ * @param options.manifestPath - scope manifest path override.
  * @returns the process exit code.
  */
-export function main(argv = process.argv.slice(2)) {
+export function main(argv = process.argv.slice(2), { repoRoot = REPO_ROOT, manifestPath = undefined } = {}) {
   let options
   try {
     options = parseArgs(argv)
   } catch (error) {
-    console.error('coverage collect refused: ' + (error instanceof Error ? error.message : String(error)))
+    console.error('coverage collect refused: ' + String(error))
     return ERROR_EXIT_CODE
   }
   if (options.scopeOnly) {
-    const manifest = loadManifest()
-    const scope = resolveScope({ manifest })
+    const manifest = resolveCollectionManifest({ scopeManifestPath: manifestPath, repoRoot })
+    const scope = resolveScope({ manifest, repoRoot })
     if (scope.problems.length > 0) {
       console.error('scope problems: ' + JSON.stringify(scope.problems, null, 2))
       return ERROR_EXIT_CODE
@@ -542,13 +602,18 @@ export function main(argv = process.argv.slice(2)) {
   }
   let result
   try {
-    result = runCollection({ reportDir: options.reportDir, writeBaseline: options.writeBaseline, allowDiagnostic: options.allowDiagnostic })
+    result = runCollection({
+      repoRoot,
+      reportDir: options.reportDir,
+      writeBaseline: options.writeBaseline,
+      allowDiagnostic: options.allowDiagnostic,
+      scopeManifestPath: manifestPath,
+    })
   } catch (error) {
-    const code = error instanceof Error && typeof error.code === 'string' ? error.code : 'collection-error'
-    console.error('coverage collection refused [' + code + ']: ' + (error instanceof Error ? error.message : String(error)))
-    if (error instanceof Error && error.detail !== undefined) console.error(JSON.stringify(error.detail, null, 2))
-    if (code === 'identity-fail') return IDENTITY_EXIT_CODE
-    if (code === 'test-gate-failed') return DIAGNOSTIC_EXIT_CODE
+    const failure = collectionFailure(error)
+    console.error('coverage collection refused [' + failure.code + ']: ' + failure.message)
+    if (failure.detail !== undefined) console.error(JSON.stringify(failure.detail, null, 2))
+    if (failure.code === 'identity-fail') return IDENTITY_EXIT_CODE
     return ERROR_EXIT_CODE
   }
   result.writeBaselineRequested = options.writeBaseline

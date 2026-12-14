@@ -79,7 +79,7 @@ function collectDeclarations(root, current = root, out = []) {
 }
 
 /** Package name of one bare module specifier. */
-function packageName(specifier) {
+export function packageName(specifier) {
   if (!specifier.startsWith('@')) return specifier.split('/')[0] ?? specifier
   return specifier.split('/').slice(0, 2).join('/')
 }
@@ -160,9 +160,8 @@ function emitDeclaration(workspaceName, absoluteSource) {
 }
 
 /** Verify one rewritten declaration file: closure, package allowlist, no absolute paths. */
-function validateDeclaration(fileRel, text) {
+export function validateDeclaration(fileRel, text) {
   if (text.includes('@dsh-fusion-mode/')) throw new Error(fileRel + ' still references a private workspace package')
-  if (/(?:from|import)\s*['"]@dsh-fusion-mode\//u.test(text)) throw new Error(fileRel + ' still imports a private workspace package')
   if (text.includes(REPO) || /(?:^|[\s'"])\/(?:Users|home|tmp|var)\//u.test(text) || text.includes('file://')) {
     throw new Error(fileRel + ' contains an absolute path outside the package')
   }
@@ -186,6 +185,18 @@ function validateDeclaration(fileRel, text) {
   }
 }
 
+/** Validate every public entry declaration against the emitted type closure. */
+export function validateEntries(entries = ENTRIES, libDir = LIB_DIR) {
+  for (const [name, body] of entries) {
+    const sourceFile = ts.createSourceFile(name, body, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
+    for (const literal of specifierLiterals(sourceFile)) {
+      const target = posix.join('', literal.text).replace(/^\.\//u, '')
+      const declaration = target.endsWith('.js') ? target.slice(0, -3) + '.d.ts' : target + '.d.ts'
+      if (!existsSync(join(libDir, declaration))) throw new Error(name + ' targets a missing declaration: ' + literal.text)
+    }
+  }
+}
+
 /** Run the assembly. */
 function main() {
   rmSync(TYPES_DIR, { recursive: true, force: true })
@@ -203,14 +214,7 @@ function main() {
     writeFileSync(join(LIB_DIR, name), body + '\n')
   }
   for (const { fileRel, rewritten } of emitted) validateDeclaration(fileRel, rewritten)
-  for (const [name, body] of ENTRIES) {
-    const sourceFile = ts.createSourceFile(name, body, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
-    for (const literal of specifierLiterals(sourceFile)) {
-      const target = posix.join('', literal.text).replace(/^\.\//u, '')
-      const declaration = target.endsWith('.js') ? target.slice(0, -3) + '.d.ts' : target + '.d.ts'
-      if (!existsSync(join(LIB_DIR, declaration))) throw new Error(name + ' targets a missing declaration: ' + literal.text)
-    }
-  }
+  validateEntries()
   const files = collectDeclarations(TYPES_DIR).length
   console.log('[assemble-declarations] entries=' + ENTRIES.length + ' declaration files=' + files + ' maxRSS=' + Math.round(process.memoryUsage().rss / 1048576) + 'MB')
 }

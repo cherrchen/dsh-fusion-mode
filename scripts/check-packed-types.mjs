@@ -46,7 +46,7 @@ const KEEP = process.env.DSH_TYPES_KEEP === '1'
 const ROOT_DEV = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).devDependencies ?? {}
 
 /** One exact version for a peer range: prefer the dev pin, else the lower bound. */
-function peerVersion(name, range) {
+export function peerVersion(name, range) {
   const pin = ROOT_DEV[name]
   if (typeof pin === 'string' && (range.includes(pin.replace(/^[~^]/u, '')) || range.includes(pin))) return pin.replace(/^[~^]/u, '')
   const first = range.split('||')[0].trim()
@@ -174,7 +174,7 @@ const CONTROL_TSCONFIG = JSON.stringify({ compilerOptions: COMPILER_OPTIONS, inc
  * @param line - raw tsc diagnostic line.
  * @returns `<path>(<line>,<col>): error TS<code>: <message>` without a temp root.
  */
-function normalizeDiagnostic(line) {
+export function normalizeDiagnostic(line) {
   return line.replace(/^\/.*?(?=node_modules\/)/u, '').replace(/^[A-Za-z]:.*?(?=node_modules\/)/u, '')
 }
 
@@ -183,7 +183,7 @@ function normalizeDiagnostic(line) {
  * @param output - captured tsc output.
  * @returns diagnostics grouped by location and an unknown bucket.
  */
-function classifyDiagnostics(output) {
+export function classifyDiagnostics(output) {
   const lines = output.split('\n').filter(line => /^[^\s].*\(\d+,\d+\): error TS/u.test(line))
   const inPackage = []
   const upstream = []

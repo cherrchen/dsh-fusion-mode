@@ -55,7 +55,8 @@ export function parseNameStatus(output) {
   for (const line of output.split('\n')) {
     if (line.length === 0) continue
     const parts = line.split('\t')
-    const code = parts[0] ?? ''
+    // A non-empty line always has a first tab-delimited field.
+    const code = parts[0]
     if (code.startsWith('R') || code.startsWith('C')) {
       const basePath = parts[1]
       const candidatePath = parts[2]

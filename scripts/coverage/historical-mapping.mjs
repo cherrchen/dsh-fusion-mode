@@ -10,10 +10,10 @@ export const STATS_MAPPING = {
   base: '21d0272fd6a2beeba0c150e9f38083a86e1f9590',
   universe: '417318a9cc4f9a641e847f9ab125be8d93b4dd2636f7b37ff090eae996bb0dc6',
   originalSource: 'b30acb3af4d9b566c859cd23e8f8e78cd6a6518de6f189306a40728a9046c101',
-  candidateSource: 'b4a97313573d64fa9d2e8d5d10f13e352c762c66572cf2cea619d46b1d7281df',
+  candidateSource: 'c4c147d5d16c73814215d761ff5550ce2735e9d1f9d10563e3984be491cd7136',
   provider: {
-    statements: 'f6513c608bf0d69c4512b734ac21c60a9e2e448bd6bc72245ec8165bf8424e5e',
-    branches: '3303e612cad9ff33d15a0b39f9c5aae30e4c651e07af60f35a3de0f47b3c9e15',
+    statements: '42588dd8ec42e28f5f21ceea8a3742763f4089ae9f94d80b019049c6e47a4772',
+    branches: '9ca9e7d9f734eff28e6a84c45373fea48c2ed48b447c2f77b976da73bce26890',
   },
   // metric, original key, line-only translation, actual provider key.
   // Per-operand semantic proofs are in the R4 and FR historical object ledgers.

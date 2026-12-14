@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildComparisonPlane, translateObjectKey } from '../../scripts/coverage/check.mjs'
 import { compareCoverageObjects, extractCoverageObjects } from '../../scripts/coverage/coverage-objects.mjs'
 import { applyExactHistoricalMappings, STATS_MAPPING } from '../../scripts/coverage/historical-mapping.mjs'
+import { collectSourceChanges } from '../../scripts/coverage/source-diff.mjs'
 import { historicalObjectUniverseFingerprint, sha256 } from '../../scripts/coverage/run-manifest.mjs'
 
 const dirs: string[] = []
@@ -68,6 +69,57 @@ function fixture(count = 7) {
     compare: () => compareCoverageObjects({ baseline: plane.comparable, current: currentObjects, changes: plane.changes }),
   }
 }
+
+/**
+ * Load the frozen post-M8E-RDR-06 stats.ts provider entry.
+ *
+ * The fixture is a committed snapshot of the sealed run's stats.ts entry, so
+ * this regression is independent of the mutable in-tree coverage/ directory.
+ * M8E_STATS_REPORT may point at a fresh sealed report for re-verification.
+ */
+function reanchoredReport() {
+  if (process.env.M8E_STATS_REPORT !== undefined) {
+    const coverage = JSON.parse(readFileSync(process.env.M8E_STATS_REPORT, 'utf8'))
+    const key = Object.keys(coverage).find(file => file.endsWith(STATS_MAPPING.file))
+    if (key !== undefined) {
+      const objects = extractCoverageObjects(coverage[key])
+      if (objects.fingerprints.statements === STATS_MAPPING.provider.statements
+        && objects.fingerprints.branches === STATS_MAPPING.provider.branches) {
+        return { path: process.env.M8E_STATS_REPORT, objects }
+      }
+    }
+  }
+  const fixture = 'tests/fixtures/coverage/stats-provider-post-rdr06.json'
+  const objects = extractCoverageObjects(JSON.parse(readFileSync(fixture, 'utf8')))
+  if (objects.fingerprints.statements !== STATS_MAPPING.provider.statements
+    || objects.fingerprints.branches !== STATS_MAPPING.provider.branches) {
+    throw new Error('the committed stats provider fixture does not match the mapping fingerprints')
+  }
+  return { path: fixture, objects }
+}
+
+describe('M8E-RDR-06 stats re-anchor', () => {
+  it('maps all 11 tuples against the current report and refuses a changed candidate source', () => {
+    const { objects } = reanchoredReport()
+    const repoRoot = realpathSync(process.cwd())
+    const baselinePath = 'scripts/coverage/baseline.accepted.json'
+    const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
+    const changes = collectSourceChanges({ repoRoot, base: STATS_MAPPING.base, candidate: 'worktree' })
+    const pairing = { mode: 'changed', base: STATS_MAPPING.base, changes, fileProblems: new Map() }
+    const currentObjects = new Map([[STATS_MAPPING.file, objects]])
+    const plane = buildComparisonPlane({ baseline, currentObjects, pairing, currentTotals: new Map() })
+    const rows = applyExactHistoricalMappings({ repoRoot, baseline, baselinePath, pairing, plane, currentObjects, translateObjectKey })
+    expect(rows).toHaveLength(11)
+    expect(rows.map(row => row.targetKey)).toEqual(STATS_MAPPING.objects.map(row => row[3]))
+    expect(rows.every(row => row.count > 0)).toBe(true)
+    const changedObjects = new Map([[STATS_MAPPING.file, objects]])
+    const changedPlane = buildComparisonPlane({ baseline, currentObjects: changedObjects, pairing, currentTotals: new Map() })
+    expect(applyExactHistoricalMappings({
+      repoRoot, baseline, baselinePath, pairing, plane: changedPlane, currentObjects: changedObjects, translateObjectKey,
+      binding: { ...STATS_MAPPING, candidateSource: '0'.repeat(64) },
+    })).toEqual([])
+  })
+})
 
 describe('FR exact historical identity correction', () => {
   it('replaces only the two unverified anchors and preserves unrelated normal mappings', () => {

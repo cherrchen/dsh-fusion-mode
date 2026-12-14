@@ -426,3 +426,49 @@ ACCEPTED 基线（scripts/coverage/baseline.accepted.json，记录 approval 与 
 ## 16. M8-D 跨平台联合证据
 
 [ADR-0040](../decisions/ADR-0040-federated-formal-coverage.md) 定义 Formal Evidence Set。单次 Vitest Run 仍按 §15 验证，普通 Merge 仍用于诊断。联合验收沿用同一 Scope 和已接受历史基线。采集和验证命令、身份字段和 Pilot 状态见 [M8-D-CG](m8-d-coverage-governance.md)。
+
+## 17. M8-E 最终合同与验收状态（2026-12-13）
+
+M8-E 在 M8-A～M8-D 的方法之上完成以下收紧；本节是当前**执行合同**，与 §14 的历史合同并存，冲突时以本节为准。
+
+### 17.1 里程碑无关 Policy
+
+`scripts/coverage/policy.mjs` 只校验与评估策略；里程碑是 `scripts/coverage/policies/<id>.mjs` 的数据描述符。`--policy m8-d` 保留归档行为，`--policy m8-e` 是当前策略：平台、lane 类型、必需 lane、矩阵、平台义务与 completion 合同均由描述符声明，新增里程碑不需要修改 evaluator。默认仍是归档的 `m8-d`，避免历史证据被静默重解释。
+
+### 17.2 `node-command` L2 lane
+
+`scripts/coverage/layers/node-command.mjs` 接受描述符驱动的真实 Node 入口命令：
+
+- `<layer-dir>/lane.json`（或 `--descriptor`）声明 `schemaVersion: 1`、`name`、`commands[]`、`admittedFiles`/`roots`、`requiredSources`、`rejectUnrecorded`。
+- 只准入启动器直接观察到的 Node PID（`runtime/pids.json`）；后代进程 raw 保留为诊断，未记录/未映射/范围外报告拒绝。
+- `requiredSources` 至少一个正命中，证明目标脚本真实执行。
+- `collect node-command <dir>` 写出 `layer-manifest.json`、`coverage-final.json`、`execution.log`；`inspect/build/verify` 以相同规范重算。
+
+lane 名称对 `node-command` 是任意的，由描述符决定；`vitest` 与归档的 `m7-stop`/`m6-sandbox`/`m2-cross-process`/`m3-lock` 保持原有语义。
+
+### 17.3 精确 100% completion gate
+
+`coverage:check --require-complete`（`scripts/coverage/completion.mjs`）判定：
+
+- 每个 domain 与每个 file 的 statements/branches/functions/lines `covered == total`；
+- domain 空分母无效（per-file 空分母按策略）；
+- 策略声明的必需 lane 必须出现；
+- partial/diagnostic run 永远不能 PASS；
+- 与测试执行门禁、反退化门禁分开报告。
+
+`package.json` 提供 `coverage:gate`，CI 在 `coverage` job 中运行 sealed 全量测试后调用它；`gate` job 要求 `releases`、`verify`、`coverage` 均 success。
+
+### 17.4 历史精确映射
+
+DEC-B3-15 的 11 项精确映射在 M8-E 中由维护者 **M8E-RDR-06** 批准再锚定到新 `stats.ts` 坐标；语义对象、Accepted Baseline 与例外数量（11）不变。`scripts/coverage/historical-exceptions.json` 记录新的 `currentProviderKey` 与逐 operand 证据；`tests/engineering/coverage-historical-mapping.spec.ts` 使用已提交的 provider fixture，不读取可变的 in-tree `coverage/`。
+
+### 17.5 100% 结果与边界
+
+最终 macOS 正式 sealed run `0ac93f76-5f3c-4a00-8997-ac8f788f70b2`（260 files / 3,393 tests；E-06 final campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED）：
+
+| 域 | 文件 | Statements | Branches | Functions | Lines |
+| --- | ---: | --- | --- | --- | --- |
+| Product | 103 | 11,016 / 11,016 | 9,266 / 9,266 | 2,037 / 2,037 | 9,177 / 9,177 |
+| Engineering | 76 | 11,083 / 11,083 | 8,510 / 8,510 | 1,567 / 1,567 | 9,431 / 9,431 |
+
+Incremental `905b5fb9…` 与 Cumulative `01ebeae7…` 均为四指标精确 100% / CLEAN；Historical 0 regressions / 0 unverified / 0 anomalies / 0 unresolved，11 项精确映射。Linux/Windows 真实平台 lane 未在本机运行，E-13 保持 BLOCKED；平台证据必须由真实环境回传后联合重算，不得用模拟或排除替代。

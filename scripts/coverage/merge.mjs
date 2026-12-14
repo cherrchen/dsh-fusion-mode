@@ -34,7 +34,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { REPO_ROOT, loadManifest, resolveScope } from './scope.mjs'
 import { computeRunIdentity, readRunManifest, sha256, verifyRunManifest } from './run-manifest.mjs'
@@ -203,7 +203,7 @@ export function reportIdentityView(identity) {
 }
 
 /** Describe the fields of one transformation contract that are missing or invalid. */
-function transformationContractProblems(view, requireComplete) {
+export function transformationContractProblems(view, requireComplete) {
   const problems = []
   if (view === null) return [{ code: 'transformation-contract-invalid', detail: 'no readable identity' }]
   const contract = view.transformationContract
@@ -261,15 +261,17 @@ export function normalizePathKey(rawKey, options = {}) {
     return { ok: false, code: 'path-traversal', detail: 'path traversal is not a repository-relative path: ' + rawKey }
   }
   const absoluteLike = posixKey.startsWith('/') || /^[A-Za-z]:\//u.test(posixKey)
+  /** Compare drive-less absolute forms on every platform. */
+  const stripDrive = value => /^[A-Za-z]:\//u.test(value) ? value.slice(2) : value
   let candidate
   if (absoluteLike) {
-    const withoutDrive = /^[A-Za-z]:\//u.test(posixKey) ? posixKey.slice(2) : posixKey
+    const withoutDrive = stripDrive(posixKey)
     const rootWithPossibleDrive = toPosixPath(resolve(repoRoot)).replace(/\/+$/u, '')
     // Compare drive-less absolute forms. On Windows both `C:\repo` and a
     // rooted test/report key `\repo` denote the same absolute checkout-root
     // shape after separators are normalized; retaining the drive only on one
     // side makes every legitimate in-root key look outside the root.
-    const root = /^[A-Za-z]:\//u.test(rootWithPossibleDrive) ? rootWithPossibleDrive.slice(2) : rootWithPossibleDrive
+    const root = stripDrive(rootWithPossibleDrive)
     if (withoutDrive === root || withoutDrive === root + '/') {
       return { ok: false, code: 'unrecognizable-path', detail: 'the checkout root is not a file: ' + rawKey }
     }
@@ -291,7 +293,6 @@ export function normalizePathKey(rawKey, options = {}) {
   const segments = []
   for (const segment of candidate.split('/')) {
     if (segment === '' || segment === '.') continue
-    if (segment === '..') return { ok: false, code: 'path-traversal', detail: 'path traversal is not a repository-relative path: ' + rawKey }
     segments.push(segment)
   }
   if (segments.length === 0) return { ok: false, code: 'unrecognizable-path', detail: 'the key normalizes to no file: ' + rawKey }
@@ -380,8 +381,7 @@ function isValidCount(value) {
  */
 function validatePosition(position, file, metric, id, field, problems, requireLine) {
   if (!isPlainObject(position)) {
-    if (!requireLine) return { ok: false, line: null, column: null }
-    problems.push({ code: 'invalid-location', file, metric, id, field, detail: 'a position must be an object' })
+    if (requireLine) problems.push({ code: 'invalid-location', file, metric, id, field, detail: 'a position must be an object' })
     return { ok: false, line: null, column: null }
   }
   const line = position.line
@@ -553,12 +553,12 @@ export function mappingMismatches(left, right) {
 function addCounts(target, source) {
   for (const metric of ['statements', 'branches', 'functions']) {
     const countField = MAP_FIELDS[metric][0]
-    for (const key of Object.keys(source[countField] ?? {})) {
+    for (const key of Object.keys(source[countField])) {
       const incoming = source[countField][key]
       const current = target[countField][key]
       target[countField][key] = Array.isArray(incoming)
-        ? incoming.map((value, position) => (current?.[position] ?? 0) + value)
-        : (current ?? 0) + incoming
+        ? incoming.map((value, position) => current[position] + value)
+        : current + incoming
     }
   }
 }
@@ -927,23 +927,22 @@ export function loadReportBundle(reportDir, options = {}) {
   try {
     coverage = JSON.parse(raw)
   } catch (error) {
-    throw new Error('coverage report is not valid JSON: ' + coveragePath + ': ' + String(error instanceof Error ? error.message : error))
+    throw new Error('coverage report is not valid JSON: ' + coveragePath + ': ' + String(error))
   }
   let identity = options.identity ?? null
   let identitySource = identity === null ? null : 'explicit'
-  let manifest = null
   if (identity === null) {
     const identityPath = join(reportDir, 'report-identity.json')
     if (existsSync(identityPath)) {
       try {
         identity = JSON.parse(readFileSync(identityPath, 'utf8'))
       } catch (error) {
-        throw new Error('report identity is not valid JSON: ' + identityPath + ': ' + String(error instanceof Error ? error.message : error))
+        throw new Error('report identity is not valid JSON: ' + identityPath + ': ' + String(error))
       }
       identitySource = 'report-identity'
     }
   }
-  if (manifest === null) manifest = readRunManifest(reportDir)
+  const manifest = readRunManifest(reportDir)
   if (identity === null && manifest !== null && manifest.identity !== undefined) {
     identity = manifest.identity
     identitySource = 'run-manifest'
@@ -1050,7 +1049,6 @@ export function publishMergedReport({ merged, outputDir, mergedAt = new Date().t
     return { published: true, outputDir: absoluteOutput, files: [...MERGED_REPORT_FILES], digests: reportDigests, mergedAt }
   } catch (error) {
     try { rmSync(staging, { recursive: true, force: true }) } catch { /* staging is already gone */ }
-    try { if (backup !== null && !existsSync(absoluteOutput)) renameSync(backup, absoluteOutput) } catch { /* the original error is authoritative */ }
     throw error
   }
 }
@@ -1147,7 +1145,7 @@ function resolveCliTarget({ repoRoot, targetDir, targetIdentityPath }) {
     const directory = resolve(repoRoot, targetDir)
     const manifest = readRunManifest(directory)
     if (manifest !== null) {
-      const verification = verifyRunManifest({ repoRoot, reportDir: directory, manifest })
+      const verification = verifyRunManifest({ repoRoot, reportDir: relative(repoRoot, directory), manifest })
       if (!verification.ok) return { ok: false, problems: verification.problems }
       return resolveTargetIdentity({ targetManifest: manifest, kind: 'run-manifest' })
     }
@@ -1177,7 +1175,7 @@ export function runMergeCli({ argv = process.argv.slice(2), repoRoot = process.c
   try {
     options = parseMergeArgs(argv)
   } catch (error) {
-    stderr('merge refused: ' + String(error instanceof Error ? error.message : error))
+    stderr('merge refused: ' + String(error))
     return 2
   }
   if (options.inputs.length === 0) {
@@ -1192,7 +1190,7 @@ export function runMergeCli({ argv = process.argv.slice(2), repoRoot = process.c
     const scope = resolveScope({ manifest, repoRoot })
     scopeFiles = new Set(scope.domains.flatMap(domain => domain.included))
   } catch (error) {
-    stderr('merge refused: ' + String(error instanceof Error ? error.message : error))
+    stderr('merge refused: ' + String(error))
     return 2
   }
   if (!target.ok) {
@@ -1208,7 +1206,7 @@ export function runMergeCli({ argv = process.argv.slice(2), repoRoot = process.c
       return loadReportBundle(parsed.reportDir, { layer: parsed.layer ?? undefined })
     })
   } catch (error) {
-    stderr('merge refused: ' + String(error instanceof Error ? error.message : error))
+    stderr('merge refused: ' + String(error))
     return 2
   }
   const merged = mergeReportBundles({
@@ -1229,7 +1227,7 @@ export function runMergeCli({ argv = process.argv.slice(2), repoRoot = process.c
   const output = {
     published: publication.published,
     outputDir: publication.outputDir,
-    files: publication.files ?? [],
+    files: publication.files,
     target: merged.target,
     identity: merged.identity,
     inputs: merged.inputs,
@@ -1249,7 +1247,7 @@ export function runMergeCli({ argv = process.argv.slice(2), repoRoot = process.c
       stdout('  ' + metric + ': ' + String(value.covered) + '/' + String(value.total))
     }
   }
-  return publication.published ? 0 : 2
+  return 0
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

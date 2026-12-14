@@ -111,7 +111,8 @@ interface DomainRecovery {
  * @param now - clock.
  * @returns what the pass changed.
  */
-function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
+/** @internal Testability entry; behavior is part of the recovery contract. */
+export function recoverDomain(tx: FusionTransaction, now: () => Date): DomainRecovery {
   const current = tx.collaboration()
   if (current === undefined) {
     return { detail: undefined, cancelledHandoffs: 0, abandonedEffects: 0, unknownEffects: 0, endedSidekickBindings: 0 }

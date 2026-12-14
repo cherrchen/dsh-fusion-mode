@@ -134,9 +134,12 @@ function checkWrongEnglishSuffixes() {
 }
 
 // CHECK 4
-function checkBilingualPairsAndHeaders() {
+export function checkBilingualPairsAndHeaders(
+  files = RELATIVE_MARKDOWN_FILES,
+  read = (rel) => readFileSync(path.join(REPO_ROOT, rel), "utf8")
+) {
   const result = newResult("Bilingual pairs and headers");
-  const relSet = new Set(RELATIVE_MARKDOWN_FILES);
+  const relSet = new Set(files);
 
   // CHANGELOG.md / CHANGELOG.en.md must exist as a pair.
   if (relSet.has("CHANGELOG.md") && !relSet.has("CHANGELOG.en.md")) {
@@ -148,7 +151,7 @@ function checkBilingualPairsAndHeaders() {
 
   // Collect every bilingual pair in the repository (any *.en.md and its <name>.md counterpart).
   const checked = new Set();
-  for (const rel of RELATIVE_MARKDOWN_FILES) {
+  for (const rel of files) {
     if (!rel.endsWith(".en.md")) continue;
     const zhRel = rel.slice(0, -6) + ".md";
     if (!relSet.has(zhRel)) {
@@ -159,7 +162,7 @@ function checkBilingualPairsAndHeaders() {
     if (!checked.has(zhRel)) {
       checked.add(zhRel);
       const enBase = path.basename(rel);
-      const zhText = readFileSync(path.join(REPO_ROOT, zhRel), "utf8").replace(/^\uFEFF/, "").trimStart();
+      const zhText = read(zhRel).replace(/^\uFEFF/, "").trimStart();
       const zhHeaderPattern =
         /^<div align="center">\r?\n\r?\n# [^\r\n]+\r?\n\r?\n中文 \| \[English\]\(\.\/([^)\s]+)\)\r?\n\r?\n<\/div>(?:\r?\n|$)/;
       const zhMatch = zhText.match(zhHeaderPattern);
@@ -187,7 +190,7 @@ function checkBilingualPairsAndHeaders() {
     if (!checked.has(rel)) {
       checked.add(rel);
       const zhBase = path.basename(zhRel);
-      const enText = readFileSync(path.join(REPO_ROOT, rel), "utf8").replace(/^\uFEFF/, "").trimStart();
+      const enText = read(rel).replace(/^\uFEFF/, "").trimStart();
       const enHeaderPattern =
         /^<div align="center">\r?\n\r?\n# [^\r\n]+\r?\n\r?\n\[中文\]\(\.\/([^)\s]+)\) \| English\r?\n\r?\n<\/div>(?:\r?\n|$)/;
       const enMatch = enText.match(enHeaderPattern);
@@ -249,15 +252,15 @@ function checkMarkdownLinks() {
 }
 
 // CHECK 6
-function checkAbsolutePaths() {
+export function checkAbsolutePaths(files = RELATIVE_MARKDOWN_FILES, allowlist = ABSOLUTE_PATH_ALLOWLIST) {
   const result = newResult("Absolute paths");
   const patterns = [
     [/\/(Users|home)\//, "Unix home absolute path"],
     [/[A-Za-z]:\\Users\\/i, "Windows user absolute path"],
     [/file:\/\//i, "file:// URL"],
   ];
-  for (const rel of RELATIVE_MARKDOWN_FILES) {
-    if (ABSOLUTE_PATH_ALLOWLIST.some((allowed) => rel.includes(allowed))) continue;
+  for (const rel of files) {
+    if (allowlist.some((allowed) => rel.includes(allowed))) continue;
     const text = stripCodeFences(readFileSync(path.join(REPO_ROOT, rel), "utf8"));
     const lines = text.split("\n");
     for (const [index, line] of lines.entries()) {
@@ -450,8 +453,7 @@ const CHECKS = [
   checkRoadmapAndPlanBoundaries,
 ];
 
-function main() {
-  const results = CHECKS.map((check) => check());
+export function reportSummary(results) {
   let errors = 0;
   let warnings = 0;
 
@@ -479,6 +481,11 @@ function main() {
   } else {
     console.log("\nDocumentation checks passed.");
   }
+  return { errors, warnings };
+}
+
+function main() {
+  return reportSummary(CHECKS.map((check) => check()));
 }
 
 main();

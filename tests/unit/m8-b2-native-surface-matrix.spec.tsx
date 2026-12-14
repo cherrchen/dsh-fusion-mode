@@ -432,6 +432,29 @@ it('hides every connected dock for an absent or non-Fusion projection', async ()
   }
 })
 
+it('renders the connected status factory fail-closed when readiness cannot write', async () => {
+  expect.hasAssertions()
+  // WO-13/F7: the factory path previously only rendered with a writable
+  // readiness snapshot. A connected transport whose projection is not yet
+  // synchronized must never expose a write control.
+  h.readiness = { canWrite: false, phase: 'synchronizing' }
+  h.view = baseView({
+    approvals: [], recovery: null, plan: null, phase: 'lead-active',
+    sidekickSessionId: null, sidekickActivity: 'idle', legalActions: ['status', 'stop'],
+  })
+  const props = dockProps()
+  await render(createElement(FusionStatusStrip, props as never))
+  const panel = container.querySelector('[data-fusion-panel]')!
+  expect(panel.getAttribute('data-fusion-offline')).toBe('true')
+  const notice = container.querySelector('[data-fusion-offline-notice]')!
+  expect(notice.getAttribute('data-fusion-readiness')).toBe('synchronizing')
+  expect(notice.textContent).toBe(en.syncingNotice)
+  expect(container.querySelector('[data-fusion-action="stop"]')).toBeNull()
+  // No enabled control at all: the strip offers no write while unsynchronized.
+  expect([...container.querySelectorAll('button')].filter(button => !button.disabled)).toHaveLength(0)
+  expect(props.execute).not.toHaveBeenCalled()
+})
+
 it('hides the connected Global Plan for an absent or empty effective plan', async () => {
   for (const plan of [null, { planId: 'plan-empty', revision: 1, accepted: 0, total: 0, tasks: [] }]) {
     h.view = baseView({ plan: plan as never })

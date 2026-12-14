@@ -764,6 +764,16 @@ function rawCallIdentity(event: { readonly type: string; readonly data: unknown 
 }
 
 /**
+ * Resolve the sole proven call sequence of one native turn.
+ * @internal
+ * @param candidates - call sequences proven to match inside the turn.
+ * @returns the single sequence, or null when zero or several calls matched.
+ */
+export function soleCandidate(candidates: readonly number[]): number | null {
+  return candidates.length === 1 ? candidates[0] ?? null : null
+}
+
+/**
  * Prove the exact call a result event settles inside its native turn.
  *
  * A result is only attributed when the durable Session log shows exactly one
@@ -787,7 +797,7 @@ export function causalCallSequence(events: readonly EvidenceEventInput['event'][
     // first `turn/start` opens the containing turn, while a `turn/end` (or the
     // start of the log) means the result sits outside every turn.
     if (event.type === 'turn/end') return null
-    if (event.type === 'turn/start') return candidates.length === 1 ? candidates[0] ?? null : null
+    if (event.type === 'turn/start') return soleCandidate(candidates)
     const identity = rawCallIdentity(event)
     if (identity === null) continue
     if (identity.nativeCallId !== result.nativeCallId) continue

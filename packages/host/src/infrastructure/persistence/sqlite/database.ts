@@ -241,7 +241,8 @@ function lockRecordNamesLiveOwner(record: LockRecord): boolean {
 }
 
 /** Whether a process with this id exists; unknown errors are treated as alive. */
-function processAlive(pid: number): boolean {
+/** @internal Testability guard; behavior is part of the lock protocol. */
+export function processAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false
   try {
     process.kill(pid, 0)
@@ -693,7 +694,8 @@ function createPreMigrationBackup(db: DatabaseSync, path: string, sourceSchemaVe
 }
 
 /** Run SQLite's fast integrity check and refuse a corrupt file. */
-function assertQuickCheck(db: DatabaseSync): void {
+/** @internal Testability guard; behavior is part of the open protocol. */
+export function assertQuickCheck(db: DatabaseSync): void {
   const row = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined
   if (row?.quick_check !== 'ok') {
     throw new StorageUnavailableError('corrupt', `the fusion-mode database failed SQLite quick_check: ${String(row?.quick_check ?? 'no result')}`)
@@ -701,7 +703,8 @@ function assertQuickCheck(db: DatabaseSync): void {
 }
 
 /** Refuse a SQLite file that belongs to another application. */
-function assertFusionDatabase(db: DatabaseSync): void {
+/** @internal Testability guard; behavior is part of the open protocol. */
+export function assertFusionDatabase(db: DatabaseSync): void {
   const row = db.prepare('PRAGMA application_id').get() as { application_id?: number } | undefined
   const applicationId = row?.application_id ?? 0
   if (applicationId !== 0 && applicationId !== FUSION_APPLICATION_ID) {

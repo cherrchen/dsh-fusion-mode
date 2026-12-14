@@ -84,7 +84,8 @@ function text(row: Row, key: string): string {
 }
 
 /** Read an optional string column. */
-function maybeText(row: Row, key: string): string | null {
+/** @internal Testability mapper; behavior is part of the row contract. */
+export function maybeText(row: Row, key: string): string | null {
   const value = row[key]
   return value === null || value === undefined ? null : String(value)
 }
@@ -589,7 +590,8 @@ function repairOf(row: Row): RepairSupplementRecord {
 }
 
 /** Map one raw tool evidence row. */
-function toolEvidenceOf(row: Row): ToolEvidenceRecord {
+/** @internal Testability mapper; behavior is part of the evidence row contract. */
+export function toolEvidenceOf(row: Row): ToolEvidenceRecord {
   return {
     leadSessionId: brandAs<'LeadSessionId'>(text(row, 'lead_session_id')),
     evidenceId: text(row, 'evidence_id'),

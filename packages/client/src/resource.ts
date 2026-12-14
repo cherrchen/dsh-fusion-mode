@@ -13,6 +13,7 @@
 
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { FusionProjectionView, FusionSidekickEntry } from '@dsh-fusion-mode/contracts'
 import type { FusionSidekickAddress } from './address.ts'
 import { leadStoreOf } from './projection.ts'
 
@@ -21,6 +22,19 @@ export interface FusionSidekickTarget {
   readonly parentSessionId: SessionId
   readonly childSessionId: SessionId
   readonly mode: 'continuable' | 'one-shot' | 'unknown'
+}
+
+/**
+ * Read the bounded historical Sidekick identities of one projection.
+ *
+ * Exported for the defensive absent-history arm: the shared wire validator
+ * normalizes an absent field to `[]` before the resolver sees it.
+ * @internal
+ * @param view - validated projection with an optional history field.
+ * @returns the bounded history, or an empty list when the field is absent.
+ */
+export function sidekickHistoryOf(view: Pick<FusionProjectionView, 'sidekickHistory'>): readonly FusionSidekickEntry[] {
+  return view.sidekickHistory ?? []
 }
 
 /**
@@ -47,7 +61,7 @@ export function resolveFusionSidekickTarget(sessions: ISessions, parsed: FusionS
     throw new Error('dsh-fusion-mode: the resource address does not name a Fusion Lead')
   }
   const current = view.sidekickSessionId === parsed.sidekickSessionId
-  const historical = (view.sidekickHistory ?? []).some(entry => entry.sessionId === parsed.sidekickSessionId)
+  const historical = sidekickHistoryOf(view).some(entry => entry.sessionId === parsed.sidekickSessionId)
   if (!current && !historical) {
     throw new Error('dsh-fusion-mode: the resource address names a Session that this Fusion domain never created as a Sidekick')
   }

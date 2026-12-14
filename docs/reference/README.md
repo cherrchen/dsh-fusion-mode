@@ -89,9 +89,13 @@
 - [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md) — D-RDR 裁决后的首批 Wave 2 实现/工程修复记录；不是最终候选。
 - [m8-d-coverage-governance.md](./m8-d-coverage-governance.md) — M8-D-CG 覆盖率治理与最终三平台 federated Evidence Set 判定。
 - [m8-d-final-verification-report.md](./m8-d-final-verification-report.md) — M8-D final candidate 人类可读收口报告：技术验证完成、证据身份、AppleDouble 事件、剩余维护者裁决项与后续门禁。
-- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Accepted Baseline（MD-01）、Changed-code 与历史迁移。
-- [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility。
-- [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改义务。
+- [m8-e-final-report.md](./m8-e-final-report.md) — M8-E 最终报告：macOS 正式 run `0ac93f76…`、Product/Engineering 精确 100%、changed-code 100%×4、Historical PASS；三平台平台证据 BLOCKED，含六项 readiness 判定。
+- [m8-e-acceptance-ledger.md](./m8-e-acceptance-ledger.md) — M8-E 验收账本（E-00～E-17、E-01～E-06 交付、最终门禁）。
+- [m8-e-finding-ledger.md](./m8-e-finding-ledger.md) — M8-E Findings（F01～F25）与 M8E-RDR-01～06 决策记录。
+- [m8-e-evidence-index.md](./m8-e-evidence-index.md) — M8-E 统一证据索引（E0/E-01～E-06/E7、候选与平台 handoff）。
+- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — 覆盖率数值权威：初始测量、正式 run、正式候选基线、Accepted Baseline（MD-01）、Changed-code、历史迁移与 M8-E 最终计数（§13）。
+- [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility、§17 为 M8-E 最终合同与结果。
+- [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改/反向验证结果（§6）。
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — 平台、数据生命周期、发布工程与供应链审计（M8-D/M8-F 输入）。
 - [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — SP-01 隔离 PoC 与四维度判定；含 rc.5 菜单结构、SP-01-A/B/C/D、上游最小扩展合同与 §13 MD-02 后续架构决策（Composer Selective Native Fork）。
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：失败路径、225 次重复、根因未确立与剩余风险。

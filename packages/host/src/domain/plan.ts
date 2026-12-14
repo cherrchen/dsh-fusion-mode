@@ -114,7 +114,7 @@ export function normalizePlanTasks(inputs: readonly PlanTaskInput[]): readonly N
 }
 
 /** Refuse a dependency cycle among the tasks of one plan payload. */
-function assertAcyclic(tasks: readonly NormalizedPlanTask[]): void {
+export function assertAcyclic(tasks: readonly NormalizedPlanTask[]): void {
   const state = new Map<string, 'visiting' | 'visited'>()
   const outgoing = new Map(tasks.map(task => [task.taskId, task.dependsOn]))
   const visit = (taskId: string): void => {

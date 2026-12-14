@@ -71,7 +71,8 @@
     "coverage:merge": "node scripts/coverage/merge.mjs",
     "coverage:federated": "node scripts/coverage/formal-evidence.mjs",
     "bench:m8": "vitest run --config vitest.bench.config.ts",
-    "e2e:m7:multi-approval": "node scripts/e2e/with-scenario.mjs M7_SCENARIO tc-multi-approval scripts/e2e/m7-web.mjs"
+    "e2e:m7:multi-approval": "node scripts/e2e/with-scenario.mjs M7_SCENARIO tc-multi-approval scripts/e2e/m7-web.mjs",
+    "coverage:gate": "node scripts/coverage/check.mjs --policy m8-e --require-complete"
   },
   "license": "MIT",
   "devDependencies": {

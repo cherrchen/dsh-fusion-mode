@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRegistry, mergeIntoRegistry, normalizeLayerReport } from '../../scripts/coverage/canonical-registry.mjs'
-import { admitLayer, assertSameTarget, changedCodeIsExact, executionMatrix, gradeEvidenceSet, main, publishEvidenceSet, testResults, uniqueInputs, verifyEvidenceSet } from '../../scripts/coverage/formal-evidence.mjs'
+import { admitLayer, assertSameTarget, changedCodeIsExact, executionMatrix, gradeEvidenceSet, main, optionalPolicySections, publishEvidenceSet, testResults, uniqueInputs, verifyEvidenceSet } from '../../scripts/coverage/formal-evidence.mjs'
 import { compareCoverageObjects, extractCoverageObjects } from '../../scripts/coverage/coverage-objects.mjs'
 import { evaluateObligations } from '../../scripts/coverage/federated-policy.mjs'
 import { fileDigest } from '../../scripts/coverage/layers/node-subprocess.mjs'
@@ -22,6 +22,13 @@ const fileEntry = (path = file) => ({
 })
 
 describe('federated coverage contract', () => {
+  it('defaults omitted optional policy sections to empty arrays', () => {
+    expect(optionalPolicySections({ skips: [['a', 'b', ['darwin']]], obligations: [{ id: 'x' }] })).toEqual({ skips: [['a', 'b', ['darwin']]], obligations: [{ id: 'x' }] })
+    expect(optionalPolicySections({})).toEqual({ skips: [], obligations: [] })
+    expect(optionalPolicySections({ skips: [] })).toEqual({ skips: [], obligations: [] })
+    expect(optionalPolicySections({ obligations: [] })).toEqual({ skips: [], obligations: [] })
+  })
+
   let dir: string
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'coverage-federated-')) })
   afterEach(() => { rmSync(dir, { recursive: true, force: true }) })

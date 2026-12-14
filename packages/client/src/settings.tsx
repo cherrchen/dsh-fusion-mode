@@ -81,10 +81,14 @@ function flattenLayer(layer: unknown): FusionSettingsValue | undefined {
 
 /**
  * Map one flat form path back to the nested config document path.
+ *
+ * Exported for the defensive empty-path arm: the shared form model only stages
+ * edits for the fields this page declares.
+ * @internal
  * @param path - flat field path.
  * @returns the nested document path.
  */
-function nestedPathOf(path: readonly string[]): readonly string[] {
+export function nestedPathOf(path: readonly string[]): readonly string[] {
   const field = path[0] as FusionSettingsField | undefined
   return field === undefined ? path : FIELD_PATHS[field]
 }

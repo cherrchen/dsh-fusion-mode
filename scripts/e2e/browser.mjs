@@ -147,6 +147,179 @@ class BoundedTail {
   }
 }
 
+
+/**
+ * Render one caught error value, including non-Error throws.
+ * @internal
+ */
+export function errorText(error) {
+  return String(error && error.message ? error.message : error)
+}
+
+/** Append one pid once to a report list. @internal */
+export function addUniquePid(list, pid) {
+  if (!list.includes(pid)) list.push(pid)
+  return list
+}
+
+/** Port of a net server address, or 0 when the address is not an object. @internal */
+export function serverPortOf(address) {
+  return typeof address === 'object' && address !== null ? address.port : 0
+}
+
+/** Clear one timeout only when it was armed. @internal */
+export function clearTimerIfSet(timer) {
+  if (timer !== null) clearTimeout(timer)
+}
+
+/** Clear one interval only when it was armed. @internal */
+export function clearIntervalIfSet(poll) {
+  if (poll !== null) clearInterval(poll)
+}
+
+/** Chrome command recorded in a lease. @internal */
+export function leaseChromeCommand(launcher) {
+  return launcher?.command ?? null
+}
+
+/** Message for an unexpected post-spawn launch failure. @internal */
+export function launchFailureMessage(label, error) {
+  return 'the managed Chrome for ' + label + ' failed to start: ' + errorText(error)
+}
+
+/** Message for a browser-level CDP socket connect failure. @internal */
+export function cdpConnectFailureReason(error) {
+  return 'the browser-level CDP socket could not connect: ' + errorText(error)
+}
+
+/** Merge a Host start failure with its release report. @internal */
+export function mergeHostFailureDetails(error, report) {
+  return {
+    ...(error.details ?? {}),
+    report,
+    outcome: report.outcome,
+  }
+}
+
+/** Label of a terminated Host entry. @internal */
+export function hostEntryLabel(report, meta) {
+  return report.label ?? meta.label
+}
+
+/** Why a recorded main instance cannot be re-proven. @internal */
+export function mainProofProblem(reason) {
+  return reason ?? 'the recorded process instance cannot be re-proven'
+}
+
+/** Nullable pid/port rendering for evidence. @internal */
+export function nullableValue(value) {
+  return value ?? null
+}
+
+/** Registry root selected by one options object. @internal */
+export function registryRootOf(options) {
+  return options.registryRoot ?? defaultRegistryRoot()
+}
+
+/** Discard one pending pid already captured during the pass. @internal */
+export function pendingSnapshotRecorded(pending, records, pid) {
+  if (records.has(pid)) {
+    pending.delete(pid)
+    return true
+  }
+  return false
+}
+
+/** Record one unverified escalation reason when the platform supplied it. @internal */
+export function pushUnverifiedReason(decision, label, pid, result) {
+  decision.unverifiedPids.push(pid)
+  if (result.reason !== null) decision.warnings.push('[' + label + '] refusing to signal pid ' + String(pid) + ': ' + result.reason)
+}
+
+/** Run one Host-ready finish action at most once. @internal */
+export function runHostReadyFinish(state, action) {
+  if (state.finished) return
+  state.finished = true
+  action()
+}
+
+/** Run one Host-ready poll scan only while the wait is unfinished. @internal */
+export function runHostReadyScan(state, action) {
+  if (state.finished) return
+  action()
+}
+
+/** Record the Host liveness error when the process survived TERM/KILL. @internal */
+export function appendHostLivenessError(report, host) {
+  if (!report.processExited) report.errors.push('the ' + host.label + ' Host process ' + String(host.pid) + ' is still alive after TERM and KILL')
+}
+
+/** Whether one reaped entry proves a clean status. @internal */
+export function reapedStatusClean(status) {
+  return status === 'reaped' || status === 'metadata-only'
+}
+
+/** Audit status of the recorded main instance. @internal */
+export function auditMainStatus(states, mainPid) {
+  const main = states.get(mainPid)
+  return main?.status ?? UNKNOWN
+}
+
+/** Decision for a browser that never produced a pid. @internal */
+export function signalDecisionFor(signal, pid, escalate) {
+  if (pid === undefined) {
+    return { signal, mode: 'none', groupSignalled: false, signalledPids: [], unknownPids: [], unverifiedPids: [], exitedPids: [], enumerationAvailable: true, warnings: [], errors: [] }
+  }
+  return escalate(signal)
+}
+
+/** Attempt record for one ownership decision. @internal */
+export function attemptForDecision(decision, pgid) {
+  if (decision.groupSignalled) {
+    return { signal: decision.signal, mode: 'process-group', pgid }
+  }
+  return {
+    signal: decision.signal,
+    mode: decision.mode,
+    pids: decision.signalledPids,
+    unknownPids: decision.unknownPids,
+    unverifiedPids: decision.unverifiedPids,
+    enumerationAvailable: decision.enumerationAvailable,
+  }
+}
+
+/** Classify the endpoint residual at the verification deadline. @internal */
+export function endpointReleaseFailure(report, port, listener, servedPath, endpointHeld) {
+  if (listener.verifiedPids.length > 0 || endpointHeld === true) {
+    for (const pid of listener.unverifiedPids) {
+      addUniquePid(report.unknownPids, pid)
+    }
+    report.errors.push('cleanup verification timed out: the owned DevTools endpoint is still held on port ' + String(port) + (listener.verifiedPids.length > 0 ? ' by pid(s) ' + listener.verifiedPids.join(',') : ' (the original WebSocket path still answers)'))
+    return false
+  }
+  if (listener.available === false) {
+    report.enumerationAvailable = false
+    report.errors.push('cleanup verification timed out: the listeners of port ' + String(port) + ' could not be enumerated (' + String(listener.reason) + '); the endpoint release cannot be proven')
+    return false
+  }
+  for (const pid of listener.unverifiedPids) {
+    addUniquePid(report.unverifiedPids, pid)
+  }
+  if (listener.unverifiedPids.length > 0) {
+    report.errors.push('cleanup verification timed out: unrecognized pid(s) ' + listener.unverifiedPids.join(',') + ' listen on the recorded DevTools port ' + String(port))
+    return false
+  }
+  report.errors.push('cleanup verification timed out: the owned CDP endpoint still serves ' + String(servedPath) + ' on port ' + String(port))
+  return false
+}
+
+/** Recorded DevTools port from the profile when the endpoint field is unset. @internal */
+export function recordedDevToolsPort(port, profileDir, readPort) {
+  return port > 0
+    ? null
+    : (typeof profileDir === 'string' && profileDir.length > 0 ? readPort(profileDir) : null)
+}
+
 // ---------------------------------------------------------------------------
 // Cleanup outcomes
 
@@ -1223,8 +1396,7 @@ export class ProcessOwnership {
       else if (result.status === EXITED) decision.exitedPids.push(pid)
       else if (result.status === UNKNOWN) decision.unknownPids.push(pid)
       else {
-        decision.unverifiedPids.push(pid)
-        if (result.reason !== null) decision.warnings.push('[' + this.#label + '] refusing to signal pid ' + String(pid) + ': ' + result.reason)
+        pushUnverifiedReason(decision, this.#label, pid, result)
       }
     }
     const individually = group.available
@@ -1271,8 +1443,7 @@ export class ProcessOwnership {
       else audit.unverifiedPids.push(pid)
     }
     if (this.#mainPid !== null) {
-      const main = states.get(this.#mainPid)
-      audit.mainStatus = main?.status ?? UNKNOWN
+      audit.mainStatus = auditMainStatus(states, this.#mainPid)
       audit.mainAlive = audit.mainStatus === VERIFIED || audit.mainStatus === UNVERIFIED || audit.mainStatus === UNVERIFIABLE
     }
     return audit
@@ -1298,11 +1469,8 @@ export class ProcessOwnership {
         ? this.#inspector.readIdentities([...pending])
         : new Map()
       const parentStates = this.#evaluateMany([...this.#records.keys()])
-      for (const pid of [...pending]) {
-        if (this.#records.has(pid)) {
-          pending.delete(pid)
-          continue
-        }
+      const candidates = [...pending].filter(pid => !pendingSnapshotRecorded(pending, this.#records, pid))
+      for (const pid of candidates) {
         const before = pendingIdentities.get(pid) ?? this.#inspector.readIdentity(pid)
         if (before.available !== true || before.alive !== true
           || before.startTime === null || before.parentPid === null || before.argv === null
@@ -1357,7 +1525,7 @@ function auditListener(inspector, ownership, port) {
 }
 
 /** The cleanup outcome implied by an inspection result set. */
-function outcomeForEvidence(options) {
+export function outcomeForEvidence(options) {
   if (options.unexpected === true) return CleanupOutcome.CLEANUP_ERROR
   if (options.enumerationAvailable === false) return CleanupOutcome.UNVERIFIABLE
   if (options.unverifiedPids.length > 0) return CleanupOutcome.UNVERIFIABLE
@@ -1440,7 +1608,7 @@ export async function freeTcpPort() {
     server.once('error', rejectPort)
     server.listen(0, '127.0.0.1', () => {
       const address = server.address()
-      const port = typeof address === 'object' && address !== null ? address.port : 0
+      const port = serverPortOf(address)
       server.close(() => resolvePort(port))
     })
   })
@@ -1484,6 +1652,15 @@ export async function waitForPortReleased(port, timeoutMs = 3000) {
   }
 }
 
+/** Parse the two DevToolsActivePort lines. @internal */
+export function parseDevToolsActivePortParts(portLine, wsLine, raw) {
+  const port = Number((portLine ?? '').trim())
+  const browserWsPath = (wsLine ?? '').trim()
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null
+  if (!browserWsPath.startsWith('/devtools/browser/')) return null
+  return { port, browserWsPath, raw }
+}
+
 /** Read and parse DevToolsActivePort; returns null when missing or malformed. */
 export function readDevToolsActivePort(profileDir) {
   const file = join(profileDir, 'DevToolsActivePort')
@@ -1491,11 +1668,7 @@ export function readDevToolsActivePort(profileDir) {
   try {
     const raw = readFileSync(file, 'utf8')
     const [portLine, wsLine] = raw.split('\n')
-    const port = Number((portLine ?? '').trim())
-    const browserWsPath = (wsLine ?? '').trim()
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) return null
-    if (!browserWsPath.startsWith('/devtools/browser/')) return null
-    return { port, browserWsPath, raw }
+    return parseDevToolsActivePortParts(portLine, wsLine, raw)
   } catch {
     return null
   }
@@ -1949,7 +2122,7 @@ export class ManagedBrowser extends BrowserEndpoint {
     const cleanupTimeoutMs = options.cleanupTimeoutMs ?? 30000
     const startupTimeoutMs = options.startupTimeoutMs ?? 30000
     const profileDir = options.profileDir ?? join(options.chromeRoot ?? defaultChromeRoot(), runId)
-    const registryRoot = options.registryRoot ?? defaultRegistryRoot()
+    const registryRoot = registryRootOf(options)
     const processInspector = options.processInspector ?? createSystemProcessInspector()
     const signalSink = options.signalSink ?? createSystemSignalSink()
     mkdirSync(rootRunDir, { recursive: true })
@@ -1994,7 +2167,7 @@ export class ManagedBrowser extends BrowserEndpoint {
       endpoint: null,
       profileDir,
       browserWsPath: null,
-      chromeCommand: chromeLauncher.command ?? null,
+      chromeCommand: leaseChromeCommand(chromeLauncher),
       mainProcess: null,
       processes: [],
       knownPids: [],
@@ -2015,7 +2188,7 @@ export class ManagedBrowser extends BrowserEndpoint {
       if (options.rootRunDir === undefined) {
         try { rmSync(rootRunDir, { recursive: true, force: true }) } catch { /* the launch error is the report */ }
       }
-      throw new BrowserLaunchError('Chrome could not be spawned: ' + String(error && error.message ? error.message : error), { cause: error, label })
+      throw new BrowserLaunchError('Chrome could not be spawned: ' + errorText(error), { cause: error, label })
     }
 
     const browser = new ManagedBrowser({
@@ -2101,7 +2274,7 @@ export class ManagedBrowser extends BrowserEndpoint {
         error.details.diagnostics = { stdoutTail: browser.stdoutTail(), stderrTail: browser.stderrTail() }
         throw error
       }
-      throw new BrowserLaunchError('the managed Chrome for ' + label + ' failed to start: ' + String(error && error.message ? error.message : error), {
+      throw new BrowserLaunchError(launchFailureMessage(label, error), {
         cause: error,
         report,
         outcome: report.outcome,
@@ -2138,7 +2311,7 @@ export class ManagedBrowser extends BrowserEndpoint {
     try {
       session = await CdpSession.connect({ webSocketDebuggerUrl: version.webSocketDebuggerUrl }, { timeoutMs: Math.max(500, Math.min(3000, timeoutMs)) })
     } catch (error) {
-      return { sent: false, reason: 'the browser-level CDP socket could not connect: ' + String(error && error.message ? error.message : error) }
+      return { sent: false, reason: cdpConnectFailureReason(error) }
     }
     const sent = session.send('Browser.close', {}, { timeoutMs: 2000 }).then(() => 'acknowledged', () => 'socket-closed')
     await Promise.race([sent, sleep(Math.max(150, Math.min(1000, timeoutMs)))])
@@ -2156,27 +2329,13 @@ export class ManagedBrowser extends BrowserEndpoint {
    * @returns the escalation decision.
    */
   #signalOwnedProcesses(signal, report) {
-    if (this.pid === undefined) {
-      return { signal, mode: 'none', groupSignalled: false, signalledPids: [], unknownPids: [], unverifiedPids: [], exitedPids: [], enumerationAvailable: true, warnings: [], errors: [] }
-    }
-    const decision = this.#ownership.escalate(signal)
+    const decision = signalDecisionFor(signal, this.pid, () => this.#ownership.escalate(signal))
     report.enumerationAvailable = decision.enumerationAvailable
     for (const warning of decision.warnings) if (!report.warnings.includes(warning)) report.warnings.push(warning)
     for (const error of decision.errors) report.errors.push(error)
-    for (const pid of decision.unverifiedPids) if (!report.unverifiedPids.includes(pid)) report.unverifiedPids.push(pid)
-    for (const pid of decision.unknownPids) if (!report.unknownPids.includes(pid)) report.unknownPids.push(pid)
-    if (decision.groupSignalled) {
-      report.attempts.push({ signal, mode: 'process-group', pgid: this.pgid })
-    } else {
-      report.attempts.push({
-        signal,
-        mode: decision.mode,
-        pids: decision.signalledPids,
-        unknownPids: decision.unknownPids,
-        unverifiedPids: decision.unverifiedPids,
-        enumerationAvailable: decision.enumerationAvailable,
-      })
-    }
+    for (const pid of decision.unverifiedPids) addUniquePid(report.unverifiedPids, pid)
+    for (const pid of decision.unknownPids) addUniquePid(report.unknownPids, pid)
+    report.attempts.push(attemptForDecision(decision, this.pgid))
     return decision
   }
 
@@ -2194,9 +2353,7 @@ export class ManagedBrowser extends BrowserEndpoint {
   async #verifyEndpointReleased(budgetMs, report) {
     // The recorded port is audited even when the endpoint URL was never
     // established: a listener on it cannot be waved through.
-    const recorded = this.port > 0
-      ? null
-      : (typeof this.profileDir === 'string' && this.profileDir.length > 0 ? readDevToolsActivePort(this.profileDir) : null)
+    const recorded = recordedDevToolsPort(this.port, this.profileDir, readDevToolsActivePort)
     const port = this.port > 0 ? this.port : (recorded !== null ? recorded.port : 0)
     const deadline = Date.now() + Math.max(0, budgetMs)
     while (true) {
@@ -2209,27 +2366,7 @@ export class ManagedBrowser extends BrowserEndpoint {
       if (Date.now() >= deadline) {
         // Positive residual evidence outranks enumeration gaps: a listener
         // still proven owned or the owned path still answering is residual.
-        if (listener.verifiedPids.length > 0 || endpointHeld === true) {
-          for (const pid of listener.unverifiedPids) {
-            if (!report.unknownPids.includes(pid)) report.unknownPids.push(pid)
-          }
-          report.errors.push('cleanup verification timed out: the owned DevTools endpoint is still held on port ' + String(port) + (listener.verifiedPids.length > 0 ? ' by pid(s) ' + listener.verifiedPids.join(',') : ' (the original WebSocket path still answers)'))
-          return false
-        }
-        if (listener.available === false) {
-          report.enumerationAvailable = false
-          report.errors.push('cleanup verification timed out: the listeners of port ' + String(port) + ' could not be enumerated (' + String(listener.reason) + '); the endpoint release cannot be proven')
-          return false
-        }
-        for (const pid of listener.unverifiedPids) {
-          if (!report.unverifiedPids.includes(pid)) report.unverifiedPids.push(pid)
-        }
-        if (listener.unverifiedPids.length > 0) {
-          report.errors.push('cleanup verification timed out: unrecognized pid(s) ' + listener.unverifiedPids.join(',') + ' listen on the recorded DevTools port ' + String(port))
-          return false
-        }
-        report.errors.push('cleanup verification timed out: the owned CDP endpoint still serves ' + String(servedPath) + ' on port ' + String(port))
-        return false
+        return endpointReleaseFailure(report, port, listener, servedPath, endpointHeld)
       }
       await sleep(150)
     }
@@ -2286,7 +2423,7 @@ export class ManagedBrowser extends BrowserEndpoint {
         reap: 'node scripts/e2e/reap-browsers.mjs --root <registryRoot> --max-age-ms 0',
       }
     } catch (error) {
-      report.errors.push('the ownership evidence could not be preserved: ' + String(error && error.message ? error.message : error))
+      report.errors.push('the ownership evidence could not be preserved: ' + errorText(error))
     }
   }
 
@@ -2401,7 +2538,7 @@ export class ManagedBrowser extends BrowserEndpoint {
         // An unrecorded group member already counts as residue via groupPids.
         report.unverifiedPids = [...new Set([...audit.unverifiedPids,
           ...audit.unknownPids.filter(pid => this.#ownership.records.some(record => record.pid === pid))])]
-        for (const pid of audit.unknownPids) if (!report.unknownPids.includes(pid)) report.unknownPids.push(pid)
+        for (const pid of audit.unknownPids) addUniquePid(report.unknownPids, pid)
         report.processGroupEmpty = audit.enumerationAvailable && audit.groupPids.length === 0
         if (audit.enumerationAvailable === false) {
           report.errors.push('cleanup verification failed: the owned process group could not be enumerated; zero residue cannot be proven')
@@ -2450,7 +2587,7 @@ export class ManagedBrowser extends BrowserEndpoint {
         try {
           if (existsSync(this.profileDir)) rmSync(this.profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
         } catch (error) {
-          report.errors.push('the Chrome profile directory could not be removed: ' + String(error && error.message ? error.message : error))
+          report.errors.push('the Chrome profile directory could not be removed: ' + errorText(error))
         }
         report.profileRemoved = !existsSync(this.profileDir)
         if (!report.profileRemoved) report.errors.push('cleanup verification failed: the Chrome profile directory ' + this.profileDir + ' still exists')
@@ -2458,7 +2595,7 @@ export class ManagedBrowser extends BrowserEndpoint {
           try {
             rmSync(this.leasePath, { force: true })
           } catch (error) {
-            report.errors.push('the ownership lease could not be removed: ' + String(error && error.message ? error.message : error))
+            report.errors.push('the ownership lease could not be removed: ' + errorText(error))
           }
         }
         report.leaseRemoved = !existsSync(this.leasePath)
@@ -2476,7 +2613,7 @@ export class ManagedBrowser extends BrowserEndpoint {
         try {
           if (existsSync(this.profileDir)) rmSync(this.profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
         } catch (error) {
-          report.errors.push('the Chrome profile directory could not be removed: ' + String(error && error.message ? error.message : error))
+          report.errors.push('the Chrome profile directory could not be removed: ' + errorText(error))
         }
         report.profileRemoved = !existsSync(this.profileDir)
         report.leaseRemoved = true
@@ -2610,7 +2747,7 @@ function findLeaseForProfile(profileDir, registryRoot) {
  * @param options - registry root used to look for preserved leases.
  */
 function assertProfileReusable(profileDir, options = {}) {
-  const registryRoot = options.registryRoot ?? defaultRegistryRoot()
+  const registryRoot = registryRootOf(options)
   const lease = findLeaseForProfile(profileDir, registryRoot)
   if (lease !== null) {
     throw new BrowserLaunchError('the Chrome profile ' + profileDir + ' is preserved as ownership evidence for run ' + String(lease.runId) + ' (state=' + String(lease.state) + '); refusing to reuse it before it is reaped')
@@ -2652,8 +2789,13 @@ function isInsideTemporaryRoot(pathname) {
   try { stat = lstatSync(pathname) } catch { stat = null }
   if (stat === null) return true
   if (stat.isSymbolicLink() || !stat.isDirectory()) return false
+  return realpathInsideTemporaryRoot(tmpdir(), pathname, realpathSync)
+}
+
+/** Resolve one existing path against the temporary root. @internal */
+export function realpathInsideTemporaryRoot(tempRoot, pathname, realpath) {
   try {
-    const resolved = relative(realpathSync(tmpdir()), realpathSync(pathname))
+    const resolved = relative(realpath(tempRoot), realpath(pathname))
     return resolved.length > 0 && resolved !== '..' && !resolved.startsWith('..' + sep)
   } catch {
     return false
@@ -2838,7 +2980,7 @@ export function assertCleanReport(report, label = 'browser') {
 }
 
 /** Terminate one tracked child process with a bounded TERM then KILL escalation. */
-async function terminateTrackedChild(child, options = {}) {
+export async function terminateTrackedChild(child, options = {}) {
   const label = options.label ?? 'child'
   const timeoutMs = options.timeoutMs ?? 10000
   if (child === null || child === undefined) return { label, exited: true, forced: false, code: null }
@@ -2865,7 +3007,7 @@ async function terminateTrackedChild(child, options = {}) {
       timer = setTimeout(() => resolve(null), Math.max(0, budgetMs))
     })
     const result = await Promise.race([exited, timeout])
-    if (timer !== null) clearTimeout(timer)
+    clearTimerIfSet(timer)
     return result
   }
   try { child.kill('SIGTERM') } catch { /* already gone */ }
@@ -2986,35 +3128,32 @@ export class ManagedHost {
       ))
     }
     return new Promise((resolveReady, rejectReady) => {
-      let finished = false
+      const finishState = { finished: false }
       let timer = null
       let poll = null
-      const finish = (fn, value) => {
-        if (finished) return
-        finished = true
-        if (timer !== null) clearTimeout(timer)
-        if (poll !== null) clearInterval(poll)
+      const finish = (fn, value) => runHostReadyFinish(finishState, () => {
+        clearTimerIfSet(timer)
+        clearIntervalIfSet(poll)
         this.child.removeListener('exit', onExit)
         this.child.removeListener('error', onError)
         fn(value)
-      }
+      })
       const onExit = (code, signal) => finish(rejectReady, new HostStartError(
         'the ' + label + ' Host exited before printing its tokenized URL (code=' + String(code) + ' signal=' + String(signal) + ')',
         { diagnostics: { stdoutTail: this.stdoutTail(), stderrTail: this.stderrTail() } },
       ))
       const onError = (error) => finish(rejectReady, new HostStartError(
-        'the ' + label + ' Host could not be spawned: ' + String(error && error.message ? error.message : error),
+        'the ' + label + ' Host could not be spawned: ' + errorText(error),
         { cause: error, diagnostics: { stdoutTail: this.stdoutTail(), stderrTail: this.stderrTail() } },
       ))
-      const scan = () => {
-        if (finished) return
+      const scan = () => runHostReadyScan(finishState, () => {
         if (isAborted()) {
           finish(rejectReady, new HostStartError('the run was interrupted before the ' + label + ' Host printed its tokenized URL'))
           return
         }
         const match = pattern.exec(self.log())
         if (match !== null) finish(resolveReady, match[0].trim())
-      }
+      })
       this.child.once('exit', onExit)
       this.child.once('error', onError)
       poll = setInterval(scan, pollIntervalMs)
@@ -3137,7 +3276,7 @@ export class RunContext {
         detached: false,
       })
     } catch (error) {
-      throw new HostStartError('the ' + label + ' Host could not be spawned: ' + String(error && error.message ? error.message : error), { cause: error })
+      throw new HostStartError('the ' + label + ' Host could not be spawned: ' + errorText(error), { cause: error })
     }
     const host = new ManagedHost({ label, child, port, logLimit: options.logLimit })
     // Register before any await: a signal during the ready wait must own it.
@@ -3161,11 +3300,7 @@ export class RunContext {
         cleanupPaths: options.cleanupPaths,
         timeoutMs: options.stopTimeoutMs,
       })
-      error.details = {
-        ...(error.details ?? {}),
-        report,
-        outcome: report.outcome,
-      }
+      error.details = mergeHostFailureDetails(error, report)
       throw error
     }
   }
@@ -3210,7 +3345,7 @@ export class RunContext {
       return {
         label: host.label,
         pid: host.pid ?? null,
-        port: host.port ?? null,
+        port: nullableValue(host.port),
         processExited: false,
         exitCode: null,
         exitSignal: null,
@@ -3226,7 +3361,7 @@ export class RunContext {
     const report = {
       label: host.label,
       pid: host.pid ?? null,
-      port: host.port ?? null,
+      port: nullableValue(host.port),
       processExited: false,
       exitCode: null,
       exitSignal: null,
@@ -3240,7 +3375,7 @@ export class RunContext {
     report.processExited = termination.exited
     report.exitCode = termination.code ?? null
     report.exitSignal = termination.signal ?? null
-    if (!report.processExited) report.errors.push('the ' + host.label + ' Host process ' + String(host.pid) + ' is still alive after TERM and KILL')
+    appendHostLivenessError(report, host)
     let enumerationOk = true
     if (host.port !== null && host.port !== undefined) {
       report.portReleased = await waitForPortReleased(host.port, Math.min(5000, Math.max(1000, options.timeoutMs ?? 5000)))
@@ -3274,7 +3409,7 @@ export class RunContext {
           rmSync(path, { recursive: true, force: true })
           report.removedPaths.push(path)
         } catch (error) {
-          report.errors.push('the temporary path ' + path + ' could not be removed: ' + String(error && error.message ? error.message : error))
+          report.errors.push('the temporary path ' + path + ' could not be removed: ' + errorText(error))
           report.outcome = CleanupOutcome.RESIDUAL
         }
       }
@@ -3317,7 +3452,7 @@ export class RunContext {
         // the joint release proof instead of a bare child termination.
         const hostReport = await this.#releaseHost(hostEntry.host, { timeoutMs: options.childTimeoutMs ?? 5000 })
         const entry = {
-          label: hostReport.label ?? meta.label,
+          label: hostEntryLabel(hostReport, meta),
           pid: hostReport.pid,
           exited: hostReport.processExited === true,
           forced: false,
@@ -3347,7 +3482,7 @@ export class RunContext {
       reaped,
       ok: reports.every(report => report.ok)
         && terminated.every(entry => entry.exited && entry.cleanupError === undefined)
-        && reaped.every(entry => entry.status === 'reaped' || entry.status === 'metadata-only'),
+        && reaped.every(entry => reapedStatusClean(entry.status)),
     }
     if (this.summaryPath !== null) {
       try {
@@ -3579,7 +3714,7 @@ export function proveLeaseOwnership(lease, options = {}) {
     : ownership.verify(main.pid)
   const mainAlive = mainVerification.status === VERIFIED || mainVerification.status === UNVERIFIED || mainVerification.status === UNVERIFIABLE
   if (mainVerification.status === UNVERIFIED || mainVerification.status === UNVERIFIABLE) {
-    problems.push(mainVerification.reason ?? 'the recorded process instance cannot be re-proven')
+    problems.push(mainProofProblem(mainVerification.reason))
   }
   // A live recorded main must lead the recorded process group: an exit before
   // the proof makes the pid's whole group foreign.
@@ -3617,7 +3752,7 @@ export function proveLeaseOwnership(lease, options = {}) {
  * The lease is only unlinked after the profile is gone: a failed profile
  * removal keeps the lease as the ownership proof and reports CLEANUP_ERROR.
  */
-function cleanReapedArtifacts(lease) {
+export function cleanReapedArtifacts(lease) {
   const errors = []
   if (typeof lease.profileDir === 'string' && existsSync(lease.profileDir)) {
     // Re-validate immediately before deleting: the path may have been swapped
@@ -3633,7 +3768,7 @@ function cleanReapedArtifacts(lease) {
       try {
         rmSync(lease.profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
       } catch (error) {
-        errors.push(String(error && error.message ? error.message : error))
+        errors.push(errorText(error))
       }
     }
   }
@@ -3642,13 +3777,13 @@ function cleanReapedArtifacts(lease) {
     return errors
   }
   if (typeof lease.__leasePath === 'string') {
-    try { rmSync(lease.__leasePath, { force: true }) } catch (error) { errors.push(String(error && error.message ? error.message : error)) }
+    try { rmSync(lease.__leasePath, { force: true }) } catch (error) { errors.push(errorText(error)) }
   }
   return errors
 }
 
 /** Keep a lease as the ownership proof when a reap did not verify clean. */
-function preserveLeaseCleanup(lease, details) {
+export function preserveLeaseCleanup(lease, details) {
   if (typeof lease.__leasePath !== 'string') return
   try {
     const existing = readJson(lease.__leasePath)
@@ -3733,7 +3868,7 @@ async function waitForClosure(ownership, inspector, port, expectedPath, timeoutM
 }
 
 /** The cleanup outcome implied by one joint closure sample. */
-function closureOutcome(closure) {
+export function closureOutcome(closure) {
   if (closure.enumerationAvailable === false || closure.unverifiedPids.length > 0) {
     return CleanupOutcome.UNVERIFIABLE
   }
@@ -3881,7 +4016,7 @@ export async function reapRunDir(runDir, options = {}) {
  * @returns a bounded summary of every run and lease considered.
  */
 export async function reapStaleBrowserRuns(options = {}) {
-  const registryRoot = options.registryRoot ?? defaultRegistryRoot()
+  const registryRoot = registryRootOf(options)
   const inspector = options.processInspector ?? options.inspector ?? createSystemProcessInspector()
   const signalSink = options.signalSink ?? createSystemSignalSink()
   const summary = {
@@ -3970,7 +4105,7 @@ async function waitForTrackedChild(child, timeoutMs) {
     timer = setTimeout(() => resolve({ code: null, signal: null, timedOut: true }), timeoutMs)
   })
   const result = await Promise.race([exit, timeout])
-  if (timer !== null) clearTimeout(timer)
+  clearTimerIfSet(timer)
   return result
 }
 

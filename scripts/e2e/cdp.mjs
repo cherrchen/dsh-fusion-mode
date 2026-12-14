@@ -17,6 +17,11 @@ import { writeFileSync } from 'node:fs'
 /** Default request timeout for one protocol command. */
 export const CDP_REQUEST_TIMEOUT_MS = 20_000
 
+/** Message for a send on a closed session. @internal */
+export function closedSessionMessage(method, closeReason) {
+  return 'cannot send ' + method + ': ' + (closeReason ?? 'session already closed')
+}
+
 /** Rejection used when a session is closed or the browser disappears. */
 export class CdpSessionClosedError extends Error {
   /** Create the error for one session close. */
@@ -111,7 +116,7 @@ export class CdpSession {
    */
   send(method, params = {}, options = {}) {
     if (this.#closed) {
-      return Promise.reject(new CdpSessionClosedError('cannot send ' + method + ': ' + (this.#closeReason ?? 'session already closed')))
+      return Promise.reject(new CdpSessionClosedError(closedSessionMessage(method, this.#closeReason)))
     }
     const timeoutMs = options.timeoutMs ?? CDP_REQUEST_TIMEOUT_MS
     const id = this.#nextId++

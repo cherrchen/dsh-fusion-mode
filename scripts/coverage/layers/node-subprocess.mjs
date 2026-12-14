@@ -2,12 +2,12 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, realpathSync, readdirSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { normalizeLayerReport, withCoverageProvider } from '../canonical-registry.mjs'
-import { sha256 } from '../run-manifest.mjs'
 import { findSourceMappingUrl } from './script-source.mjs'
+import { fileDigest, rawDocuments, readJson, writeJson } from './v8-raw.mjs'
 
 export const NODE_LAYER = 'node-subprocess'
 export const NODE_CONTRACT = 'node-v8/direct-js/vitest-ast/v1'
@@ -19,17 +19,7 @@ export const NODE_SCENARIOS = Object.freeze({
   'm3-lock': { driver: 'scripts/m3/lock-process.mjs', environment: {}, required: ['scripts/m3/lock-process.mjs'], packed: false },
 })
 export const LAYER_MANIFEST = 'layer-manifest.json'
-export const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
-export const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value) + '\n', { flag: 'wx' })
-export const fileDigest = (file) => sha256(readFileSync(file))
-
-function rawDocuments(directory) {
-  return readdirSync(join(directory, 'raw')).sort().map((name) => {
-    const match = /^coverage-(\d+)-\d+-\d+\.json$/.exec(name)
-    if (match === null) throw new Error('unexpected V8 evidence file: ' + name)
-    return { name, pid: Number(match[1]), sha256: fileDigest(join(directory, 'raw', name)) }
-  })
-}
+export { fileDigest, readJson, writeJson }
 
 /** Reconvert only the PID observed by the launcher. Descendant files are retained for audit. */
 export async function convertDirectNodeReport({ directory, raw, files, root, repoRoot, platform, required = PACKED_SOURCES }, useProvider = withCoverageProvider) {

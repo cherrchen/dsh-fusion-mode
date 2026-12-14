@@ -1,0 +1,109 @@
+/**
+ * M8-E milestone-independent coverage policy.
+ *
+ * M8-E keeps every M8-D obligation but stops treating one milestone's lane
+ * list as the policy itself: the sealed Vitest lane is required on every
+ * platform, while `node-command` lanes are admitted by descriptor (name,
+ * command(s), admitted sources) without editing this file. A lane descriptor
+ * lives in the layer directory as `lane.json`; the evidence index names the
+ * layer directories and the policy matrix decides what is required.
+ *
+ * Descriptor schema: see `scripts/coverage/policy.mjs` and
+ * `scripts/coverage/policies/m8-d.mjs`. The differences from the archived
+ * M8-D policy are deliberate and machine-checkable:
+ *   - `allowedLaneKinds` includes `node-command`;
+ *   - `matrix` requires only the sealed Vitest lane per platform, so an
+ *     engineering lane is additional evidence instead of a second policy;
+ *   - `completion.required` is true, so every consumer must judge the exact
+ *     100% gate and cannot report PASS while a deficit exists.
+ *
+ * @module scripts/coverage/policies/m8-e
+ */
+
+const PLATFORMS = ['darwin', 'linux', 'win32']
+
+export default Object.freeze({
+  schemaVersion: 2,
+  id: 'm8-e',
+  label: 'M8-E milestone-independent coverage policy',
+  baseline: {
+    acceptedSha: '38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459',
+    changedBases: {
+      incremental: '905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e',
+      cumulative: '01ebeae7924aa33a8c16e87595fe7bbb72c41403',
+    },
+  },
+  platforms: PLATFORMS,
+  lanes: {
+    vitest: { kind: 'sealed-run', builtin: 'vitest' },
+    // Any additional node-command lane is declared by its own layer descriptor
+    // (`lane.json`); its name is validated there, never hard-coded here.
+    'node-command': { kind: 'node-command' },
+    'm7-stop': { kind: 'node-scenario', builtin: 'm7-stop' },
+    'm6-sandbox': { kind: 'node-scenario', builtin: 'm6-sandbox' },
+    'm2-cross-process': { kind: 'node-scenario', builtin: 'm2-cross-process' },
+    'm3-lock': { kind: 'node-scenario', builtin: 'm3-lock' },
+  },
+  allowedLaneKinds: ['sealed-run', 'node-scenario', 'node-command'],
+  requiredLanes: ['vitest'],
+  matrix: PLATFORMS.map(platform => ({ platform, lane: 'vitest' })),
+  skips: [
+    ['tests/compat.spec.ts', 'is a candidate the warn mode deliberately let through', PLATFORMS, 'The pinned DSH release is an allowed release'],
+    ['tests/unit/e2e-host-lifecycle.spec.ts', 'H01 registers the Host before readiness and releases it on SIGTERM', ['win32'], 'POSIX graceful signals'],
+    ['tests/unit/e2e-host-lifecycle.spec.ts', 'H04 SIGTERM before ready releases the Host, the port and the temporary state', ['win32'], 'POSIX graceful signals'],
+    ['tests/unit/e2e-host-lifecycle.spec.ts', 'H05 SIGINT before ready releases the Host, the port and the temporary state', ['win32'], 'POSIX graceful signals'],
+    ['tests/unit/e2e-browser-lifecycle.spec.ts', 'T13 a parent runner cleans every owned browser and child on SIGTERM/SIGINT', ['win32'], 'POSIX graceful signals'],
+    ['tests/unit/m4-artifact-store.spec.ts', 'creates private directories and files', ['win32'], 'POSIX file modes'],
+    // The Python argv suite reads macOS libproc/sysctl structures and is only
+    // executable on darwin; macOS owns that platform branch.
+    ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'reads the real argv boundaries and instance identity of a live process', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
+    ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'refuses an invalid pid and a pid that cannot be read', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
+    ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'refuses an absent argc, an argv count mismatch and invalid UTF-8', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
+    ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'emits the argv and identity through the stubbed sysctl/libproc contract', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
+    ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'keeps the script source stable enough to prove the documented contract', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
+  ],
+  obligations: [
+    {
+      id: 'CGE-T09', requirement: 'M8D-F28', kind: 'native-platform-behavior', quantifier: 'PLATFORM_ALL',
+      platforms: PLATFORMS, lane: 'vitest', level: 'native-process',
+      test: ['tests/unit/e2e-browser-lifecycle.spec.ts', 'T09 the parent runner reaps the browser it owns after the driver is SIGKILLed'],
+      limitations: ['Managed Chrome fixture with live OS process ownership'],
+    },
+    {
+      id: 'CGE-T14', requirement: 'M8D-F28', kind: 'native-platform-behavior', quantifier: 'PLATFORM_ALL',
+      platforms: PLATFORMS, lane: 'vitest', level: 'native-process',
+      test: ['tests/unit/e2e-browser-lifecycle.spec.ts', 'T14 after a parent SIGKILL the targeted reaper recovers the owned run'],
+      limitations: ['Managed Chrome fixture with live OS process ownership'],
+    },
+    {
+      id: 'CGE-TWO-LEAD', requirement: 'M8D-F29', kind: 'native-platform-behavior', quantifier: 'PLATFORM_ALL',
+      platforms: PLATFORMS, lane: 'vitest', level: 'native-testkit',
+      test: ['tests/unit/m8-b3-native-task-decision-queue.spec.ts', 'keeps queue admission and Stop epochs independent across two Fusion Leads'],
+      limitations: ['Native queue oracle with local mock transport'],
+    },
+    {
+      id: 'CGE-POSIX-MODE', requirement: 'M8DE-13', kind: 'os-security-enforcement', quantifier: 'PLATFORM_ALL',
+      platforms: ['darwin', 'linux'], lane: 'vitest', level: 'native-filesystem',
+      test: ['tests/unit/m4-artifact-store.spec.ts', 'creates private directories and files'], limitations: ['Artifact store modes'],
+    },
+    {
+      id: 'CGE-PACKED-STOP', requirement: 'M8D-F28/M8DE-36', kind: 'native-platform-behavior', quantifier: 'PLATFORM_ALL',
+      platforms: PLATFORMS, lane: 'm7-stop', level: 'packed-host-chromium', limitations: [],
+    },
+    {
+      id: 'CGE-SANDBOX', requirement: 'M8DE-36..38', kind: 'os-security-enforcement', quantifier: 'PLATFORM_ALL',
+      platforms: PLATFORMS, lane: 'm6-sandbox', level: 'packed-host-chromium', limitations: ['Windows upstream reports partial enforcement'],
+    },
+    {
+      id: 'CGE-ACL-CODE', requirement: 'M8DE-13/M8DE-41', kind: 'source-coverage', quantifier: 'PLATFORM_SPECIFIC',
+      platforms: ['win32'], lane: 'vitest', level: 'source-statement',
+      source: 'packages/host/src/infrastructure/persistence/windows-private-acl.ts', limitations: ['ACL coverage alone does not certify the DACL privacy contract'],
+    },
+  ],
+  completion: {
+    required: true,
+    metrics: ['statements', 'branches', 'functions', 'lines'],
+    zeroDenominator: 'domain',
+    requireLanes: true,
+  },
+})

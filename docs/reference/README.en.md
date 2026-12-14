@@ -82,9 +82,13 @@ Only established, relatively stable factual reference content belongs here.
 - [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md) — first Wave 2 implementation/engineering repair log after the D-RDR decisions; not a final candidate.
 - [m8-d-coverage-governance.md](./m8-d-coverage-governance.md) — M8-D-CG coverage governance and the final three-platform federated Evidence Set verdict.
 - [m8-d-final-verification-report.md](./m8-d-final-verification-report.md) — human-readable M8-D final-candidate closeout report: completed technical validation, evidence identities, the AppleDouble incident, remaining maintainer adjudications, and subsequent gates.
-- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, Accepted Baseline (MD-01), changed-code coverage, and historical migration.
-- [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — coverage method and scope authority; §14 is the final contract and §15 is Formal Run Eligibility.
-- [m8-test-quality-audit.md](./m8-test-quality-audit.md) — test-quality audit (initial snapshot) and M8-E remediation obligations.
+- [m8-e-final-report.md](./m8-e-final-report.md) — M8-E final report: macOS formal run `0ac93f76…`, exact 100% Product/Engineering coverage, exact 100%×4 changed-code, Historical PASS; three-platform evidence BLOCKED, with the six readiness verdicts.
+- [m8-e-acceptance-ledger.md](./m8-e-acceptance-ledger.md) — M8-E acceptance ledger (E-00–E-17, E-01–E-06 deliveries, final gates).
+- [m8-e-finding-ledger.md](./m8-e-finding-ledger.md) — M8-E findings (F01–F25) and the M8E-RDR-01–06 decision record.
+- [m8-e-evidence-index.md](./m8-e-evidence-index.md) — M8-E unified evidence index (E0/E-01–E-06/E7, candidate and platform handoff).
+- [m8-coverage-baseline.md](./m8-coverage-baseline.md) — coverage numbers authority: initial measurement, formal run, formal candidate baseline, Accepted Baseline (MD-01), changed-code coverage, historical migration, and the final M8-E counts (§13).
+- [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — coverage method and scope authority; §14 is the final contract, §15 is Formal Run Eligibility, and §17 is the M8-E final contract and results.
+- [m8-test-quality-audit.md](./m8-test-quality-audit.md) — test-quality audit (initial snapshot) and the M8-E remediation/reverse-control results (§6).
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — platform, data-lifecycle, release-engineering, and supply-chain audit (input to M8-D/M8-F).
 - [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — the SP-01 isolated PoC and four-dimension verdict, including the rc.5 menu structure, SP-01-A/B/C/D, the minimal upstream extension contract, and §13 MD-02 successor decision (Composer Selective Native Fork).
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — the H07 non-deterministic failure investigation: failure path, 225 repetitions, unestablished root cause, and residual risk.

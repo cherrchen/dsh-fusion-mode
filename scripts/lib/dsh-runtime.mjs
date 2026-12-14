@@ -230,7 +230,7 @@ export function ensureProfileCopyImport(home, profile) {
  * the docs can quote the exact prompt.
  * @returns the recovered outcome, or the original failure untouched.
  */
-async function recoverBuildApproval(first, args, profile, home) {
+export async function recoverBuildApproval(first, args, profile, home) {
   const output = `${first.stdout}\n${first.stderr}`
   const pendingFile = join(home, 'profiles', profile, 'pnpm-workspace.yaml')
   const ignored = [...output.matchAll(/Ignored build scripts: ([^\n]+)/g)]

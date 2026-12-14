@@ -188,8 +188,9 @@ export type VersionReader = (packageName: string) => string | undefined
  * @param require - the require to resolve through.
  * @param packageName - the package to locate.
  * @returns the manifest path, or `undefined`.
+ * @internal
  */
-function resolvePackageJson(require: NodeRequire, packageName: string): string | undefined {
+export function resolvePackageJson(require: NodeRequire, packageName: string): string | undefined {
   try {
     return require.resolve(`${packageName}/package.json`)
   } catch {
@@ -197,8 +198,13 @@ function resolvePackageJson(require: NodeRequire, packageName: string): string |
   }
 }
 
-/** Read `version` off a resolved manifest path; a broken manifest is absent. */
-function versionOfManifest(manifestPath: string): string | undefined {
+/**
+ * Read `version` off a resolved manifest path; a broken manifest is absent.
+ * @internal
+ * @param manifestPath - resolved path of one package manifest.
+ * @returns the declared version string, or `undefined` when the manifest is unreadable or unversioned.
+ */
+export function versionOfManifest(manifestPath: string): string | undefined {
   try {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { version?: unknown }
     return typeof manifest.version === 'string' ? manifest.version : undefined
@@ -214,8 +220,9 @@ function versionOfManifest(manifestPath: string): string | undefined {
  * @param require - this module's require, used to locate the meta package.
  * @returns the host-rooted require, or `undefined` when `dsh` itself cannot be
  *   resolved.
+ * @internal
  */
-function hostAnchorRequire(require: NodeRequire): NodeRequire | undefined {
+export function hostAnchorRequire(require: NodeRequire): NodeRequire | undefined {
   const anchor = resolvePackageJson(require, '@deepseek-ai/dsh')
   return anchor === undefined ? undefined : createRequire(anchor)
 }
@@ -225,15 +232,17 @@ function hostAnchorRequire(require: NodeRequire): NodeRequire | undefined {
  * to the inspected installation and a private copy only this package can see.
  * @param require - this module's require; self-reference through the package's
  *   `exports` is tried first, then a walk up from this module's file.
+ * @param moduleDir - directory the upward walk starts from: this module's own
+ *   directory in production.
  * @returns the package root, or `undefined` when neither anchor works.
+ * @internal
  */
-function pluginPackageRoot(require: NodeRequire): string | undefined {
+export function pluginRootAt(require: NodeRequire, moduleDir: string): string | undefined {
   // In this repository's pnpm workspace, host-service packages are installed at
   // the workspace root. That root is the plugin's private build tree for this
   // purpose: counting its dev copies would report a mixed installation from a
   // linked checkout alone. Detect that layout before falling back to the
   // installed bundle root, which has no workspace marker.
-  const moduleDir = dirname(fileURLToPath(import.meta.url))
   let dir = moduleDir
   while (true) {
     if (existsSync(join(dir, 'pnpm-workspace.yaml'))) {
@@ -274,6 +283,15 @@ function pluginPackageRoot(require: NodeRequire): string | undefined {
 }
 
 /**
+ * This package's own install root, resolved from this module's directory.
+ * @param require - this module's require.
+ * @returns the package root, or `undefined` when neither anchor works.
+ */
+function pluginPackageRoot(require: NodeRequire): string | undefined {
+  return pluginRootAt(require, dirname(fileURLToPath(import.meta.url)))
+}
+
+/**
  * Whether a resolved manifest path lives inside this package's own root — the
  * mark of a private copy no composition can mount. An unknown root cannot
  * exclude anything, so it answers `false` rather than guessing.
@@ -307,17 +325,36 @@ function insidePackageRoot(manifestPath: string, root: string | undefined): bool
  *   manifest cannot be resolved.
  */
 export function readInstalledVersion(packageName: string): string | undefined {
-  const require = createRequire(import.meta.url)
+  return resolveInstalledVersion(packageName, createRequire(import.meta.url))
+}
+
+/**
+ * Resolve one installed package's version through one require and one
+ * self-root boundary.
+ * @internal
+ * @param packageName - the package to inspect.
+ * @param require - the require to resolve through.
+ * @param root - this package's own install root; when omitted, it is resolved
+ *   from the require only for a host-service package, the one branch that needs
+ *   the boundary.
+ * @returns the declared version, or `undefined` when no copy outside the root
+ *   testifies.
+ */
+export function resolveInstalledVersion(
+  packageName: string,
+  require: NodeRequire,
+  root?: string,
+): string | undefined {
   if (!(HOST_SERVICE_PACKAGES as readonly string[]).includes(packageName)) {
     const hit = resolvePackageJson(require, packageName)
     return hit === undefined ? undefined : versionOfManifest(hit)
   }
-  const root = pluginPackageRoot(require)
+  const pluginRoot = root ?? pluginPackageRoot(require)
   const selfHit = resolvePackageJson(require, packageName)
-  if (selfHit !== undefined && !insidePackageRoot(selfHit, root)) return versionOfManifest(selfHit)
+  if (selfHit !== undefined && !insidePackageRoot(selfHit, pluginRoot)) return versionOfManifest(selfHit)
   const host = hostAnchorRequire(require)
   const hostHit = host === undefined ? undefined : resolvePackageJson(host, packageName)
-  return hostHit === undefined || insidePackageRoot(hostHit, root) ? undefined : versionOfManifest(hostHit)
+  return hostHit === undefined || insidePackageRoot(hostHit, pluginRoot) ? undefined : versionOfManifest(hostHit)
 }
 
 /**
@@ -348,6 +385,18 @@ export function classifyInstallation(readVersion: VersionReader = readInstalledV
   }
 
   const releases = [...new Set(packages.flatMap(entry => (entry.version === undefined ? [] : [entry.version])))].sort()
+  return judgeReleaseSet(releases, packages)
+}
+
+/**
+ * Judge the distinct installed releases of one installation whose required
+ * packages were all resolved.
+ * @internal
+ * @param releases - distinct installed release strings, sorted.
+ * @param packages - the inspected inventory, carried into the report.
+ * @returns the judgement for exactly this release set.
+ */
+export function judgeReleaseSet(releases: readonly string[], packages: readonly InspectedPackage[]): CompatReport {
   const [release, ...extra] = releases
   if (release === undefined) {
     // Unreachable while REQUIRED_CORE_PACKAGES is non-empty: the missing check

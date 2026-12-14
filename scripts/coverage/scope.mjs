@@ -226,7 +226,9 @@ function plannedScopeIndex(manifest) {
 
 /** Whether one declared scope entry is a planned entry. */
 function isPlannedScopeEntry(index, kind, domain, pattern) {
-  return index.has([kind, domain ?? '', pattern].join(':'))
+  // Call sites pass either a domain id or the empty string for language and
+  // non-source entries, matching how plannedScopeIndex builds the key.
+  return index.has([kind, domain, pattern].join(':'))
 }
 
 /** Plain scope entry kinds that planned declarations may refer to. */
@@ -297,6 +299,9 @@ export function resolveScope({ manifest, repoRoot = REPO_ROOT }) {
 
   for (const file of candidates) {
     const owners = compiled.filter(domain => domain.roots.some(root => underRoot(file, root)))
+    // Roots are exact prefixes: a root declared with a trailing slash (for
+    // example "src/") does not prefix-match "src/a.ts". walkFiles still walks
+    // it, so such a file has no owner and is skipped rather than crashing.
     if (owners.length === 0) continue
     if (owners.length > 1) {
       problems.push({ kind: 'domain-overlap', file, domains: owners.map(domain => domain.id) })
@@ -637,7 +642,7 @@ export function listRepositoryFiles({ repoRoot = REPO_ROOT } = {}) {
     tracked = runGit(['ls-files', '-z'])
     untracked = runGit(['ls-files', '--others', '--exclude-standard', '-z'])
   } catch (error) {
-    throw new Error('whole-repository audit requires a Git worktree at ' + repoRoot + ': ' + (error instanceof Error ? error.message : String(error)))
+    throw new Error('whole-repository audit requires a Git worktree at ' + repoRoot + ': ' + String(error))
   }
   const split = text => text.split('\u0000').filter(Boolean)
   const files = new Set()
@@ -850,17 +855,15 @@ export function renderAuditReport(report, scopeProblems = []) {
 }
 
 /** Run the command-line audit. */
-function main() {
-  const argv = process.argv.slice(2)
+export function main(argv = process.argv.slice(2), { manifest = loadManifest(), repoRoot = REPO_ROOT } = {}) {
   const unknown = argv.filter(argument => argument !== '--json' && argument !== '--audit')
   if (unknown.length > 0) {
     console.error('unknown argument: ' + unknown.join(' '))
     process.exitCode = 2
     return
   }
-  const manifest = loadManifest()
-  const report = auditRepositoryScope({ manifest })
-  const scope = resolveScope({ manifest })
+  const report = auditRepositoryScope({ manifest, repoRoot })
+  const scope = resolveScope({ manifest, repoRoot })
   if (argv.includes('--json')) {
     console.log(JSON.stringify({ audit: report, scopeProblems: scope.problems }, null, 2))
   } else {

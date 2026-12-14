@@ -51,6 +51,7 @@
 | M8-A 统一证据导航与 Finding | [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) / [`reference/m8-a-foundation-closure-finding-ledger.md`](./reference/m8-a-foundation-closure-finding-ledger.md) |
 | M8 技术设计、UI Conformance 与覆盖率需求 | [`architecture/m8-technical-design.md`](./architecture/m8-technical-design.md) / [`requirements/m8-native-ui-conformance.md`](./requirements/m8-native-ui-conformance.md) / [`requirements/m8-test-coverage-quality.md`](./requirements/m8-test-coverage-quality.md) |
 | M8-A 专题权威（能力/视觉/性能/覆盖率/质量/平台/SP-01/H07） | 见[Reference 索引](./reference/README.md#m8-a-文档导航) |
+| **M8-E 最终报告（macOS 100% / 三平台 BLOCKED）** | [m8-e-final-report.md](./reference/m8-e-final-report.md) / [验收账本](./reference/m8-e-acceptance-ledger.md) / [Findings](./reference/m8-e-finding-ledger.md) / [证据索引](./reference/m8-e-evidence-index.md) |
 | M8-B3 R2～R4 / FR-Closeout 决策与已归档计划（DEC-B3-04～19 / R2E、R3E、R4E 总账） | [ADR-0038](./decisions/ADR-0038-native-presentation-and-stop-generation-semantics.md) / [B3 completed plan](./plans/completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md) |
 | M8-B3 R4 Coverage 治理（历史例外 / Scope 身份 / Crash Harness） | [ADR-0039](./decisions/ADR-0039-coverage-governance-historical-exception-scope-identity-and-crash-harness.md) |
 | M8-B3 R4 最终验收候选与证据（历史） | [R4 final report](./reference/m8-b3-r4-final-report.md) |

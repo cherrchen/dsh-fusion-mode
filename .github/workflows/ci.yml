@@ -146,11 +146,55 @@ jobs:
 
       - run: pnpm docs:check
 
+  # Exact coverage gate: one sealed full-suite run on the pinned release, then
+  # the completion gate (per-domain/per-file covered == total for all four
+  # metrics). The M8-E evidence set is a separate, platform-federated artefact;
+  # this job keeps the single-platform tree from regressing below 100%.
+  coverage:
+    needs: releases
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      FORCE_COLOR: '0'
+      TERM: dumb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: DSH compatibility contract
+        run: pnpm compat:check
+      - name: Build the workspace (before coverage reads bundle artifacts)
+        run: pnpm build
+      - name: Sealed full-suite coverage run
+        run: |
+          set -o pipefail
+          pnpm test:coverage 2>&1 | tee coverage-run.log
+        shell: bash
+      - name: Exact 100% completion gate
+        run: pnpm coverage:gate
+      - name: Upload the coverage log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-log
+          path: coverage-run.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The result the reusable workflow hands a caller: a skipped or cancelled
   # matrix must never read as green, so `publish` in release.yml sees a failed
-  # verify unless BOTH upstream jobs ended in exactly `success`.
+  # verify unless ALL upstream jobs ended in exactly `success`.
   gate:
-    needs: [releases, verify]
+    needs: [releases, verify, coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -158,8 +202,9 @@ jobs:
         run: |
           releases="${{ needs.releases.result }}"
           verify="${{ needs.verify.result }}"
-          echo "releases=${releases} verify=${verify}"
-          if [ "$releases" != "success" ] || [ "$verify" != "success" ]; then
-            echo "::error::CI gate failed: releases=${releases} verify=${verify} (both must be exactly 'success')"
+          coverage="${{ needs.coverage.result }}"
+          echo "releases=${releases} verify=${verify} coverage=${coverage}"
+          if [ "$releases" != "success" ] || [ "$verify" != "success" ] || [ "$coverage" != "success" ]; then
+            echo "::error::CI gate failed: releases=${releases} verify=${verify} coverage=${coverage} (all must be exactly 'success')"
             exit 1
           fi

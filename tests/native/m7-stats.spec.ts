@@ -74,15 +74,21 @@ describe('M7-GAP07 statistics aggregation (E2)', () => {
       await until(() => harness.service.snapshot('lead-stats-one')?.handoffs.some(handoff => handoff.kind === 'complete' && handoff.phase === 'delivered'), 'first completion delivered', 30_000)
       await until(() => first.status === 'idle', 'first Lead idle', 30_000)
       await new Promise(resolve => setTimeout(resolve, 50))
-      const firstStats = projectionOf(harness.ctx as never, first.session as never, 'sessionStats') as { turns: number }
+      const firstStats = projectionOf(harness.ctx as never, first.session as never, 'sessionStats') as { turns: number; steps: number }
       const firstUsage = projectionOf(harness.ctx as never, first.session as never, 'tokenUsage') as Usage
-      expect(firstStats.turns).toBeGreaterThanOrEqual(1)
-      expect(firstUsage.totals.cacheReadTokens).toBeGreaterThan(0)
-      expect(firstUsage.totals.cacheWriteTokens).toBeGreaterThan(0)
+      // The Lead consumed two scripted responses, each reporting the exact
+      // buckets below; cumulative counters must equal the sum, not a threshold.
+      expect(firstStats).toMatchObject({ turns: 2, steps: 2 })
+      expect(firstUsage.totals).toEqual({
+        uncachedInputTokens: 20, outputTokens: 8, cacheReadTokens: 60, cacheWriteTokens: 4,
+      })
+      // The ratio is recomputed from independent literals, then compared with
+      // the projection-derived buckets.
+      const expectedCacheRate = 60 / (60 + 20)
       const cacheRate = firstUsage.totals.cacheReadTokens
         / (firstUsage.totals.cacheReadTokens + firstUsage.totals.uncachedInputTokens)
-      expect(cacheRate).toBeGreaterThan(0)
-      expect(cacheRate).toBeLessThanOrEqual(1)
+      expect(cacheRate).toBe(expectedCacheRate)
+      expect(expectedCacheRate).toBe(0.75)
 
       // The Sidekick's own Session keeps its own cumulative figures.
       const sidekickSessionId = String(harness.service.snapshot('lead-stats-one')!.activations[0]!.nativeSessionId)
@@ -95,10 +101,15 @@ describe('M7-GAP07 statistics aggregation (E2)', () => {
       } finally {
         await resumed.dispose()
       }
-      expect(sideStats?.turns).toBeGreaterThanOrEqual(1)
-      expect(sideUsage?.totals.cacheReadTokens).toBeGreaterThan(0)
-      const aggregateTokens = firstUsage.totals.cacheReadTokens + sideUsage!.totals.cacheReadTokens
-      expect(aggregateTokens).toBeGreaterThan(firstUsage.totals.cacheReadTokens)
+      expect(sideStats).toMatchObject({ turns: 1, steps: 1 })
+      expect(sideUsage?.totals).toEqual({
+        uncachedInputTokens: 10, outputTokens: 4, cacheReadTokens: 30, cacheWriteTokens: 2,
+      })
+      // Two scripted responses total 90 cache-read tokens across the domain; the
+      // literal sum stays independent of the projection under test.
+      const aggregateTokens = 60 + 30
+      expect(aggregateTokens).toBe(firstUsage.totals.cacheReadTokens + sideUsage!.totals.cacheReadTokens)
+      expect(aggregateTokens).toBe(90)
 
       // A second Lead starts from zero and never accumulates the first domain.
       const second = await harness.createLead('lead-stats-two')
@@ -107,10 +118,12 @@ describe('M7-GAP07 statistics aggregation (E2)', () => {
       ask(second, 'run the second statistics task')
       await until(() => projectionOf(harness.ctx as never, second.session as never, 'sessionStats') !== undefined, 'second stats', 10_000)
       await until(() => second.status === 'idle', 'second Lead idle', 30_000)
-      const secondStats = projectionOf(harness.ctx as never, second.session as never, 'sessionStats') as { turns: number }
-      expect(secondStats.turns).toBeGreaterThanOrEqual(1)
+      const secondStats = projectionOf(harness.ctx as never, second.session as never, 'sessionStats') as { turns: number; steps: number }
+      expect(secondStats).toMatchObject({ turns: 1, steps: 1 })
       const secondUsage = projectionOf(harness.ctx as never, second.session as never, 'tokenUsage') as Usage
-      expect(secondUsage.totals.uncachedInputTokens).toBeGreaterThan(0)
+      expect(secondUsage.totals).toEqual({
+        uncachedInputTokens: 10, outputTokens: 4, cacheReadTokens: 30, cacheWriteTokens: 2,
+      })
       // The first domain's figures did not move with the second Lead's work.
       const firstUsageAfter = projectionOf(harness.ctx as never, first.session as never, 'tokenUsage') as Usage
       expect(firstUsageAfter.totals.uncachedInputTokens).toBe(firstUsage.totals.uncachedInputTokens)

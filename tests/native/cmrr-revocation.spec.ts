@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { FusionHarness } from './support/fusion-harness.ts'
@@ -69,6 +70,18 @@ const GATED_PROGRAM = [
   'return { first, second }',
 ].join('\n')
 
+/**
+ * The service's own admission decision for one tool of `agent`.
+ * @param service - mounted host service.
+ * @param agent - native caller.
+ * @param toolName - tool about to run.
+ * @returns the refusal reason, or undefined.
+ */
+function serviceDenial(service: unknown, agent: Agent, toolName: string): string | undefined {
+  const seam = service as { executionDenial(candidate: Agent, name?: string): string | undefined }
+  return seam.executionDenial.call(service, agent, toolName)
+}
+
 /** Read the durable collaboration phase straight from SQLite. */
 async function durablePhase(path: string): Promise<string | undefined> {
   const { DatabaseSync } = await import('node:sqlite')
@@ -111,6 +124,13 @@ describe('CMRR AUTH-04 — a failed durable Pause withdraws run-time execution a
       const paused = harness.service.pause('lead-revoked', 'user pause')
       expect(paused.persisted).toBe(false)
       expect(harness.service.diagnostics.some(line => line.includes('withdrew the execution authority'))).toBe(true)
+      // Direct oracle: the service's own admission predicate refuses the
+      // withdrawn generation now, before any native cancellation can mask it.
+      // Removing the runtime revocation makes this undefined and lets a fresh
+      // program reach its tool body.
+      expect(serviceDenial(harness.service, lead, 'run_code')).toBe(
+        'an unknown native effect could not be persisted for this collaboration domain; it is frozen until the host is restarted',
+      )
       // The durable row still says the domain is executable: the withdrawal is
       // process-local, honest and never written as a latch.
       expect(await durablePhase(harness.databasePath)).not.toBe('paused')
@@ -121,6 +141,12 @@ describe('CMRR AUTH-04 — a failed durable Pause withdraws run-time execution a
       // the withdrawn generation never reached its tool body.
       expect(gate.calls).toBe(1)
       expect(probe.calls).toHaveLength(0)
+
+      // The same predicate still refuses after the turn settled, so native turn
+      // cancellation cannot be what kept the second program out.
+      expect(serviceDenial(harness.service, lead, 'run_code')).toBe(
+        'an unknown native effect could not be persisted for this collaboration domain; it is frozen until the host is restarted',
+      )
 
       // Restoring the database does not restore the old eligibility.
       coordinator.pause = originalPause

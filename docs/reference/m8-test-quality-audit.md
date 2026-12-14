@@ -84,3 +84,50 @@ M8-E 的目标不是"全仓库 mutation score 100%"，而是：
 | 缺失 Oracle 清单 | **ESTABLISHED**（按高风险模块） |
 | Mutation Testing 可行性 | **ASSESSED — NOT RUNNABLE NOW**（8 项障碍 + 19 个候选 mutant） |
 | 判定 | **PASS（审计完成）**；质量整改本身属 M8-E |
+
+## 6. M8-E 质量整改与反向验证（2026-12-13）
+
+> 本节是 M8-A 审计的 M8-E 执行结果。原 15 项发现与 19 个代表性 mutant 保留；下表给出当前状态。最终证据在 `evidence/m8-e/e06/`（audit/mutants/phase2a-2d/cross-check/repetition）。
+
+### 6.1 M8-A 15 项发现
+
+| # | 发现 | M8-E 结果 |
+| ---: | --- | --- |
+| 1 | Client 审批/控制层无 Oracle | **FIXED（superseded）**：M8-B surface suites + M8-E client specs；control/approval 真实渲染与命令断言 |
+| 2 | Admission 4 个拒绝分支无断言 | **FIXED**：`m8e-domain-rules` 覆盖 7 条拒绝路径；M1/M4/M5/N1 killed |
+| 3 | Continuation 读取路径未测 | **FIXED**：N3 矩阵（valid / foreign / miss / revoked / budget） |
+| 4 | v7 审批迁移无数据 Oracle | **FIXED**：真实 pre-v7 DB + `approvals_request_unique` + duplicate request-id 拒绝；M14/M14b killed |
+| 5 | effect-executor 失败分支 | **FIXED**：8 个 state/failure cases（M19/N6 killed） |
+| 6 | recovery-facts 解析无单测 | **FIXED**：malformed JSON/non-array/non-string |
+| 7 | 无 `canWrite:false` 渲染 | **FIXED**：F7/F08 反向对照 killed |
+| 8 | 消息文本断言 | **REDUCED**：新增/整改测试使用 `FusionModeError.code` 辅助；历史测试仍有文本断言，登记为后续清理 |
+| 9 | 审批拒绝无副作用 Oracle | **FIXED**：`setApprovalPolicy` 零调用断言；N5 killed |
+| 10 | 统计存在性断言 | **FIXED**：exact counters/usage + 独立 literal ratio/aggregate |
+| 11 | browser.mjs 导出未引用 | **FIXED**：F11 导出直接测试；剩余为环境常量 |
+| 12 | 测试与环境耦合 | **PARTIAL**：S32/S29/T11/T13/H07 bounded repetition 通过；嵌套环境仍按 platform skip |
+| 13 | 无全局断言计数/快照 | **PARTIAL**：新 lifecycle 测试加 `expect.hasAssertions()`；全仓库纪律未强制 |
+| 14 | 工具包装器缺调用覆盖 | **FIXED**：F14 queryContinuation/abandon execute paths |
+| 15 | Client 渲染不在 vitest | **FIXED**：24 files 100% + 420 combined tests |
+
+### 6.2 Mutation / 反向对照
+
+- Phase 1（HEAD）：30 mutants，17 killed / 13 survived；survivors 分为缺失 Oracle（M1/M4/M5/M7/M10/M12b/M13/N1/N2/N3/M14b）与冗余 guard 等价（M12）。
+- Phase 2A：M1、M4、M5、N1、M14、M14b、OBV-terminal-drop-cancelled、OBV-acl-everyone、F08-R1/R2/R3a/R3b **全部 KILLED**。
+- Phase 2B/2C/2D：F15 pending/finish、F16 cursor/proof、F13 helper、F18 layer helper、F20 archive extraction 的反例全部 KILLED；F17 comparator 修正经独立确认；F19 的两个真实 regression（scope owners guard、check unmeasured guard）被发现并恢复。
+- **最终冻结树 campaign（2026-12-14，`evidence/m8-e/e06/final-campaign/`）**：55 个 base mutants（30 Phase 1 + 12 Phase 2A + 13 Phase 2B）→ **54 KILLED + 1 EQUIVALENT（`2B-F13-evict-order-reversed`，删除顺序语义等价）+ 0 SURVIVED**；其中 M1/M4/M5/M7/M10/M13/N1/N2/N3/M14b 由 M8-E 新 Oracle 杀死；M10b/M12/M12b 先被判定为缺失 Oracle，由 WG-03A 新增 5 个测试后 **recheck 全部 KILLED**（recheck snapshot `1da2d69e…`，real tree 前后哈希一致）。19 个 supplemental controls → 16 KILLED + 3 SUPERSEDED + 0 SURVIVED。13/13 Phase 1 historical survivors 均已解决。
+- 结论：高风险安全谓词具备可重复的反向证据；全仓库 mutation score 不作为目标。
+
+### 6.3 Flaky / Skip / 资源
+
+- 唯一授权 skip：`tests/compat.spec.ts` 的 warn-mode candidate；macOS-only Python suite 在 Linux/Windows 的 skip 已登记 policy。
+- 修复：evidence-set hermetic clone hook 120s；lefthook Boolean 循环改为纯 parser + 单真实 repo；coverage tests 不再写真实 `coverage/`（新增 isolation spec）。
+- 真实进程/Chrome/SQLite 清理：browser/process suites 断言零残留；E-06 repetition 通过。
+
+### 6.4 判定
+
+| 项 | 状态 |
+| --- | --- |
+| 15 项发现 | 11 FIXED、3 PARTIAL、1 REDUCED（无未整改的 P0） |
+| 19 个代表性 mutant | 全部有 kill 或等价 guard 证明；新增高风险谓词有独立 Oracle |
+| 最终全量 campaign | 55 base mutants → 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；3 个缺失 Oracle 经返工后 KILLED；19 supplemental → 16 KILLED + 3 SUPERSEDED |
+| 测试质量审计 | **PASS**（高风险谓词均有可重复反例；残余文本断言清理登记为 follow-up） |

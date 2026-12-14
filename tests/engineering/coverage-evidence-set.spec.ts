@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -19,6 +19,11 @@ import {
 import { loadManifest, resolveScope } from '../../scripts/coverage/scope.mjs'
 import { createM2EvidenceDirectory } from '../../scripts/lib/m2-evidence-directory.mjs'
 import { createM3EvidenceDirectory } from '../../scripts/lib/m3-evidence-directory.mjs'
+
+// The isolated snapshot clone has to run a real provider and commit graph; under
+// a loaded full-suite worker it can exceed the default 10s hook budget. Keep the
+// clone and its identity assertions, only raise the time budget.
+vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 })
 
 const browser = 'scripts/e2e/browser.mjs'
 const sessionLog = 'scripts/e2e/session-log.mjs'
@@ -372,53 +377,50 @@ describe('federated evidence set evaluation', () => {
   it('evaluates one sealed evidence set against the accepted baseline and dispatches inspect, build and verify', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const printed = () => JSON.parse(String(log.mock.calls.at(-1)![0]))
-    const attempt = async () => {
-      const work = workspace('evidence-set-')
-      const target = coverageTarget(repoRoot)
-      const manifest = loadManifest(join(repoRoot, 'scripts/coverage/scope.manifest.json'))
-      const files = resolveScope({ manifest, repoRoot }).domains.flatMap(domain => domain.included)
-      const inventory = await generateInventory(repoRoot)
-      const reportDir = relative(repoRoot, join(work, 'layer'))
-      const sealed = sealVitestLayer(repoRoot, reportDir, inventory)
-      writeVitestLayerManifest(repoRoot, reportDir, sealed, target)
-      const layerDirectory = join(work, 'layer')
-      const tarball = join(work, 'candidate.tgz')
-      writeFileSync(tarball, gzipSync(Buffer.alloc(1024)))
-      const candidate = artifactIdentity(tarball)
-      const indexPath = join(work, 'input-index.json')
-      writeFileSync(indexPath, JSON.stringify({
-        candidateSha256: candidate.compressedSha256,
-        inputs: [{ directory: layerDirectory, sha256: fileDigest(join(layerDirectory, LAYER_MANIFEST)) }],
-      }))
+    // Seal and admit against an isolated snapshot of the committed tree: the
+    // shared working tree changes under other agents, and a harness identity
+    // that moves between seal and admission is not this test's subject.
+    const snapshotWork = workspace('evidence-snapshot-')
+    const snapshot = join(snapshotWork, 'repo')
+    execFileSync('git', ['clone', '-q', '--no-hardlinks', repoRoot, snapshot], { stdio: 'ignore' })
+    symlinkSync(join(repoRoot, 'node_modules'), join(snapshot, 'node_modules'), 'dir')
+    writeFileSync(join(snapshot, '.gitignore'), readFileSync(join(snapshot, '.gitignore'), 'utf8').replace(/\s*$/, '\n') + 'node_modules\n')
+    cpSync(join(repoRoot, 'scripts/coverage/policies'), join(snapshot, 'scripts/coverage/policies'), { recursive: true })
+    cpSync(join(repoRoot, 'scripts/coverage/scope.manifest.json'), join(snapshot, 'scripts/coverage/scope.manifest.json'))
+    const work = workspace('evidence-set-')
+    const target = coverageTarget(snapshot)
+    const manifest = loadManifest(join(snapshot, 'scripts/coverage/scope.manifest.json'))
+    const files = resolveScope({ manifest, repoRoot: snapshot }).domains.flatMap(domain => domain.included)
+    const inventory = await generateInventory(snapshot)
+    const reportDir = relative(snapshot, join(work, 'layer'))
+    const sealed = sealVitestLayer(snapshot, reportDir, inventory)
+    writeVitestLayerManifest(snapshot, reportDir, sealed, target)
+    const layerDirectory = join(work, 'layer')
+    const tarball = join(work, 'candidate.tgz')
+    writeFileSync(tarball, gzipSync(Buffer.alloc(1024)))
+    const candidate = artifactIdentity(tarball)
+    const indexPath = join(work, 'input-index.json')
+    writeFileSync(indexPath, JSON.stringify({
+      candidateSha256: candidate.compressedSha256,
+      inputs: [{ directory: layerDirectory, sha256: fileDigest(join(layerDirectory, LAYER_MANIFEST)) }],
+    }))
+    try {
       expect(sealed.status).toBe('sealed')
       expect(files).toHaveLength(Object.keys(inventory).length)
-      expect(await main(['inspect', indexPath, tarball])).toBe(1)
-      return { work, tarball, indexPath, candidate, inspected: printed() }
-    }
-    try {
-      let evaluated: Awaited<ReturnType<typeof attempt>> | undefined
-      for (let tryIndex = 1; tryIndex <= 3 && evaluated === undefined; tryIndex += 1) {
-        try {
-          evaluated = await attempt()
-        } catch (error) {
-          // A repository file written between sealing and admission changes the checkout identity; reseal once.
-          const message = String(error instanceof Error ? error.message : error)
-          if (tryIndex === 3 || !/ineligible sealed Vitest run|identity/.test(message)) throw error
-        }
-      }
-      const { work, tarball, indexPath, candidate, inspected } = evaluated!
+      expect(await main(['inspect', indexPath, tarball], { repoRoot: snapshot })).toBe(1)
+      const inspected = printed()
       expect(inspected).toMatchObject({
         schemaVersion: 1, kind: 'federated-formal-evidence', eligibility: 'INCOMPLETE',
         candidate: { compressedSha256: candidate.compressedSha256 },
         gates: { inputExecution: 'PASS', evidenceIntegrity: 'PASS', sourceIdentity: 'PASS', matrix: 'INCOMPLETE' },
         historical: { verdict: 'REGRESSION-FAIL' },
-      })
-      expect(inspected.changedCode).toHaveProperty('incremental')
+      }, JSON.stringify(inspected.historical))
+      expect(inspected).toHaveProperty('changedCode.incremental')
 
       const output = join(work, 'published')
-      await expect(main(['build', indexPath, tarball, output])).rejects.toThrow(/required execution matrix is incomplete/)
+      await expect(main(['build', indexPath, tarball, output], { repoRoot: snapshot })).rejects.toThrow(/required execution matrix is incomplete/)
       expect(existsSync(output)).toBe(false)
-      await expect(main(['verify', indexPath, tarball, output])).rejects.toThrow(/ENOENT/)
+      await expect(main(['verify', indexPath, tarball, output], { repoRoot: snapshot })).rejects.toThrow(/ENOENT/)
       expect(existsSync(output)).toBe(false)
     } finally {
       log.mockRestore()

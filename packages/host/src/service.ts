@@ -472,6 +472,9 @@ const START_PROMPT = 'Execute the delegated batch now. Follow the delegated obje
 /** Base prompt a continuation-seeded first activation receives. */
 const START_PROMPT_CONTINUE = 'Execute the delegated batch now. Continuation material for this activation is in the system prompt as reference data; report the result through collab_handoff.'
 
+/** One pending archive-republish timer owned by this plugin fiber. */
+type ArchiveRepublishTimer = NodeJS.Timeout
+
 /** Bounded reason every quarantine refusal shares; it names no user content. */
 const SIDEKICK_QUARANTINE_REASON = 'the Sidekick Session contains untrusted user input or its initial native message cannot be verified'
 
@@ -676,7 +679,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
   /** Last scope signature observed by the scheduler, per domain. */
   private readonly statsObservedSignatures = new Map<string, string>()
   /** Bounded post-unarchive republish timers of this service instance. */
-  private readonly archiveRepublishTimers = new Set<ReturnType<typeof setTimeout>>()
+  private readonly archiveRepublishTimers = new Set<ArchiveRepublishTimer>()
   /**
    * Process-local teardown fence.
    *
@@ -1348,12 +1351,26 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private scheduleArchiveRepublish(leadSessionId: string, attempt: number): void {
     if (this.projectionDisposed || attempt > 4) return
     const timer = setTimeout(() => {
-      this.archiveRepublishTimers.delete(timer)
-      if (this.projectionDisposed) return
-      this.publishProjection(leadSessionId)
-      if (this.isLeadArchived(leadSessionId)) this.scheduleArchiveRepublish(leadSessionId, attempt + 1)
+      this.republishArchivedSession(leadSessionId, attempt, timer)
     }, attempt === 0 ? 25 : 150)
     this.archiveRepublishTimers.add(timer)
+  }
+
+  /**
+   * Run one queued archive republish after an unarchive request.
+   *
+   * The timer body lives on the instance so the teardown guard is observable on
+   * the real implementation: a plugin fiber that is gone publishes nothing, even
+   * if a timer callback were ever resumed after disposal.
+   * @param leadSessionId - Session whose archived flag is clearing.
+   * @param attempt - retry index this timer belongs to.
+   * @param timer - the timer that fired, removed from the pending set here.
+   */
+  private republishArchivedSession(leadSessionId: string, attempt: number, timer: ArchiveRepublishTimer): void {
+    this.archiveRepublishTimers.delete(timer)
+    if (this.projectionDisposed) return
+    this.publishProjection(leadSessionId)
+    if (this.isLeadArchived(leadSessionId)) this.scheduleArchiveRepublish(leadSessionId, attempt + 1)
   }
 
   /**
@@ -3933,8 +3950,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       return undefined
     }
     const ask = candidates[0]!
-    const index = asks.indexOf(ask)
-    if (index >= 0) asks.splice(index, 1)
+    removeAsk(asks, ask)
     if (asks.length === 0) this.pendingAsks.delete(sessionId)
     return ask
   }
@@ -5864,7 +5880,7 @@ function describeOperation(
   const operationArguments = Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'justification'))
   const safeArguments = JSON.stringify(operationArguments)
   const redacted = redactOperation(operationArguments)
-  const rendered = isPlainRecord(redacted) ? JSON.stringify(redacted) : String(redacted)
+  const rendered = renderRedacted(redacted)
   const displayed = display(rendered, 700)
   if (displayed !== safeArguments) complete = false
   return {
@@ -6035,7 +6051,38 @@ function parseOperationArguments(value: unknown): { readonly canonical: string; 
   } catch {
     return null
   }
-  return { canonical: serialized.length === 0 ? '{}' : serialized, value: parsed }
+  return { canonical: canonicalSerialized(serialized), value: parsed }
+}
+
+/**
+ * Remove one matched pending ask, tolerating an element that already vanished.
+ * @internal exported for the defensive-arm oracle only.
+ * @param asks - pending asks of one Session.
+ * @param candidate - exact ask selected from that list.
+ */
+export function removeAsk<T>(asks: T[], candidate: T): void {
+  const index = asks.indexOf(candidate)
+  if (index >= 0) asks.splice(index, 1)
+}
+
+/**
+ * Render one redacted operation value as the card's argument text.
+ * @internal exported for the display-arm oracle only.
+ * @param redacted - value returned by `redactOperation`.
+ * @returns canonical JSON for a plain record, otherwise its string form.
+ */
+export function renderRedacted(redacted: unknown): string {
+  return isPlainRecord(redacted) ? JSON.stringify(redacted) : String(redacted)
+}
+
+/**
+ * Canonical text of one serialized operation value.
+ * @internal exported for the serialization-arm oracle only.
+ * @param serialized - result of `JSON.stringify` for a non-undefined value.
+ * @returns the serialized text, or `{}` when empty.
+ */
+export function canonicalSerialized(serialized: string): string {
+  return serialized.length === 0 ? '{}' : serialized
 }
 
 /** Preparation result of one activation start. */

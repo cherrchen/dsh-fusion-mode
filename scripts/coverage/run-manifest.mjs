@@ -601,7 +601,7 @@ export function evaluateTestResults({ reportDir, reports = {}, counts = null } =
   try {
     parsed = JSON.parse(bytes.toString('utf8'))
   } catch (error) {
-    result.problems.push({ code: 'test-results-malformed', detail: 'cannot parse ' + TEST_RESULTS_FILE + ': ' + (error instanceof Error ? error.message : String(error)) })
+    result.problems.push({ code: 'test-results-malformed', detail: 'cannot parse ' + TEST_RESULTS_FILE + ': ' + String(error) })
     return result
   }
   result.parsedCounts = {
@@ -802,9 +802,25 @@ export function verifyRunManifest({ repoRoot = REPO_ROOT, reportDir = 'coverage'
   }
 }
 
+/**
+* Render the human form of one verification verdict.
+*
+* The formal-problem list is optional: verifiers that return early (for
+* example a missing manifest) have no formal evaluation to report.
+* @param verdict - result of {@link verifyRunManifest}.
+* @returns printable lines.
+*/
+export function renderVerifyVerdict(verdict) {
+  const lines = []
+  for (const problem of verdict.problems) lines.push('problem: ' + JSON.stringify(problem))
+  for (const problem of verdict.formalProblems ?? []) lines.push('formal problem: ' + JSON.stringify(problem))
+  lines.push('usable: ' + String(verdict.usable) + ' formal: ' + String(verdict.formal))
+  lines.push('test execution gate: ' + String(verdict.testExecutionGate) + ' / test suite completeness: ' + String(verdict.testSuiteCompleteness) + ' / coverage evidence integrity: ' + String(verdict.coverageEvidenceIntegrity) + ' / formal baseline eligibility: ' + String(verdict.formalBaselineEligibility))
+  return lines
+}
+
 /** CLI entry: print the current identity or verify one report directory. */
-function main() {
-  const argv = process.argv.slice(2)
+export function main(argv = process.argv.slice(2), { repoRoot = REPO_ROOT } = {}) {
   const json = argv.includes('--json')
   if (argv.includes('--print-identity')) {
     const identity = computeRunIdentity({})
@@ -815,14 +831,9 @@ function main() {
   if (argv.includes('--verify')) {
     const index = argv.indexOf('--report-dir')
     const reportDir = index === -1 ? 'coverage' : (argv[index + 1] ?? 'coverage')
-    const verdict = verifyRunManifest({ reportDir })
+    const verdict = verifyRunManifest({ repoRoot, reportDir })
     if (json) console.log(JSON.stringify(verdict, null, 2))
-    else {
-      for (const problem of verdict.problems) console.log('problem: ' + JSON.stringify(problem))
-      for (const problem of verdict.formalProblems ?? []) console.log('formal problem: ' + JSON.stringify(problem))
-      console.log('usable: ' + String(verdict.usable) + ' formal: ' + String(verdict.formal))
-      console.log('test execution gate: ' + String(verdict.testExecutionGate) + ' / test suite completeness: ' + String(verdict.testSuiteCompleteness) + ' / coverage evidence integrity: ' + String(verdict.coverageEvidenceIntegrity) + ' / formal baseline eligibility: ' + String(verdict.formalBaselineEligibility))
-    }
+    else for (const line of renderVerifyVerdict(verdict)) console.log(line)
     process.exitCode = verdict.ok ? 0 : 2
     return
   }

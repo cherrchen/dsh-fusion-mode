@@ -374,3 +374,44 @@ node scripts/coverage/baseline.mjs accept \
 | Changed-code Gate | **UNCOVERED / exit 1**（不是 PASS） |
 | M8-E E-01 | 继续负责覆盖率缺口闭合与四项精确计数 100% 目标 |
 | M8-B 起点 | 使用 Accepted Baseline；新增代码不得引用 Bootstrap Exception |
+
+## 13. M8-E 最终覆盖率（2026-12-13）
+
+> 本节是 M8-E 的最终数值记录；§1～§12 的历史测量、正式候选与 Accepted Baseline（MD-01）保持不变。M8-E **未**重设 Accepted Baseline。
+
+### 13.1 最终正式 run
+
+| 项 | 值 |
+| --- | --- |
+| Run ID | `0ac93f76-5f3c-4a00-8997-ac8f788f70b2` |
+| Git | `commit=3da2a296714273a3f12dd11de0462d65e5c205a8`，working tree dirty（M8-E 未提交变更） |
+| 测试 | 260 files / 3,393 tests：3,392 passed、0 failed、1 skipped |
+| 四门 | Test Execution / Test Suite Completeness / Coverage Evidence Integrity / Formal Baseline Eligibility 全 **PASS** |
+| `coverage:gate` | **PASS**（逐 domain / 逐 file 四指标精确相等） |
+| `coverage:check` | **PASS**：0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 exact historical mappings |
+| 报告摘要 | `coverage-final.json` `abc02edb…`、`coverage-summary.json` `faa20050…`、`lcov.info` `8b191e4d…`、`vitest-results.json` `7afc5199…` |
+| 证据 | `evidence/m8-e/e7/formal-run-4/` |
+
+### 13.2 计数
+
+| Scope | Statements | Branches | Functions | Lines |
+| --- | ---: | ---: | ---: | ---: |
+| Product（103 文件） | **11,016 / 11,016（100%）** | **9,266 / 9,266（100%）** | **2,037 / 2,037（100%）** | **9,177 / 9,177（100%）** |
+| Engineering（76 文件） | **11,083 / 11,083（100%）** | **8,510 / 8,510（100%）** | **1,567 / 1,567（100%）** | **9,431 / 9,431（100%）** |
+
+分母相对 E0 增长来自 behavior-preserving 测试性提取/导出（新增 helper 对象被真实测试覆盖），不是范围扩大；scope manifest 仅新增 `scripts/coverage/policies/*.mjs` 的 Engineering include，scope audit 0 problems，approved ignore = 0。
+
+### 13.3 Changed-code
+
+| 基线 | Statements | Branches | Functions | Lines | Verdict |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Incremental `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` | 3,085 / 3,085 | 1,919 / 1,919 | 512 / 512 | 2,362 / 2,362 | **CLEAN**（exit 0） |
+| Cumulative `01ebeae7924aa33a8c16e87595fe7bbb72c41403` | 5,474 / 5,474 | 4,065 / 4,065 | 959 / 959 | 4,282 / 4,282 | **CLEAN**（exit 0） |
+
+### 13.4 平台边界
+
+macOS arm64：以上结果 **PASS**。Linux/Windows：未在本会话运行（无真实主机/VM），E-13 **BLOCKED**；交接包在 `evidence/m8-e/platform-handoff/`。三平台 Formal Evidence Set 必须在真实 lane 回传后由 `formal-evidence inspect/build/verify --policy m8-e` 生成，不得用单平台结果替代。
+
+### 13.5 工具行为修正（已审查）
+
+`keyIntersectsLines` 的旧判别把 5 段 branch key 当作 statement range，导致 branch location line 被误用为范围终点。M8-E 修正为：5 段 key 只与 branch 行及其 location 行相交，不再覆盖中间行。E-06 独立确认该修正（14,765 sampled differences；无现存 baseline 对象被误分类），回归测试保留。Accepted Baseline 未变。

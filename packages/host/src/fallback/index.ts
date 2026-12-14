@@ -43,6 +43,28 @@ export const DEFAULT_FALLBACK_CONFIG: FallbackConfig = {
 const MAX_SCOPES = 64
 
 /**
+ * Evict the least recently tracked scopes until at most {@link MAX_SCOPES} remain.
+ *
+ * The order map is the recency authority: every state map keyed by the same
+ * scope is dropped together with the scope. A map whose iterator disagrees with
+ * its own size stops the walk instead of evicting an unnamed key.
+ * @internal
+ * @param order - tracked scopes in first-seen order.
+ * @param keyed - per-scope state maps dropped together with the scope.
+ */
+export function evictOldestScopes(
+  order: Map<string, true>,
+  keyed: readonly { delete(key: string): boolean }[],
+): void {
+  while (order.size > MAX_SCOPES) {
+    const oldest = order.keys().next().value
+    if (oldest === undefined) break
+    order.delete(oldest)
+    for (const map of keyed) map.delete(oldest)
+  }
+}
+
+/**
  * Validate one fallback configuration object.
  * @param raw - loader-supplied value.
  * @returns the validated configuration.
@@ -163,14 +185,7 @@ export class ScopedFailureDetector {
     if (window.length > this.config.observationWindow) window.shift()
     this.windows.set(scopeKey, window)
     this.order.set(scopeKey, true)
-    while (this.order.size > MAX_SCOPES) {
-      const oldest = this.order.keys().next().value
-      if (oldest === undefined) break
-      this.order.delete(oldest)
-      this.windows.delete(oldest)
-      this.nudged.delete(oldest)
-      this.seen.delete(oldest)
-    }
+    evictOldestScopes(this.order, [this.windows, this.nudged, this.seen])
     const latest = window.at(-1)!
     const key = failureKey(latest)
     let count = 0
@@ -256,13 +271,7 @@ export class HandoffOscillationDetector {
    */
   observe(scopeKey: string, sample: HandoffCycleSample): number | null {
     this.order.set(scopeKey, true)
-    while (this.order.size > MAX_SCOPES) {
-      const oldest = this.order.keys().next().value
-      if (oldest === undefined) break
-      this.order.delete(oldest)
-      this.cycles.delete(oldest)
-      this.pendingEscalations.delete(oldest)
-    }
+    evictOldestScopes(this.order, [this.cycles, this.pendingEscalations])
     if (sample.blockSignature === null) {
       this.pendingEscalations.delete(scopeKey)
       return null

@@ -282,15 +282,15 @@ export function keyIntersectsLines(key, lines) {
   const parts = String(key).split(':').map(Number)
   const first = parts[0]
   if (!Number.isFinite(first)) return true
-  if (parts.length >= 4) {
-    // statements/functions: startLine:startCol:endLine:endCol
-    const startLine = parts[0]
-    const endLine = parts[2]
-    for (const line of lines) if (line >= startLine && line <= endLine) return true
-    return false
+  if (!Number.isFinite(parts[1])) {
+    // branches: line:type:locationIndex:locationLine:locationColumn
+    return lines.has(first) || (Number.isFinite(parts[3]) && lines.has(parts[3]))
   }
-  // branches: line:type:locationIndex:locationLine:locationColumn
-  return lines.has(first) || (Number.isFinite(parts[3]) && lines.has(parts[3]))
+  // statements/functions: startLine:startCol:endLine:endCol
+  const startLine = parts[0]
+  const endLine = Number.isFinite(parts[2]) ? parts[2] : startLine
+  for (const line of lines) if (line >= startLine && line <= endLine) return true
+  return false
 }
 
 /**

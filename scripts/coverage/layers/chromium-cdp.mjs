@@ -93,8 +93,12 @@ function accumulateFunction(byFile, file, name, decl, count) {
   else existing.count += count
 }
 
-/** Build the statement and function lists of one script from its V8 functions. */
-function scriptRanges(functions) {
+/**
+ * Build the statement and function lists of one script from its V8 functions.
+ * @param functions - V8 functions array, or undefined when the script reported none.
+ * @returns every range and the outer function ranges.
+ */
+export function scriptRanges(functions) {
   const ranges = []
   const outerRanges = []
   for (const fn of functions ?? []) {
@@ -113,8 +117,12 @@ function scriptRanges(functions) {
   return { ranges, outerRanges }
 }
 
-/** Count executed and unexecuted statements of one entry. */
-function entryCounts(entry) {
+/**
+ * Count executed and unexecuted statements of one entry.
+ * @param entry - Istanbul file entry.
+ * @returns statement totals.
+ */
+export function entryCounts(entry) {
   const counts = Object.values(entry.s ?? {})
   return { statements: counts.length, executed: counts.filter(count => count > 0).length, unexecuted: counts.filter(count => count === 0).length }
 }

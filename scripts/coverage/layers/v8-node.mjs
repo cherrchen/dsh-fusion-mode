@@ -63,6 +63,19 @@ function scriptPathFromUrl(url) {
 }
 
 /**
+ * Resolve the map location used to resolve one script's source entries.
+ *
+ * A discovered map always reports where it was loaded from; the script path is
+ * the fallback for a map that declares no location.
+ * @param mapping - discovered source map result.
+ * @param fallbackPath - script path used when the map declares no location.
+ * @returns the absolute map location.
+ */
+export function mapPathForMapping(mapping, fallbackPath) {
+  return mapping.mapPath ?? fallbackPath
+}
+
+/**
  * Read every raw V8 coverage document in one NODE_V8_COVERAGE directory.
  * @param directory - directory the child process wrote its coverage into.
  * @returns the parsed documents and any unreadable entries.
@@ -239,7 +252,7 @@ export function convertNodeV8Coverage({ documents, repoRoot, include = undefined
       continue
     }
     const map = mapping.map
-    const mapPath = mapping.mapPath ?? group.scriptPath
+    const mapPath = mapPathForMapping(mapping, group.scriptPath)
     const mappedFiles = new Set()
     const resolveSource = sourceIndex => {
       const absolute = resolveMappedSource({ source: map.sources[sourceIndex], sourceRoot: map.sourceRoot, mapPath })

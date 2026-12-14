@@ -39,6 +39,24 @@ export function fusionSidekickAddress(leadSessionId: string, sidekickSessionId: 
 }
 
 /**
+ * Decode one resource path segment into a non-empty Session identity.
+ *
+ * Exported for the defensive empty-segment arm: the parser's own segment list
+ * is already filtered non-empty, so only a direct unit test can reach it.
+ * @internal
+ * @param segment - raw path segment from the address.
+ * @returns the decoded identity, or undefined when it is empty or malformed.
+ */
+export function decodeSidekickSegment(segment: string): string | undefined {
+  try {
+    const value = decodeURIComponent(segment)
+    return value === '' ? undefined : value
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Parse one Sidekick resource address.
  * @param value - possible resource address.
  * @returns the identities, or undefined for another or malformed address.
@@ -55,11 +73,7 @@ export function parseFusionSidekickAddress(value: string): FusionSidekickAddress
   if (parts.length !== 2 || parts[0] !== 'session') return undefined
   const leadSessionId = url.searchParams.get('lead')
   if (leadSessionId === null || leadSessionId === '') return undefined
-  try {
-    const sidekickSessionId = decodeURIComponent(parts[1] as string)
-    if (sidekickSessionId === '') return undefined
-    return { leadSessionId, sidekickSessionId }
-  } catch {
-    return undefined
-  }
+  const sidekickSessionId = decodeSidekickSegment(parts[1] as string)
+  if (sidekickSessionId === undefined) return undefined
+  return { leadSessionId, sidekickSessionId }
 }

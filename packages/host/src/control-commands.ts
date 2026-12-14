@@ -59,7 +59,17 @@ export function parseControlInput(rawInput: string): ParsedControlInput {
   const trimmed = rawInput.trim()
   if (trimmed.length === 0) return { action: '', args: [] }
   const parts = trimmed.split(/\s+/u)
-  return { action: (parts[0] ?? '').toLowerCase(), args: parts.slice(1) }
+  return { action: actionTokenOf(parts), args: parts.slice(1) }
+}
+
+/**
+ * The lowered action token of one split command line.
+ * @internal
+ * @param parts - the whitespace-split command line.
+ * @returns the lower-cased first token, or an empty string when there is none.
+ */
+export function actionTokenOf(parts: readonly string[]): string {
+  return (parts[0] ?? '').toLowerCase()
 }
 
 /** Usage line shown when the action is unknown. */

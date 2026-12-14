@@ -335,13 +335,27 @@ export class PtcEvidenceIndex {
 
   /** Read every occurrence carrying one exact identity tuple. */
   private entriesOfIdentity(bucket: SessionEvidenceBucket, identityKey: string): EvidenceEntry[] {
-    const entries: EvidenceEntry[] = []
-    for (const key of bucket.byIdentity.get(identityKey) ?? []) {
-      const entry = bucket.entries.get(key)
-      if (entry !== undefined) entries.push(entry)
-    }
-    return entries
+    return presentEntries(bucket.byIdentity.get(identityKey) ?? [], bucket.entries)
   }
+}
+
+/**
+ * Resolve indexed occurrence keys to the entries still present in one bucket.
+ *
+ * The by-identity index and the entry store share one bucket lifetime; a key
+ * whose entry is already gone contributes no phantom row.
+ * @internal
+ * @param keys - occurrence keys indexed under one identity tuple.
+ * @param entries - the bucket's entry store.
+ * @returns the present entries, in index order.
+ */
+export function presentEntries<T>(keys: Iterable<string>, entries: ReadonlyMap<string, T>): T[] {
+  const present: T[] = []
+  for (const key of keys) {
+    const entry = entries.get(key)
+    if (entry !== undefined) present.push(entry)
+  }
+  return present
 }
 
 /** Unambiguous lookup key of the producer's full root/parent/sub identity tuple. */

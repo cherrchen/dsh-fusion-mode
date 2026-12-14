@@ -725,10 +725,8 @@ export class FusionReadiness {
     let timer: ReturnType<typeof setTimeout> | undefined
     const promise = new Promise<T>((resolve, reject) => {
       timer = setTimeout(() => {
-        if (timer !== undefined) {
-          this.timeouts.delete(timer)
-          timer = undefined
-        }
+        dropOwnedTimer(this.timeouts, timer)
+        timer = undefined
         reject(timeoutError())
       }, timeoutMs)
       this.timeouts.add(timer)
@@ -744,6 +742,23 @@ export class FusionReadiness {
       },
     }
   }
+}
+
+/**
+ * Drop one owned bounded-operation timer after it fired.
+ *
+ * Exported for the defensive arm where the handle was already cleared: the
+ * refusal path shares the same callback and must still settle.
+ * @internal
+ * @param timeouts - owned handle set of the controller.
+ * @param timer - handle captured by the timeout callback.
+ */
+export function dropOwnedTimer(
+  timeouts: Set<ReturnType<typeof setTimeout>>,
+  timer: ReturnType<typeof setTimeout> | undefined,
+): void {
+  if (timer === undefined) return
+  timeouts.delete(timer)
 }
 
 /** Stable no-op subscription for a missing controller. */

@@ -409,6 +409,114 @@ export function errorTextOf(error: unknown): string {
   return error instanceof Error ? error.name + ': ' + error.message : String(error)
 }
 
+/**
+ * @internal Push one withdrawn native activation when its generation was live.
+ *
+ * Callers pass the same `live` observation used by the ownership decision; a
+ * non-live generation contributes no cancellation.
+ * @param live - whether the activation could still produce a native effect.
+ * @param activation - the activation being withdrawn, when one exists.
+ * @param liveActivations - collected native cancellations.
+ * @param cancel - native cancellation journal write.
+ */
+export function recordWithdrawnActivationIfLive(
+  live: boolean,
+  activation: ActivationIntentRecord | undefined,
+  liveActivations: StoppedActivation[],
+  cancel: (activationId: ActivationIntentRecord['activationId']) => void,
+): void {
+  if (live) {
+    const withdrawn = activation!
+    cancel(withdrawn.activationId)
+    liveActivations.push({ activationId: withdrawn.activationId, sessionId: withdrawn.nativeSessionId })
+  }
+}
+
+/**
+ * @internal Read the exact batch objective from the request or its plan.
+ * @param input - validated batch input.
+ * @param plan - current plan of the user task.
+ * @returns the explicit trimmed objective, or the plan objective.
+ */
+export function batchObjectiveOf(
+  input: { readonly objective?: string },
+  plan: { readonly objective: string },
+): string {
+  return (input.objective?.trim() ?? '') === '' ? plan.objective : (input.objective?.trim() ?? plan.objective)
+}
+
+/**
+ * @internal Bounded objective facts of one forced handoff report.
+ * @param fallback - runtime fallback facts, when the end was classified.
+ * @param stopReason - native stop reason.
+ * @returns the exact reason/fault/trigger values the durable rows carry.
+ */
+export function forcedHandoffSummary(
+  fallback: ForcedFallbackFacts | undefined,
+  stopReason: string,
+): { readonly reason: string | null; readonly fault: ForcedFallbackFacts['fault']; readonly triggerJson: string } {
+  return {
+    reason: fallback?.fault ?? null,
+    fault: fallback?.fault ?? 'abnormal-end',
+    triggerJson: JSON.stringify({ stopReason, errorSignature: fallback?.errorSignature ?? '', evidenceRefs: fallback?.evidenceRefs ?? [] }).slice(0, 4000),
+  }
+}
+
+/**
+ * @internal Keyset cursor of one communication page.
+ * @param scope - owning reference scope.
+ * @param filter - normalized filter fingerprint.
+ * @param order - ordering identifier.
+ * @param kept - records kept by the page budget.
+ * @returns the cursor, or null when no record was kept.
+ */
+export function communicationPageCursor(
+  scope: ReferenceScope,
+  filter: string,
+  order: string,
+  kept: readonly { readonly seq: number }[],
+): string | null {
+  const last = kept[kept.length - 1]
+  return last === undefined ? null : encodeCursor({ scopeTag: scope.scopeTag, filter, order, position: { primary: last.seq, secondary: '' } })
+}
+
+/**
+ * @internal Keyset cursor of one raw-evidence page.
+ * @param scope - owning reference scope.
+ * @param filter - normalized filter fingerprint.
+ * @param order - ordering identifier.
+ * @param rows - page rows read from the store.
+ * @param kept - records kept by the page budget.
+ * @returns the cursor, or null when no record was kept.
+ */
+export function toolEvidencePageCursor(
+  scope: ReferenceScope,
+  filter: string,
+  order: string,
+  rows: readonly ToolEvidenceRecord[],
+  kept: readonly unknown[],
+): string | null {
+  const record = rows[kept.length - 1]
+  return record === undefined
+    ? null
+    : encodeCursor({ scopeTag: scope.scopeTag, filter, order, position: { primary: record.occurrenceSeq, secondary: record.evidenceId } })
+}
+
+/**
+ * @internal Durable content-generation proof of one Lead task acceptance.
+ * @param task - judged Lead task.
+ * @param taskId - trimmed task identity the conclusion names.
+ * @returns the singleton content proof, or null when the generation is legacy.
+ */
+export function leadTaskContentProof(
+  task: PlanTaskRecord,
+  taskId: string,
+): readonly { readonly taskId: string; readonly contentRevision: number }[] | null {
+  return task.contentRevision === null || task.contentRevision === undefined
+    ? null
+    : [{ taskId, contentRevision: task.contentRevision }]
+}
+
 /** The durable collaboration coordinator. */
 export class FusionCoordinator {
   private readonly store: FusionStore
@@ -1581,10 +1689,7 @@ export class FusionCoordinator {
       }
       const liveActivations: StoppedActivation[] = []
       this.cancelApprovalsTx(tx, reason)
-      if (activationLive) {
-        tx.updateActivation(activation.activationId, 'uncertain', stamp)
-        liveActivations.push({ activationId: activation.activationId, sessionId: activation.nativeSessionId })
-      }
+      recordWithdrawnActivationIfLive(activationLive, activation, liveActivations, activationId => tx.updateActivation(activationId, 'uncertain', stamp))
       tx.updateRoleBinding(sessionId, 'ended', stamp)
       if (batch !== undefined && isOpenBatch(batch.status)) tx.updateBatchStatus(batch.batchId, 'interrupted', stamp)
       const phase: CollaborationRecord['phase'] = collaboration.activeUserTaskId === null ? 'idle' : 'lead-active'
@@ -2953,7 +3058,7 @@ export class FusionCoordinator {
     const criteriaInput = input.criteria ?? this.taskCriteriaUnion(tasks)
     const criteria = normalizeCriteria(criteriaInput, 'the batch')
     if (criteria.length === 0) throw new FusionModeError('INVALID_ARGUMENT', 'a formal batch needs at least one exit criterion; state one or give the tasks criteria')
-    const objective = (input.objective?.trim() ?? '') === '' ? plan.objective : (input.objective?.trim() ?? plan.objective)
+    const objective = batchObjectiveOf(input, plan)
     const constraints = input.constraints === undefined ? plan.constraints : [...new Set(input.constraints.map(constraint => constraint.trim()).filter(constraint => constraint.length > 0))]
     const reason = input.reason?.trim() ?? ''
     const snapshotTasks = snapshotsOf(tasks)
@@ -4239,6 +4344,7 @@ export class FusionCoordinator {
     const operationKey = brandAs<'OperationKey'>(this.generateId('forced-op'))
     let effectId: EffectId | null = null
     if (text !== null) {
+      const summary = forcedHandoffSummary(fallback, stopReason)
       tx.insertHandoff({
         leadSessionId: collaboration.leadSessionId,
         handoffId,
@@ -4263,7 +4369,7 @@ export class FusionCoordinator {
         phase: 'committed',
         activationId: activation.activationId,
         continuationId: null,
-        reason: fallback?.fault ?? null,
+        reason: summary.reason,
         createdAt: stamp,
         updatedAt: stamp,
       })
@@ -4273,9 +4379,9 @@ export class FusionCoordinator {
       tx.insertIntervention({
         leadSessionId: String(collaboration.leadSessionId),
         interventionId: this.generateId('intv'),
-        fault: fallback?.fault ?? 'abnormal-end',
+        fault: summary.fault,
         scopeKey: [String(collaboration.leadSessionId), activation.batchId === null ? '' : String(activation.batchId), String(activation.activationId)].join('|'),
-        triggerJson: JSON.stringify({ stopReason, errorSignature: fallback?.errorSignature ?? '', evidenceRefs: fallback?.evidenceRefs ?? [] }).slice(0, 4000),
+        triggerJson: summary.triggerJson,
         action: 'forced-handoff',
         state: 'applied',
         createdAt: stamp,
@@ -5849,10 +5955,7 @@ export class FusionCoordinator {
       })
       const records: CommunicationRecordView[] = []
       for (const record of rows) records.push(this.communicationView(scope, record, false))
-      return this.fitPage(records, limit, (kept) => {
-        const last = kept[kept.length - 1]
-        return last === undefined ? null : encodeCursor({ scopeTag: scope.scopeTag, filter, order, position: { primary: last.seq, secondary: '' } })
-      })
+      return this.fitPage(records, limit, kept => communicationPageCursor(scope, filter, order, kept))
     }))
   }
 
@@ -5919,12 +6022,7 @@ export class FusionCoordinator {
         limit: limit + 1,
       })
       const hits: ToolEvidenceHit[] = rows.map(record => this.evidenceHit(scope, record))
-      const page = this.fitPage(hits, limit, (kept) => {
-        const record = rows[kept.length - 1]
-        return record === undefined
-          ? null
-          : encodeCursor({ scopeTag: scope.scopeTag, filter, order, position: { primary: record.occurrenceSeq, secondary: record.evidenceId } })
-      }, (hit) => hit.bytes)
+      const page = this.fitPage(hits, limit, kept => toolEvidencePageCursor(scope, filter, order, rows, kept), (hit) => hit.bytes)
       return { hits: page.records, nextCursor: page.nextCursor, scanned: page.scanned }
     }))
   }
@@ -6675,9 +6773,7 @@ export class FusionCoordinator {
       // The content-generation subset this conclusion proved. A pass always
       // carries it (implementation proof required the generation); a fail
       // keeps the judged identity whenever it is known.
-      taskContent: task.contentRevision === null || task.contentRevision === undefined
-        ? null
-        : [{ taskId, contentRevision: task.contentRevision }],
+      taskContent: leadTaskContentProof(task, taskId),
       note: note.length === 0 ? null : note,
       summary: null,
       operationKey: operation.operationKey,

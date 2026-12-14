@@ -240,8 +240,9 @@ async function executeHandoff(
  * @param raw - raw tool arguments.
  * @returns the validated handoff input.
  * @throws {FusionModeError} for a kind or field combination the role cannot emit.
+ * @internal
  */
-function narrowHandoffInput(role: FusionRole, raw: Record<string, unknown>): CollabHandoffInput {
+export function narrowHandoffInput(role: FusionRole, raw: Record<string, unknown>): CollabHandoffInput {
   const kind = raw.kind
   if (typeof kind !== 'string' || !(FUSION_HANDOFF_KINDS as readonly string[]).includes(kind)) {
     throw new FusionModeError('INVALID_ARGUMENT', 'kind must be one of ' + FUSION_HANDOFF_KINDS.join(', '))
@@ -306,8 +307,14 @@ function narrowHandoffInput(role: FusionRole, raw: Record<string, unknown>): Col
 
 
 
-/** Read the optional role argument. */
-function optionalSourceRole(value: unknown): 'lead' | 'sidekick' | undefined {
+/**
+ * Read the optional role argument.
+ * @internal
+ * @param value - raw `sourceRole` argument.
+ * @returns the role, or undefined when absent.
+ * @throws {FusionModeError} for a value outside the role vocabulary.
+ */
+export function optionalSourceRole(value: unknown): 'lead' | 'sidekick' | undefined {
   if (value === undefined) return undefined
   if (value !== 'lead' && value !== 'sidekick') throw new FusionModeError('INVALID_ARGUMENT', 'sourceRole must be lead or sidekick')
   return value
@@ -465,8 +472,14 @@ function queryContinuationTool(service: DshFusionModeService, declaredRole: Fusi
   })
 }
 
-/** Read one evidence status argument. */
-function optionalStatus(value: unknown): 'pending' | 'success' | 'failure' | 'cancelled' | 'unknown' | undefined {
+/**
+ * Read one evidence status argument.
+ * @internal
+ * @param value - raw `status` argument.
+ * @returns the status, or undefined when absent.
+ * @throws {FusionModeError} for a value outside the status vocabulary.
+ */
+export function optionalStatus(value: unknown): 'pending' | 'success' | 'failure' | 'cancelled' | 'unknown' | undefined {
   if (value === undefined) return undefined
   const allowed = ['pending', 'success', 'failure', 'cancelled', 'unknown'] as const
   if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {

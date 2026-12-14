@@ -45,7 +45,8 @@
         "scripts/e2e/m8-b3-task-crash-recovery.mjs",
         "scripts/e2e/drive-a03.mjs",
         "scripts/e2e/a03-visual-baseline.mjs",
-        "scripts/coverage/layers/*.mjs"
+        "scripts/coverage/layers/*.mjs",
+        "scripts/coverage/policies/*.mjs"
       ],
       "excludes": [
         {
@@ -499,7 +500,8 @@
           "scripts/e2e/m8-b3-task-crash-recovery.mjs",
           "scripts/e2e/drive-a03.mjs",
           "scripts/e2e/a03-visual-baseline.mjs",
-          "scripts/coverage/layers/*.mjs"
+          "scripts/coverage/layers/*.mjs",
+          "scripts/coverage/policies/*.mjs"
         ],
         "statisticalDomain": {
           "domain": "engineering",

@@ -202,7 +202,7 @@ async function runChain(ctx, config) {
     const snapshot = service === undefined ? null : service.snapshot(secondarySessionId)
     return snapshot !== null && snapshot.toolEvidence.length > 0
   }, 'the second Fusion Lead evidence projection', 30_000)
-  const secondarySnapshot = service === undefined ? null : service.snapshot(secondarySessionId)
+  const secondarySnapshot = service.snapshot(secondarySessionId)
   writeFileSync(config.result, JSON.stringify({
     sessionId,
     preset: first.agentPreset ?? null,

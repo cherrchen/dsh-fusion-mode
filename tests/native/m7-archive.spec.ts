@@ -87,6 +87,10 @@ describe('M7-IRF native archive admission (E2)', () => {
       registry.archivedSessionIds = []
       await harness.ctx.parallel('workspace/session-unarchiving', { sessionId: lead.session.id as SessionId })
       await until(() => lastProjection(harness, sessionId)?.sessionArchived === false, 'unarchived projection', 10_000)
+      // The published value itself must carry the cleared transition, not merely
+      // stop satisfying the archived predicate.
+      expect(lastProjection(harness, sessionId)?.sessionArchived).toBe(false)
+      expect(lastProjection(harness, sessionId)?.present).toBe(true)
     } finally {
       await harness.dispose()
     }

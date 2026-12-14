@@ -484,11 +484,78 @@ const MAX_OPEN_RETRIES = 20
 
 /**
  * Exhaustiveness check for the closed workspace action union.
+ *
+ * Exported for the defensive default arm: every in-tree producer returns one of
+ * the six declared kinds, so only a fabricated action can reach it.
+ * @internal
  * @param action - the unhandled action.
  * @returns never; the action union is closed.
  */
-function assertNeverAction(action: never): never {
+export function assertNeverAction(action: never): never {
   throw new Error('dsh-fusion-mode: unhandled workspace action: ' + JSON.stringify(action))
+}
+
+/**
+ * Side effects one decided workspace action applies to the native column.
+ *
+ * The tab handle stays opaque so this exported face carries no native type that
+ * the package does not declare as a dependency; the controller's adapter owns
+ * the concrete tab type.
+ */
+export interface SidekickWorkspaceEffects {
+  /** Open (or reveal) one Lead's Sidekick pane. */
+  openCurrent(lead: string, sidekick: string): void
+  /** The open Fusion tab showing one Sidekick identity, opaque to the helper. */
+  tabShowing(lead: string, sidekick: string): unknown
+  /** Close one native tab. */
+  closeTab(lead: string, tab: unknown): void
+  /** Drop one Lead's transient history selection. */
+  dropSelection(lead: string): void
+  /** Record the user's explicit "keep the pane closed" choice. */
+  recordUserClosed(lead: string): void
+}
+
+/**
+ * Apply one decided action to the native right column.
+ *
+ * Extracted so the closed-union default arm is unit-testable without a Cordis
+ * context; the effect face is the same set of closures the controller owns.
+ * @internal
+ * @param lead - owning Lead Session.
+ * @param action - action decided by the observation table.
+ * @param effects - native navigation side effects.
+ */
+export function applyWorkspaceAction(lead: string, action: SidekickWorkspaceAction, effects: SidekickWorkspaceEffects): void {
+  switch (action.kind) {
+    case 'idle':
+      return
+    case 'open-current':
+      effects.openCurrent(lead, action.sidekickId)
+      return
+    case 'follow': {
+      // Open the newest current view first so the native column can split it
+      // beside the Files pane, then retire the stale current tab. Closing first
+      // could reuse the only pane and hide Files behind a tab.
+      effects.openCurrent(lead, action.sidekickId)
+      const stale = effects.tabShowing(lead, action.retireSidekickId)
+      if (stale !== undefined) effects.closeTab(lead, stale)
+      return
+    }
+    case 'close-tab': {
+      const tab = effects.tabShowing(lead, action.sidekickId)
+      if (tab !== undefined) effects.closeTab(lead, tab)
+      effects.dropSelection(lead)
+      return
+    }
+    case 'drop-history':
+      effects.dropSelection(lead)
+      return
+    case 'record-user-close':
+      effects.recordUserClosed(lead)
+      return
+    default:
+      assertNeverAction(action)
+  }
 }
 
 /**
@@ -626,36 +693,14 @@ export function installSidekickWorkspace(ctx: ClientContext, autoOpen: () => boo
 
   /** Apply one decided action to the native right column. */
   function applyAction(lead: string, action: SidekickWorkspaceAction): void {
-    switch (action.kind) {
-      case 'idle':
-        return
-      case 'open-current':
-        openCurrent(lead, action.sidekickId)
-        return
-      case 'follow': {
-        // Open the newest current view first so the native column can split it
-        // beside the Files pane, then retire the stale current tab. Closing first
-        // could reuse the only pane and hide Files behind a tab.
-        openCurrent(lead, action.sidekickId)
-        const stale = tabShowing(lead, action.retireSidekickId)
-        if (stale !== undefined) closeTab(lead, stale)
-        return
-      }
-      case 'close-tab': {
-        const tab = tabShowing(lead, action.sidekickId)
-        if (tab !== undefined) closeTab(lead, tab)
-        dropSelection(lead)
-        return
-      }
-      case 'drop-history':
-        dropSelection(lead)
-        return
-      case 'record-user-close':
-        recordUserClosed(lead)
-        return
-      default:
-        assertNeverAction(action)
-    }
+    applyWorkspaceAction(lead, action, {
+      openCurrent,
+      tabShowing,
+      // The helper treats the tab as opaque; this adapter owns the native type.
+      closeTab: (owner, tab) => { closeTab(owner, tab as SidebarRightOpenTab) },
+      dropSelection,
+      recordUserClosed,
+    })
   }
 
   /** Reconcile one bound Lead from its latest projection. */

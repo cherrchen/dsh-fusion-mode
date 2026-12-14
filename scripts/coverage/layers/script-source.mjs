@@ -89,7 +89,7 @@ export function loadScriptSourceMap({ scriptPath, source }) {
     try {
       return { ok: true, map: parseInlineMap(reference), mapPath: scriptPath, inline: true, reference }
     } catch (error) {
-      return { ok: false, code: 'source-map-invalid', detail: String(error instanceof Error ? error.message : error) }
+      return { ok: false, code: 'source-map-invalid', detail: error instanceof Error ? error.message : String(error) }
     }
   }
   const referencePath = reference.startsWith('file://') ? fileURLToPath(stripQuery(reference)) : resolve(dirname(scriptPath), stripQuery(reference))
@@ -97,7 +97,7 @@ export function loadScriptSourceMap({ scriptPath, source }) {
   try {
     return { ok: true, map: parseSourceMap(readFileSync(referencePath, 'utf8')), mapPath: referencePath, inline: false, reference }
   } catch (error) {
-    return { ok: false, code: 'source-map-invalid', detail: String(error instanceof Error ? error.message : error), mapPath: referencePath }
+    return { ok: false, code: 'source-map-invalid', detail: error instanceof Error ? error.message : String(error), mapPath: referencePath }
   }
 }
 

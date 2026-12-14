@@ -520,7 +520,7 @@ export function readBaselineFile(path, source = path) {
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'))
   } catch (error) {
-    throw baselineError('baseline-unreadable', 'cannot parse ' + path + ': ' + (error instanceof Error ? error.message : String(error)))
+    throw baselineError('baseline-unreadable', 'cannot parse ' + path + ': ' + String(error))
   }
   return assertValidBaseline(parsed, source)
 }
@@ -647,8 +647,8 @@ function totalsDelta(baseTotals, candidateTotals, metric) {
 
 /** Compare the covered object keys of two metrics. */
 function objectKeyDelta(baseKeys, candidateKeys) {
-  const base = new Set(baseKeys ?? [])
-  const candidate = new Set(candidateKeys ?? [])
+  const base = new Set(baseKeys)
+  const candidate = new Set(candidateKeys)
   return {
     lost: [...base].filter(key => !candidate.has(key)),
     gained: [...candidate].filter(key => !base.has(key)),
@@ -728,7 +728,7 @@ export function diffBaselines(baseInput, candidateInput) {
       runId: base.measurementContext.runId,
       startedAt: base.measurementContext.startedAt,
       finishedAt: base.measurementContext.finishedAt,
-      sourceFingerprint: base.measurementContext.identity?.coverageSourceFingerprint ?? null,
+      sourceFingerprint: base.measurementContext.identity.coverageSourceFingerprint,
       approval: base.approval ?? null,
     },
     candidate: {
@@ -736,7 +736,7 @@ export function diffBaselines(baseInput, candidateInput) {
       runId: candidate.measurementContext.runId,
       startedAt: candidate.measurementContext.startedAt,
       finishedAt: candidate.measurementContext.finishedAt,
-      sourceFingerprint: candidate.measurementContext.identity?.coverageSourceFingerprint ?? null,
+      sourceFingerprint: candidate.measurementContext.identity.coverageSourceFingerprint,
       approval: candidate.approval ?? null,
     },
     summary,

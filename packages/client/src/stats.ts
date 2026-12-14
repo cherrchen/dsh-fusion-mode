@@ -388,7 +388,7 @@ interface ProjectionFace {
 }
 
 /** Projection faces of one bound Native Session together with their release handle. */
-interface SessionFaces {
+export interface SessionFaces {
   readonly binding: SessionBinding
   readonly stats: ProjectionFace
   readonly usage: ProjectionFace
@@ -403,7 +403,7 @@ interface SessionFaces {
  * @param onChange - callback fired by any face change while the set is live.
  * @returns the face set; its release detaches every subscription.
  */
-function facesOf(binding: SessionBinding, onChange: () => void): SessionFaces {
+export function facesOf(binding: SessionBinding, onChange: () => void): SessionFaces {
   const projections = binding.session.projections
   const stats = projections.faceOf('sessionStats')
   const usage = projections.faceOf('tokenUsage')
@@ -494,6 +494,30 @@ function sameSnapshot(left: FusionStatsSnapshot, right: FusionStatsSnapshot): bo
     && left.partial === right.partial
     && left.missing.sessions === right.missing.sessions
     && sameStrings(left.missing.metrics, right.missing.metrics)
+}
+
+/**
+ * Build the Session identities one reconcile pass must follow.
+ *
+ * Exported for the defensive duplicate-identity arm: the store's own history
+ * never carries the Lead, so the guard is only reachable with crafted input.
+ * @internal
+ * @param leadSessionId - Fusion Lead identity.
+ * @param history - Sidekick identities the store currently follows.
+ * @param bindingOf - resolves one Session's live binding.
+ * @returns the wanted identities with their bindings, Lead first.
+ */
+export function reconcileWanted(
+  leadSessionId: string,
+  history: readonly string[],
+  bindingOf: (sessionId: string) => SessionBinding | undefined,
+): Map<string, SessionBinding | undefined> {
+  const wanted = new Map<string, SessionBinding | undefined>()
+  wanted.set(leadSessionId, bindingOf(leadSessionId))
+  for (const sessionId of history) {
+    if (!wanted.has(sessionId)) wanted.set(sessionId, bindingOf(sessionId))
+  }
+  return wanted
 }
 
 /**
@@ -617,14 +641,15 @@ export class FusionStatsStore {
    * The binding is re-resolved on every pass: a replaced Session binding (a new
    * object for the same Session identity) rebuilds that Session's faces, and a
    * history identity that left the projection has its faces released.
+   * @internal
    */
-  private reconcile(): void {
+  reconcile(): void {
     if (this.disposed) return
-    const wanted = new Map<string, SessionBinding | undefined>()
-    wanted.set(this.leadSessionId, this.sessions.binding(this.leadSessionId as SessionId))
-    for (const sessionId of this.history) {
-      if (!wanted.has(sessionId)) wanted.set(sessionId, this.sessions.binding(sessionId as SessionId))
-    }
+    const wanted = reconcileWanted(
+      this.leadSessionId,
+      this.history,
+      sessionId => this.sessions.binding(sessionId as SessionId),
+    )
     for (const [sessionId, faces] of [...this.faces.entries()]) {
       const binding = wanted.get(sessionId)
       if (binding === faces.binding) continue
@@ -637,8 +662,11 @@ export class FusionStatsStore {
     }
   }
 
-  /** Compute and publish one snapshot when its content changed. */
-  private publish(): void {
+  /**
+   * Compute and publish one snapshot when its content changed.
+   * @internal
+   */
+  publish(): void {
     if (this.disposed) return
     const next = this.compute()
     if (sameSnapshot(this.snapshot, next)) return

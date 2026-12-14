@@ -108,6 +108,31 @@ function comparePosition(left, right) {
 }
 
 /**
+ * Consume one pending range at one interval boundary.
+ *
+ * Ranges are sorted by start offset; a candidate whose start lies before the
+ * current boundary cannot contribute to it and is dropped. Otherwise an
+ * extending candidate is recorded as a non-laminar overlap warning before it
+ * becomes the active innermost range.
+ * @param valid - ranges sorted by start offset.
+ * @param next - index of the pending candidate.
+ * @param start - current interval boundary.
+ * @param active - active range stack.
+ * @param warnings - accumulated warnings.
+ * @returns the next pending index.
+ */
+export function consumePendingRange(valid, next, start, active, warnings) {
+  const candidate = valid[next]
+  const following = next + 1
+  if (candidate.startOffset < start) return following
+  if (active.length > 0 && candidate.endOffset > active[active.length - 1].endOffset) {
+    warnings.push({ code: 'overlapping-ranges', detail: 'ranges are not laminar at offset ' + String(candidate.startOffset) })
+  }
+  active.push(candidate)
+  return following
+}
+
+/**
  * Flatten nested V8 ranges into disjoint intervals.
  *
  * Every boundary of every range is an interval boundary; the count of an
@@ -147,13 +172,7 @@ export function flattenRanges(ranges) {
     const end = points[index + 1]
     while (active.length > 0 && active[active.length - 1].endOffset <= start) active.pop()
     while (next < valid.length && valid[next].startOffset <= start) {
-      const candidate = valid[next]
-      next += 1
-      if (candidate.startOffset < start) continue
-      if (active.length > 0 && candidate.endOffset > active[active.length - 1].endOffset) {
-        warnings.push({ code: 'overlapping-ranges', detail: 'ranges are not laminar at offset ' + String(candidate.startOffset) })
-      }
-      active.push(candidate)
+      next = consumePendingRange(valid, next, start, active, warnings)
     }
     const count = active.length > 0 ? active[active.length - 1].count : 0
     // One statement per elementary interval: the interval boundaries are the
@@ -279,10 +298,9 @@ export function mappedStatement({ map, offsetToPosition, startOffset, endOffset,
   const generatedStart = offsetToPosition(startOffset)
   const lastOffset = Math.max(startOffset, endOffset - 1)
   const generatedEnd = offsetToPosition(lastOffset)
-  const originalStart = originalForGeneratedPosition(map, generatedStart)
-  const originalEnd = originalForGeneratedPosition(map, generatedEnd)
-  if (originalStart === null) return { ok: false, code: 'unmappable-range-start', detail: 'generated ' + String(generatedStart.line) + ':' + String(generatedStart.column) }
-  if (originalEnd === null) return { ok: false, code: 'unmappable-range-end', detail: 'generated ' + String(generatedEnd.line) + ':' + String(generatedEnd.column) }
+  const endpoints = resolveOriginalEndpoints(map, generatedStart, generatedEnd)
+  if (!endpoints.ok) return endpoints
+  const { originalStart, originalEnd } = endpoints
   if (originalStart.sourceIndex !== originalEnd.sourceIndex) return { ok: false, code: 'range-spans-sources', detail: 'a range maps across two source files' }
   const file = resolveSource(originalStart.sourceIndex)
   if (file === null) return { ok: false, code: 'unresolved-source', detail: String(originalStart.source) }
@@ -292,6 +310,25 @@ export function mappedStatement({ map, offsetToPosition, startOffset, endOffset,
     end = { line: start.line, column: start.column }
   }
   return { ok: true, file, statement: { start, end, count } }
+}
+
+/**
+ * Resolve both original endpoints of one generated range.
+ *
+ * The start is resolved first so an unmappable point is reported with the exact
+ * endpoint that refused it; a non-null start does not by itself prove the end
+ * is mappable, so both are checked before any source is selected.
+ * @param map - parsed Source Map v3 document.
+ * @param generatedStart - zero-based generated start position.
+ * @param generatedEnd - zero-based generated end position.
+ * @returns the endpoints, or the explicit refusal reason.
+ */
+export function resolveOriginalEndpoints(map, generatedStart, generatedEnd) {
+  const originalStart = originalForGeneratedPosition(map, generatedStart)
+  if (originalStart === null) return { ok: false, code: 'unmappable-range-start', detail: 'generated ' + String(generatedStart.line) + ':' + String(generatedStart.column) }
+  const originalEnd = originalForGeneratedPosition(map, generatedEnd)
+  if (originalEnd === null) return { ok: false, code: 'unmappable-range-end', detail: 'generated ' + String(generatedEnd.line) + ':' + String(generatedEnd.column) }
+  return { ok: true, originalStart, originalEnd }
 }
 
 /** Resolve one original position without throwing, so callers can record it. */

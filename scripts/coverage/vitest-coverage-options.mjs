@@ -15,8 +15,7 @@ import { loadManifest } from './scope.mjs'
  * Build the Vitest coverage option block from the scope manifest.
  * @returns the coverage options for the test configuration.
  */
-export function coverageOptions() {
-  const manifest = loadManifest()
+export function coverageOptions(manifest = loadManifest()) {
   const include = manifest.domains.flatMap(domain => domain.includes)
   const exclude = manifest.domains.flatMap(domain => (domain.excludes ?? []).map(entry => entry.pattern))
   return {

@@ -163,11 +163,10 @@ function moduleTarget(name, pkg) {
 }
 
 /** Every specifier a packed ESM file references. */
-function importSpecifiers(source) {
+export function importSpecifiers(source) {
   const found = []
   for (const match of source.matchAll(/(?:import|export)[^'"]*?\bfrom\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-    const specifier = match[1] ?? match[2] ?? match[3] ?? match[4]
-    if (specifier !== undefined) found.push(specifier)
+    found.push(match[1] ?? match[2] ?? match[3] ?? match[4])
   }
   return found
 }
@@ -182,7 +181,7 @@ function resolveMember(from, specifier, members) {
 }
 
 /** Declaration resolution: a `.js` specifier resolves through its `.d.ts` twin. */
-function resolveDtsMember(from, specifier, members) {
+export function resolveDtsMember(from, specifier, members) {
   const base = posix.join(posix.dirname(from), specifier)
   const candidates = []
   if (base.endsWith('.js')) candidates.push(base.slice(0, -3) + '.d.ts')
@@ -196,17 +195,16 @@ function resolveDtsMember(from, specifier, members) {
 }
 
 /** Every module specifier of one packed declaration file (imports, exports, import types). */
-function declarationSpecifiers(source) {
+export function declarationSpecifiers(source) {
   const found = []
   for (const match of source.matchAll(/(?:import|export)[^'"]*?\bfrom\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*\(\s*['"]([^'"]+)['"]/g)) {
-    const specifier = match[1] ?? match[2] ?? match[3] ?? match[4]
-    if (specifier !== undefined) found.push(specifier)
+    found.push(match[1] ?? match[2] ?? match[3] ?? match[4])
   }
   return found
 }
 
 /** Package name of one bare module specifier. */
-function barePackageName(specifier) {
+export function barePackageName(specifier) {
   if (specifier.startsWith('node:')) return 'node'
   if (!specifier.startsWith('@')) return specifier.split('/')[0] ?? specifier
   return specifier.split('/').slice(0, 2).join('/')

@@ -72,7 +72,7 @@ function spawnPhase(mode, dbPath) {
     })
     child.stderr.on('data', function (chunk) { output += String(chunk) })
   })
-  return { child: child, reportPromise: reportPromise, output: function () { return output } }
+  return { child: child, reportPromise: reportPromise }
 }
 
 function sleep(ms) {

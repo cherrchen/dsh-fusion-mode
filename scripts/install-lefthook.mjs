@@ -27,7 +27,7 @@ const INSTALL_LOCK_INITIALIZATION_TIMEOUT_MS = 5_000
 const INSTALL_LOCK_POLL_MS = 50
 const ALLOW_HOOKS_PATH_OVERRIDE = 'DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE'
 const REPOSITORY_EXTENSION_PATTERN = '^extensions\\.'
-function errorCode(error) {
+export function errorCode(error) {
   return typeof error === 'object' && error !== null && 'code' in error
     ? error.code
     : undefined
@@ -133,7 +133,7 @@ function effectiveConfigEntry(root, key) {
   return { origin, scope, value }
 }
 
-function parseGitBoolean(value, key) {
+export function parseGitBoolean(value, key) {
   const normalized = value.toLowerCase()
   if (normalized === '' || normalized === 'true' || normalized === 'yes' || normalized === 'on' || normalized === '1') return true
   if (normalized === 'false' || normalized === 'no' || normalized === 'off' || normalized === '0') return false
@@ -290,7 +290,7 @@ function applyWorktreeConfigMigration(root, commonConfigPath, migration) {
   }
 }
 
-function readInstallLock(lockPath) {
+export function readInstallLock(lockPath) {
   try {
     return readFileSync(lockPath, 'utf8')
   } catch (error) {
@@ -299,7 +299,7 @@ function readInstallLock(lockPath) {
   }
 }
 
-function installLockStat(lockPath) {
+export function installLockStat(lockPath) {
   try {
     return lstatSync(lockPath)
   } catch (error) {
@@ -308,19 +308,19 @@ function installLockStat(lockPath) {
   }
 }
 
-function parseInstallLock(record) {
+export function parseInstallLock(record) {
   const match = /^([1-9]\d*) ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\n$/i.exec(record)
   if (match === null) return undefined
   const owner = Number(match[1])
   return Number.isSafeInteger(owner) ? owner : undefined
 }
 
-function installLockRecordMayBeIncomplete(record) {
+export function installLockRecordMayBeIncomplete(record) {
   // Exclusive creation exposes the inode before its owner record is fully written.
   return record === '' || (!record.endsWith('\n') && /^[1-9]\d*(?: [0-9a-f-]*)?$/i.test(record))
 }
 
-function lockOwnerIsAlive(owner) {
+export function lockOwnerIsAlive(owner) {
   try {
     process.kill(owner, 0)
     return true
@@ -342,7 +342,7 @@ function lockOwnershipChangedError(lockPath) {
   return new Error(`Lefthook installer lock ownership changed for ${lockPath}; refusing to remove it`)
 }
 
-function releaseInstallLock(lockPath, ownedRecord, ownedStat) {
+export function releaseInstallLock(lockPath, ownedRecord, ownedStat) {
   const currentStat = installLockStat(lockPath)
   if (
     currentStat === undefined
@@ -365,7 +365,7 @@ function releaseInstallLock(lockPath, ownedRecord, ownedStat) {
 }
 
 /** Hold one opt-in fixture stage until its parent explicitly releases it. */
-async function waitForLockTestBarrier(path) {
+export async function waitForLockTestBarrier(path) {
   writeFileSync(`${path}.ready`, '')
   const deadline = Date.now() + INSTALL_LOCK_TIMEOUT_MS
   while (!existsSync(`${path}.release`)) {
@@ -375,7 +375,7 @@ async function waitForLockTestBarrier(path) {
 }
 
 /** Windows can deny access to a deleted lock until its last reader closes it. */
-async function accessInstallLock(operation, deadline) {
+export async function accessInstallLock(operation, deadline) {
   while (true) {
     try {
       return operation()
@@ -386,7 +386,7 @@ async function accessInstallLock(operation, deadline) {
   }
 }
 
-async function acquireInstallLock(commonDirectory) {
+export async function acquireInstallLock(commonDirectory) {
   const lockPath = join(commonDirectory, INSTALL_LOCK)
   const deadline = Date.now() + INSTALL_LOCK_TIMEOUT_MS
   const ownedRecord = `${String(process.pid)} ${randomUUID()}\n`
@@ -496,7 +496,7 @@ function parseOwnershipMarker(content) {
   return { hooksPath: parsed.hooksPath }
 }
 
-function inspectOwnedHooksDirectory(hooksPath) {
+export function inspectOwnedHooksDirectory(hooksPath) {
   const markerPath = join(hooksPath, OWNERSHIP_MARKER)
   if (!existsSync(hooksPath)) return undefined
   const hooksStat = lstatSync(hooksPath)
@@ -535,7 +535,7 @@ function isRegisteredOwnedHooksPath(commonDirectory, hooksPath) {
   return inspectOwnedHooksDirectory(hooksPath)?.hooksPath === hooksPath
 }
 
-function ensureOwnedHooksDirectory(hooksPath) {
+export function ensureOwnedHooksDirectory(hooksPath) {
   const inspected = inspectOwnedHooksDirectory(hooksPath)
   if (inspected !== undefined) return inspected
   mkdirSync(hooksPath, { mode: 0o700 })
@@ -546,6 +546,29 @@ function ensureOwnedHooksDirectory(hooksPath) {
 
 function updateOwnershipMarker(markerPath, hooksPath) {
   writeFileSync(markerPath, ownershipMarkerContent(hooksPath), { mode: 0o600 })
+}
+
+/**
+ * Re-assert relocation ownership after the post-inspection state is known.
+ *
+ * This is a deliberate TOCTOU re-check: an external change between the first
+ * inspection (lines above) and the second `ensureOwnedHooksDirectory` call must
+ * abort the install rather than overwrite a hooks directory the installer no
+ * longer proves it owns. The condition and message are the original guard's.
+ * @param worktreePath - the existing worktree core.hooksPath, if any.
+ * @param hooksPath - this worktree's own hooks directory.
+ * @param ownedHooksDirectory - the directory the post-inspection returned.
+ * @param copiedWorktreePathIsOwned - whether the prior path is a registered owned copy.
+ */
+export function assertRelocationOwnership(worktreePath, hooksPath, ownedHooksDirectory, copiedWorktreePathIsOwned) {
+  if (
+    worktreePath !== undefined
+    && worktreePath !== hooksPath
+    && ownedHooksDirectory.hooksPath !== worktreePath
+    && !copiedWorktreePathIsOwned
+  ) {
+    throw new Error(`hooks directory ownership changed while relocating ${JSON.stringify(worktreePath)}`)
+  }
 }
 
 function environmentWithoutCommandGitConfig() {
@@ -697,14 +720,7 @@ async function main() {
     }
     const migration = planWorktreeConfigMigration(root, commonConfigPath)
     ownedHooksDirectory = ensureOwnedHooksDirectory(hooksPath)
-    if (
-      worktreePath !== undefined
-      && worktreePath !== hooksPath
-      && ownedHooksDirectory.hooksPath !== worktreePath
-      && !copiedWorktreePathIsOwned
-    ) {
-      throw new Error(`hooks directory ownership changed while relocating ${JSON.stringify(worktreePath)}`)
-    }
+    assertRelocationOwnership(worktreePath, hooksPath, ownedHooksDirectory, copiedWorktreePathIsOwned)
     applyWorktreeConfigMigration(root, commonConfigPath, migration)
 
     let pathChanged = false

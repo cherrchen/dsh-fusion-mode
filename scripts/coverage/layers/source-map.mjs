@@ -84,8 +84,14 @@ export function decodeVlqSegment(segment) {
   return values
 }
 
-/** Reject one decoded mapping segment that cannot be a real source position. */
-function validateSegment(segment, line, sources, names) {
+/**
+ * Reject one decoded mapping segment that cannot be a real source position.
+ * @param segment - decoded segment fields.
+ * @param line - zero-based generated line number.
+ * @param sources - declared sources, used to validate the source index.
+ * @param names - declared names, used to validate the name index.
+ */
+export function validateSegment(segment, line, sources, names) {
   if (segment.generatedColumn < 0) {
     throw new SourceMapError('invalid-mappings', 'negative generated column on generated line ' + String(line))
   }
@@ -150,10 +156,20 @@ export function parseMappings(mappings, sources = [], names = []) {
         segments.push(segment)
       }
       segments.sort((left, right) => left.generatedColumn - right.generatedColumn)
-      if (segments.length > 0) lines.set(generatedLine, segments)
+      storeLineSegments(lines, generatedLine, segments)
     }
   }
   return lines
+}
+
+/**
+ * Record one generated line's decoded segments when the line carried any.
+ * @param lines - generated line map.
+ * @param generatedLine - zero-based generated line number.
+ * @param segments - decoded segments of that line.
+ */
+export function storeLineSegments(lines, generatedLine, segments) {
+  if (segments.length > 0) lines.set(generatedLine, segments)
 }
 
 /** Read one array field of a source map, rejecting a wrong type. */
