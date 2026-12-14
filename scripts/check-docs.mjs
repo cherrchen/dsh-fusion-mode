@@ -22,6 +22,9 @@ const IGNORED_DIRECTORIES = new Set([
   ".dsh-smoke",
   // Test evidence snapshots (gitignored; seeded repositories, not docs).
   "evidence",
+  // Local research scratch (gitignored; working copies, seeded repositories
+  // and run leftovers are not project documents).
+  ".work",
 ]);
 
 // Directories managed by the bilingual and structural documentation rules.
