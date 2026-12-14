@@ -35,7 +35,7 @@
 | E-04 | Client / UI 全模块逐文件精确 100%，不改变已签收 UI 合同 | 最终 formal run 全部 client 文件精确 100%；420 combined tests；F7/F10/F13 整改；F08-R1/R2/R3 killed；build/declaration gate 修复 `SidebarRightOpenTab` 泄漏 | PASS |
 | E-05 | Engineering 全脚本精确 100%（含真实子进程 lane 与平台分支） | 最终 formal run Engineering 76/76 files 精确 100%；WG-05A 22 scripts、WG-05B browser/E2E、WG-05C process drivers、Python harness 5/5；E-06 F09/F10/F11/F15 审查（TOCTOU guard 恢复、browser extraction 反例 killed） | PASS（macOS） |
 | E-06 | 独立测试质量审查、Mutation/负向对照、Flaky/Skip 治理 | 最终 campaign：55 base → 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；M10b/M12/M12b 缺失 Oracle 经 WG-03A 返工后 recheck 3/3 KILLED；19 supplemental → 16 KILLED + 3 SUPERSEDED；13/13 historical survivors 解决；F08/F10/F11/F12/F13/F15/F16/F17/F18/F20 审查与返工；S32/S29/T11/T13/H07 bounded repetition | **PASS** |
-| E-07 | Product 四项精确 100%（逐文件） | 最终 formal run `0ac93f76-5f3c-4a00-8997-ac8f788f70b2`：103 files · S 11016/11016 · B 9266/9266 · F 2037/2037 · L 9177/9177 | **PASS** |
+| E-07 | Product 四项精确 100%（逐文件） | 最终 formal run `5c8a98d9-191e-4973-85a4-f26df8f872a7`：103 files · S 11016/11016 · B 9266/9266 · F 2037/2037 · L 9177/9177 | **PASS** |
 | E-08 | Engineering 精确 100%（正式语言合同） | 最终 formal run：76 files · S 11083/11083 · B 8510/8510 · F 1567/1567 · L 9431/9431；Python 以 RDR-01 等价验收独立报告 | **PASS（macOS）** |
 | E-09 | Incremental/Cumulative 精确 100% × 4 | 最终 formal run：Incremental S 3085/3085 · B 1919/1919 · F 512/512 · L 2362/2362；Cumulative S 5474/5474 · B 4065/4065 · F 959/959 · L 4282/4282；均 CLEAN exit 0 | **PASS** |
 | E-10 | Historical Regression PASS（0/0/0/0，11 项精确映射） | 最终 formal run：0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 exact mappings；M8E-RDR-06 re-anchor + E-06 审查 | **PASS** |
@@ -45,7 +45,7 @@
 | E-14 | 关键安全合同 Oracle + Mutation/负向对照通过 | E-06 Phase 1/2A–2D：高风险谓词均有 killed 反例；最终全量 campaign 见 `evidence/m8-e/e06/final-campaign/` | **PASS（macOS 范围，含记录项）** |
 | E-15 | `verify:all` / compat / coverage / packed / docs / diff 全部门禁 | `verify:all` exit 0；compat PASS；coverage:check PASS；coverage:gate PASS；scope OK；`docs:check` 0 errors / 0 warnings（`.work` 移出后运行）；git diff --check clean；packed gates 32/32、types:packed、smoke:packed PASS | **PASS** |
 | E-16 | 100% 强制门禁在真实失败时非零退出（负向验证） | synthetic checkout：完整 → exit 0；一个 uncovered branch → exit 1 `COMPLETION-FAIL`；测试门禁独立 PASS | **PASS** |
-| E-17 | 最终报告六项判定（Technical / Product / Engineering / Quality / G8-07 / Commit / M8-F） | [m8-e-final-report.md](./m8-e-final-report.md) §11 | **DONE（verdict: BLOCKED on E-13；local commit `7276f24a…` executed，push pending）** |
+| E-17 | 最终报告六项判定（Technical / Product / Engineering / Quality / G8-07 / Commit / M8-F） | [m8-e-final-report.md](./m8-e-final-report.md) §11 | **DONE（verdict: BLOCKED on E-13；local commits `7276f24a…` + `9923c0a…` executed，push pending）** |
 
 ## §D-FC M8-D-FC delta 覆盖义务
 
@@ -63,7 +63,7 @@
 
 - M8-E-RDR-01～05 见 [m8-e-finding-ledger.md](./m8-e-finding-ledger.md) §RDR。等待裁决只暂停依赖该裁决的任务。
 
-## §E-09 Changed-code（最终 formal run `0ac93f76…`）
+## §E-09 Changed-code（最终 formal run `5c8a98d9…`）
 
 | 基线 | Statements | Branches | Functions | Lines | Verdict |
 | --- | --- | --- | --- | --- | --- |

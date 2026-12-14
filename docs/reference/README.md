@@ -89,7 +89,7 @@
 - [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md) — D-RDR 裁决后的首批 Wave 2 实现/工程修复记录；不是最终候选。
 - [m8-d-coverage-governance.md](./m8-d-coverage-governance.md) — M8-D-CG 覆盖率治理与最终三平台 federated Evidence Set 判定。
 - [m8-d-final-verification-report.md](./m8-d-final-verification-report.md) — M8-D final candidate 人类可读收口报告：技术验证完成、证据身份、AppleDouble 事件、剩余维护者裁决项与后续门禁。
-- [m8-e-final-report.md](./m8-e-final-report.md) — M8-E 最终报告：macOS 正式 run `0ac93f76…`、Product/Engineering 精确 100%、changed-code 100%×4、Historical PASS；三平台平台证据 BLOCKED，含六项 readiness 判定。
+- [m8-e-final-report.md](./m8-e-final-report.md) — M8-E 最终报告：macOS 正式 run `5c8a98d9…`、Product/Engineering 精确 100%、changed-code 100%×4、Historical PASS；三平台平台证据 BLOCKED，含六项 readiness 判定。
 - [m8-e-acceptance-ledger.md](./m8-e-acceptance-ledger.md) — M8-E 验收账本（E-00～E-17、E-01～E-06 交付、最终门禁）。
 - [m8-e-finding-ledger.md](./m8-e-finding-ledger.md) — M8-E Findings（F01～F25）与 M8E-RDR-01～06 决策记录。
 - [m8-e-evidence-index.md](./m8-e-evidence-index.md) — M8-E 统一证据索引（E0/E-01～E-06/E7、候选与平台 handoff）。

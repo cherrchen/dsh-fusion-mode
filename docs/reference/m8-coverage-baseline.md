@@ -383,14 +383,14 @@ node scripts/coverage/baseline.mjs accept \
 
 | 项 | 值 |
 | --- | --- |
-| Run ID | `0ac93f76-5f3c-4a00-8997-ac8f788f70b2` |
+| Run ID | `5c8a98d9-191e-4973-85a4-f26df8f872a7` |
 | Git | `commit=3da2a296714273a3f12dd11de0462d65e5c205a8`，working tree dirty（M8-E 未提交变更） |
 | 测试 | 260 files / 3,393 tests：3,392 passed、0 failed、1 skipped |
 | 四门 | Test Execution / Test Suite Completeness / Coverage Evidence Integrity / Formal Baseline Eligibility 全 **PASS** |
 | `coverage:gate` | **PASS**（逐 domain / 逐 file 四指标精确相等） |
 | `coverage:check` | **PASS**：0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 exact historical mappings |
 | 报告摘要 | `coverage-final.json` `abc02edb…`、`coverage-summary.json` `faa20050…`、`lcov.info` `8b191e4d…`、`vitest-results.json` `7afc5199…` |
-| 证据 | `evidence/m8-e/e7/formal-run-4/` |
+| 证据 | `evidence/m8-e/e7/formal-run-5/` |
 
 ### 13.2 计数
 

@@ -464,7 +464,7 @@ DEC-B3-15 的 11 项精确映射在 M8-E 中由维护者 **M8E-RDR-06** 批准�
 
 ### 17.5 100% 结果与边界
 
-最终 macOS 正式 sealed run `0ac93f76-5f3c-4a00-8997-ac8f788f70b2`（260 files / 3,393 tests；E-06 final campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED）：
+最终 macOS 正式 sealed run `5c8a98d9-191e-4973-85a4-f26df8f872a7`（260 files / 3,393 tests；E-06 final campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED）：
 
 | 域 | 文件 | Statements | Branches | Functions | Lines |
 | --- | ---: | --- | --- | --- | --- |

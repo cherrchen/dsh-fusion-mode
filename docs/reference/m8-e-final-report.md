@@ -1,6 +1,6 @@
 # M8-E Final Report — Test Coverage & Quality Engineering
 
-> 状态：**BLOCKED — macOS 正式验收完成，三平台联合证据未完成**（2026-12-14）。本报告是 M8-E 的最终交付记录。维护者已授权本地 commit（`7276f24a8d9f41b11ebf5990f95b5922d44968ee`）；push / tag / release / publish 未执行，不进入 M8-F。Linux/Windows 真实环境在本会话不可达（无主机/VM），E-13 保持 BLOCKED；其余本地义务已闭合。
+> 状态：**BLOCKED — macOS 正式验收完成，三平台联合证据未完成**（2026-12-14）。本报告是 M8-E 的最终交付记录。维护者已授权本地 commit（`7276f24a8d9f41b11ebf5990f95b5922d44968ee` + `9923c0abddda3d3d5a70a58616fe820df2d55dc8`）；push / tag / release / publish 未执行，不进入 M8-F。Linux/Windows 真实环境在本会话不可达（无主机/VM），E-13 保持 BLOCKED；其余本地义务已闭合。
 
 ## 1. Entry & baseline
 
@@ -18,7 +18,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| Run manifest | `evidence/m8-e/e7/formal-run-4/run-manifest.json`；runId `0ac93f76-5f3c-4a00-8997-ac8f788f70b2`；status sealed；commit `3da2a29…` |
+| Run manifest | `evidence/m8-e/e7/formal-run-5/run-manifest.json`；runId `5c8a98d9-191e-4973-85a4-f26df8f872a7`；status sealed；commit `9923c0a…`（evidence revision；入口基线 `3da2a29…`） |
 | Test execution gate | **PASS** — 260 files / 3,393 tests: 3,392 passed, 0 failed, 1 skipped |
 | Test suite completeness | **PASS**（full-suite，无选择器） |
 | Coverage evidence integrity | **PASS**（sealed manifest、报告摘要、映射合同） |
@@ -109,7 +109,7 @@
 
 | 平台 | 状态 | 说明 |
 | --- | --- | --- |
-| macOS arm64 | **PASS** | 正式 sealed run + `coverage:gate` + `verify:all`；证据 Set 的 macOS 五条 lane：vitest `4a32e95b…`、packed Stop `d16e290d…`（63/63）、packed Sandbox `2e0fe7a5…`（46/46）、m2 `5df2d0ed…`（19/19）、m3 `ea5ca667…`（41/41），cleanup 全 PASS |
+| macOS arm64 | **PASS** | 正式 sealed run + `coverage:gate` + `verify:all`；证据 Set 的 macOS 五条 lane：vitest `16789905…`、packed Stop `c16577e0…`（63/63）、packed Sandbox `be2e0f0b…`（46/46）、m2 `8818efd3…`（19/19）、m3 `d76f8222…`（41/41），cleanup 全 PASS |
 | Linux x64 | **NOT RUN** | 本会话无 Linux 主机/VM；handoff 已准备 |
 | Windows x64 | **NOT RUN** | 本会话无 Windows 主机/VM；handoff 已准备 |
 | 三平台 Formal Evidence Set | **NOT PRODUCED** | macOS 预检：非平台门全 PASS、darwin obligations 全 PASS；matrix/obligations 仅因 linux/win32 缺失而 INCOMPLETE（预期负向控制），见 `evidence/m8-e/e7/evidence-set-inspect-macos.log` |
@@ -133,7 +133,7 @@
 | Engineering Coverage | **PASS（macOS formal run；三平台联合待外部）** |
 | Test Quality Acceptance | **PASS**（高风险谓词证据完整；final campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；3 个缺失 Oracle 经返工后 killed；残余文本断言清理为 follow-up） |
 | G8-07 Evidence Readiness | **NOT READY**（三平台 Evidence Set 未生成） |
-| Commit / Push Readiness | **Commit = EXECUTED（`7276f24a…`）；Push = NOT EXECUTED / NOT AUTHORIZED**；tag / release / publish 未执行 |
+| Commit / Push Readiness | **Commit = EXECUTED（`7276f24a…` implementation + `9923c0a…` docs/evidence revision）；Push = NOT EXECUTED / NOT AUTHORIZED**；tag / release / publish 未执行 |
 | M8-F Readiness | **BLOCKED**（M8-E 未正式完成） |
 | **M8-E overall** | **BLOCKED — macOS obligations complete, platform obligations open** |
 

@@ -24,7 +24,7 @@
 | 历史映射 | `scripts/coverage/historical-mapping.mjs` + `historical-exceptions.json` | 11 项 DEC-B3-15 再锚定（M8E-RDR-06）；fixture 测试 |
 | 工具自覆盖 | `tests/engineering/coverage-*.spec.ts` | 35 files / 588 tests；Engineering 最终 100% |
 | CI gate | `.github/workflows/ci.yml` `coverage` job | sealed run + `coverage:gate`；`gate` 要求 releases/verify/coverage 均 success |
-| 证据 | `evidence/m8-e/e7/formal-run-4/`、`evidence/m8-e/e7/changed-code/` | 正式 run 与 changed-code |
+| 证据 | `evidence/m8-e/e7/formal-run-5/`、`evidence/m8-e/e7/changed-code/` | 正式 run 与 changed-code |
 
 ## E-02 — Contracts / Domain / Persistence
 
@@ -74,9 +74,9 @@
 
 | 证据 | 位置 | 说明 |
 | --- | --- | --- |
-| 最终 formal run | `evidence/m8-e/e7/formal-run-4/` | run `0ac93f76-5f3c-4a00-8997-ac8f788f70b2`；四门 PASS；collect/gate/identity |
+| 最终 formal run | `evidence/m8-e/e7/formal-run-5/` | run `5c8a98d9-191e-4973-85a4-f26df8f872a7`；四门 PASS；collect/gate/identity |
 | 独立复核 | `evidence/m8-e/e7/independent-verification.md` | 最终独立 sealed 复测（run `8cbd7101…`，3,393 tests）四门 PASS、逐文件 100%、5 个新 Oracle 测试通过、changed-code 与候选复现一致 |
-| macOS 平台 lanes | `evidence/m8-e/e7/lanes/` | vitest `4a32e95b…`（manifest `81381eab…`）；stop `d16e290d…`（63/63）；sandbox `2e0fe7a5…`（46/46）；m2 `5df2d0ed…`（19/19）；m3 `ea5ca667…`（41/41）；均 cleanup PASS |
+| macOS 平台 lanes | `evidence/m8-e/e7/lanes/` | vitest `16789905…`（manifest `3214936c…`）；stop `c16577e0…`（63/63）；sandbox `be2e0f0b…`（46/46）；m2 `8818efd3…`（19/19）；m3 `d76f8222…`（41/41）；均 cleanup PASS |
 | macOS Evidence Set 预检 | `evidence/m8-e/e7/input-macos.json` + `evidence-set-inspect-macos.log` | 非平台门全 PASS；darwin 全部 obligations PASS；matrix/obligations 仅因 linux/win32 缺失而 INCOMPLETE（预期负向控制） |
 | Changed-code | `evidence/m8-e/e7/changed-code/incremental.json` / `cumulative.json` | 精确 100% ×4，CLEAN |
 | 工程门禁 | `evidence/m8-e/e7/verify-all.log`、`coverage-check.log`、`scope.log`、`compat.log`、`docs-check.log` | 全 PASS |

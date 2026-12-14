@@ -82,7 +82,7 @@ Only established, relatively stable factual reference content belongs here.
 - [m8-d-wave2-implementation-log.md](./m8-d-wave2-implementation-log.md) — first Wave 2 implementation/engineering repair log after the D-RDR decisions; not a final candidate.
 - [m8-d-coverage-governance.md](./m8-d-coverage-governance.md) — M8-D-CG coverage governance and the final three-platform federated Evidence Set verdict.
 - [m8-d-final-verification-report.md](./m8-d-final-verification-report.md) — human-readable M8-D final-candidate closeout report: completed technical validation, evidence identities, the AppleDouble incident, remaining maintainer adjudications, and subsequent gates.
-- [m8-e-final-report.md](./m8-e-final-report.md) — M8-E final report: macOS formal run `0ac93f76…`, exact 100% Product/Engineering coverage, exact 100%×4 changed-code, Historical PASS; three-platform evidence BLOCKED, with the six readiness verdicts.
+- [m8-e-final-report.md](./m8-e-final-report.md) — M8-E final report: macOS formal run `5c8a98d9…`, exact 100% Product/Engineering coverage, exact 100%×4 changed-code, Historical PASS; three-platform evidence BLOCKED, with the six readiness verdicts.
 - [m8-e-acceptance-ledger.md](./m8-e-acceptance-ledger.md) — M8-E acceptance ledger (E-00–E-17, E-01–E-06 deliveries, final gates).
 - [m8-e-finding-ledger.md](./m8-e-finding-ledger.md) — M8-E findings (F01–F25) and the M8E-RDR-01–06 decision record.
 - [m8-e-evidence-index.md](./m8-e-evidence-index.md) — M8-E unified evidence index (E0/E-01–E-06/E7, candidate and platform handoff).
