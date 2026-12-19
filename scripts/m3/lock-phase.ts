@@ -17,6 +17,9 @@ function report(value: Report): void {
   process.stdout.write('M3_LOCK_REPORT:' + JSON.stringify(value) + '\n')
 }
 
+/** Handles a phase mode keeps open until externally killed; tests close them. */
+export const heldHandles: Array<{ close(): void }> = []
+
 async function hold(dbPath: string): Promise<void> {
   const database = FusionDatabase.open({ path: dbPath })
   report({ mode: 'hold', pid: process.pid, opened: true })
@@ -57,9 +60,9 @@ function main(): void {
     }
     case 'open-hold-until-killed': {
       const database = FusionDatabase.open({ path: dbPath })
+      heldHandles.push(database)
       report({ mode, pid: process.pid, opened: true })
       setInterval(() => undefined, 1000)
-      void database
       return
     }
     case 'wrong-release': {

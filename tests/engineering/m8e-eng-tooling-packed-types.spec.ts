@@ -96,7 +96,7 @@ async function runGate(options: {
           : real.existsSync(path)
       ),
       readFileSync: (path: string | URL, encoding?: string) => {
-        const key = String(path)
+        const key = String(path).replace(/\\/g, '/')
         if (options.plainReadFailure !== undefined && key.endsWith(options.plainReadFailure)) throw new String('plain-gate-failure')
         if (options.errorReadFailure !== undefined && key.endsWith(options.errorReadFailure)) throw new Error('read exploded')
         if (options.manifests?.bundle !== undefined && key.endsWith(join('packages', 'bundle', 'package.json'))) return JSON.stringify(options.manifests.bundle)
@@ -195,8 +195,8 @@ describe('packed types gate outcomes', () => {
     expect(result.logs).toContain('[types:packed] all seven public entries, representative types and module augmentation resolved')
     const commands = result.calls.map(call => call.args.join(' '))
     expect(commands[0]).toContain('install --no-audit')
-    expect(commands[1]).toMatch(/node_modules\/typescript\/bin\/tsc -p tsconfig\.control\.json$/u)
-    expect(commands[2]).toMatch(/node_modules\/typescript\/bin\/tsc -p tsconfig\.json$/u)
+    expect(commands[1]).toMatch(/node_modules[\\/]typescript[\\/]bin[\\/]tsc -p tsconfig\.control\.json$/u)
+    expect(commands[2]).toMatch(/node_modules[\\/]typescript[\\/]bin[\\/]tsc -p tsconfig\.json$/u)
   })
 
   it('reports upstream diagnostics the plugin-free control still shows', async () => {

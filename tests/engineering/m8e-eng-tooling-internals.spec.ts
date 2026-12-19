@@ -443,6 +443,7 @@ describe('platform and top-level failure arms', () => {
     mkdirSync(bin, { recursive: true })
     writeFileSync(join(bin, 'lefthook'), '#!/bin/sh\nexit 1\n')
     chmodSync(join(bin, 'lefthook'), 0o755)
+    if (process.platform === 'win32') writeFileSync(join(bin, 'lefthook.cmd'), '@exit /b 1\r\n')
     const errors: string[] = []
     vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => { errors.push(values.map(String).join(' ')) })
     const savedExitCode = process.exitCode

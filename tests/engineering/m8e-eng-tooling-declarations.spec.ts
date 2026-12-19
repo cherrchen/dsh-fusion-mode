@@ -79,7 +79,7 @@ async function runAssembly(tree: VirtualFileSystem, options: { readFailure?: str
   vi.doMock('node:fs', () => ({
     ...base,
     readFileSync: (path: string | URL, encoding?: string) => {
-      if (options.readFailure !== undefined && String(path).endsWith(options.readFailure)) throw new String('plain-string-failure')
+      if (options.readFailure !== undefined && String(path).replace(/\\/g, '/').endsWith(options.readFailure)) throw new String('plain-string-failure')
       return readFileSync(path, encoding)
     },
   }))

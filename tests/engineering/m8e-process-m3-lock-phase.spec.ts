@@ -30,6 +30,13 @@ afterEach(() => {
   delete process.env.M3_LOCK_MODE
   delete process.env.M3_LOCK_DB
   process.exitCode = savedExitCode
+  while (heldHandles.length > 0) {
+    try {
+      heldHandles.pop()!.close()
+    } catch {
+      // already released
+    }
+  }
   while (temporary.length > 0) {
     const dir = temporary.pop()
     if (dir !== undefined) rmSync(dir, { recursive: true, force: true })
@@ -48,6 +55,8 @@ function reportsOf(): Array<Record<string, unknown>> {
     .map(entry => JSON.parse(entry.slice('M3_LOCK_REPORT:'.length)) as Record<string, unknown>)
 }
 
+const heldHandles: Array<{ close(): void }> = []
+
 async function importPhase(mode: string, dbPath: string): Promise<void> {
   reports.length = 0
   savedExitCode = process.exitCode
@@ -55,7 +64,8 @@ async function importPhase(mode: string, dbPath: string): Promise<void> {
   process.env.M3_LOCK_MODE = mode
   process.env.M3_LOCK_DB = dbPath
   caseCounter += 1
-  await import('../../scripts/m3/lock-phase.ts?case=' + String(caseCounter))
+  const module = await import('../../scripts/m3/lock-phase.ts?case=' + String(caseCounter)) as { heldHandles?: Array<{ close(): void }> }
+  heldHandles.push(...(module.heldHandles ?? []))
 }
 
 describe('M3 lock phase', () => {
