@@ -435,7 +435,7 @@ async function runCompat(fixture: CompatFixture = {}) {
     return {
       ...real,
       readFileSync: (path: string | URL, _encoding?: string) => {
-        const key = String(path)
+        const key = String(path).replace(/\\/g, '/')
         for (const [suffix, content] of Object.entries(files)) if (key.endsWith(suffix)) return content
         throw new Error('unexpected read ' + key)
       },
