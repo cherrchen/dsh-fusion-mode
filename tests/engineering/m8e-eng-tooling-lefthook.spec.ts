@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -20,7 +20,10 @@ const environmentKeys = [
   'LEFTHOOK_EXIT', 'LEFTHOOK_ARGS_FILE', 'LEFTHOOK_ENV_DUMP', 'LEFTHOOK_MUTATE_LOCK', 'LEFTHOOK_LOCK_MODE',
   'FAKE_GIT_VERSION', 'DSH_TEST_LEFTHOOK_LOCK_PUBLISH_BARRIER', 'DSH_TEST_LEFTHOOK_LOCK_OBSERVE_BARRIER',
 ]
-const REAL_GIT = String(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' })).trim()
+const isWindows = process.platform === 'win32'
+const REAL_GIT = isWindows
+  ? String(execFileSync('where', ['git'], { encoding: 'utf8' })).split(/\r?\n/)[0].trim()
+  : String(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' })).trim()
 const savedEnvironment = new Map<string, string | undefined>()
 for (const key of environmentKeys) savedEnvironment.set(key, process.env[key])
 
@@ -40,27 +43,36 @@ function initRepository(options: { hooks?: boolean | string; config?: Array<[str
   git(root, ['config', 'user.email', 'tooling@example.invalid'])
   git(root, ['config', 'user.name', 'Tooling'])
   writeFileSync(join(root, 'lefthook.yml'), 'pre-commit:\n  commands: {}\n')
-  if (options.hooks !== false) installFakeLefthook(root, typeof options.hooks === 'string' ? options.hooks : undefined)
+  if (options.hooks !== false) installFakeLefthook(root)
   for (const [key, value] of options.config ?? []) git(root, ['config', key, value])
   return root
 }
 
-function installFakeLefthook(root: string, body?: string): void {
+const FAKE_LEFTHOOK_IMPL = `const fs = require('node:fs')
+const e = process.env
+if (e.LEFTHOOK_ARGS_FILE) fs.writeFileSync(e.LEFTHOOK_ARGS_FILE, process.argv.slice(2).join('\\n') + '\\n')
+if (e.LEFTHOOK_ENV_DUMP) fs.writeFileSync(e.LEFTHOOK_ENV_DUMP, Object.keys(e).sort().map(k => k + '=' + e[k]).join('\\n') + '\\n')
+const lock = '.git/dsh-lefthook-install.lock'
+if (e.LEFTHOOK_MUTATE_LOCK) { fs.rmSync(lock, { force: true, recursive: true }); fs.writeFileSync(lock, '999999 12345678-1234-1234-1234-123456789abc\\n') }
+if (e.LEFTHOOK_LOCK_MODE === 'delete') fs.rmSync(lock, { force: true, recursive: true })
+if (e.LEFTHOOK_LOCK_MODE === 'directory') { fs.rmSync(lock, { force: true, recursive: true }); fs.mkdirSync(lock) }
+if (e.LEFTHOOK_LOCK_MODE === 'rewrite') fs.writeFileSync(lock, 'tampered')
+process.exit(Number(e.LEFTHOOK_EXIT || 0))
+`
+
+function installFakeLefthook(root: string): void {
   const bin = join(root, 'node_modules', '.bin')
   mkdirSync(bin, { recursive: true })
   const argsFile = join(root, 'lefthook-call.txt')
-  const script = body ?? `#!/bin/sh
-printf '%s\\n' "$@" > "$LEFTHOOK_ARGS_FILE"
-if [ -n "$LEFTHOOK_ENV_DUMP" ]; then env > "$LEFTHOOK_ENV_DUMP"; fi
-if [ -n "$LEFTHOOK_MUTATE_LOCK" ]; then rm -f .git/dsh-lefthook-install.lock; printf '999999 12345678-1234-1234-1234-123456789abc\\n' > .git/dsh-lefthook-install.lock; fi
-if [ "$LEFTHOOK_LOCK_MODE" = delete ]; then rm -f .git/dsh-lefthook-install.lock; fi
-if [ "$LEFTHOOK_LOCK_MODE" = directory ]; then rm -f .git/dsh-lefthook-install.lock; mkdir .git/dsh-lefthook-install.lock; fi
-if [ "$LEFTHOOK_LOCK_MODE" = rewrite ]; then printf 'tampered' > .git/dsh-lefthook-install.lock; fi
-exit \${LEFTHOOK_EXIT:-0}
-`
-  const target = join(bin, 'lefthook')
-  writeFileSync(target, script)
-  chmodSync(target, 0o755)
+  const impl = join(bin, 'lefthook-impl.cjs')
+  writeFileSync(impl, FAKE_LEFTHOOK_IMPL)
+  if (isWindows) {
+    writeFileSync(join(bin, 'lefthook.cmd'), '@echo off\r\n"' + process.execPath + '" "' + impl + '" %*\r\nexit /b %ERRORLEVEL%\r\n')
+  } else {
+    const target = join(bin, 'lefthook')
+    writeFileSync(target, `#!/bin/sh\nexec "${process.execPath}" "${impl}" "$@"\n`)
+    chmodSync(target, 0o755)
+  }
   process.env.LEFTHOOK_ARGS_FILE = argsFile
 }
 
@@ -71,7 +83,36 @@ interface InstallerResult {
   exitCode: typeof process.exitCode
 }
 
-async function runInstaller(root: string, env: Record<string, string | undefined> = {}): Promise<InstallerResult> {
+interface GitShim {
+  dir?: string
+  version?: string
+  rules?: Array<{ match: string; output: string; exit?: number }>
+}
+
+function unescapeShimOutput(value: string): string {
+  return value.replace(/\\0/g, '\0').replace(/\\n/g, '\n')
+}
+
+function mockGitShim(shim: GitShim): void {
+  vi.doMock('node:child_process', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('node:child_process')>()
+    const reply = (stdout: string, status: number) => ({ status, stdout, stderr: '', signal: null, error: undefined, pid: 0, output: [null, stdout, ''] })
+    return {
+      ...actual,
+      spawnSync: (command: string, args: readonly string[] | undefined, options: unknown) => {
+        if (command === 'git' && args !== undefined) {
+          const joined = args.join(' ')
+          if (args[0] === '--version' && shim.version !== undefined) return reply(shim.version + '\n', 0)
+          const rule = (shim.rules ?? []).find(candidate => joined.includes(candidate.match))
+          if (rule !== undefined) return reply(unescapeShimOutput(rule.output), rule.exit ?? 0)
+        }
+        return actual.spawnSync(command, (args ?? []) as string[], options as never)
+      },
+    }
+  })
+}
+
+async function runInstaller(root: string, env: Record<string, string | undefined> = {}, options: { gitShim?: GitShim } = {}): Promise<InstallerResult> {
   const errors: string[] = []
   const logs: string[] = []
   vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => { errors.push(values.map(String).join(' ')) })
@@ -81,6 +122,13 @@ async function runInstaller(root: string, env: Record<string, string | undefined
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
+  }
+  if (options.gitShim !== undefined) {
+    if (isWindows) {
+      mockGitShim(options.gitShim)
+    } else if (options.gitShim.dir !== undefined) {
+      process.env.PATH = options.gitShim.dir + delimiter + String(process.env.PATH)
+    }
   }
   const savedExitCode = process.exitCode
   process.exitCode = undefined
@@ -110,12 +158,13 @@ function configValue(root: string, key: string, extra: string[] = []): string {
 
 function commonDir(root: string): string {
   const common = git(root, ['rev-parse', '--git-common-dir']).trim()
-  return common.startsWith('/') ? common : join(root, common)
+  return isAbsolute(common) ? common : join(root, common)
 }
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.doUnmock('lefthook/package.json')
+  vi.doUnmock('node:child_process')
   vi.resetModules()
   process.chdir(savedCwd)
   for (const key of environmentKeys) {
@@ -156,13 +205,13 @@ describe('installer preconditions', () => {
   it('refuses an old or unparseable git', async () => {
     const oldRoot = initRepository()
     const oldShim = fakeGitShim({ version: 'git version 2.20.0' })
-    const old = await runInstaller(oldRoot, { PATH: oldShim + ':' + String(process.env.PATH) })
+    const old = await runInstaller(oldRoot, {}, { gitShim: oldShim })
     expect(old.exitCode).toBe(1)
     expect(old.errors.join('\n')).toContain('Git 2.26 or newer is required for worktree-local hooks; found git version 2.20.0')
 
     const unknownRoot = initRepository()
     const unknownShim = fakeGitShim({ version: 'not a git version' })
-    const unknown = await runInstaller(unknownRoot, { PATH: unknownShim + ':' + String(process.env.PATH) })
+    const unknown = await runInstaller(unknownRoot, {}, { gitShim: unknownShim })
     expect(unknown.exitCode).toBe(1)
     expect(unknown.errors.join('\n')).toContain('cannot determine Git version from "not a git version"')
   })
@@ -288,7 +337,7 @@ describe('repository migration guards', () => {
   it('refuses an unsupported repository format and multiple format values', async () => {
     const unsupported = initRepository()
     const unsupportedShim = fakeGitShim({ rules: [{ match: '--get-all core.repositoryFormatVersion', output: 'abc\\0' }] })
-    const unsupportedResult = await runInstaller(unsupported, { PATH: unsupportedShim + ':' + String(process.env.PATH) })
+    const unsupportedResult = await runInstaller(unsupported, {}, { gitShim: unsupportedShim })
     expect(unsupportedResult.errors.join('\n')).toContain('unsupported core.repositoryFormatVersion: "abc"')
     process.env.PATH = savedEnvironment.get('PATH')
 
@@ -301,29 +350,29 @@ describe('repository migration guards', () => {
   it('refuses a dormant repository extension, core.worktree and core.bare=true', async () => {
     const extension = initRepository()
     const extensionShim = fakeGitShim({ rules: [{ match: '--get-regexp ^extensions\\.', output: 'file:.git/config\\0extensions.compat\\ntrue\\0' }] })
-    const extensionResult = await runInstaller(extension, { PATH: extensionShim + ':' + String(process.env.PATH) })
+    const extensionResult = await runInstaller(extension, {}, { gitShim: extensionShim })
     expect(extensionResult.errors.join('\n')).toContain('cannot upgrade core.repositoryFormatVersion from 0 while dormant repository extension extensions.compat is configured')
 
     const worktree = initRepository()
     const worktreeShim = fakeGitShim({ rules: [{ match: '--get-all core.worktree', output: '../elsewhere\\0' }] })
-    const worktreeResult = await runInstaller(worktree, { PATH: worktreeShim + ':' + String(process.env.PATH) })
+    const worktreeResult = await runInstaller(worktree, {}, { gitShim: worktreeShim })
     expect(worktreeResult.errors.join('\n')).toContain('cannot enable extensions.worktreeConfig while core.worktree is in the common config')
 
     const bare = initRepository()
     const bareShim = fakeGitShim({ rules: [{ match: '--get-all core.bare', output: 'true\\0' }] })
-    const bareResult = await runInstaller(bare, { PATH: bareShim + ':' + String(process.env.PATH) })
+    const bareResult = await runInstaller(bare, {}, { gitShim: bareShim })
     expect(bareResult.errors.join('\n')).toContain('cannot enable extensions.worktreeConfig for a common config with core.bare=true')
   })
 
   it('refuses invalid booleans for the extension and core.bare', async () => {
     const extension = initRepository()
     const extensionShim = fakeGitShim({ rules: [{ match: '--get-all extensions.worktreeConfig', output: 'maybe\\0' }] })
-    const extensionResult = await runInstaller(extension, { PATH: extensionShim + ':' + String(process.env.PATH) })
+    const extensionResult = await runInstaller(extension, {}, { gitShim: extensionShim })
     expect(extensionResult.errors.join('\n')).toContain('invalid Boolean value for extensions.worktreeConfig: "maybe"')
 
     const bare = initRepository()
     const bareShim = fakeGitShim({ rules: [{ match: '--get-all core.bare', output: 'perhaps\\0' }] })
-    const bareResult = await runInstaller(bare, { PATH: bareShim + ':' + String(process.env.PATH) })
+    const bareResult = await runInstaller(bare, {}, { gitShim: bareShim })
     expect(bareResult.errors.join('\n')).toContain('invalid Boolean value for core.bare: "perhaps"')
   })
 
@@ -455,7 +504,8 @@ async function loadInstallerWithExports() {
   }
 }
 
-function fakeGitShim(options: { version?: string; rules?: Array<{ match: string; output: string; exit?: number }> }): string {
+function fakeGitShim(options: { version?: string; rules?: Array<{ match: string; output: string; exit?: number }> }): GitShim {
+  if (isWindows) return { version: options.version, rules: options.rules }
   const directory = scratch('m8e-fake-git-')
   const versionRule = options.version === undefined ? '' : `if [ "$1" = "--version" ]; then printf '%s\\n' "${options.version}"; exit 0; fi`
   const caseArms = (options.rules ?? [])
@@ -471,31 +521,31 @@ exec "${REAL_GIT}" "$@"
   const binary = join(directory, 'git')
   writeFileSync(binary, script)
   chmodSync(binary, 0o755)
-  return directory
+  return { dir: directory }
 }
 
 describe('malformed git config output', () => {
   it('refuses odd file-entry and name/value output', async () => {
     const entries = initRepository()
     const entriesShim = fakeGitShim({ rules: [{ match: '--includes', output: 'file:.git/config.worktree\\0' }] })
-    const entriesResult = await runInstaller(entries, { PATH: entriesShim + ':' + String(process.env.PATH) })
+    const entriesResult = await runInstaller(entries, {}, { gitShim: entriesShim })
     expect(entriesResult.errors.join('\n')).toContain('git config returned invalid file entries for core.hooksPath')
 
     const nameValue = initRepository()
     const nameValueShim = fakeGitShim({ rules: [{ match: '--get-regexp', output: 'file:.git/config\\0core.repositoryFormatVersion1' }] })
-    const nameValueResult = await runInstaller(nameValue, { PATH: nameValueShim + ':' + String(process.env.PATH) })
+    const nameValueResult = await runInstaller(nameValue, {}, { gitShim: nameValueShim })
     expect(nameValueResult.errors.join('\n')).toContain('git config returned an invalid name and value for')
   })
 
   it('refuses an invalid scoped value and an odd matching-entry count', async () => {
     const scoped = initRepository()
     const scopedShim = fakeGitShim({ rules: [{ match: '--show-scope', output: 'local\\0' }] })
-    const scopedResult = await runInstaller(scoped, { PATH: scopedShim + ':' + String(process.env.PATH) })
+    const scopedResult = await runInstaller(scoped, {}, { gitShim: scopedShim })
     expect(scopedResult.errors.join('\n')).toContain('git config returned an invalid scoped value for core.hooksPath')
 
     const matching = initRepository()
     const matchingShim = fakeGitShim({ rules: [{ match: '--get-regexp', output: 'extensions.a\\nx' }] })
-    const matchingResult = await runInstaller(matching, { PATH: matchingShim + ':' + String(process.env.PATH) })
+    const matchingResult = await runInstaller(matching, {}, { gitShim: matchingShim })
     expect(matchingResult.errors.join('\n')).toContain('git config returned invalid matching file entries for')
   })
 })
@@ -520,16 +570,21 @@ describe('additional repository and lock shapes', () => {
     const root = initRepository()
     git(root, ['config', '--file', join(commonDir(root), 'config'), 'core.repositoryFormatVersion', '1'])
     const shim = fakeGitShim({ rules: [{ match: '--get-all extensions.worktreeConfig', output: 'true\\0' }] })
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('new worktree-local core.hooksPath did not become the effective direct worktree value')
   })
 
   it('reports a lefthook spawn failure through the command error message', { timeout: 60_000 }, async () => {
     const root = initRepository()
-    const binary = join(root, 'node_modules', '.bin', 'lefthook')
-    writeFileSync(binary, '#!/bin/sh\nexit 0\n', { mode: 0o644 })
-    chmodSync(binary, 0o644)
+    const binary = join(root, 'node_modules', '.bin', isWindows ? 'lefthook.cmd' : 'lefthook')
+    if (isWindows) {
+      rmSync(binary, { force: true })
+      mkdirSync(binary)
+    } else {
+      writeFileSync(binary, '#!/bin/sh\nexit 0\n', { mode: 0o644 })
+      chmodSync(binary, 0o644)
+    }
     const result = await runInstaller(root)
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('lefthook install --force failed:')
@@ -556,7 +611,7 @@ describe('additional repository and lock shapes', () => {
   it('refuses an unowned inherited hooksPath from a system config', async () => {
     const root = initRepository()
     const shim = fakeGitShim({ rules: [{ match: '--show-scope', output: 'global\\0file:/etc/gitconfig\\0/custom/hooks\\0' }] })
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('refusing to replace user-owned core.hooksPath (file:/etc/gitconfig: "/custom/hooks")')
   })
@@ -564,7 +619,7 @@ describe('additional repository and lock shapes', () => {
   it('refuses an unsupported core.hooksPath scope', async () => {
     const root = initRepository()
     const shim = fakeGitShim({ rules: [{ match: '--show-scope', output: 'strange\\0file:.git/config\\0/custom/hooks\\0' }] })
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('refusing to replace core.hooksPath from unsupported strange scope')
   })
@@ -572,7 +627,7 @@ describe('additional repository and lock shapes', () => {
   it('refuses an included worktree hooksPath that is not the direct worktree file', async () => {
     const root = initRepository()
     const shim = fakeGitShim({ rules: [{ match: '--includes', output: 'system:/etc/gitconfig\\0/custom/hooks\\0' }] })
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('refusing to replace worktree-scoped core.hooksPath')
   })
@@ -640,15 +695,8 @@ describe('additional repository and lock shapes', () => {
     writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooks }) + '\n')
     writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
     writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
-    const shim = fakeGitShim({ rules: [{ match: registeredHooks, output: '' }] })
-    writeFileSync(join(shim, 'git'), `#!/bin/sh
-case "$*" in
-  *"${registeredHooks}"*) exit 5;;
-esac
-exec "${REAL_GIT}" "$@"
-`)
-    chmodSync(join(shim, 'git'), 0o755)
-    const result = await runInstaller(root, { LEFTHOOK_EXIT: '1', PATH: shim + ':' + String(process.env.PATH) })
+    const shim = fakeGitShim({ rules: [{ match: registeredHooks, output: '', exit: 5 }] })
+    const result = await runInstaller(root, { LEFTHOOK_EXIT: '1' }, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('worktree integration rollback also failed')
   })
@@ -657,7 +705,7 @@ exec "${REAL_GIT}" "$@"
     const root = initRepository()
     const canonical = git(root, ['rev-parse', '--show-toplevel']).trim()
     const shim = fakeGitShim({ version: 'git version 2.36', rules: [{ match: 'rev-parse --show-toplevel', output: canonical }] })
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.thrown).toBeNull()
     expect(result.errors).toEqual([])
   })
@@ -665,17 +713,17 @@ exec "${REAL_GIT}" "$@"
   it('treats a missing core.bare and an empty config value as defaults', async () => {
     const missingBare = initRepository()
     const bareShim = fakeGitShim({ rules: [{ match: '--get-all core.bare', output: '', exit: 1 }] })
-    expect((await runInstaller(missingBare, { PATH: bareShim + ':' + String(process.env.PATH) })).errors).toEqual([])
+    expect((await runInstaller(missingBare, {}, { gitShim: bareShim })).errors).toEqual([])
     process.env.PATH = savedEnvironment.get('PATH')
 
     const emptyValue = initRepository({ config: [['core.repositoryFormatVersion', '1'], ['extensions.worktreeConfig', 'true']] })
     const emptyShim = fakeGitShim({ rules: [{ match: '--get-all extensions.worktreeConfig', output: '', exit: 0 }] })
-    expect((await runInstaller(emptyValue, { PATH: emptyShim + ':' + String(process.env.PATH) })).errors).toEqual([])
+    expect((await runInstaller(emptyValue, {}, { gitShim: emptyShim })).errors).toEqual([])
     process.env.PATH = savedEnvironment.get('PATH')
 
     const falseBare = initRepository()
     const falseShim = fakeGitShim({ rules: [{ match: '--get-all core.bare', output: 'false\\0' }] })
-    expect((await runInstaller(falseBare, { PATH: falseShim + ':' + String(process.env.PATH) })).errors).toEqual([])
+    expect((await runInstaller(falseBare, {}, { gitShim: falseShim })).errors).toEqual([])
     expect(configValue(falseBare, 'core.bare')).toBe('')
   })
 
@@ -714,7 +762,7 @@ exec "${REAL_GIT}" "$@"
     const absolute = join(git(root, ['rev-parse', '--absolute-git-dir']).trim())
     void canonical
     const shim = fakeGitShim({ rules: [{ match: '--git-common-dir', output: absolute + '\n' }] })
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.thrown).toBeNull()
     expect(result.errors).toEqual([])
   })
@@ -785,16 +833,8 @@ exec "${REAL_GIT}" "$@"
 
   it('fails a git command outside the allowed statuses', async () => {
     const root = initRepository()
-    const shim = fakeGitShim({ rules: [{ match: '--get-all core.repositoryFormatVersion', output: '' }] })
-    // Replace the rule with a hard failure so capture throws instead of returning.
-    writeFileSync(join(shim, 'git'), `#!/bin/sh
-case "$*" in
-  *"--get-all core.repositoryFormatVersion"*) exit 3;;
-esac
-exec "${REAL_GIT}" "$@"
-`)
-    chmodSync(join(shim, 'git'), 0o755)
-    const result = await runInstaller(root, { PATH: shim + ':' + String(process.env.PATH) })
+    const shim = fakeGitShim({ rules: [{ match: '--get-all core.repositoryFormatVersion', output: '', exit: 3 }] })
+    const result = await runInstaller(root, {}, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('git config --file')
     expect(result.errors.join('\n')).toContain('failed: exit status 3')
