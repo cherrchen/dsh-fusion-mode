@@ -169,7 +169,7 @@ describe('host-service version resolution', () => {
       [selfSpecifier]: join('/private', 'root', 'node_modules', ...packageName.split('/'), 'package.json'),
       '@deepseek-ai/dsh/package.json': join(root, 'package.json'),
     })
-    expect(resolveInstalledVersion(packageName, require, '/private/root')).toBe('0.2.2-rc.5')
+    expect(resolveInstalledVersion(packageName, require, join('/private', 'root'))).toBe('0.2.2-rc.5')
   })
 
   it('reports a private copy inside this package root as absent', () => {

@@ -9,6 +9,7 @@
  * @module tests/unit/m8e-service-teardown-operation-facts
  */
 
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { resolveOperationFacts, type OperationEventView } from '../../packages/host/src/service.ts'
 
@@ -48,7 +49,7 @@ describe('bash operation facts', () => {
     expect(facts).toMatchObject({ complete: true })
     expect(facts!.facts).toEqual([
       { label: 'Command', value: 'npm test' },
-      { label: 'Workdir', value: '/tmp/project/packages/host' },
+      { label: 'Workdir', value: resolve('/tmp/project', 'packages/host') },
       { label: 'Execution', value: 'background job; the command outlives this turn' },
       { label: 'Timeout', value: '1200 ms' },
       { label: 'Sandbox scope', value: 'requests network for this command (in addition to the standing policy)' },

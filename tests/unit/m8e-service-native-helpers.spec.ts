@@ -10,6 +10,7 @@
  * @module tests/unit/m8e-service-native-helpers
  */
 
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { resolveOperationFacts, type OperationAskView, type OperationEventView } from '../../packages/host/src/service.ts'
 
@@ -64,7 +65,7 @@ describe('native operation facts: display and redaction', () => {
     expect(facts).not.toBeNull()
     expect(facts!.complete).toBe(true)
     expect(facts!.facts.map(fact => fact.label)).toEqual(['Command', 'Workdir', 'Execution', 'Timeout', 'Sandbox scope'])
-    expect(facts!.facts.find(fact => fact.label === 'Workdir')!.value).toBe('/tmp/effective/packages/host')
+    expect(facts!.facts.find(fact => fact.label === 'Workdir')!.value).toBe(resolve('/tmp/effective', 'packages/host'))
     expect(facts!.summary).toContain('background job')
   })
 
