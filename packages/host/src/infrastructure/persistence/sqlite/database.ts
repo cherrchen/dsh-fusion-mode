@@ -1025,6 +1025,11 @@ export class FusionDatabase {
           db.close()
         } catch (closeError) {
           options.logger?.warn(`fusion mode: failed to close a rejected database handle: ${String(closeError)}`)
+          try {
+            db.close()
+          } catch {
+            // A close that refuses twice leaves the handle to process teardown.
+          }
         }
       }
       releaseLock(lockPath, lockNonce)
