@@ -24,7 +24,7 @@
  * @module scripts/coverage/layers/chromium-cdp
  */
 
-import { CANONICAL_MAPPING_CONTRACT, GENERATED_BUNDLE_MAPPING_CONTRACT, fileContentIdentity, layerSourceFingerprint, LAYER_IDENTITY_VERSION } from './contract.mjs'
+import { CANONICAL_MAPPING_CONTRACT, GENERATED_BUNDLE_MAPPING_CONTRACT, fileContentIdentity, layerSourceFingerprint, LAYER_IDENTITY_VERSION, toRepoRelative } from './contract.mjs'
 import { buildIstanbulEntry, flattenRanges, lineObjectsFromRanges, mappedStatement } from './ranges.mjs'
 import { resolveMappedSource } from './script-source.mjs'
 import { createOffsetMapper } from './source-map.mjs'
@@ -207,7 +207,7 @@ export function convertChromiumPreciseCoverage({
         : sourceIndex => {
           const absolute = resolveMappedSource({ source: map.sources[sourceIndex], sourceRoot: map.sourceRoot, mapPath })
           if (absolute === null) return null
-          return absolute
+          return toRepoRelative(absolute, repoRoot)
         }
       const mappedFiles = new Set()
       let mappedCount = 0
