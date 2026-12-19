@@ -64,7 +64,7 @@ describe('node v8 raw coverage directory reading', () => {
     write(root, 'd.json', JSON.stringify({ result: 'not-an-array' }))
     write(root, 'ignored.txt', '{}')
     const read = readNodeV8CoverageDirectory(root)
-    expect(read.documents.map(entry => entry.file.split('/').pop())).toEqual(['a.json', 'b.json'])
+    expect(read.documents.map(entry => entry.file.split(/[\\/]/).pop())).toEqual(['a.json', 'b.json'])
     expect(read.problems).toHaveLength(2)
     expect(read.problems.map(problem => problem.code)).toEqual(['invalid-coverage-document', 'invalid-coverage-document'])
     expect(read.problems.every(problem => problem.file.endsWith('.json'))).toBe(true)

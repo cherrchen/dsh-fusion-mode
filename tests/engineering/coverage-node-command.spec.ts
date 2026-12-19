@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -318,7 +318,7 @@ describe('direct report conversion', () => {
     await expect(run(raw(root, [{ url: url('scripts/mapped.mjs'), functions: [{}] }, { url: url('scripts/mapped.mjs'), functions: [{}] }])))
       .rejects.toThrow(/duplicate script/)
     await expect(run(raw(root, [{ url: 'file:///elsewhere/scripts/mapped.mjs', functions: [] }]))).rejects.toThrow(/outside the recorded checkout/)
-    await expect(run(raw(root, [{ url: 'file://host' + root + '/scripts/mapped.mjs', functions: [] }]))).rejects.toThrow(/unrecognized file URL/)
+    await expect(run(raw(root, [{ url: 'file://host/' + root.split(sep).join('/') + '/scripts/mapped.mjs', functions: [] }]))).rejects.toThrow(/unrecognized file URL/)
     await expect(run(raw(root, [{ url: url('scripts/mapped.mjs'), functions: [] }]))).rejects.toThrow(/no function ranges/)
     await expect(run(raw(root, [{ url: url('scripts/legacy.mjs'), functions: [{}] }]), ['scripts/legacy.mjs'])).rejects.toThrow(/carries a source map/)
     await expect(run(raw(root, [{ url: url('scripts/mapped.mjs'), functions: [{}] }]), ['scripts/mapped.mjs'], fake({}))).rejects.toThrow(/provider did not map admitted source/)
