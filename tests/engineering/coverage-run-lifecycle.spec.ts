@@ -68,13 +68,14 @@ function fakeVitest(root: string, options: { results?: unknown, exitCode?: numbe
 
 describe('coverage run lifecycle', () => {
   it('builds the identified provider argument vector', () => {
-    const args = buildVitestArgs({ repoRoot: '/repo', reportDir: 'coverage', extraArgs: ['tests/a.spec.ts'] })
+    const repo = process.platform === 'win32' ? 'C:\\repo' : '/repo'
+    const args = buildVitestArgs({ repoRoot: repo, reportDir: 'coverage', extraArgs: ['tests/a.spec.ts'] })
     expect(args[0]).toBe('run')
     expect(args[1]).toBe('tests/a.spec.ts')
     expect(args).toContain('--coverage')
     expect(args).toContain('--coverage.clean=false')
-    expect(args).toContain('--coverage.reportsDirectory=/repo/coverage')
-    expect(args).toContain('--outputFile=/repo/coverage/vitest-results.json')
+    expect(args).toContain('--coverage.reportsDirectory=' + join(repo, 'coverage'))
+    expect(args).toContain('--outputFile=' + join(repo, 'coverage', 'vitest-results.json'))
   })
 
   it('executes, seals and reports a successful run while clearing stale reports', async () => {

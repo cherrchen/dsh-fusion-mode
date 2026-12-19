@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   addedLinesByFile, collectSourceChanges, compareChanges, mapBaseLineToCandidate, parseNameStatus, parseUnifiedHunks,
@@ -255,8 +255,10 @@ describe('merge path normalization and entry validation', () => {
 
 describe('baseline validation and collection', () => {
   it('normalizes keys and validates file coverage', () => {
-    expect(normalizeCoverageKey('/repo/src/a.ts', '/repo')).toBe('src/a.ts')
-    expect(normalizeCoverageKey('src\\a.ts', '/repo')).toBe('src\\a.ts')
+    const repo = process.platform === 'win32' ? 'C:\\repo' : '/repo'
+    expect(normalizeCoverageKey(join(repo, 'src', 'a.ts'), repo)).toBe('src/a.ts')
+    expect(normalizeCoverageKey('src' + sep + 'a.ts', repo)).toBe('src/a.ts')
+    if (process.platform !== 'win32') expect(normalizeCoverageKey('src\\a.ts', repo)).toBe('src\\a.ts')
     expect(validateFileCoverage('a.ts', null)).toEqual([expect.objectContaining({ code: 'invalid-file-entry' })])
     const base = validEntry()
     expect(validateFileCoverage('a.ts', {})).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'incomplete-map' })]))
@@ -273,10 +275,11 @@ describe('baseline validation and collection', () => {
 
   it('prepares coverage and refuses out-of-root or duplicate keys', () => {
     const base = validEntry()
-    const prepared = prepareCoverage({ coverage: { total: {}, '/repo/a.ts': base, '/repo/b.ts': base }, repoRoot: '/repo' })
+    const repo = process.platform === 'win32' ? 'C:\\repo' : '/repo'
+    const prepared = prepareCoverage({ coverage: { total: {}, [join(repo, 'a.ts')]: base, [join(repo, 'b.ts')]: base }, repoRoot: repo })
     expect([...prepared.entries.keys()]).toEqual(['a.ts', 'b.ts'])
     expect(prepared.problems).toEqual([])
-    const unsafe = prepareCoverage({ coverage: { '/outside/a.ts': base, 'a.ts': base, '/repo/a.ts': base }, repoRoot: '/repo' })
+    const unsafe = prepareCoverage({ coverage: { '/outside/a.ts': base, 'a.ts': base, [join(repo, 'a.ts')]: base }, repoRoot: repo })
     expect(unsafe.problems.map(problem => problem.code)).toEqual(['out-of-scope-file', 'duplicate-file-entry'])
     expect(summaryTotals({}).statements).toEqual({ covered: 0, total: 0 })
     expect(summaryTotals({ statements: { covered: 1, total: 2 } }).statements).toEqual({ covered: 1, total: 2 })

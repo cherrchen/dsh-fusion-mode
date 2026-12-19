@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -159,7 +159,8 @@ describe('baseline validation and acceptance refusals', () => {
     fingerprints.domains.product.files['src/a.ts']!.objects.fingerprints = { statements: 1, branches: 'h', functions: 'h' }
     expect(validateBaseline(fingerprints)).toContainEqual(expect.objectContaining({ code: 'baseline-file-fingerprints-invalid' }))
     expect(() => assertValidBaseline({})).toThrow(expect.objectContaining({ code: 'baseline-invalid' }))
-    expect(normalizeCoverageKey('/repo/src/a.ts', '/repo/')).toBe('src/a.ts')
+    const repo = (process.platform === 'win32' ? 'C:\\repo' : '/repo') + sep
+    expect(normalizeCoverageKey(join(repo, 'src', 'a.ts'), repo)).toBe('src/a.ts')
   })
 
   it('refuses a non-formal candidate on acceptance', async () => {

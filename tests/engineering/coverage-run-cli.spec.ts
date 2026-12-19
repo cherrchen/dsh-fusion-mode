@@ -69,7 +69,7 @@ describe('run process execution', () => {
     writeFileSync(entry, "process.kill(process.pid, 'SIGKILL')\n")
     const killed = await spawnInstalledVitest({ repoRoot: root, args: [], stdio: 'ignore' })
     expect(killed.exitCode).toBe(USAGE_EXIT_CODE)
-    expect(killed.signal).toBe('SIGKILL')
+    expect(killed.signal).toBe(process.platform === 'win32' ? null : 'SIGKILL')
     const failed = await spawnInstalledVitest({ repoRoot: root, args: [], stdio: 'not-a-mode' as never })
     expect(failed.exitCode).toBe(USAGE_EXIT_CODE)
     expect(failed.spawnError).toBeDefined()
