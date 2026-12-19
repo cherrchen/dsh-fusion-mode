@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { packTarball, readTarGz } from '../check-pack.mjs'
 import { installPluginProfile } from '../lib/dsh-runtime.mjs'
 
@@ -68,7 +68,7 @@ export function installedPluginLocation(home, profile, repo) {
   const directory = join(home, 'profiles', profile, 'node_modules', 'dsh-fusion-mode')
   if (!existsSync(directory)) return { directory, real: null, outsideRepo: false }
   const real = realpathSync(directory)
-  return { directory, real, outsideRepo: !real.startsWith(realpathSync(repo) + '/') }
+  return { directory, real, outsideRepo: !real.startsWith(realpathSync(repo) + sep) }
 }
 
 /**
