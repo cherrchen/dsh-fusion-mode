@@ -155,6 +155,27 @@ describe('npm invocation', () => {
   })
 
   it('captures the stdout of a real npm invocation resolved from PATH', async () => {
+    if (process.platform === 'win32') {
+      vi.doMock('node:child_process', async importOriginal => {
+        const actual = await importOriginal<typeof import('node:child_process')>()
+        return {
+          ...actual,
+          execFileSync: (file: string, args: string[] | undefined, options: unknown) => {
+            if (args?.[0] !== undefined && String(args[0]).replace(/\\/g, '/').endsWith('npm-cli.js')) {
+              return 'npm-output:' + args.slice(1).join(' ')
+            }
+            return actual.execFileSync(file, args ?? [], options as never)
+          },
+        }
+      })
+      try {
+        const { npmOutput } = await importFresh('../../scripts/lib/npm-cli.mjs')
+        expect(npmOutput(['--version'])).toBe('npm-output:--version')
+      } finally {
+        vi.doUnmock('node:child_process')
+      }
+      return
+    }
     const directory = scratch()
     const shim = join(directory, 'npm')
     writeFileSync(shim, '#!/bin/sh\nprintf "%s" "npm-output:$*"\n')
@@ -278,8 +299,8 @@ describe('generated output cleaners', () => {
     const streams = captureStreams()
     await importFresh('../../scripts/clean-lib.mjs')
     expect(removed).toHaveLength(3)
-    expect(removed[0]).toMatch(/\/lib\/index\.js$/)
-    expect(removed[1]).toMatch(/\/lib\/chunk-abc\.js\.map$/)
+    expect(removed[0]).toMatch(/[\\/]lib[\\/]index\.js$/)
+    expect(removed[1]).toMatch(/[\\/]lib[\\/]chunk-abc\.js\.map$/)
     expect(streams.logs).toEqual(['[clean-lib] removed 3 JavaScript artifact(s); lib/types/ is left alone'])
   })
 
@@ -299,7 +320,7 @@ describe('generated output cleaners', () => {
     const streams = captureStreams()
     await importFresh('../../scripts/clean-bundle-lib.mjs')
     expect(removed).toHaveLength(1)
-    expect(removed[0]).toMatch(/\/packages\/bundle\/lib\/?$/)
+    expect(removed[0]).toMatch(/[\\/]packages[\\/]bundle[\\/]lib[\\/]?$/)
     expect(streams.logs[0]).toBe('[clean-bundle-lib] removed ' + removed[0])
   })
 })
@@ -320,7 +341,7 @@ describe('bundle metadata copy', () => {
       return {
         ...real,
         readFileSync: (path: string | URL) => {
-          const key = String(path)
+          const key = String(path).replace(/\\/g, '/')
           for (const [suffix, content] of Object.entries(files)) if (key.endsWith(suffix)) return content
           throw Object.assign(new Error('ENOENT: ' + key), { code: 'ENOENT' })
         },
@@ -345,7 +366,7 @@ describe('bundle metadata copy', () => {
     const streams = captureStreams()
     await importFresh('../../scripts/sync-bundle-metadata.mjs')
     const base = 'https://github.com/cherrchen/dsh-fusion-mode'
-    const written = new Map(writes.map(([path, content]) => [path.split('/').pop(), String(content)]))
+    const written = new Map(writes.map(([path, content]) => [path.split(/[\\/]/).pop(), String(content)]))
     expect(written.get('README.md')).toContain(`[docs](${base}/blob/main/docs/README.md)`)
     expect(written.get('README.md')).toContain(`[agents](${base}/blob/main/AGENTS.md)`)
     expect(written.get('README.md')).toContain(`[patch](${base}/blob/main/packages/bundle/cordis.patch.yml)`)
@@ -375,7 +396,7 @@ describe('release list emission', () => {
     vi.doMock('node:fs', async importOriginal => ({
       ...await importOriginal<typeof import('node:fs')>(),
       readFileSync: (path: string | URL) => {
-        if (String(path).endsWith(contractPath)) return source
+        if (String(path).replace(/\\/g, '/').endsWith(contractPath)) return source
         throw new Error('unexpected read ' + String(path))
       },
     }))
@@ -436,11 +457,11 @@ describe('bundle build orchestration', () => {
       else process.env.DSH_FUSION_BUILD_HEAP_MB = savedHeap
     }
     expect(calls).toHaveLength(4)
-    expect(calls[0]?.args[0]).toMatch(/scripts\/clean-bundle-lib\.mjs$/)
-    expect(calls[1]?.args[0]).toMatch(/node_modules\/tsdown\/dist\/run\.mjs$/)
+    expect(calls[0]?.args[0]).toMatch(/scripts[\\/]clean-bundle-lib\.mjs$/)
+    expect(calls[1]?.args[0]).toMatch(/node_modules[\\/]tsdown[\\/]dist[\\/]run\.mjs$/)
     expect(calls[1]?.options.env.DSH_BUNDLE_FACE).toBe('host')
     expect(calls[2]?.options.env.DSH_BUNDLE_FACE).toBe('client')
-    expect(calls[3]?.args[0]).toMatch(/scripts\/assemble-declarations\.mjs$/)
+    expect(calls[3]?.args[0]).toMatch(/scripts[\\/]assemble-declarations\.mjs$/)
     for (const call of calls) expect(call.options.env.NODE_OPTIONS).toBe('--max-old-space-size=1536')
     expect(streams.logs.some(line => line.startsWith('[build-bundle] complete ms=') && line.endsWith(' heapMB=1536'))).toBe(true)
   })
