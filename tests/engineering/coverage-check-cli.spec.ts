@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -72,7 +72,7 @@ function tree(options: { covered?: number, partial?: boolean, extraReport?: bool
 function baseline(root: string, options: { allowDiagnostic?: boolean } = {}): void {
   const sealed = JSON.parse(readFileSync(join(root, 'coverage/run-manifest.json'), 'utf8'))
   const coverage = JSON.parse(readFileSync(join(root, 'coverage/coverage-final.json'), 'utf8'))
-  const relativeCoverage = Object.fromEntries(Object.entries(coverage).map(([file, value]) => [relative(root, file), value]))
+  const relativeCoverage = Object.fromEntries(Object.entries(coverage).map(([file, value]) => [relative(root, file).split(sep).join('/'), value]))
   const summary = buildCoverageSummary(relativeCoverage)
   const providerFiles = new Map(Object.entries(summary).filter(([file]) => file !== 'total'))
   const scope = resolveScope({ manifest, repoRoot: root })
@@ -233,7 +233,8 @@ describe('pairing and comparison plane', () => {
     execFileSync('git', ['add', '.'], { cwd: repo })
     execFileSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.test', 'commit', '-q', '-m', 'base'], { cwd: repo })
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
-    execFileSync('ln', ['-s', '.', join(repo, 'loop')])
+    if (process.platform === 'win32') symlinkSync('.', join(repo, 'loop'), 'junction')
+    else execFileSync('ln', ['-s', '.', join(repo, 'loop')])
     const broken = verifyBaselinePairing({
       baseline: { measurementContext: { identity: { coverageSourceFingerprint: 'base', transformationContract: { provider: 'v8' } }, execution: { formalBaselineEligibility: 'PASS' } }, domains: {} },
       manifest: { identity: { coverageSourceFingerprint: 'current', transformationContract: { provider: 'v8' } } },
@@ -460,7 +461,7 @@ describe('check command line and run evaluation', () => {
     const coveragePath = join(root, 'coverage/coverage-final.json')
     const valid = readFileSync(coveragePath, 'utf8')
     const coverage = JSON.parse(valid)
-    const relativeCoverage = Object.fromEntries(Object.entries(coverage).map(([file, value]) => [relative(root, file), value]))
+    const relativeCoverage = Object.fromEntries(Object.entries(coverage).map(([file, value]) => [relative(root, file).split(sep).join('/'), value]))
     const providerFiles = new Map(Object.entries(buildCoverageSummary(relativeCoverage as never)).map(([file, value]) => [file, value]))
     const admittedReport = { providerFiles, tool: {}, run: {} }
     const verification = { ok: true, formal: true, problems: [{ code: 'preexisting' }], manifest: { identity: {}, reportDir: 'coverage' } }

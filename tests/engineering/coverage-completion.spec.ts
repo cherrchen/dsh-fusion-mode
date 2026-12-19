@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -230,7 +230,7 @@ describe('coverage:check --require-complete', () => {
   /** Write the candidate baseline for the current sealed coverage. */
   function baseline(root: string, manifest: ReturnType<typeof seal> | Record<string, unknown>, coverage: Record<string, unknown>) {
     const scope = resolveScope({ manifest: checkManifest, repoRoot: root })
-    const relativeCoverage = Object.fromEntries(Object.entries(coverage).map(([file, entry]) => [relative(root, file), entry]))
+    const relativeCoverage = Object.fromEntries(Object.entries(coverage).map(([file, entry]) => [relative(root, file).split(sep).join('/'), entry]))
     const summary = buildCoverageSummary(relativeCoverage as never)
     const providerFiles = new Map(Object.entries(summary).filter(([file]) => file !== 'total'))
     writeCandidateBaseline(buildCandidateBaseline({
