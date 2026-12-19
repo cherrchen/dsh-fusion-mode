@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { coverageOptions } from '../../scripts/coverage/vitest-coverage-options.mjs'
 import {
@@ -157,18 +158,20 @@ describe('script source discovery', () => {
   })
 
   it('resolves map sources to local paths without guessing a scheme', () => {
-    const mapPath = '/repo/dist/a.js.map'
+    const mapDir = join(resolve('/repo'), 'dist')
+    const mapPath = join(mapDir, 'a.js.map')
+    const local = (relative: string) => join(resolve('/repo'), relative)
     expect(resolveMappedSource({ source: '', mapPath })).toBeNull()
     expect(resolveMappedSource({ source: 'https://cdn/a.ts', mapPath })).toBeNull()
     expect(resolveMappedSource({ source: 'webpack://x/a.ts', mapPath })).toBeNull()
-    expect(resolveMappedSource({ source: '/abs/a.ts', mapPath })).toBe('/abs/a.ts')
-    expect(resolveMappedSource({ source: 'file:///repo/src/a.ts', mapPath })).toBe('/repo/src/a.ts')
-    expect(resolveMappedSource({ source: 'file://host/a.ts', mapPath })).toBeNull()
-    expect(resolveMappedSource({ source: 'a.ts', mapPath })).toBe('/repo/dist/a.ts')
-    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: '../src', mapPath })).toBe('/repo/src/a.ts')
-    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: 'file:///repo/src', mapPath })).toBe('/repo/src/a.ts')
-    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: 'file://host/src', mapPath })).toBeNull()
-    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: '', mapPath })).toBe('/repo/dist/a.ts')
+    expect(resolveMappedSource({ source: resolve('/abs/a.ts'), mapPath })).toBe(resolve('/abs/a.ts'))
+    expect(resolveMappedSource({ source: pathToFileURL(local('src/a.ts')).href, mapPath })).toBe(local('src/a.ts'))
+    expect(resolveMappedSource({ source: 'file://host/a.ts', mapPath })).toBe(process.platform === 'win32' ? '\\\\host\\a.ts' : null)
+    expect(resolveMappedSource({ source: 'a.ts', mapPath })).toBe(join(mapDir, 'a.ts'))
+    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: '../src', mapPath })).toBe(local('src/a.ts'))
+    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: pathToFileURL(local('src')).href, mapPath })).toBe(local('src/a.ts'))
+    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: 'file://host/src', mapPath })).toBe(process.platform === 'win32' ? '\\\\host\\src\\a.ts' : null)
+    expect(resolveMappedSource({ source: 'a.ts', sourceRoot: '', mapPath })).toBe(join(mapDir, 'a.ts'))
   })
 
   it('exposes a structured script-source failure', () => {
@@ -496,7 +499,8 @@ describe('scope resolution problems', () => {
   it('does not follow symbolic links while walking the tree', () => {
     const root = tree(['src/a.ts', 'src/nested/b.ts'])
     writeFileSync(join(root, 'src', 'target.txt'), 'x')
-    execFileSync('ln', ['-s', join(root, 'src', 'target.txt'), join(root, 'src', 'link.txt')])
+    if (process.platform === 'win32') symlinkSync(join(root, 'src', 'target.txt'), join(root, 'src', 'link.txt'), 'file')
+    else execFileSync('ln', ['-s', join(root, 'src', 'target.txt'), join(root, 'src', 'link.txt')])
     const files = walkFiles(join(root, 'src'), root)
     expect(files).toContain('src/target.txt')
     expect(files).not.toContain('src/link.txt')
