@@ -79,7 +79,8 @@ function stageTarball(): { home: string; tarball: string; members: string[] } {
   mkdirSync(join(packageDir, 'dist'))
   writeFileSync(join(packageDir, 'dist', 'index.js'), 'export default 1\n')
   const tarball = join(root, 'dsh-fusion-mode-0.0.0-test.tgz')
-  execFileSync('tar', ['--no-mac-metadata', '--no-xattrs', '-czf', tarball, '-C', source, 'package'], { stdio: 'ignore', env: { ...process.env, COPYFILE_DISABLE: '1' } })
+  const purityFlags = process.platform === 'darwin' ? ['--no-mac-metadata', '--no-xattrs'] : []
+  execFileSync('tar', [...purityFlags, '-czf', tarball, '-C', source, 'package'], { stdio: 'ignore', env: { ...process.env, COPYFILE_DISABLE: '1' } })
   return { home: join(root, 'home'), tarball, members: ['package/cordis.patch.yml', 'package/dist/index.js', 'package/package.json'] }
 }
 

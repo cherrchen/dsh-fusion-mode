@@ -10,9 +10,10 @@
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeInspector, createFakeSignalSink } from '../fixtures/e2e-chrome/fake-process-inspector.mjs'
+import { blockMutations } from '../fixtures/mutation-block.mjs'
 import {
   CleanupOutcome,
   proveLeaseOwnership,
@@ -380,10 +381,10 @@ describe('reapRunDir', () => {
     // The profile is removed cleanly; now force a removal error by restoring
     // the profile and making its parent read-only before a second reap.
     const restored = makeLease()
-    const chromeRoot = restored.profileDir.split('/').slice(0, -1).join('/')
-    chmodSync(chromeRoot, 0o500)
+    const chromeRoot = dirname(restored.profileDir)
+    const unblock = blockMutations({ directory: chromeRoot, lockedFile: join(restored.profileDir, '.fusion-e2e-owner.json') })
     const failed = await reapRunDir(restored.runDir, { processInspector: deadInspector().inspector, signalSink: createFakeSignalSink() })
-    chmodSync(chromeRoot, 0o755)
+    unblock()
     expect(result[0].status).toBe('reaped')
     expect(failed[0].status).toBe('residual')
     expect(failed[0].outcome).toBe(CleanupOutcome.CLEANUP_ERROR)
@@ -472,19 +473,21 @@ describe('reapRunDir', () => {
     const leaseFake = createFakeInspector()
     leaseFake.setProcess(900, { alive: true, startTime: 'Mon Dec 1 18:00:00 2026', instanceId: 'i1', argv: ['chrome', '--user-data-dir=' + lease.profileDir] })
     leaseFake.setGroup(900, [900])
+    let unblock = () => {}
     const leaseResult = await reapRunDir(lease.runDir, {
       processInspector: leaseFake.inspector,
       signalSink: createFakeSignalSink({ onSignal: (pid, signal) => {
         if (signal !== 'SIGTERM') return
-        chmodSync(lease.runDir, 0o500)
+        unblock()
+        unblock = blockMutations({ directory: lease.runDir, lockedFile: lease.leasePath })
         leaseFake.removeProcess(pid)
         leaseFake.setGroup(pid, [])
       } }),
       termTimeoutMs: 20,
       killTimeoutMs: 20,
     })
-    chmodSync(lease.runDir, 0o755)
-    expect(leaseResult[0].errors.join(' ')).toMatch(/EACCES|Permission denied/)
+    unblock()
+    expect(leaseResult[0].errors.join(' ')).toMatch(/EACCES|EPERM|Permission denied|operation not permitted/)
     expect(leaseResult[0].outcome).toBe(CleanupOutcome.CLEANUP_ERROR)
   })
 

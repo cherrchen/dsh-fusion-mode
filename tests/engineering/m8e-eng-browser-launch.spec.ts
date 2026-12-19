@@ -272,10 +272,13 @@ describe('spawn and discovery failures', () => {
 
   it('uses the default launcher, chrome root and registry root', async () => {
     const root = makeRoot('launch-defaults')
-    const script = join(root, 'chrome.sh')
-    writeFileSync(script, '#!/bin/sh\nexit 0\n')
-    const { chmodSync } = await import('node:fs')
-    chmodSync(script, 0o755)
+    let script = process.execPath
+    if (process.platform !== 'win32') {
+      script = join(root, 'chrome.sh')
+      writeFileSync(script, '#!/bin/sh\nexit 0\n')
+      const { chmodSync } = await import('node:fs')
+      chmodSync(script, 0o755)
+    }
     const previous = { chrome: process.env.CHROME_PATH, chromeRoot: process.env.FUSION_E2E_CHROME_ROOT, registry: process.env.FUSION_E2E_REGISTRY_ROOT }
     process.env.CHROME_PATH = script
     process.env.FUSION_E2E_CHROME_ROOT = join(root, 'chrome')
@@ -312,10 +315,13 @@ describe('spawn and discovery failures', () => {
 
   it('sanitizes an empty label into the browser fallback', async () => {
     const root = makeRoot('launch-empty-label')
-    const script = join(root, 'chrome.sh')
-    writeFileSync(script, '#!/bin/sh\nexit 0\n')
-    const { chmodSync } = await import('node:fs')
-    chmodSync(script, 0o755)
+    let script = process.execPath
+    if (process.platform !== 'win32') {
+      script = join(root, 'chrome.sh')
+      writeFileSync(script, '#!/bin/sh\nexit 0\n')
+      const { chmodSync } = await import('node:fs')
+      chmodSync(script, 0o755)
+    }
     const failure = await launchManagedBrowser({
       label: '',
       chromeLauncher: { command: script },

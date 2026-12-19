@@ -14,6 +14,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { blockMutations } from '../fixtures/mutation-block.mjs'
 import {
   addUniquePid,
   attemptForDecision,
@@ -334,9 +335,9 @@ describe('artifact cleanup helpers', () => {
     const readOnlyProfile = join(readOnlyRoot, 'profile')
     mkdirSync(readOnlyProfile)
     writeFileSync(join(readOnlyProfile, '.fusion-e2e-owner.json'), JSON.stringify({ runId: 'run-1' }))
-    chmodSync(readOnlyRoot, 0o500)
+    const unblock = blockMutations({ directory: readOnlyRoot, lockedFile: join(readOnlyProfile, '.fusion-e2e-owner.json') })
     const errors = cleanReapedArtifacts({ runId: 'run-1', profileDir: readOnlyProfile, __leasePath: leasePath })
-    chmodSync(readOnlyRoot, 0o755)
+    unblock()
     expect(errors.length).toBeGreaterThan(0)
 
     const leaseDirRoot = makeDir('clean-artifacts-lease')

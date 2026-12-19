@@ -16,10 +16,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeInspector, createFakeSignalSink } from '../fixtures/e2e-chrome/fake-process-inspector.mjs'
+import { blockMutations } from '../fixtures/mutation-block.mjs'
 
 /** Throw one deliberately non-Error value for fault injection. */
 function throwLiteral(value: unknown): never {
   throw value
+}
+
+/** Run `run` while mutations under `directory` fail, then restore access. */
+async function whileMutationBlocked(directory: string, lockedFile: string, run: () => Promise<unknown>) {
+  const restore = blockMutations({ directory, lockedFile })
+  try {
+    return await run()
+  } finally {
+    restore()
+  }
 }
 
 
@@ -333,9 +344,7 @@ describe('RunContext host lifecycle', () => {
       return child
     }
     const host2 = await context.startHost({ label: 'web', command: 'fake-host', cleanupPaths: [nested], port: 0, readyTimeoutMs: 1000, pollIntervalMs: 20 })
-    chmodSync(parent, 0o500)
-    const failedRemoval = await context.stopHost(host2, { cleanupPaths: [nested], stopTimeoutMs: 100 })
-    chmodSync(parent, 0o755)
+    const failedRemoval = await whileMutationBlocked(parent, join(nested, 'file'), () => context.stopHost(host2, { cleanupPaths: [nested], stopTimeoutMs: 100 }))
     expect(failedRemoval.outcome).toBe('RESIDUAL')
     expect(failedRemoval.errors.join(' ')).toContain('could not be removed')
     await context.shutdown()
@@ -885,12 +894,10 @@ describe('ManagedBrowser disposal pipeline', () => {
       managed.child.exit(0, null)
       managed.fake.removeProcess(4403)
       managed.fake.setGroup(4403, [])
-      chmodSync(managed.rootRunDir, 0o500)
-      const report = await managed.browser.dispose()
+      const report = await whileMutationBlocked(managed.rootRunDir, managed.leasePath!, () => managed.browser.dispose())
       expect(report.errors.join(' ')).toContain('the ownership evidence could not be preserved')
       expect(report.preserved).toBeNull()
     } finally {
-      chmodSync(managed.rootRunDir, 0o755)
       await new Promise<void>(resolve => server.close(() => resolve()))
     }
   })
@@ -901,9 +908,7 @@ describe('ManagedBrowser disposal pipeline', () => {
     profileFailure.fake.removeProcess(profileFailure.pid)
     profileFailure.fake.setGroup(profileFailure.pid, [])
     const chromeRoot = join(profileFailure.root, 'chrome')
-    chmodSync(chromeRoot, 0o500)
-    const failure = await profileFailure.browser.dispose()
-    chmodSync(chromeRoot, 0o755)
+    const failure = await whileMutationBlocked(chromeRoot, join(profileFailure.profileDir, '.fusion-e2e-owner.json'), () => profileFailure.browser.dispose())
     expect(failure.errors.join(' ')).toContain('the Chrome profile directory could not be removed')
     expect(failure.outcome).toBe('CLEANUP_ERROR')
     expect(failure.profileRemoved).toBe(false)
@@ -912,9 +917,7 @@ describe('ManagedBrowser disposal pipeline', () => {
     noLease.child.exit(0, null)
     noLease.fake.removeProcess(noLease.pid)
     noLease.fake.setGroup(noLease.pid, [])
-    chmodSync(join(noLease.root, 'chrome'), 0o500)
-    const noLeaseFailure = await noLease.browser.dispose()
-    chmodSync(join(noLease.root, 'chrome'), 0o755)
+    const noLeaseFailure = await whileMutationBlocked(join(noLease.root, 'chrome'), join(noLease.profileDir, '.fusion-e2e-owner.json'), () => noLease.browser.dispose())
     expect(noLeaseFailure.errors.join(' ')).toContain('the Chrome profile directory could not be removed')
     expect(noLeaseFailure.outcome).toBe('CLEANUP_ERROR')
 
