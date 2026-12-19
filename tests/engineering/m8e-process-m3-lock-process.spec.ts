@@ -123,7 +123,7 @@ function mockedModule(options: {
     }
   })
   const spawn = vi.fn((command: string, args: string[], spawnOptions: { env?: Record<string, string | undefined> } = {}) => {
-    const isCrash = args.some(arg => arg.endsWith(CRASH_PHASE))
+    const isCrash = args.some(arg => String(arg).replace(/\\/g, '/').endsWith(CRASH_PHASE))
     const isHolder = args[0] === '-e'
     const child = fakeChild(isHolder ? ('spawnPid' in options ? options.spawnPid : 4242) : 800)
     if (isCrash) {
