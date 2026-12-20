@@ -267,7 +267,10 @@ describe('managed browser lifecycle', () => {
     expect(failure).toBeInstanceOf(BrowserLaunchError)
     expect(String(failure.message)).toContain('did not expose a DevTools endpoint')
     expect(elapsed).toBeGreaterThanOrEqual(500)
-    expect(elapsed).toBeLessThan(8000)
+    // Each Windows process/table/listener observation costs one PowerShell
+    // spawn (~2 s); the cleanup proof chains several of them, so the POSIX
+    // 8 s bound is unreachable on win32 while the cleanup itself still works.
+    expect(elapsed).toBeLessThan(process.platform === 'win32' ? 30000 : 8000)
     expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
     expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(failure.details.report.processGroupEmpty).toBe(true)
@@ -306,7 +309,14 @@ describe('managed browser lifecycle', () => {
       failure = error
     }
     expect(failure).toBeInstanceOf(BrowserLaunchError)
-    expect(String(failure.message)).toContain('Chrome exited before the managed endpoint was ready')
+    // POSIX finishes the ownership probe inside the fake Chrome's 20 ms
+    // post-version grace, so the disappearing endpoint surfaces as
+    // "exited before ready". Each Windows observation costs a PowerShell
+    // spawn, so the endpoint is always gone by verification time there and
+    // the same terminal condition is reported by the verification branch.
+    expect(String(failure.message)).toContain(process.platform === 'win32'
+      ? 'failed ownership verification'
+      : 'Chrome exited before the managed endpoint was ready')
     expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
     expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(failure.details.report.endpointReleased).toBe(true)

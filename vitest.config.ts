@@ -35,7 +35,12 @@ export default defineConfig({
     exclude: ['node_modules/**', 'evidence/**'],
     include: ['tests/**/*.spec.ts', 'tests/**/*.spec.tsx', 'tests/**/*.e2e.ts'],
     pool: 'forks',
-    testTimeout: 30_000,
+    // Windows process-identity probes spawn PowerShell (~1.5-2 s each, hard
+    // floor); real subprocess and browser lanes legitimately chain dozens of
+    // them, so the POSIX budget is unreachable there without hiding real
+    // stalls behind it. 120 s still fails a genuinely wedged test.
+    testTimeout: process.platform === 'win32' ? 120_000 : 30_000,
+    hookTimeout: process.platform === 'win32' ? 60_000 : 10_000,
     // Coverage is off unless the run passes --coverage; the option block is
     // derived from scripts/coverage/scope.manifest.json so the reported
     // denominator can never silently diverge from the declared scope.

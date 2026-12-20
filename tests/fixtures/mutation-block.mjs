@@ -2,11 +2,13 @@
  * Force filesystem mutations under one directory to fail for a bounded span.
  *
  * POSIX revokes write permission on `directory`, so removals and rewrites
- * inside it fail with EACCES. Windows ignores directory permission bits, and
- * a plain `openSync` handle still shares delete access, so the fixture holds
- * `lockedFile` open through PowerShell with `FileShare.None` (unlink and
- * rewrite both fail EPERM) and binds `directory` as a child process working
- * directory (Windows refuses to remove a running process's cwd).
+ * inside it fail with EACCES while reads keep working. Windows ignores
+ * directory permission bits, and a plain `openSync` handle still shares
+ * delete access, so the fixture holds `lockedFile` open through PowerShell
+ * with `FileShare.Read` — reads stay allowed exactly like the POSIX case,
+ * while unlink and rewrite both fail EPERM — and binds `directory` as a
+ * child process working directory (Windows refuses to remove a running
+ * process's cwd).
  *
  * @module tests/fixtures/mutation-block
  */
@@ -39,12 +41,14 @@ function holdFileLocked(path) {
   const quoted = path.replace(/'/g, "''")
   const child = launchHold('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-Command',
-    `[System.IO.File]::Open('${quoted}', 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 3600`,
+    `[System.IO.File]::Open('${quoted}', 'Open', 'ReadWrite', 'Read'); Start-Sleep -Seconds 3600`,
   ], { stdio: 'ignore' })
   const deadline = Date.now() + 5000
   while (Date.now() < deadline) {
     try {
-      closeSync(openSync(path, 'r'))
+      // Read-write access is refused while the helper holds FileShare.Read —
+      // a plain read open would still succeed and the hold would look absent.
+      closeSync(openSync(path, 'r+'))
     } catch {
       return child
     }
