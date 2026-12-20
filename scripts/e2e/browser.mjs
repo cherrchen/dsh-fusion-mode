@@ -586,6 +586,104 @@ export function parseWmicProcessList(output) {
     }))
 }
 
+/**
+ * Read Windows process rows through ntdll/kernel32 under
+ * PROCESS_QUERY_LIMITED_INFORMATION. Same-user processes expose their basic
+ * information, creation FILETIME and command line to any owner without the
+ * elevated WMI access that WMIC and Win32_Process queries require. The
+ * returned rows keep the Win32_Process shape so every downstream identity
+ * conversion stays identical regardless of which channel answered.
+ */
+function readWindowsProcessRowsNt(pids) {
+  const pidExpr = pids === null
+    ? '@(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.Id })'
+    : '@(' + pids.map(pid => String(pid)).join(',') + ')'
+  const script = `
+$source = @'
+using System;
+using System.Runtime.InteropServices;
+public static class NtProcessInfo {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_BASIC_INFORMATION {
+    public IntPtr Reserved1;
+    public IntPtr PebBaseAddress;
+    public IntPtr Reserved2a;
+    public IntPtr Reserved2b;
+    public IntPtr UniqueProcessId;
+    public IntPtr InheritedFromUniqueProcessId;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct UNICODE_STRING {
+    public ushort Length;
+    public ushort MaximumLength;
+    public IntPtr Buffer;
+  }
+  [DllImport("ntdll.dll")]
+  public static extern int NtQueryInformationProcess(IntPtr handle, int infoClass, IntPtr buffer, int length, ref int returnLength);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern IntPtr OpenProcess(int access, bool inheritHandle, int processId);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);
+  [DllImport("kernel32.dll")]
+  public static extern bool CloseHandle(IntPtr handle);
+}
+'@
+Add-Type -TypeDefinition $source -ErrorAction Stop
+$pids = ${pidExpr}
+$rows = @(
+foreach ($pidValue in $pids) {
+  $row = $null
+  $handle = [NtProcessInfo]::OpenProcess(0x1000, $false, $pidValue)
+  if ($handle -ne [IntPtr]::Zero) {
+    try {
+      $parent = $null
+      $ticks = $null
+      $command = $null
+      $pbiSize = [Runtime.InteropServices.Marshal]::SizeOf([type][NtProcessInfo+PROCESS_BASIC_INFORMATION])
+      $pbiBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal($pbiSize)
+      try {
+        $returned = 0
+        if ([NtProcessInfo]::NtQueryInformationProcess($handle, 0, $pbiBuffer, $pbiSize, [ref]$returned) -eq 0) {
+          $pbi = [Runtime.InteropServices.Marshal]::PtrToStructure($pbiBuffer, [type][NtProcessInfo+PROCESS_BASIC_INFORMATION])
+          $parent = $pbi.InheritedFromUniqueProcessId.ToInt64()
+        }
+      } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($pbiBuffer) }
+      $creation = 0L; $exitT = 0L; $kernelT = 0L; $userT = 0L
+      if ([NtProcessInfo]::GetProcessTimes($handle, [ref]$creation, [ref]$exitT, [ref]$kernelT, [ref]$userT)) {
+        $ticks = [string]($creation - ($creation % 10))
+      }
+      $usSize = [Runtime.InteropServices.Marshal]::SizeOf([type][NtProcessInfo+UNICODE_STRING])
+      $usBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal($usSize)
+      try {
+        $returned = 0
+        if ([NtProcessInfo]::NtQueryInformationProcess($handle, 60, $usBuffer, $usSize, [ref]$returned) -eq 0) {
+          $us = [Runtime.InteropServices.Marshal]::PtrToStructure($usBuffer, [type][NtProcessInfo+UNICODE_STRING])
+          if ($us.Buffer -ne [IntPtr]::Zero -and $us.Length -gt 0) {
+            $command = [Runtime.InteropServices.Marshal]::PtrToStringUni($us.Buffer, [int]($us.Length / 2))
+          }
+        }
+      } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($usBuffer) }
+      if ($null -ne $ticks) {
+        $row = [pscustomobject]@{
+          alive = $true
+          processId = $pidValue
+          parentProcessId = $parent
+          commandLine = $command
+          creationTicks = $ticks
+        }
+      }
+    } finally { [void][NtProcessInfo]::CloseHandle($handle) }
+  }
+  if ($null -ne $row) { $row }
+})
+[pscustomobject]@{ rows = $rows } | ConvertTo-Json -Compress -Depth 4`
+  const result = windowsPowerShellJson(script)
+  if (result.ok !== true || Array.isArray(result.value?.rows) !== true) {
+    return { ok: false, value: null, reason: result.reason ?? 'Windows ntdll process identity query failed' }
+  }
+  return { ok: true, value: result.value.rows, reason: null }
+}
+
 /** Try the fast native WMIC process query before the PowerShell/CIM fallback. */
 function readWindowsProcessInfosWmic(pids) {
   const filter = pids.map(pid => 'ProcessId=' + String(pid)).join(' OR ')
@@ -651,6 +749,14 @@ $rows = @(Get-CimInstance Win32_Process -Filter "${filter}" -ErrorAction Stop | 
   }
 })
 [pscustomobject]@{ rows = $rows } | ConvertTo-Json -Compress -Depth 4`
+  const unprivileged = readWindowsProcessRowsNt(live)
+  if (unprivileged.ok === true) {
+    const identities = new Map()
+    for (const row of unprivileged.value) {
+      if (Number.isInteger(row?.processId)) identities.set(row.processId, windowsIdentityFromRow(row))
+    }
+    return { ok: true, value: identities, reason: null }
+  }
   const fast = readWindowsProcessInfosWmic(live)
   if (fast.ok === true) return fast
   const result = windowsPowerShellJson(script)
@@ -672,6 +778,12 @@ $rows = @(Get-CimInstance Win32_Process -Filter "${filter}" -ErrorAction Stop | 
  * but still not a kernel object handle.
  */
 function readWindowsProcessInfo(pid) {
+  const unprivileged = readWindowsProcessRowsNt([pid])
+  if (unprivileged.ok === true) {
+    const row = unprivileged.value.find(entry => Number.isInteger(entry?.processId) && entry.processId === pid)
+    if (row !== undefined) return windowsIdentityFromRow(row)
+    return null
+  }
   const fast = readWindowsProcessInfosWmic([pid])
   if (fast.ok === true) return fast.value.get(pid) ?? null
   // One Win32_Process row is a point-in-time process object: pid, parent,
@@ -705,6 +817,10 @@ if ($null -ne $item.CreationDate) {
 
 /** Enumerate Windows process ids/parents as structured records. */
 function readWindowsProcessTable() {
+  const unprivileged = readWindowsProcessRowsNt(null)
+  if (unprivileged.ok === true) {
+    return { ok: true, value: { rows: unprivileged.value }, reason: null }
+  }
   const fast = execProbe('wmic.exe', [
     'process', 'get', 'CommandLine,ParentProcessId,ProcessId', '/format:list',
   ], 'buffer')
@@ -827,8 +943,9 @@ export function parseWindowsNetstatTcpListeners(output, port) {
  * Every observation returns the identity the platform exposes. The creation
  * time and the parent pid come from one `ps -o ppid=,lstart=` call; the exact
  * argument vector comes from `/proc/<pid>/cmdline` on Linux, KERN_PROCARGS2
- * (scripts/e2e/darwin-process-argv.py) on Darwin, and a stable double-sampled
- * Win32_Process CommandLine parsed with Windows argv rules on Windows. The flattened
+ * (scripts/e2e/darwin-process-argv.py) on Darwin, and the Win32 ProcessBasicInformation +
+ * ProcessCommandLineInformation ntdll pair (with WMIC/CIM as fallback) parsed with Windows
+ * argv rules on Windows. The flattened
  * `ps -o command=` line stays available for diagnostics only; it is never
  * used to prove ownership, and no `pgrep` text match is ever authorization.
  *
@@ -902,7 +1019,7 @@ export function createSystemProcessInspector() {
       }
     },
     /**
-     * Read multiple Windows process identities with one shared CIM query.
+     * Read multiple Windows process identities with one shared ntdll/CIM query.
      * Non-Windows platforms fall back to the native per-pid fast path.
      */
     readIdentities(pids) {
