@@ -624,8 +624,6 @@ public static class NtProcessInfo {
   public static extern IntPtr OpenProcess(int access, bool inheritHandle, int processId);
   [DllImport("kernel32.dll", SetLastError = true)]
   public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);
-  [DllImport("kernel32.dll", SetLastError = true)]
-  public static extern bool ReadProcessMemory(IntPtr handle, IntPtr baseAddress, IntPtr buffer, int size, ref int bytesRead);
   [DllImport("kernel32.dll")]
   public static extern bool CloseHandle(IntPtr handle);
 }
@@ -635,7 +633,7 @@ $pids = ${pidExpr}
 $rows = @(
 foreach ($pidValue in $pids) {
   $row = $null
-  $handle = [NtProcessInfo]::OpenProcess(0x1010, $false, $pidValue)
+  $handle = [NtProcessInfo]::OpenProcess(0x1000, $false, $pidValue)
   if ($handle -ne [IntPtr]::Zero) {
     try {
       $parent = $null
@@ -654,23 +652,19 @@ foreach ($pidValue in $pids) {
       if ([NtProcessInfo]::GetProcessTimes($handle, [ref]$creation, [ref]$exitT, [ref]$kernelT, [ref]$userT)) {
         $ticks = [string]($creation - ($creation % 10))
       }
-      $usSize = [Runtime.InteropServices.Marshal]::SizeOf([type][NtProcessInfo+UNICODE_STRING])
-      $usBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal($usSize)
+      # ProcessCommandLineInformation copies the command line bytes into the
+      # caller's OWN buffer right behind the UNICODE_STRING header when the
+      # buffer is large enough (a 16-byte probe only yields the required size
+      # through STATUS_INFO_LENGTH_MISMATCH). One adequately sized allocation
+      # therefore reads the argv without any cross-process memory copy.
+      $cmdCapacity = 65600
+      $usBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal($cmdCapacity)
       try {
         $returned = 0
-        if ([NtProcessInfo]::NtQueryInformationProcess($handle, 60, $usBuffer, $usSize, [ref]$returned) -eq 0) {
+        if ([NtProcessInfo]::NtQueryInformationProcess($handle, 60, $usBuffer, $cmdCapacity, [ref]$returned) -eq 0) {
           $us = [Runtime.InteropServices.Marshal]::PtrToStructure($usBuffer, [type][NtProcessInfo+UNICODE_STRING])
-          # The returned buffer pointer lives in the TARGET process's address
-          # space — dereferencing it locally yields garbage, so the string
-          # bytes must be copied out through ReadProcessMemory.
           if ($us.Buffer -ne [IntPtr]::Zero -and $us.Length -gt 0) {
-            $strBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal([int]$us.Length)
-            try {
-              $bytesRead = 0
-              if ([NtProcessInfo]::ReadProcessMemory($handle, $us.Buffer, $strBuffer, [int]$us.Length, [ref]$bytesRead) -and $bytesRead -gt 0) {
-                $command = [Runtime.InteropServices.Marshal]::PtrToStringUni($strBuffer, [int]($bytesRead / 2))
-              }
-            } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($strBuffer) }
+            $command = [Runtime.InteropServices.Marshal]::PtrToStringUni($us.Buffer, [int]($us.Length / 2))
           }
         }
       } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($usBuffer) }
