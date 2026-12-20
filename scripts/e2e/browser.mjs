@@ -954,6 +954,13 @@ export function parseWindowsNetstatTcpListeners(output, port) {
  *   "genuinely empty" so a caller can never mistake one for the other.
  */
 export function createSystemProcessInspector() {
+  // Windows process reads cost a whole PowerShell process each (~2 s); the same
+  // pid's creation identity is immutable while it stays alive, so bursts of
+  // verification reads inside one decision round are answered from a short
+  // window. Liveness itself is always re-checked with kill(0) before any
+  // cached row is used, and a new decision round pays a fresh read.
+  const windowsMemo = { identities: new Map(), table: null }
+  const MEMO_MS = 250
   return {
     /** Whether one pid exists; EPERM still means alive. */
     isAlive(pid) {
@@ -977,7 +984,11 @@ export function createSystemProcessInspector() {
         return { available: true, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: null }
       }
       if (process.platform === 'win32') {
-        return windowsIdentityResult(pid, readNativeProcessInfo(pid))
+        const cached = windowsMemo.identities.get(pid)
+        if (cached !== undefined && Date.now() - cached.at < MEMO_MS) return cached.result
+        const result = windowsIdentityResult(pid, readNativeProcessInfo(pid))
+        windowsMemo.identities.set(pid, { at: Date.now(), result })
+        return result
       }
       const before = readProcessIdentityFields(pid)
       const native = readNativeProcessInfo(pid)
@@ -1029,13 +1040,22 @@ export function createSystemProcessInspector() {
         for (const pid of unique) results.set(pid, this.readIdentity(pid))
         return results
       }
-      const batch = readWindowsProcessInfos(unique)
-      for (const pid of unique) {
-        if (batch.ok !== true) {
-          results.set(pid, { available: false, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: batch.reason })
-        } else {
-          results.set(pid, windowsIdentityResult(pid, batch.value.get(pid) ?? null))
+      const missing = unique.filter(pid => {
+        const cached = windowsMemo.identities.get(pid)
+        if (cached !== undefined && Date.now() - cached.at < MEMO_MS) {
+          results.set(pid, cached.result)
+          return false
         }
+        return true
+      })
+      if (missing.length === 0) return results
+      const batch = readWindowsProcessInfos(missing)
+      for (const pid of missing) {
+        const result = batch.ok !== true
+          ? { available: false, alive: false, startTime: null, parentPid: null, instanceId: null, argv: null, commandLine: null, reason: batch.reason }
+          : windowsIdentityResult(pid, batch.value.get(pid) ?? null)
+        results.set(pid, result)
+        windowsMemo.identities.set(pid, { at: Date.now(), result })
       }
       return results
     },
@@ -1048,7 +1068,9 @@ export function createSystemProcessInspector() {
     listGroup(pgid) {
       if (!Number.isInteger(pgid) || pgid <= 0) return { available: true, pids: [], reason: null }
       if (process.platform === 'win32') {
-        const table = readWindowsProcessTable()
+        const table = windowsMemo.table !== null && Date.now() - windowsMemo.table.at < MEMO_MS
+          ? windowsMemo.table.result
+          : (windowsMemo.table = { at: Date.now(), result: readWindowsProcessTable() }).result
         if (table.ok !== true) return { available: false, pids: [], reason: table.reason }
         const rows = table.value.rows.filter(row => Number.isInteger(row.processId) && Number.isInteger(row.parentProcessId))
         // Unlike POSIX process groups, Windows has no portable group object
