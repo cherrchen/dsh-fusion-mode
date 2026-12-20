@@ -76,7 +76,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   }
 })
 
-import { FusionDatabase, RESTORE_OVERWRITE_CONFIRMATION, restorePreMigrationBackup, StorageUnavailableError } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
+import { FusionDatabase, resetProcessInstanceIdentityForTest, RESTORE_OVERWRITE_CONFIRMATION, restorePreMigrationBackup, StorageUnavailableError } from '../../packages/host/src/infrastructure/persistence/sqlite/database.ts'
 import { FUSION_SCHEMA_VERSION, MIGRATIONS } from '../../packages/host/src/infrastructure/persistence/sqlite/migrations.ts'
 
 const dirs: string[] = []
@@ -200,6 +200,7 @@ function routeWin32(routes: Win32Routes): void {
 afterEach(() => {
   Object.defineProperty(process, 'platform', originalPlatform)
   Object.defineProperty(process, 'kill', { value: realProcessKill, configurable: true, writable: true, enumerable: true })
+  resetProcessInstanceIdentityForTest()
   state.readFile.clear()
   state.chmod = null
   state.rename = null
