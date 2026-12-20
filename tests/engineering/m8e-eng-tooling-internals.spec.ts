@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeLink } from '../fixtures/link.mjs'
 
 /**
  * Direct exercises of `install-lefthook`'s exported seams and the two
@@ -340,7 +341,7 @@ describe('hooks directory inspection seams', () => {
     writeFileSync(join(hooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: hooks }) + '\n')
     const target = join(directory, 'target')
     writeFileSync(target, 'x')
-    symlinkSync(target, join(hooks, 'pre-commit'))
+    makeLink(target, join(hooks, 'pre-commit'))
     const { module } = await loadInstaller()
     const inspectOwnedHooksDirectory = module.inspectOwnedHooksDirectory as (path: string) => { markerPath: string; hooksPath: string } | undefined
     expect(() => inspectOwnedHooksDirectory(hooks)).toThrow('non-regular or multiply linked hook entry')
@@ -454,7 +455,7 @@ describe('platform and top-level failure arms', () => {
     } finally {
       process.exitCode = savedExitCode
     }
-    expect(errors.join('\n')).toContain('lefthook install --force failed')
+    expect(errors.join('\n')).toMatch(/lefthook(?:\.cmd)? install --force failed/u)
     expect(git(root, ['config', '--worktree', '--get', 'core.hooksPath']).trim()).toBe(hooks)
   })
 

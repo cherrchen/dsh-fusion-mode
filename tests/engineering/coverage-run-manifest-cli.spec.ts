@@ -1,8 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeLink } from '../fixtures/link.mjs'
 import {
   classifyTestPlan, computeRunIdentity, evaluateTestResults, main, renderVerifyVerdict, sealRun, startRun, verifyRunManifest,
 } from '../../scripts/coverage/run-manifest.mjs'
@@ -28,7 +29,7 @@ function repo(): string {
 describe('identity walking and evaluation', () => {
   it('skips dangling links and unreadable harness directories and honors an explicit manifest path', () => {
     const root = repo()
-    symlinkSync(join(root, 'missing-target'), join(root, 'tests/dangling'))
+    makeLink(join(root, 'missing-target'), join(root, 'tests/dangling'))
     mkdirSync(join(root, 'tests/locked'))
     writeFileSync(join(root, 'tests/locked/x.ts'), 'x\n')
     chmodSync(join(root, 'tests/locked'), 0o000)

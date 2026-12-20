@@ -80,7 +80,9 @@ function stageTarball(): { home: string; tarball: string; members: string[] } {
   writeFileSync(join(packageDir, 'dist', 'index.js'), 'export default 1\n')
   const tarball = join(root, 'dsh-fusion-mode-0.0.0-test.tgz')
   const purityFlags = process.platform === 'darwin' ? ['--no-mac-metadata', '--no-xattrs'] : []
-  execFileSync('tar', [...purityFlags, '-czf', tarball, '-C', source, 'package'], { stdio: 'ignore', env: { ...process.env, COPYFILE_DISABLE: '1' } })
+  // bsdtar parses `C:` in the -f argument as an rmt remote-file spec on win32.
+  const localFlags = process.platform === 'win32' ? ['--force-local'] : []
+  execFileSync('tar', [...localFlags, ...purityFlags, '-czf', tarball, '-C', source, 'package'], { stdio: 'ignore', env: { ...process.env, COPYFILE_DISABLE: '1' } })
   return { home: join(root, 'home'), tarball, members: ['package/cordis.patch.yml', 'package/dist/index.js', 'package/package.json'] }
 }
 

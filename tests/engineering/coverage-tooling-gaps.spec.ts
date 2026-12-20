@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -23,6 +23,7 @@ import {
   classifyTestPlan, computeRunIdentity, invalidateRun, sealRun, validateTestCounts, verifyRunManifest, writeRunManifest,
 } from '../../scripts/coverage/run-manifest.mjs'
 import { parseArgs as parseCollectArgs } from '../../scripts/coverage/collect.mjs'
+import { makeLink } from '../fixtures/link.mjs'
 
 const temporary: string[] = []
 
@@ -499,7 +500,7 @@ describe('scope resolution problems', () => {
   it('does not follow symbolic links while walking the tree', () => {
     const root = tree(['src/a.ts', 'src/nested/b.ts'])
     writeFileSync(join(root, 'src', 'target.txt'), 'x')
-    if (process.platform === 'win32') symlinkSync(join(root, 'src', 'target.txt'), join(root, 'src', 'link.txt'), 'file')
+    if (process.platform === 'win32') makeLink(join(root, 'src', 'target.txt'), join(root, 'src', 'link.txt'))
     else execFileSync('ln', ['-s', join(root, 'src', 'target.txt'), join(root, 'src', 'link.txt')])
     const files = walkFiles(join(root, 'src'), root)
     expect(files).toContain('src/target.txt')

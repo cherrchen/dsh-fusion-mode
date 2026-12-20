@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -26,6 +26,7 @@ import {
 import { executeRun } from '../../scripts/coverage/run.mjs'
 import { vi } from 'vitest'
 import { fileURLToPath } from 'node:url'
+import { makeLink } from '../fixtures/link.mjs'
 
 const temporary: string[] = []
 
@@ -576,7 +577,7 @@ describe('source diff edge evidence', () => {
 
   it('ignores an untracked entry that no longer exists on disk', () => {
     const { root, base } = repository()
-    symlinkSync(join(root, 'missing-target.mjs'), join(root, 'dangling.mjs'))
+    makeLink(join(root, 'missing-target.mjs'), join(root, 'dangling.mjs'))
     const changes = collectSourceChanges({ repoRoot: root, base })
     expect(changes.files.has('dangling.mjs')).toBe(false)
   })

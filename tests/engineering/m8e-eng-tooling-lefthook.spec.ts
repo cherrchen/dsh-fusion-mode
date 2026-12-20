@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeLink } from '../fixtures/link.mjs'
 
 /**
  * `install-lefthook` is a top-level worktree integration script: importing it
@@ -123,12 +124,13 @@ async function runInstaller(root: string, env: Record<string, string | undefined
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
-  if (options.gitShim !== undefined) {
-    if (isWindows) {
-      mockGitShim(options.gitShim)
-    } else if (options.gitShim.dir !== undefined) {
-      process.env.PATH = options.gitShim.dir + delimiter + String(process.env.PATH)
-    }
+  if (isWindows) {
+    // The registry-wide doMock survives across calls within one test; clear it
+    // so a shimless run really exercises the platform git binary.
+    vi.doUnmock('node:child_process')
+    if (options.gitShim !== undefined) mockGitShim(options.gitShim)
+  } else if (options.gitShim?.dir !== undefined) {
+    process.env.PATH = options.gitShim.dir + delimiter + String(process.env.PATH)
   }
   const savedExitCode = process.exitCode
   process.exitCode = undefined
@@ -315,7 +317,7 @@ describe('hooks directory ownership', () => {
     const symlinked = initRepository()
     const symlinkedGitDir = git(symlinked, ['rev-parse', '--absolute-git-dir']).trim()
     const elsewhere = scratch('m8e-hooks-target-')
-    symlinkSync(elsewhere, join(symlinkedGitDir, 'dsh-hooks'))
+    makeLink(elsewhere, join(symlinkedGitDir, 'dsh-hooks'))
     const symlinkedResult = await runInstaller(symlinked)
     expect(symlinkedResult.errors.join('\n')).toContain('refusing to use non-directory or symlinked hooks path')
   })
@@ -326,7 +328,7 @@ describe('hooks directory ownership', () => {
     const outside = join(scratch(), 'config-copy')
     writeFileSync(outside, readFileSync(join(common, 'config')))
     rmSync(join(common, 'config'))
-    symlinkSync(outside, join(common, 'config'))
+    makeLink(outside, join(common, 'config'))
     const result = await runInstaller(root)
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('because it is not a regular file')
@@ -387,13 +389,13 @@ describe('repository migration guards', () => {
   it('refuses an invalid worktree config file in both extension states', async () => {
     const dormant = initRepository()
     const dormantGitDir = git(dormant, ['rev-parse', '--absolute-git-dir']).trim()
-    symlinkSync(join(dormantGitDir, 'config'), join(dormantGitDir, 'config.worktree'))
+    makeLink(join(dormantGitDir, 'config'), join(dormantGitDir, 'config.worktree'))
     const dormantResult = await runInstaller(dormant)
     expect(dormantResult.errors.join('\n')).toContain('refusing dormant worktree config')
 
     const active = initRepository({ config: [['extensions.worktreeConfig', 'true']] })
     const activeGitDir = git(active, ['rev-parse', '--absolute-git-dir']).trim()
-    symlinkSync(join(activeGitDir, 'config'), join(activeGitDir, 'config.worktree'))
+    makeLink(join(activeGitDir, 'config'), join(activeGitDir, 'config.worktree'))
     const activeResult = await runInstaller(active)
     expect(activeResult.errors.join('\n')).toContain('refusing active worktree config')
   })
@@ -438,7 +440,7 @@ describe('installation failure handling', () => {
     const root = initRepository()
     const result = await runInstaller(root, { LEFTHOOK_EXIT: '1' })
     expect(result.exitCode).toBe(1)
-    expect(result.errors.join('\n')).toContain('lefthook install --force failed')
+    expect(result.errors.join('\n')).toMatch(/lefthook(?:\.cmd)? install --force failed/u)
     expect(configValue(root, 'core.hooksPath', ['--worktree'])).toBe('')
   })
 
@@ -587,7 +589,7 @@ describe('additional repository and lock shapes', () => {
     }
     const result = await runInstaller(root)
     expect(result.exitCode).toBe(1)
-    expect(result.errors.join('\n')).toContain('lefthook install --force failed:')
+    expect(result.errors.join('\n')).toMatch(/lefthook(?:\.cmd)? install --force failed:/u)
   })
 
   it('refuses a malformed or symlinked ownership marker', async () => {
@@ -603,7 +605,7 @@ describe('additional repository and lock shapes', () => {
     mkdirSync(join(symlinkedGitDir, 'dsh-hooks'), { recursive: true })
     const target = join(scratch(), 'marker.json')
     writeFileSync(target, '{}')
-    symlinkSync(target, join(symlinkedGitDir, 'dsh-hooks', '.dsh-lefthook-owned'))
+    makeLink(target, join(symlinkedGitDir, 'dsh-hooks', '.dsh-lefthook-owned'))
     const symlinkedResult = await runInstaller(symlinked)
     expect(symlinkedResult.errors.join('\n')).toContain('invalid ownership marker')
   })
@@ -816,7 +818,7 @@ describe('additional repository and lock shapes', () => {
     const symlinked = initRepository()
     const target = join(scratch(), 'lock-target')
     writeFileSync(target, '999999 12345678-1234-1234-1234-123456789abc\n')
-    symlinkSync(target, join(commonDir(symlinked), 'dsh-lefthook-install.lock'))
+    makeLink(target, join(commonDir(symlinked), 'dsh-lefthook-install.lock'))
     const symlinkedResult = await runInstaller(symlinked)
     expect(symlinkedResult.errors.join('\n')).toContain('invalid Lefthook installer lock')
 

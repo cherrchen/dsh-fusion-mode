@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addedLinesByFile, collectSourceChanges, parseNameStatus, parseUnifiedHunks } from '../../scripts/coverage/source-diff.mjs'
+import { makeLink } from '../fixtures/link.mjs'
 
 const temporary: string[] = []
 afterEach(() => {
@@ -75,7 +76,7 @@ describe('source diff parsing', () => {
     writeFileSync(join(root, 'empty.ts'), '')
     execFileSync('git', ['add', 'empty.ts'], { cwd: root })
     writeFileSync(join(root, 'untracked.ts'), 'one\ntwo\n')
-    symlinkSync(join(root, 'missing'), join(root, 'dangling.ts'))
+    makeLink(join(root, 'missing'), join(root, 'dangling.ts'))
     const changes = collectSourceChanges({ repoRoot: root, base: 'HEAD' })
     expect(changes.files.get('empty.ts')).toMatchObject({ status: 'added', basePath: null })
     expect(changes.files.get('untracked.ts')?.addedLines.size).toBe(2)

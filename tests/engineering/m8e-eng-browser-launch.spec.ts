@@ -11,10 +11,11 @@
  */
 
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeLink } from '../fixtures/link.mjs'
 
 const state = vi.hoisted(() => ({
   route: ((_command: string, _args: string[]): any => undefined) as (command: string, args: string[]) => any,
@@ -127,7 +128,7 @@ describe('profile reuse guard', () => {
     const symlinkProfile = join(root, 'symlink-profile')
     const target = join(root, 'target')
     mkdirSync(target)
-    symlinkSync(target, symlinkProfile)
+    makeLink(target, symlinkProfile)
     await expect(launchManagedBrowser({
       chromeLauncher: { command: 'route-throw', args: [] },
       profileDir: symlinkProfile,

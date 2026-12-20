@@ -8,12 +8,13 @@
  * @module tests/engineering/m8e-eng-browser-reaper
  */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeInspector, createFakeSignalSink } from '../fixtures/e2e-chrome/fake-process-inspector.mjs'
 import { blockMutations } from '../fixtures/mutation-block.mjs'
+import { makeLink } from '../fixtures/link.mjs'
 import {
   CleanupOutcome,
   proveLeaseOwnership,
@@ -183,7 +184,7 @@ describe('proveLeaseOwnership', () => {
     mkdirSync(real)
     writeFileSync(join(real, '.fusion-e2e-owner.json'), JSON.stringify({ runId: 'run-1' }))
     const link = join(symlinkRoot, 'link')
-    symlinkSync(real, link)
+    makeLink(real, link)
     const linked = makeLease({ profileDir: link, markerRunId: null, skipCreate: true })
     ;(linked.lease as any).__leasePath = linked.leasePath
     expect(proveLeaseOwnership(linked.lease, { processInspector: deadInspector().inspector }).problems.join('; '))
@@ -338,7 +339,7 @@ describe('reapRunDir', () => {
         // The proof already read the marker; replace the directory before the
         // removal re-validation runs.
         try { renameSyncCompat(symlinked.profileDir, backup) } catch { /* ignore */ }
-        try { symlinkSync(backup, symlinked.profileDir) } catch { /* ignore */ }
+        try { makeLink(backup, symlinked.profileDir) } catch { /* ignore */ }
       },
     })
     const fake = createFakeInspector()

@@ -11,11 +11,12 @@
  * @module tests/engineering/m8e-eng-browser-a03-visual
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeLink } from '../fixtures/link.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const CLIENT = '../../scripts/e2e/a03-visual-baseline.mjs'
@@ -195,7 +196,7 @@ describe('a03 visual baseline', () => {
     }
     const temp = mkdtempSync(join(tmpdir(), 'a03-evidence-'))
     mkdirSync(join(REPO, 'evidence', 'm8-a'), { recursive: true })
-    symlinkSync(temp, evidenceRoot)
+    makeLink(temp, evidenceRoot)
     try {
       const run = await runVisual(['native'], { variant: false })
       expect(run.exit?.code).toBe(0)

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -19,6 +19,7 @@ import {
 import { loadManifest, resolveScope } from '../../scripts/coverage/scope.mjs'
 import { createM2EvidenceDirectory } from '../../scripts/lib/m2-evidence-directory.mjs'
 import { createM3EvidenceDirectory } from '../../scripts/lib/m3-evidence-directory.mjs'
+import { makeLink } from '../fixtures/link.mjs'
 
 // The isolated snapshot clone has to run a real provider and commit graph; under
 // a loaded full-suite worker it can exceed the default 10s hook budget. Keep the
@@ -383,7 +384,7 @@ describe('federated evidence set evaluation', () => {
     const snapshotWork = workspace('evidence-snapshot-')
     const snapshot = join(snapshotWork, 'repo')
     execFileSync('git', ['clone', '-q', '--no-hardlinks', repoRoot, snapshot], { stdio: 'ignore' })
-    symlinkSync(join(repoRoot, 'node_modules'), join(snapshot, 'node_modules'), 'dir')
+    makeLink(join(repoRoot, 'node_modules'), join(snapshot, 'node_modules'))
     writeFileSync(join(snapshot, '.gitignore'), readFileSync(join(snapshot, '.gitignore'), 'utf8').replace(/\s*$/, '\n') + 'node_modules\n')
     cpSync(join(repoRoot, 'scripts/coverage/policies'), join(snapshot, 'scripts/coverage/policies'), { recursive: true })
     cpSync(join(repoRoot, 'scripts/coverage/scope.manifest.json'), join(snapshot, 'scripts/coverage/scope.manifest.json'))

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -233,7 +233,10 @@ describe('pairing and comparison plane', () => {
     execFileSync('git', ['add', '.'], { cwd: repo })
     execFileSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.test', 'commit', '-q', '-m', 'base'], { cwd: repo })
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
-    if (process.platform === 'win32') symlinkSync('.', join(repo, 'loop'), 'junction')
+    // POSIX: a self-referential symlink makes the untracked walk throw ELOOP.
+    // Windows resolves junctions before git ever sees a cycle, so the refused
+    // diff is produced by occupying the index lock instead.
+    if (process.platform === 'win32') writeFileSync(join(repo, '.git', 'index.lock'), '')
     else execFileSync('ln', ['-s', '.', join(repo, 'loop')])
     const broken = verifyBaselinePairing({
       baseline: { measurementContext: { identity: { coverageSourceFingerprint: 'base', transformationContract: { provider: 'v8' } }, execution: { formalBaselineEligibility: 'PASS' } }, domains: {} },
