@@ -243,12 +243,18 @@ function observeProcessInstance(pid: number): ProcessInstanceObservation {
   return { kind: 'unavailable' }
 }
 
+let cachedOwnProcessInstanceId: string | undefined
+
 /** The current process must be strongly identifiable before it may publish a lock. */
 function currentProcessInstanceId(): string {
+  // The own-instance identity never changes over the process lifetime; probing
+  // it per acquisition would spawn an external helper on every database open.
+  if (cachedOwnProcessInstanceId !== undefined) return cachedOwnProcessInstanceId
   const observation = observeProcessInstance(process.pid)
   if (observation.kind !== 'identified') {
     throw new StorageUnavailableError('open-failed', 'the current process instance identity cannot be proven on this platform; refusing to publish a pid-only writer lock')
   }
+  cachedOwnProcessInstanceId = observation.instanceId
   return observation.instanceId
 }
 
