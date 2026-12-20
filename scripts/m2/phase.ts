@@ -226,7 +226,10 @@ async function main(): Promise<void> {
   if (mode === 'hold-lock') {
     const database = FusionDatabase.open({ path: databasePath })
     report({ mode, ok: true, pid: process.pid, phase: 'holding-lock' })
-    await new Promise(resolve => setTimeout(resolve, 4000))
+    // The try-open probe child must observe this lock while it is still held.
+    // On Windows its Node startup alone can outlast a 4 s hold, so the holder
+    // waits long enough for the probe's slower startup there.
+    await new Promise(resolve => setTimeout(resolve, process.platform === 'win32' ? 20_000 : 4000))
     database.close()
     report({ mode, ok: true, pid: process.pid, phase: 'released' })
     return

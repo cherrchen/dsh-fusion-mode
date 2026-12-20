@@ -217,8 +217,16 @@ describe('M2 cross-process experiment driver', () => {
       },
     })
     const running = importDriver(evidence)
-    await wait(120)
-    clock.advance(20_000)
+    // The mocked clock freezes between advances, so a single advance can be
+    // consumed before the driver even reaches its lock poll — after which the
+    // frozen deadline never arrives. Advance repeatedly until the driver
+    // settles; a slow host (Windows module import) cannot reorder this race.
+    let settled = false
+    void running.then(() => { settled = true }, () => { settled = true })
+    for (let iteration = 0; iteration < 400 && !settled; iteration += 1) {
+      clock.advance(1_000)
+      await wait(10)
+    }
     await running
     const summary = record(JSON.parse(readFileSync(join(evidence, 'summary.json'), 'utf8')) as unknown)
     const checks = summary.checks as Array<{ name: string; ok: boolean }>

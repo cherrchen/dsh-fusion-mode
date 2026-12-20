@@ -1199,7 +1199,7 @@ describe('launch window', () => {
     expect(reuseFailure).not.toBeNull()
     expect(String(reuseFailure.message)).toContain('preserved as ownership evidence')
     try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
-  }, 30000)
+  }, laneBudget(30_000))
 })
 
 
