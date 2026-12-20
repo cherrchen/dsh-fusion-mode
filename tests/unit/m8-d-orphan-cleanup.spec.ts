@@ -688,7 +688,8 @@ describe('M8-D user-authorized orphan artifact cleanup', () => {
     const second = await world.coordinator.previewOrphanArtifactCleanupForDomain({ actor, control: control('preview-truncated-rest'), olderThanMs: 1_000 })
     expect(second.preview.candidates.map(candidate => candidate.relativePath)).toEqual([remaining[0]!.relativePath])
     expect(second.preview.truncated).toBe(false)
-  })
+    // Windows: 257 real artifacts each pay several icacls hardening spawns.
+  }, process.platform === 'win32' ? 600_000 : undefined)
 
   it('aborts remaining deletion and audits a terminal failure when a reference write interleaves with filesystem cleanup', async () => {
     const concurrent: { target?: StoredArtifact; world?: Mounted; lead: string } = { lead: '' }

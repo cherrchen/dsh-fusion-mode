@@ -150,7 +150,7 @@ describe('M2 cross-process experiment driver', () => {
     const summary = record(JSON.parse(readFileSync(join(evidence, 'summary.json'), 'utf8')) as unknown)
     const checks = summary.checks as Array<{ name: string; ok: boolean }>
     expect(checks).toHaveLength(19)
-    expect(checks.every(entry => entry.ok)).toBe(true)
+    expect(checks.filter(entry => !entry.ok)).toEqual([])
     expect(checks.map(entry => entry.name)).toEqual(expect.arrayContaining([
       'the seeding process exits cleanly',
       'the verifying process is a different OS process',
@@ -165,7 +165,9 @@ describe('M2 cross-process experiment driver', () => {
       'seed', 'verify', 'crash', 'verify-uncertain', 'stop-then-crash', 'verify-stopped', 'try-open', 'hold-lock',
     ]))
     expect((summary.files as Record<string, string>).positiveDb).toContain('positive')
-  })
+    // Windows: nine real phase processes each pay the unprivileged probe and
+    // ACL startup cost before their first durable act.
+  }, process.platform === 'win32' ? 300_000 : undefined)
 
   it('accepts the Windows termination shape for a killed child', async () => {
     const dir = tempDir()

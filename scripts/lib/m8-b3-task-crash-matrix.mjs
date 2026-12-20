@@ -67,8 +67,11 @@ export function buildRecoveryEnvironment({ moduleUrl, env = process.env }) {
     childDriverPath: join(repoRoot, 'scripts', 'e2e', 'm8-b3-task-crash-child.mjs'),
     evidenceRoot: join(repoRoot, 'evidence', 'm8-b3', 'task-crash-recovery'),
     keep: env.DSH_FUSION_E2E_KEEP === '1',
-    markerTimeoutMs: 15_000,
-    exitTimeoutMs: 5_000,
+    // A crash child on Windows pays one privileged-free process probe and one
+    // ACL pass per database open inside PowerShell startups (~2 s each), so the
+    // POSIX marker/exit budgets are scaled for the same amount of real work.
+    markerTimeoutMs: process.platform === 'win32' ? 60_000 : 15_000,
+    exitTimeoutMs: process.platform === 'win32' ? 15_000 : 5_000,
   }
 }
 

@@ -200,7 +200,8 @@ describe('crash and recovery scenario lanes', () => {
         expect(recovered.replay.conflictingPayloadError).toEqual(expect.stringContaining('different payload'))
       }
     }
-  })
+    // Windows: each lane pays the unprivileged probe/ACL spawn cost twice.
+  }, process.platform === 'win32' ? 480_000 : undefined)
 
   it('keeps the in-process simulation honest about its missing cross-process PID proof', () => {
     const simulated = simulateLane('stop-before-commit')
@@ -378,8 +379,8 @@ describe('matrix orchestration and failure classification', () => {
     expect(environment.childDriverPath).toBe(CHILD_DRIVER)
     expect(environment.evidenceRoot).toBe(join(REPO, 'evidence', 'm8-b3', 'task-crash-recovery'))
     expect(environment.keep).toBe(false)
-    expect(environment.markerTimeoutMs).toBe(15_000)
-    expect(environment.exitTimeoutMs).toBe(5_000)
+    expect(environment.markerTimeoutMs).toBe(process.platform === 'win32' ? 60_000 : 15_000)
+    expect(environment.exitTimeoutMs).toBe(process.platform === 'win32' ? 15_000 : 5_000)
     expect(buildRecoveryEnvironment({ moduleUrl: pathToFileURL(RECOVERY_DRIVER).href, env: { DSH_FUSION_E2E_KEEP: '1' } }).keep).toBe(true)
     expect(buildRecoveryEnvironment({ moduleUrl: pathToFileURL(RECOVERY_DRIVER).href, env: { DSH_FUSION_E2E_KEEP: 'yes' } }).keep).toBe(false)
   })
@@ -513,7 +514,9 @@ describe('matrix orchestration and failure classification', () => {
     }
     expect(lines.some(args => String(args[0]).startsWith('[M8-B3-TASK-CRASH] PASS'))).toBe(true)
     expect(existsSync(join(report?.startedAt ?? '', 'work'))).toBe(true)
-  })
+    // Windows: every case spawns a real crash child and a real recovery child,
+    // each paying its unprivileged probe and ACL startup cost.
+  }, process.platform === 'win32' ? 600_000 : undefined)
 
   it('classifies a child that never reaches a boundary as a failure without a real SIGKILL', async () => {
     const evidenceRoot = scratch('m8-b3-no-boundary-')
@@ -544,15 +547,15 @@ describe('matrix orchestration and failure classification', () => {
       childDriverPath: CHILD_DRIVER,
       runRoot,
       work,
-      markerTimeoutMs: 15_000,
-      exitTimeoutMs: 5_000,
+      markerTimeoutMs: process.platform === 'win32' ? 60_000 : 15_000,
+      exitTimeoutMs: process.platform === 'win32' ? 15_000 : 5_000,
       runRecovery: async ({ logPath }: { logPath: string }) => {
         writeFileSync(logPath, 'recovery fixture wrote no marker\n')
         return { pid: process.pid + 1, code: 0, signal: null, output: 'recovery fixture wrote no marker\n' }
       },
     }
     const entry = await runCase({ spec: CRASH_CASES[0], environment, record })
-    expect(entry.kill.real).toBe(true)
+    expect(entry.kill.real, JSON.stringify(entry.kill)).toBe(true)
     expect(entry.verdict).toBe('FAIL')
     expect(entry.reason).toBe('recovery marker missing')
     expect(record.checks.find(check => check.id === 'stop-before-commit.real-parent-sigkill')?.ok).toBe(true)

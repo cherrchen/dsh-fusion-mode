@@ -161,7 +161,7 @@ describe('M3 single-writer lock experiment driver', () => {
     const summary = record(JSON.parse(readFileSync(join(evidence, 'summary.json'), 'utf8')) as unknown)
     const checks = summary.checks as Array<{ name: string; ok: boolean; scenario: string }>
     expect(checks).toHaveLength(41)
-    expect(checks.every(entry => entry.ok)).toBe(true)
+    expect(checks.filter(entry => !entry.ok)).toEqual([])
     expect(Array.from(new Set(checks.map(entry => entry.scenario)))).toEqual([
       'concurrent startup',
       'unreadable lock record',
@@ -178,7 +178,9 @@ describe('M3 single-writer lock experiment driver', () => {
     expect(Number(summary.passed)).toBe(41)
     expect(consoleLines.at(-1)).toContain('41/41 checks passed')
     expect(process.exitCode).toBe(savedExitCode)
-  })
+    // Windows: ten scenarios spawn twenty-plus real lock-phase children, each
+    // paying its unprivileged probe and ACL startup cost.
+  }, process.platform === 'win32' ? 480_000 : undefined)
 
   it('refuses a stale takeover window on the Windows crash shape', async () => {
     const dir = tempDir()

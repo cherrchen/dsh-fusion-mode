@@ -205,12 +205,15 @@ check('stopped-task assertions passed', stoppedReport?.ok === true, stoppedRepor
 // a second process fail closed instead of becoming a second writer.
 const lockHolder = startPhase('hold-lock', { M2_DB: join(RUN_DIR, 'lock', 'state.sqlite'), M2_OUT: RUN_DIR })
 mkdirSync(join(RUN_DIR, 'lock'), { recursive: true })
-// Wait until the holder really owns the database.
+// Wait until the holder really owns the database. A Windows holder pays the
+// unprivileged process probe and ACL pass inside a ~2 s PowerShell startup
+// before it can publish 'holding-lock', so the POSIX bound is scaled there.
 const lockReady = await new Promise(resolve => {
   const started = Date.now()
+  const bound = process.platform === 'win32' ? 60_000 : 15_000
   const poll = () => {
     if (lockHolder.reportAt().includes('holding-lock')) return resolve(true)
-    if (Date.now() - started > 15_000) return resolve(false)
+    if (Date.now() - started > bound) return resolve(false)
     setTimeout(poll, 50)
   }
   poll()
