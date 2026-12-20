@@ -61,6 +61,15 @@ export default Object.freeze({
     ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'refuses an absent argc, an argv count mismatch and invalid UTF-8', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
     ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'emits the argv and identity through the stubbed sysctl/libproc contract', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
     ['tests/engineering/m8e-eng-darwin-argv.spec.ts', 'keeps the script source stable enough to prove the documented contract', ['linux', 'win32'], 'macOS libproc/sysctl boundary'],
+    // The refusal needs a config that git still reads through to a real file
+    // while lstat reports it as non-regular; only a symlink satisfies both and
+    // unprivileged win32 cannot create one (a junction or directory makes
+    // `git rev-parse` fail before the check runs).
+    ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'refuses a common config that is not a regular file', ['win32'], 'unprivileged win32 cannot create a git-readable non-regular file'],
+    ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'refuses an invalid worktree config file while the extension is active', ['win32'], 'unprivileged win32 cannot create a git-readable non-regular file'],
+    // On win32 lstat through a file maps to ENOENT (treated as absent), not
+    // ENOTDIR, so the ENOTDIR refusal path has no trigger.
+    ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'rethrows a worktree config lstat failure that is not a missing file', ['win32'], 'win32 lstat maps to ENOENT not ENOTDIR'],
   ],
   obligations: [
     {

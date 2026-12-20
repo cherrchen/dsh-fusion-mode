@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, isAbsolute, join, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeLink } from '../fixtures/link.mjs'
 
@@ -322,7 +322,10 @@ describe('hooks directory ownership', () => {
     expect(symlinkedResult.errors.join('\n')).toContain('refusing to use non-directory or symlinked hooks path')
   })
 
-  it('refuses a common config that is not a regular file', async () => {
+  // The refusal needs a config that git still reads through to a real file
+  // while lstat reports it as non-regular — only a symlink satisfies both; a
+  // junction or directory makes `git rev-parse` fail before the check runs.
+  it.skipIf(process.platform === 'win32')('refuses a common config that is not a regular file', async () => {
     const root = initRepository()
     const common = commonDir(root)
     const outside = join(scratch(), 'config-copy')
@@ -386,13 +389,20 @@ describe('repository migration guards', () => {
     expect(result.errors.join('\n')).toContain('cannot enable extensions.worktreeConfig while current dormant worktree config')
   })
 
-  it('refuses an invalid worktree config file in both extension states', async () => {
+  it('refuses an invalid worktree config file while the extension is dormant', async () => {
     const dormant = initRepository()
     const dormantGitDir = git(dormant, ['rev-parse', '--absolute-git-dir']).trim()
     makeLink(join(dormantGitDir, 'config'), join(dormantGitDir, 'config.worktree'))
     const dormantResult = await runInstaller(dormant)
     expect(dormantResult.errors.join('\n')).toContain('refusing dormant worktree config')
+  })
 
+  // When extensions.worktreeConfig is enabled git itself parses config.worktree
+  // on every command, so a non-regular config.worktree makes `git rev-parse`
+  // fail before the installer ever sees it. No unprivileged win32 filesystem
+  // object is simultaneously git-readable and lstat-non-regular, so the active
+  // refusal can only be exercised where real symlinks exist.
+  it.skipIf(process.platform === 'win32')('refuses an invalid worktree config file while the extension is active', async () => {
     const active = initRepository({ config: [['extensions.worktreeConfig', 'true']] })
     const activeGitDir = git(active, ['rev-parse', '--absolute-git-dir']).trim()
     makeLink(join(activeGitDir, 'config'), join(activeGitDir, 'config.worktree'))
@@ -666,10 +676,14 @@ describe('additional repository and lock shapes', () => {
     const root = initRepository({ config: [['core.repositoryFormatVersion', '1'], ['extensions.worktreeConfig', 'true']] })
     const gitDir = git(root, ['rev-parse', '--absolute-git-dir']).trim()
     const registeredHooks = join(gitDir, 'worktrees', 'linked', 'dsh-hooks')
+    // Backslashes in a hand-written config file are ini escapes that kill git
+    // parsing entirely; forward slashes read identically and still resolve as
+    // the same filesystem path on win32.
+    const registeredHooksConfig = registeredHooks.split(sep).join('/')
     mkdirSync(registeredHooks, { recursive: true })
-    writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooks }) + '\n')
-    writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
-    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
+    writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooksConfig }) + '\n')
+    writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooksConfig + '\n')
+    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooksConfig + '\n')
     const result = await runInstaller(root)
     expect(result.thrown).toBeNull()
     expect(result.errors).toEqual([])
@@ -680,24 +694,26 @@ describe('additional repository and lock shapes', () => {
     const root = initRepository({ config: [['core.repositoryFormatVersion', '1'], ['extensions.worktreeConfig', 'true']] })
     const gitDir = git(root, ['rev-parse', '--absolute-git-dir']).trim()
     const registeredHooks = join(gitDir, 'worktrees', 'linked', 'dsh-hooks')
+    const registeredHooksConfig = registeredHooks.split(sep).join('/')
     mkdirSync(registeredHooks, { recursive: true })
-    writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooks }) + '\n')
-    writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
-    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
+    writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooksConfig }) + '\n')
+    writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooksConfig + '\n')
+    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooksConfig + '\n')
     const result = await runInstaller(root, { LEFTHOOK_EXIT: '1' })
     expect(result.exitCode).toBe(1)
-    expect(configValue(root, 'core.hooksPath', ['--worktree'])).toBe(registeredHooks)
+    expect(configValue(root, 'core.hooksPath', ['--worktree'])).toBe(registeredHooksConfig)
   })
 
   it('aggregates a failed worktree rollback with the installation error', async () => {
     const root = initRepository({ config: [['core.repositoryFormatVersion', '1'], ['extensions.worktreeConfig', 'true']] })
     const gitDir = git(root, ['rev-parse', '--absolute-git-dir']).trim()
     const registeredHooks = join(gitDir, 'worktrees', 'linked', 'dsh-hooks')
+    const registeredHooksConfig = registeredHooks.split(sep).join('/')
     mkdirSync(registeredHooks, { recursive: true })
-    writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooks }) + '\n')
-    writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
-    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooks + '\n')
-    const shim = fakeGitShim({ rules: [{ match: registeredHooks, output: '', exit: 5 }] })
+    writeFileSync(join(registeredHooks, '.dsh-lefthook-owned'), JSON.stringify({ version: 1, owner: 'dsh-fusion-mode worktree-local lefthook hooks', hooksPath: registeredHooksConfig }) + '\n')
+    writeFileSync(join(gitDir, 'worktrees', 'linked', 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooksConfig + '\n')
+    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\thooksPath = ' + registeredHooksConfig + '\n')
+    const shim = fakeGitShim({ rules: [{ match: registeredHooksConfig, output: '', exit: 5 }] })
     const result = await runInstaller(root, { LEFTHOOK_EXIT: '1' }, { gitShim: shim })
     expect(result.exitCode).toBe(1)
     expect(result.errors.join('\n')).toContain('worktree integration rollback also failed')
@@ -740,7 +756,10 @@ describe('additional repository and lock shapes', () => {
     expect(result.errors).toEqual([])
   })
 
-  it('rethrows a worktree config lstat failure that is not a missing file', async () => {
+  // The refusal fires on ENOTDIR from `worktrees/<entry>/config.worktree`;
+  // win32 maps lstat-through-a-file to ENOENT, which the installer correctly
+  // treats as absent — so the refusal path has no win32 trigger.
+  it.skipIf(process.platform === 'win32')('rethrows a worktree config lstat failure that is not a missing file', async () => {
     const root = initRepository()
     const gitDir = git(root, ['rev-parse', '--absolute-git-dir']).trim()
     mkdirSync(join(gitDir, 'worktrees'), { recursive: true })
