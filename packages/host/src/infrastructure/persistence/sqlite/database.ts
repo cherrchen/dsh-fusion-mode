@@ -186,7 +186,33 @@ function parseWindowsProcessInstanceWmic(pid: number): ProcessInstanceObservatio
   }
 }
 
+/**
+ * Unprivileged identity probe: `Get-Process` answers with only the default
+ * process-query right, so it works for standard users where WMI/CIM is denied.
+ * The tick count is truncated to whole microseconds so the emitted identity
+ * string matches the wmic/CIM probes for the same process.
+ */
+function parseWindowsProcessInstanceGetProcess(pid: number): ProcessInstanceObservation | null {
+  const script = `$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($null -eq $p) { 'null' } else { try { $t = $p.StartTime.ToUniversalTime().Ticks; [string]($t - $t % 10) } catch { 'unavailable' } }`
+  try {
+    const output = execFileSync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy', 'Bypass',
+      '-Command',
+      script,
+    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    if (output === 'null') return { kind: 'dead' }
+    if (output === 'unavailable' || !/^\d+$/u.test(output)) return null
+    return { kind: 'identified', instanceId: 'win32:' + output }
+  } catch {
+    return null
+  }
+}
+
 function parseWindowsProcessInstance(pid: number): ProcessInstanceObservation {
+  const native = parseWindowsProcessInstanceGetProcess(pid)
+  if (native !== null) return native
   const fast = parseWindowsProcessInstanceWmic(pid)
   if (fast !== null) return fast
   const script = `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue | Select-Object -First 1; if ($null -eq $p) { 'null' } else { [pscustomobject]@{ creationTicks = [string]$p.CreationDate.ToUniversalTime().Ticks } | ConvertTo-Json -Compress }`
