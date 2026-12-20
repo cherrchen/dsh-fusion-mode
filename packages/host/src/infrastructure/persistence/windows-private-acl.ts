@@ -44,7 +44,13 @@ foreach ($path in $paths) {
     [System.Security.AccessControl.AccessControlType]::Allow
   )
   $acl.SetAccessRule($rule)
-  Set-Acl -LiteralPath $path -AclObject $acl
+  # Set-Acl also writes the (empty) SACL section, which standard users cannot
+  # do without SeSecurityPrivilege. The .NET API applies the DACL alone.
+  if ($item.PSIsContainer) {
+    [System.IO.Directory]::SetAccessControl($path, $acl)
+  } else {
+    [System.IO.File]::SetAccessControl($path, $acl)
+  }
 }
 `
 
@@ -114,7 +120,9 @@ function hardenWithIcacls(paths: readonly string[]): boolean {
         lines.push(entry.name, entry.directory ? `D:PAR(A;OICI;FA;;;${sid})` : `D:P(A;;FA;;;${sid})`)
       }
       const aclPath = join(tmpdir(), `fusion-private-acl-${randomUUID()}.acl`)
-      writeFileSync(aclPath, lines.join('\r\n') + '\r\n', 'utf16le')
+      // icacls /restore expects the UTF-16LE encoding signature its own
+      // /save output carries; without the BOM the file fails to parse.
+      writeFileSync(aclPath, '\uFEFF' + lines.join('\r\n') + '\r\n', 'utf16le')
       try {
         execFileSync(system32('icacls.exe'), [parent, '/restore', aclPath, '/Q'], { stdio: ['ignore', 'pipe', 'pipe'] })
       } finally {
