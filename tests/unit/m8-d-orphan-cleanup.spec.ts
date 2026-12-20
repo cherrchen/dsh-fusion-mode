@@ -668,7 +668,12 @@ describe('M8-D user-authorized orphan artifact cleanup', () => {
     const actor = leadActor(world, lead)
     const root = artifactRoot(world, lead)
     const artifacts = []
-    for (let index = 0; index < 257; index += 1) artifacts.push(await putAgedArtifact(root, 'truncated orphan ' + String(index)))
+    // Each put pays several platform ACL hardening spawns; publish in bounded
+    // parallel batches so the fixture cost is wall-clock instead of serial.
+    for (let offset = 0; offset < 257; offset += 8) {
+      const batch = Array.from({ length: Math.min(8, 257 - offset) }, (_, index) => putAgedArtifact(root, 'truncated orphan ' + String(offset + index)))
+      artifacts.push(...await Promise.all(batch))
+    }
 
     const preview = await world.coordinator.previewOrphanArtifactCleanupForDomain({ actor, control: control('preview-truncated'), olderThanMs: 1_000 })
     expect(preview.preview.candidates).toHaveLength(256)
