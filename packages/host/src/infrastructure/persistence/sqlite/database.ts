@@ -243,18 +243,12 @@ function observeProcessInstance(pid: number): ProcessInstanceObservation {
   return { kind: 'unavailable' }
 }
 
-let cachedOwnProcessInstanceId: string | undefined
-
 /** The current process must be strongly identifiable before it may publish a lock. */
 function currentProcessInstanceId(): string {
-  // The own-instance identity never changes over the process lifetime; probing
-  // it per acquisition would spawn an external helper on every database open.
-  if (cachedOwnProcessInstanceId !== undefined) return cachedOwnProcessInstanceId
   const observation = observeProcessInstance(process.pid)
   if (observation.kind !== 'identified') {
     throw new StorageUnavailableError('open-failed', 'the current process instance identity cannot be proven on this platform; refusing to publish a pid-only writer lock')
   }
-  cachedOwnProcessInstanceId = observation.instanceId
   return observation.instanceId
 }
 
@@ -540,8 +534,9 @@ function releaseTakeover(lockPath: string, nonce: string): void {
  * @param lockPath - main lock path.
  * @param stale - record observed as stale by the acquisition loop.
  * @param now - clock used for the takeover marker.
+ * @param namesLiveOwner - per-acquire memoized live-owner check.
  */
-function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date, faultInjection?: LockFaultInjectionHooks): void {
+function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date, faultInjection: LockFaultInjectionHooks | undefined, namesLiveOwner: (record: LockRecord) => boolean): void {
   const takeover = claimTakeover(lockPath, now)
   try {
     const current = observeLock(lockPath)
@@ -556,7 +551,7 @@ function takeOverStaleLock(lockPath: string, stale: LockRecord, now: () => Date,
       // Another process replaced the lock while this one prepared the cleanup.
       throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' changed owner during takeover; retry the open')
     }
-    if (lockRecordNamesLiveOwner(current.record)) {
+    if (namesLiveOwner(current.record)) {
       // The recorded owner is reachable again (or identity cannot be disproved);
       // never delete a lock while its owner may still hold it.
       throw new StorageUnavailableError('locked', 'the fusion-mode lock at ' + lockPath + ' is still recorded to live process ' + current.record.pid + '; refusing to take it over')
@@ -757,6 +752,19 @@ function asStorageFailure(error: unknown, path: string): StorageUnavailableError
 export { FUSION_SCHEMA_VERSION }
 /** Take the single-writer lock, taking over only a provably stale lock. */
 function acquireLock(lockPath: string, databasePath: string, now: () => Date, faultInjection?: LockFaultInjectionHooks): string {
+  // Probing one recorded owner's live identity costs an external process query
+  // on win32; the same record seen across retries is answered once, while a
+  // changed record key always re-probes.
+  const liveOwnerCache = new Map<string, boolean>()
+  const namesLiveOwner = (record: LockRecord): boolean => {
+    const key = `${record.pid}|${record.nonce}|${record.processInstanceId ?? ''}`
+    let live = liveOwnerCache.get(key)
+    if (live === undefined) {
+      live = lockRecordNamesLiveOwner(record)
+      liveOwnerCache.set(key, live)
+    }
+    return live
+  }
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const observation = observeLock(lockPath)
     if (observation.kind === 'absent') {
@@ -780,14 +788,14 @@ function acquireLock(lockPath: string, databasePath: string, now: () => Date, fa
         `the fusion-mode lock at ${lockPath} is unreadable (${observation.detail}); refusing to take it over. Remove the lock file manually only when no Host process is running`,
       )
     }
-    if (lockRecordNamesLiveOwner(observation.record)) {
+    if (namesLiveOwner(observation.record)) {
       throw new StorageUnavailableError(
         'locked',
         `the fusion-mode database at ${databasePath} is owned by live process ${observation.record.pid}; refusing to become a second writer`,
       )
     }
     try {
-      takeOverStaleLock(lockPath, observation.record, now, faultInjection)
+      takeOverStaleLock(lockPath, observation.record, now, faultInjection, namesLiveOwner)
     } catch (error) {
       if (error instanceof StorageUnavailableError && error.reason === 'locked' && attempt >= 2) throw error
       // A concurrent cleaner may have won; retry the observation loop.
