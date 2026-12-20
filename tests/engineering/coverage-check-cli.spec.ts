@@ -234,9 +234,10 @@ describe('pairing and comparison plane', () => {
     execFileSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.test', 'commit', '-q', '-m', 'base'], { cwd: repo })
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
     // POSIX: a self-referential symlink makes the untracked walk throw ELOOP.
-    // Windows resolves junctions before git ever sees a cycle, so the refused
-    // diff is produced by occupying the index lock instead.
-    if (process.platform === 'win32') writeFileSync(join(repo, '.git', 'index.lock'), '')
+    // Windows resolves junctions before git ever sees a cycle, and index.lock
+    // only blocks index writes — so the refused diff is produced by corrupting
+    // the index file after the base commit instead.
+    if (process.platform === 'win32') writeFileSync(join(repo, '.git', 'index'), 'not-an-index')
     else execFileSync('ln', ['-s', '.', join(repo, 'loop')])
     const broken = verifyBaselinePairing({
       baseline: { measurementContext: { identity: { coverageSourceFingerprint: 'base', transformationContract: { provider: 'v8' } }, execution: { formalBaselineEligibility: 'PASS' } }, domains: {} },

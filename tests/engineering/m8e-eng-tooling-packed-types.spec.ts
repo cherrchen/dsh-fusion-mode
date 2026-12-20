@@ -99,7 +99,7 @@ async function runGate(options: {
         const key = String(path).replace(/\\/g, '/')
         if (options.plainReadFailure !== undefined && key.endsWith(options.plainReadFailure)) throw new String('plain-gate-failure')
         if (options.errorReadFailure !== undefined && key.endsWith(options.errorReadFailure)) throw new Error('read exploded')
-        if (options.manifests?.bundle !== undefined && key.endsWith(join('packages', 'bundle', 'package.json'))) return JSON.stringify(options.manifests.bundle)
+        if (options.manifests?.bundle !== undefined && key.endsWith('packages/bundle/package.json')) return JSON.stringify(options.manifests.bundle)
         if (options.manifests?.root !== undefined && key.endsWith('package.json')) return JSON.stringify(options.manifests.root)
         return real.readFileSync(path, encoding as 'utf8')
       },

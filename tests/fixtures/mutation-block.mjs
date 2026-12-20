@@ -11,8 +11,20 @@
  * @module tests/fixtures/mutation-block
  */
 
-import { spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { chmodSync, closeSync, openSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+/**
+ * Launch the blocking helper through execFile rather than spawn: specs that
+ * mock `child_process` route `spawn` to their own fixture factories, and these
+ * holds must keep working through the real process layer.
+ */
+function launchHold(file, args, options) {
+  const child = execFile(file, args, options)
+  child.on('error', () => {})
+  return child
+}
 
 /** Spin-wait helper so a blocking child has time to take its lock. */
 function spinWait(milliseconds) {
@@ -25,7 +37,7 @@ function spinWait(milliseconds) {
  */
 function holdFileLocked(path) {
   const quoted = path.replace(/'/g, "''")
-  const child = spawn('powershell.exe', [
+  const child = launchHold('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-Command',
     `[System.IO.File]::Open('${quoted}', 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 3600`,
   ], { stdio: 'ignore' })
@@ -43,9 +55,10 @@ function holdFileLocked(path) {
 }
 
 /**
- * Block mutations inside `directory`; on win32 `lockedFile` is also held
- * non-shared and `directory` is pinned as a child cwd. Returns the function
- * that restores access.
+ * Block mutations inside `directory`; on win32 `lockedFile` is held non-shared
+ * and its containing directory is pinned as a child cwd (Windows refuses to
+ * remove a running process's cwd; a pin on `directory` would not protect the
+ * removal target when `lockedFile` sits deeper). Returns the restore function.
  * @param options - block target.
  * @param options.directory - directory made read-only on POSIX.
  * @param options.lockedFile - existing file kept open on win32.
@@ -54,7 +67,9 @@ function holdFileLocked(path) {
 export function blockMutations({ directory, lockedFile }) {
   if (process.platform === 'win32') {
     const children = []
-    children.push(spawn(process.execPath, ['-e', 'setInterval(function () { return undefined }, 1000)'], { cwd: directory, stdio: 'ignore' }))
+    // The cwd pin binds at CreateProcess time, so it holds as soon as the
+    // child has a pid.
+    children.push(launchHold(process.execPath, ['-e', 'setInterval(function () { return undefined }, 1000)'], { cwd: dirname(lockedFile), stdio: 'ignore' }))
     children.push(holdFileLocked(lockedFile))
     return () => {
       for (const child of children) child.kill()
