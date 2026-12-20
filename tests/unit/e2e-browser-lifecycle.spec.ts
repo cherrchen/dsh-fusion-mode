@@ -76,12 +76,12 @@ function optionsFor(roots, overrides = {}) {
     chromeLauncher: { command: process.execPath, args: [FAKE] },
     registryRoot: roots.registryRoot,
     chromeRoot: roots.chromeRoot,
-    startupTimeoutMs: 3000,
-    cleanupTimeoutMs: 8000,
-    gracefulTimeoutMs: 800,
-    termTimeoutMs: 800,
-    killTimeoutMs: 800,
-    verifyTimeoutMs: 800,
+    startupTimeoutMs: laneBudget(3000),
+    cleanupTimeoutMs: laneBudget(8000),
+    gracefulTimeoutMs: laneBudget(800),
+    termTimeoutMs: laneBudget(800),
+    killTimeoutMs: laneBudget(800),
+    verifyTimeoutMs: laneBudget(800),
     ...overrides,
   }
 }
@@ -131,6 +131,15 @@ function waitForLine(child, marker, timeoutMs = 20000) {
     child.stdout?.on('data', onData)
     child.once('exit', onExit)
   })
+}
+
+/**
+ * Per-platform lane budget: every Windows process/table/listener observation
+ * spawns one PowerShell (~2 s), so lanes built from several sequential
+ * observations need roughly 4× the POSIX deadline for the same work.
+ */
+function laneBudget(posixMs: number): number {
+  return process.platform === 'win32' ? posixMs * 4 : posixMs
 }
 
 /** Parse the JSON payload that follows a marker on one stdout line. */
@@ -218,7 +227,7 @@ describe('managed browser lifecycle', () => {
     expect(await probeVersion(browser.port)).toBeNull()
     expect(existsSync(browser.profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T02 dispose is idempotent and returns the same proven report every time', async () => {
     const roots = makeRoots()
@@ -231,7 +240,7 @@ describe('managed browser lifecycle', () => {
     expect(first.ok).toBe(true)
     expect(browser.sessionCount).toBe(0)
     expect(existsSync(browser.profileDir)).toBe(false)
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T03 a startup failure leaves no process, profile or lease behind', async () => {
     const roots = makeRoots()
@@ -251,7 +260,7 @@ describe('managed browser lifecycle', () => {
     expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T04 a DevTools readiness timeout fails loudly and cleans the process it started', async () => {
     const roots = makeRoots()
@@ -276,7 +285,7 @@ describe('managed browser lifecycle', () => {
     expect(failure.details.report.processGroupEmpty).toBe(true)
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T04b launch readiness records the bounded unreadable-argv fallback and still cleans up', async () => {
     const roots = makeRoots()
@@ -297,7 +306,7 @@ describe('managed browser lifecycle', () => {
     expect(report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(report.warnings.join(' ')).toContain('native argv of pid')
     expect(report.warnings.join(' ')).toContain('verified socket path and the expected listener')
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T04c a launch whose endpoint disappears after ownership verification fails loudly and cleans up', async () => {
     const roots = makeRoots()
@@ -322,7 +331,7 @@ describe('managed browser lifecycle', () => {
     expect(failure.details.report.endpointReleased).toBe(true)
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(roots.registryRoot)).toEqual([])
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T05 CDP anomalies reject without leaving the browser behind', async () => {
     const roots = makeRoots()
@@ -351,7 +360,7 @@ describe('managed browser lifecycle', () => {
     expect(String(ownershipFailure.message)).toContain('ownership verification')
     expect(existsSync(profileDir)).toBe(false)
     expect(findLeases(wrongRoots.registryRoot)).toEqual([])
-  }, 40000)
+  }, laneBudget(40_000))
 
   it('T06 falls back to SIGTERM when Browser.close is refused', async () => {
     const roots = makeRoots()
@@ -363,7 +372,7 @@ describe('managed browser lifecycle', () => {
     expect(report.strategy).toBe('sigterm')
     expect(report.attempts.some(attempt => attempt.signal === 'SIGTERM')).toBe(true)
     expect(report.endpointReleased).toBe(true)
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T07 escalates to SIGKILL when SIGTERM is ignored', async () => {
     const roots = makeRoots()
@@ -380,7 +389,7 @@ describe('managed browser lifecycle', () => {
     expect(report.processGroupEmpty).toBe(true)
     expect(report.endpointReleased).toBe(true)
     expect(report.errors).toEqual([])
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('T08 an unprovable cleanup fails explicitly and never kills the unowned endpoint', async () => {
     const roots = makeRoots()
@@ -420,7 +429,7 @@ describe('managed browser lifecycle', () => {
     expect(cleanupFailure.report.ok).toBe(false)
     const secondOrphan = existsSync(failingPidFile) ? Number(readFileSync(failingPidFile, 'utf8')) : null
     if (typeof secondOrphan === 'number') foreignPids.push(secondOrphan)
-  }, 40000)
+  }, laneBudget(40_000))
 
   it('T09 the parent runner reaps the browser it owns after the driver is SIGKILLed', async () => {
     const roots = makeRoots()
@@ -445,7 +454,7 @@ describe('managed browser lifecycle', () => {
     const summary = JSON.parse(readFileSync(join(roots.dir, 't09-summary.json'), 'utf8'))
     expect(summary.ok).toBe(true)
     expect(summary.reports[0].strategy === 'browser-close' || summary.reports[0].strategy === 'sigterm' || (process.platform === 'win32' && summary.reports[0].strategy === 'sigkill')).toBe(true)
-  }, 40000)
+  }, laneBudget(40_000))
 
   it('T10 a cleanup failure is appended to the original driver failure, never swallowed', async () => {
     const roots = makeRoots()
@@ -460,7 +469,7 @@ describe('managed browser lifecycle', () => {
     })
     let stderr = ''
     child.stderr?.on('data', (chunk) => { stderr += String(chunk) })
-    const exit = await waitExit(child, 30000)
+    const exit = await waitExit(child, laneBudget(30_000))
     expect(exit.code).toBe(1)
     expect(stderr).toContain('ORIGINAL-DRIVER-FAILURE')
     expect(stderr).toContain('DRIVER-CLEANUP-FAILED')
@@ -470,7 +479,7 @@ describe('managed browser lifecycle', () => {
       const pid = Number(readFileSync(join(roots.chromeRoot, entry), 'utf8'))
       if (Number.isInteger(pid)) foreignPids.push(pid)
     }
-  }, 40000)
+  }, laneBudget(40_000))
 
   it('T11 two managed browsers stay isolated, including when one is disposed', async () => {
     const roots = makeRoots()
@@ -491,7 +500,7 @@ describe('managed browser lifecycle', () => {
     const secondReport = await second.dispose()
     expect(secondReport.ok).toBe(true)
     expect(isPidAlive(second.pid)).toBe(false)
-  }, 40000)
+  }, laneBudget(40_000))
 
   it('T12 never signals a process that cannot be proven owned', async () => {
     const roots = makeRoots()
@@ -539,7 +548,7 @@ describe('managed browser lifecycle', () => {
     expect(existsSync(decoyProfile)).toBe(true)
     decoy.kill('SIGKILL')
     await waitExit(decoy).catch(() => undefined)
-  }, 40000)
+  }, laneBudget(40_000))
 
   it.skipIf(process.platform === 'win32')('T13 a parent runner cleans every owned browser and child on SIGTERM/SIGINT', async () => {
     for (const scenario of [{ signal: 'SIGTERM', expectedCode: 143 }, { signal: 'SIGINT', expectedCode: 130 }]) {
@@ -552,11 +561,11 @@ describe('managed browser lifecycle', () => {
         FUSION_E2E_CHROME_ROOT: roots.chromeRoot,
         RUNNER_SUMMARY_PATH: summaryPath,
       })
-      const ready = await waitForLine(child, 'RUNNER-READY', 25000)
+      const ready = await waitForLine(child, 'RUNNER-READY', laneBudget(25_000))
       const readyData = parseAfter(ready, 'RUNNER-READY')
       expect(readyData.browserPids.length).toBe(2)
       child.kill(scenario.signal)
-      const exit = await waitExit(child, 30000)
+      const exit = await waitExit(child, laneBudget(30_000))
       if (process.platform === 'win32') expect(exit.code).toBeNull()
       else expect(exit.code).toBe(scenario.expectedCode)
       for (const pid of readyData.browserPids) {
@@ -573,7 +582,7 @@ describe('managed browser lifecycle', () => {
       expect(summary.terminated.length).toBe(1)
       expect(summary.terminated[0].exited).toBe(true)
     }
-  }, 90000)
+  }, laneBudget(90_000))
 
   it('T14 after a parent SIGKILL the targeted reaper recovers the owned run', async () => {
     const roots = makeRoots()
@@ -583,7 +592,7 @@ describe('managed browser lifecycle', () => {
       FUSION_E2E_REGISTRY_ROOT: roots.registryRoot,
       FUSION_E2E_CHROME_ROOT: roots.chromeRoot,
     })
-    const ready = await waitForLine(child, 'DRIVER-READY', 25000)
+    const ready = await waitForLine(child, 'DRIVER-READY', laneBudget(25_000))
     const readyData = parseAfter(ready, 'DRIVER-READY')
     expect(readyData.owned).toBe(true)
     child.kill('SIGKILL')
@@ -600,7 +609,7 @@ describe('managed browser lifecycle', () => {
     expect(findLeases(roots.registryRoot)).toEqual([])
     const standaloneDirs = existsSync(roots.registryRoot) ? readdirSync(roots.registryRoot).filter(entry => entry.startsWith('standalone-')) : []
     expect(standaloneDirs).toEqual([])
-  }, 60000)
+  }, laneBudget(60_000))
 
   it('T15 partial startup failure and a later stage still clean everything', async () => {
     const roots = makeRoots()
@@ -613,7 +622,7 @@ describe('managed browser lifecycle', () => {
     })
     let stdout = ''
     child.stdout?.on('data', (chunk) => { stdout += String(chunk) })
-    const exit = await waitExit(child, 40000)
+    const exit = await waitExit(child, laneBudget(40_000))
     expect(exit.code).toBe(0)
     expect(stdout).toContain('STAGE-FAILURE')
     expect(stdout).toContain('RUNNER-SHUTDOWN')
@@ -625,5 +634,5 @@ describe('managed browser lifecycle', () => {
     expect(findLeases(roots.registryRoot)).toEqual([])
     const dirs = existsSync(roots.registryRoot) ? readdirSync(roots.registryRoot) : []
     expect(dirs).toEqual([])
-  }, 60000)
+  }, laneBudget(60_000))
 })

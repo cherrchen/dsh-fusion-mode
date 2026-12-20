@@ -52,6 +52,15 @@ function makeRoots() {
   return { dir, registryRoot: join(dir, 'registry'), chromeRoot: join(dir, 'chrome') }
 }
 
+/**
+ * Per-platform lane budget: every Windows process/table/listener observation
+ * spawns one PowerShell (~2 s), so lanes built from several sequential
+ * observations need roughly 4× the POSIX deadline for the same work.
+ */
+function laneBudget(posixMs: number): number {
+  return process.platform === 'win32' ? posixMs * 4 : posixMs
+}
+
 /** Read one JSON file, failing the test when it is absent. */
 function readJsonFile(path: string) {
   return JSON.parse(readFileSync(path, 'utf8'))
@@ -1055,14 +1064,15 @@ describe('launch window', () => {
       rootRunId: runId,
       rootRunDir,
       registryRoot: roots.registryRoot,
+      chromeRoot: roots.chromeRoot,
       chromeLauncher: { command: process.execPath, args: [FAKE] },
       env: { FAKE_CHROME_MODE: 'normal' },
-      startupTimeoutMs: 3000,
-      cleanupTimeoutMs: 8000,
-      gracefulTimeoutMs: 800,
-      termTimeoutMs: 800,
-      killTimeoutMs: 800,
-      verifyTimeoutMs: 800,
+      startupTimeoutMs: laneBudget(3000),
+      cleanupTimeoutMs: laneBudget(8000),
+      gracefulTimeoutMs: laneBudget(800),
+      termTimeoutMs: laneBudget(800),
+      killTimeoutMs: laneBudget(800),
+      verifyTimeoutMs: laneBudget(800),
       processInspector: inspector as any,
     })
     expect(snapshots.length).toBeGreaterThan(0)
@@ -1074,7 +1084,7 @@ describe('launch window', () => {
     expect(lease.mainProcess.token).toBe(browser.profileDir)
     const report = await browser.dispose()
     expect(report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
-  }, 40000)
+  }, laneBudget(40_000))
 
   it('S20 a spawn failure leaves no lease, profile or run directory behind', async () => {
     const roots = makeRoots()
@@ -1086,6 +1096,7 @@ describe('launch window', () => {
         runId,
         rootRunId: runId,
         registryRoot: roots.registryRoot,
+        chromeRoot: roots.chromeRoot,
         chromeLauncher: { command: '/nonexistent/wp07-absent-chrome', args: [] },
         startupTimeoutMs: 1000,
         cleanupTimeoutMs: 2000,
@@ -1112,14 +1123,15 @@ describe('launch window', () => {
         rootRunId: runId,
         rootRunDir,
         registryRoot: roots.registryRoot,
+        chromeRoot: roots.chromeRoot,
         chromeLauncher: { command: process.execPath, args: [FAKE] },
         env: { FAKE_CHROME_MODE: 'no-devtools' },
-        startupTimeoutMs: 500,
-        cleanupTimeoutMs: 5000,
-        gracefulTimeoutMs: 500,
-        termTimeoutMs: 500,
-        killTimeoutMs: 500,
-        verifyTimeoutMs: 500,
+        startupTimeoutMs: laneBudget(500),
+        cleanupTimeoutMs: laneBudget(5000),
+        gracefulTimeoutMs: laneBudget(500),
+        termTimeoutMs: laneBudget(500),
+        killTimeoutMs: laneBudget(500),
+        verifyTimeoutMs: laneBudget(500),
       })
     } catch (error) {
       failure = error
@@ -1128,7 +1140,7 @@ describe('launch window', () => {
     expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(findLeases(roots.registryRoot)).toEqual([])
     expect(existsSync(join(roots.chromeRoot, runId))).toBe(false)
-  }, 30000)
+  }, laneBudget(30_000))
 
   it('S22 a residual launch failure preserves the proof and refuses profile reuse', async () => {
     const roots = makeRoots()
