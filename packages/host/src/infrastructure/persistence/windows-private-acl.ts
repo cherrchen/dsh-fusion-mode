@@ -93,6 +93,7 @@ function currentUserSid(): string | null {
 function hardenWithIcacls(paths: readonly string[]): boolean {
   const sid = currentUserSid()
   if (sid === null) return false
+  const existing: { path: string; directory: boolean }[] = []
   try {
     const byParent = new Map<string, { name: string; directory: boolean }[]>()
     for (const path of paths) {
@@ -110,6 +111,7 @@ function hardenWithIcacls(paths: readonly string[]): boolean {
       const list = byParent.get(dirname(path)) ?? []
       list.push({ name, directory: stats.isDirectory() })
       byParent.set(dirname(path), list)
+      existing.push({ path, directory: stats.isDirectory() })
     }
     for (const [parent, entries] of byParent) {
       const lines: string[] = []
@@ -128,6 +130,23 @@ function hardenWithIcacls(paths: readonly string[]): boolean {
       } finally {
         rmSync(aclPath, { force: true })
       }
+    }
+    return true
+  } catch {
+    // icacls /restore opens each object with access rights a standard user
+    // cannot satisfy (ERROR_NOT_ALL_ASSIGNED 1300), so on ordinary worker
+    // accounts it always fails. Fall through to the grant sequence below.
+  }
+  try {
+    // `/inheritance:r` strips inherited entries first, so the transient state
+    // is an empty DACL — fail-closed, never the broadened intermediate the old
+    // /reset sequence produced — and the owner grant lands inside the same
+    // invocation. A foreign explicit entry survives this replacement where
+    // /restore would remove it, but the hardened parent chain already denies
+    // the ordinary cross-user write needed to plant one.
+    for (const entry of existing) {
+      const grant = `*${sid}:${entry.directory ? '(OI)(CI)F' : 'F'}`
+      execFileSync(system32('icacls.exe'), [entry.path, '/inheritance:r', '/grant:r', grant, '/Q'], { stdio: ['ignore', 'pipe', 'pipe'] })
     }
     return true
   } catch {
