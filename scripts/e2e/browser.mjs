@@ -624,6 +624,8 @@ public static class NtProcessInfo {
   public static extern IntPtr OpenProcess(int access, bool inheritHandle, int processId);
   [DllImport("kernel32.dll", SetLastError = true)]
   public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool ReadProcessMemory(IntPtr handle, IntPtr baseAddress, IntPtr buffer, int size, ref int bytesRead);
   [DllImport("kernel32.dll")]
   public static extern bool CloseHandle(IntPtr handle);
 }
@@ -633,7 +635,7 @@ $pids = ${pidExpr}
 $rows = @(
 foreach ($pidValue in $pids) {
   $row = $null
-  $handle = [NtProcessInfo]::OpenProcess(0x1000, $false, $pidValue)
+  $handle = [NtProcessInfo]::OpenProcess(0x1010, $false, $pidValue)
   if ($handle -ne [IntPtr]::Zero) {
     try {
       $parent = $null
@@ -658,8 +660,17 @@ foreach ($pidValue in $pids) {
         $returned = 0
         if ([NtProcessInfo]::NtQueryInformationProcess($handle, 60, $usBuffer, $usSize, [ref]$returned) -eq 0) {
           $us = [Runtime.InteropServices.Marshal]::PtrToStructure($usBuffer, [type][NtProcessInfo+UNICODE_STRING])
+          // The returned buffer pointer lives in the TARGET process's address
+          // space — dereferencing it locally yields garbage, so the string
+          // bytes must be copied out through ReadProcessMemory.
           if ($us.Buffer -ne [IntPtr]::Zero -and $us.Length -gt 0) {
-            $command = [Runtime.InteropServices.Marshal]::PtrToStringUni($us.Buffer, [int]($us.Length / 2))
+            $strBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal([int]$us.Length)
+            try {
+              $bytesRead = 0
+              if ([NtProcessInfo]::ReadProcessMemory($handle, $us.Buffer, $strBuffer, [int]$us.Length, [ref]$bytesRead) -and $bytesRead -gt 0) {
+                $command = [Runtime.InteropServices.Marshal]::PtrToStringUni($strBuffer, [int]($bytesRead / 2))
+              }
+            } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($strBuffer) }
           }
         }
       } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($usBuffer) }
