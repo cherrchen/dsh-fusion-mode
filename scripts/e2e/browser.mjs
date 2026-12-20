@@ -660,9 +660,9 @@ foreach ($pidValue in $pids) {
         $returned = 0
         if ([NtProcessInfo]::NtQueryInformationProcess($handle, 60, $usBuffer, $usSize, [ref]$returned) -eq 0) {
           $us = [Runtime.InteropServices.Marshal]::PtrToStructure($usBuffer, [type][NtProcessInfo+UNICODE_STRING])
-          // The returned buffer pointer lives in the TARGET process's address
-          // space — dereferencing it locally yields garbage, so the string
-          // bytes must be copied out through ReadProcessMemory.
+          # The returned buffer pointer lives in the TARGET process's address
+          # space — dereferencing it locally yields garbage, so the string
+          # bytes must be copied out through ReadProcessMemory.
           if ($us.Buffer -ne [IntPtr]::Zero -and $us.Length -gt 0) {
             $strBuffer = [Runtime.InteropServices.Marshal]::AllocHGlobal([int]$us.Length)
             try {
