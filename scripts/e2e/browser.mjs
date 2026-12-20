@@ -818,7 +818,10 @@ if ($null -ne $item.CreationDate) {
 /** Enumerate Windows process ids/parents as structured records. */
 function readWindowsProcessTable() {
   const unprivileged = readWindowsProcessRowsNt(null)
-  if (unprivileged.ok === true) {
+  // An empty table is never a proven answer — the querying process itself is
+  // always a row — so fall through to the privileged probes like an empty
+  // WMIC listing does.
+  if (unprivileged.ok === true && unprivileged.value.length > 0) {
     return { ok: true, value: { rows: unprivileged.value }, reason: null }
   }
   const fast = execProbe('wmic.exe', [
