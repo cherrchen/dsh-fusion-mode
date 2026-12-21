@@ -1,6 +1,6 @@
 # M8-E 证据索引（Evidence Index）
 
-> 本文是 M8-E 全部正式证据的导航。原始证据保存在 gitignored `evidence/m8-e/`；正式身份必须能从本索引定位并复算。最终状态：macOS 正式验收完成；Linux/Windows 平台 lane 未运行（E-13 BLOCKED）。
+> 本文是 M8-E 全部正式证据的导航。原始证据保存在 gitignored `evidence/m8-e/`；正式身份必须能从本索引定位并复算。最终状态：**三平台联合证据完成（E-13 CLOSED）**——证据 revision `576f602f320e608982e0bd0ab2eb0d161ef1fbcb`，联合 verify 十门全 PASS / verdict PASS / eligibility ELIGIBLE（2026-12-21）；待维护者最终签收。
 
 ## E0 — Preflight & Baseline
 
@@ -70,7 +70,9 @@
 | Final campaign | `evidence/m8-e/e06/final-campaign/results.json` | 冻结树 30 mutants + targeted controls |
 | Flaky/skip | 本账本 §6.3 | 唯一授权 skip；timeout/isolation 修复 |
 
-## E7 — Formal Acceptance
+## E7 — Formal Acceptance（历史；已被 e8 取代）
+
+> e7 是 `9923c0a` 上的 macOS-only 验收。win32 remediation 合并后证据 revision 迁至 `576f602`，三平台联合验收在 e8 完成；本节保留为历史证据。
 
 | 证据 | 位置 | 说明 |
 | --- | --- | --- |
@@ -82,5 +84,24 @@
 | 工程门禁 | `evidence/m8-e/e7/verify-all.log`、`coverage-check.log`、`scope.log`、`compat.log`、`docs-check.log` | 全 PASS |
 | 候选 | `evidence/m8-e/platform-handoff/candidate.tgz` + `candidate-identity.json` | `170b8f2c…`，589,289 B，126 members，双 pack 一致 |
 | 平台 handoff | `evidence/m8-e/platform-handoff/` | source tar + README + candidate + SHA256SUMS |
-| 三平台 Evidence Set | **NOT PRODUCED** | Linux/Windows lanes 未运行；E-13 BLOCKED |
+| 三平台 Evidence Set | **已被 e8 取代** | e7 时代 Linux/Windows lanes 未运行；e8 联合证据闭合见下节 |
+
+## E8 — 三平台联合验收（最终，证据 revision `576f602`）
+
+| 证据 | 位置 | 说明 |
+| --- | --- | --- |
+| 15 条平台 lanes | `evidence/m8-e/e8/lanes/` | macos/linux/windows × {vitest, stop, sandbox, m2, m3}；逐 lane layerId / manifest SHA / checks 见 `lanes/README.md` |
+| 联合输入 | `evidence/m8-e/e8/input-all.json` | 15 inputs，三平台同一 revision `576f602` |
+| 联合 inspect/build/verify | `evidence/m8-e/e8/evidence-set-{inspect,build,verify}-all.log` | `--policy m8-e`，`576f602` 干净 eval worktree；**十门全 PASS / verdict PASS / eligibility ELIGIBLE** |
+| 负向控制 | `evidence/m8-e/e8/input-macos-linux.json` + `evidence-set-inspect-macos.log` | 10-lane 输入：非平台门全 PASS，win32 单元格 INCOMPLETE 无 FAIL——证明平台门对缺失平台不满足 |
+| 最终 formal run（macOS） | `evidence/m8-e/e8/lanes/macos-vitest/` | run `536dbc0a-8496-4633-8321-340fd14b82d7` sealed；260 files / 3,409 tests：3,408 passed / 0 failed / 1 skipped；Product 103/103 与 Engineering 76/76 逐文件四指标精确 100% |
+| win32 标准用户证据 | `evidence/m8-e/e8/windows-identity/` | `whoami /all` 完整 transcript：`lane-worker` SID-1003，仅 `BUILTIN\Users` 等标准组，无 Administrators，Medium integrity；全部 collect 以该用户执行（`worker-main.log` 全量会话记录） |
+| Linux sandbox enforcement | `evidence/m8-e/e8/lanes/linux-sandbox/runtime/capture.jsonl` | `"enforcement":"full"` 实锤 |
+| CGE-ACL-CODE | `evidence/m8-e/e8/lanes/windows-vitest/coverage-summary.json` | `windows-private-acl.ts` win32 lane 53/53 语句真实覆盖（标准用户上下文） |
+| Changed-code | `evidence/m8-e/e8/changed-code/incremental.json` / `cumulative.json` | 双 CLEAN：incremental（base `9923c0a`）102/102 S、58/58 B、7/7 F、72/72 L（11 files）；cumulative（base `01ebeae`）5,560/5,560 S、4,117/4,117 B、966/966 F、4,346/4,346 L（102 files） |
+| 跨平台候选一致性 | lanes `*/candidate.tgz` × 6 | member manifest `2d18d7a5ef292cbf46cf518433c1e3883de5bbd3afe3be5abbe64b72c821234a` 三平台一致（126 members）；compressed 各异（macOS `f45f8dd3…` / linux `e4019bad…` / windows `25b6e011…`）符合合同 |
+| 身份交接包 | `evidence/m8-e/e8/handoff/` | bundle `m8e-576f602.bundle` + source archive + candidate + identity + README（含独立复核路径） |
+| CI 采集自动化 | `.github/workflows/evidence.yml` | workflow_dispatch + pin revision；Windows 标准用户 harness；Actions run `50802186229`（linux+windows lanes） |
+| win32 remediation 链 | `main`：`ec065c7`（合并）→ `6fa6cb8`（覆盖闭合）→ `b79823e`（tar fixture）→ `576f602`（EPERM retry） | 9 轮 DEVINBOX 标准用户烧穿 102/88 → 0；finding ledger F26～F30 |
+
 | 最终报告 | [m8-e-final-report.md](./m8-e-final-report.md) | 六项 readiness 判定 |

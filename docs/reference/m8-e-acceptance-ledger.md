@@ -10,7 +10,7 @@
 | DSH / Node / pnpm | `0.2.2-rc.5` / `v24.22.3` / `11.25.0` |
 | Accepted Baseline | `scripts/coverage/baseline.accepted.json`，SHA-256 `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`（未修改） |
 | E0 sealed run | `bc26271c-9eff-413e-ab9d-3441ddc1a679`，四门 PASS，141 files / 1464 tests / 1463 passed / 1 skipped |
-| 当前状态 | macOS 正式验收完成 / 三平台联合证据 BLOCKED（2026-12-14） |
+| 当前状态 | **三平台联合验收完成 / 待维护者最终签收**（2026-12-21）；证据 revision `576f602f320e608982e0bd0ab2eb0d161ef1fbcb`；联合 verify 十门全 PASS / verdict PASS / eligibility ELIGIBLE |
 
 ## E0 基线（用于缺口闭合判定，不是验收结论）
 
@@ -27,7 +27,7 @@
 | E-01a | 通用 Coverage Policy（里程碑无关）+ lane 合同冻结 | `policy.mjs` + `policies/m8-d.mjs`/`m8-e.mjs`；`--policy`；接口已冻结并用于 E7 | DONE |
 | E-01b | 通用 `node-command` L2 工程 lane，直接 PID 准入与精确对象映射 | `layers/node-command.mjs` + lane/pids 合同 + 负向矩阵；`cwd:"."` 回归 | DONE |
 | E-01c | `coverage:check --require-complete` 四指标逐文件精确 100% 门禁 | `completion.mjs` + `--require-complete` + 真实 CLI 负向测试 | DONE |
-| E-01d | M8-A Bootstrap Exception 与 M8-D-FC delta 覆盖义务闭合 | Bootstrap 对象已由真实工具测试全量覆盖；D-FC 三个源文件在最终 run 中精确 100%（平台联合见 E-13） | PASS（macOS）/ BLOCKED（平台） |
+| E-01d | M8-A Bootstrap Exception 与 M8-D-FC delta 覆盖义务闭合 | Bootstrap 对象已由真实工具测试全量覆盖；D-FC 三个源文件在最终 run 中精确 100%（平台联合见 E-13，已闭合） | **PASS** |
 | E-01e | Coverage 工具自身覆盖与负向验证 | 最终 formal run Engineering 76/76 files 精确 100%；35 个 coverage specs / 588 tests；E-06 F19 逐项审查，发现并修复 scope.mjs owners guard / check.mjs unmeasured guard 两个真实 regression；F18 layer extraction 反例 killed | PASS |
 | E-01f | 连续 CI 强制门禁（失败不可静默放行） | `.github/workflows/ci.yml` 新增 `coverage` job（macos-latest，pinned DSH）；`gate` 要求 releases/verify/coverage 均 success；synthetic checkout 一个 uncovered branch → exit 1，完整 run → exit 0 | PASS |
 | E-02 | Contracts / Domain / Persistence（含真实 SQLite）逐文件精确 100% | 最终 formal run 全部文件精确 100%；WG-02 40 files；E-06 phase 2A/2B 确认 M1/M4/M5/N1/M14/M14b/OBV-terminal/OBV-acl 全部 killed | PASS |
@@ -40,12 +40,12 @@
 | E-09 | Incremental/Cumulative 精确 100% × 4 | 最终 formal run：Incremental S 3085/3085 · B 1919/1919 · F 512/512 · L 2362/2362；Cumulative S 5474/5474 · B 4065/4065 · F 959/959 · L 4282/4282；均 CLEAN exit 0 | **PASS** |
 | E-10 | Historical Regression PASS（0/0/0/0，11 项精确映射） | 最终 formal run：0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 exact mappings；M8E-RDR-06 re-anchor + E-06 审查 | **PASS** |
 | E-11 | Scope Audit 无未分类可执行源码、无未批准 Ignore/Skip | `coverage:scope`：0 domain problems / 0 audit problems；approved ignore = 0；唯一授权 skip 为 compat warn lane，Python 平台 skip 已登记 policy | **PASS** |
-| E-12 | M8-D-FC delta 正式 Coverage 身份 | 三个源文件在最终 formal run 精确 100%；正式三平台联合身份待 E-13 | PASS（macOS）/ BLOCKED（平台） |
-| E-13 | macOS/Linux/Windows 真实平台联合验证 | macOS 五条 lanes（vitest/stop/sandbox/m2/m3）见 `evidence/m8-e/e7/lanes/`；Linux/Windows 真实 lane 未运行（无主机/VM），交接包在 `evidence/m8-e/platform-handoff/` | **BLOCKED（Linux/Windows）** |
+| E-12 | M8-D-FC delta 正式 Coverage 身份 | 三个源文件在最终 formal run 精确 100%；三平台联合身份已由 E-13 闭合 | **PASS** |
+| E-13 | macOS/Linux/Windows 真实平台联合验证 | 证据 revision `576f602f…`：macOS 本地 worktree 5 lanes + GitHub Actions ubuntu-24.04 5 lanes + windows-2025 5 lanes（lane-worker 标准用户，`whoami /all` 回传）；采集自动化 `.github/workflows/evidence.yml`；win32 烧穿与 CI harness 修复见 finding-ledger F26～F30；联合 inspect/build/verify `--policy m8-e`（`576f602` 干净 eval worktree）**十门全 PASS / verdict PASS / eligibility ELIGIBLE**——matrix 15/15、platformObligations 含 win32 `CGE-ACL-CODE`、changedCode 双 CLEAN、historical 11 精确映射；证据 `evidence/m8-e/e8/`（lanes + input-all.json + inspect/build/verify logs + handoff） | **PASS** |
 | E-14 | 关键安全合同 Oracle + Mutation/负向对照通过 | E-06 Phase 1/2A–2D：高风险谓词均有 killed 反例；最终全量 campaign 见 `evidence/m8-e/e06/final-campaign/` | **PASS（macOS 范围，含记录项）** |
 | E-15 | `verify:all` / compat / coverage / packed / docs / diff 全部门禁 | `verify:all` exit 0；compat PASS；coverage:check PASS；coverage:gate PASS；scope OK；`docs:check` 0 errors / 0 warnings（`.work` 移出后运行）；git diff --check clean；packed gates 32/32、types:packed、smoke:packed PASS | **PASS** |
 | E-16 | 100% 强制门禁在真实失败时非零退出（负向验证） | synthetic checkout：完整 → exit 0；一个 uncovered branch → exit 1 `COMPLETION-FAIL`；测试门禁独立 PASS | **PASS** |
-| E-17 | 最终报告六项判定（Technical / Product / Engineering / Quality / G8-07 / Commit / M8-F） | [m8-e-final-report.md](./m8-e-final-report.md) §11 | **DONE（verdict: BLOCKED on E-13；local commits `7276f24a…` + `9923c0a…` executed，push pending）** |
+| E-17 | 最终报告六项判定（Technical / Product / Engineering / Quality / G8-07 / Commit / M8-F） | [m8-e-final-report.md](./m8-e-final-report.md) §11 | **DONE（verdict: PASS——三平台联合证据完成，待维护者最终签收；push executed；tag/release/publish 未授权）** |
 
 ## §D-FC M8-D-FC delta 覆盖义务
 
@@ -80,4 +80,4 @@
 | `pnpm coverage:gate` | **PASS**（Product + Engineering 逐文件四指标精确 100%） |
 | `pnpm coverage:scope` | **PASS**（0 problems） |
 | `git diff --check` | **clean** |
-| 三平台联合 Evidence Set | **BLOCKED**（Linux/Windows lanes 未运行；handoff 已准备） |
+| 三平台联合 Evidence Set | **PASS / ELIGIBLE**（15 lanes @ `576f602`；联合 verify 十门全 PASS，`evidence/m8-e/e8/`） |

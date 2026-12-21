@@ -6,8 +6,8 @@ name: evidence
 # under test, so no collection step may run elevated. The Linux job needs no
 # such dance: the runner account is already unprivileged.
 #
-# Iteration note: while this workflow is being brought up it triggers on pushes
-# to its own branch; the final trigger set is workflow_dispatch + main.
+# Trigger set: manual dispatch (optionally pinned to a revision) plus every push
+# to main, so platform evidence tracks the post-M8-E mainline.
 
 on:
   workflow_dispatch:
@@ -22,7 +22,7 @@ on:
         default: 'vitest,m7-stop,m6-sandbox,m2-cross-process,m3-lock'
   push:
     branches:
-      - ci-evidence
+      - main
 
 permissions:
   contents: read

@@ -1,6 +1,6 @@
 # M8-E — Test Coverage & Quality Engineering（实施计划）
 
-> **2026-12-13 会话交接**：macOS 正式验收已完成（Product/Engineering 精确 100%、changed-code 100%×4、Historical PASS），三平台证据 BLOCKED。隔日恢复请先读 [M8-E 会话交接](./2026-12-13-m8-e-session-handoff.md)。
+> **2026-12-21 最终状态**：三平台联合证据 PASS / 待维护者最终签收（联合 verify 十门全 PASS，证据 revision `576f602`）。状态恢复请读 [M8-E 会话交接](./2026-12-13-m8-e-session-handoff.md)。
 
 ## Goal
 

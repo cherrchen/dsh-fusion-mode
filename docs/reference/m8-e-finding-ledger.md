@@ -47,15 +47,20 @@
 | M8E-F25 | E-06 / WG-03A | 最终 campaign 发现 3 个 coordinator 高风险缺失 Oracle（M10b recovery occurrenceKey、M12 frozen content、M12b legacy NULL generation） | WG-03A 新增 5 个测试（audit 2 / plan-batch 2 / legacy 1）；recheck 3/3 KILLED；无生产变更；测试 47/47、lint 0 | **CLOSED** |
 | M8E-F15 | WG-05B | browser.mjs/cdp.mjs ~30 个 behavior-preserving extraction（pending pre-filter、ManagedHost finish/scan、signal/attempt、endpoint 分类等） | E-06 审查：等价；pending-prefilter-off 与 finish-once-off 反例均 KILLED；T09/T14/T13/S01/S02 通过 | CLOSED (E-06 REVIEWED) |
 | M8E-F16 | WG-03A | coordinator.ts 6 个 behavior-preserving helpers 提取 | E-06 审查：表达式级等价；5 个反例 KILLED；`communication-first` 已由两行 cursor 测试杀死；最终 100% | **CLOSED** |
+| M8E-F26 | E-13 win32 lane | e7 windows vitest lane 暴露真实 win32 不合规（102 failed / 3,280 passed）：bsdtar tar flags、POSIX 路径/信号假设、browser-runtime 清理语义、coverage 路径预期、orphan cleanup 成本与超时 | win32-compat 专项烧穿（9 轮真实 win32 标准用户验证，88→0）：argv class-60 大缓冲语义修复（`6371208`）、icacls grant 梯队成本架构（`f9c91e2`，单次 ~7ms 替代 ~2.2s/次 powershell fallback，orphan fixture 从 ~19min 降至秒级）、T04c 时序误诊修正（`af470bc`）；合并 main `ec065c7`；troubleshooting 条目 `windows-standard-user-acl-hardening.md` | **CLOSED** |
+| M8E-F27 | E-13 CI 采集 | `scripts/e2e/browser.mjs` win32 `DEFAULT_CHROME_PATH` 硬编码机器专属路径（`C:\devin\chrome\chrome-win64\chrome.exe`），无常规安装位置探测链 | CI 与 fresh Windows 环境经 `CHROME_PATH` 文档化 override 提供 Chromium（注释已声明 override 为正式接缝）；记录为已知可移植性限制，非阻塞；不为此移动工程指纹 | **CLOSED WITH RECORDED LIMITATION** |
+| M8E-F28 | E-13 CI 采集 | Windows Server 2025 inbox bsdtar 3.8.9 不再支持 `--force-local`（旧版支持）；继承的空值 `PSModulePath` 完全破坏 powershell.exe 核心模块 autoload（`CouldNotAutoloadMatchingModule`，artifact-coverage 验证探针失败根因） | tar fixture 改 cwd-relative 根除 `C:` rmt-spec 问题（`b79823e`）；CI harness 删除继承的 PSModulePath 让 powershell 重建 per-user 默认；均为工程 harness 层修复，产品零变更 | **CLOSED** |
+| M8E-F29 | E-13 CI 采集 | 测试 afterEach 即时 rmSync 与 win32 内核句柄 teardown 竞态：mutation-block fixture 的 cwd pin 在 kill() 后异步释放，CI 单发 EPERM（终轮 windows vitest lane 实测实例） | `576f602` 对两个 mutation-block 消费 spec 应用仓库既有 maxRetries 模式（`mode.spec.ts` 先例）；transient win32 removal 由 Node rmSync retry 语义覆盖 | **CLOSED** |
+| M8E-F30 | E-13 CI 采集 | 三平台 lane 在 GitHub Actions hosted runners 采集，layer manifest 如实记录 `ci:true`（macOS 本地 lanes 为 `ci:false`）；Windows lanes 以专用标准用户 lane-worker 采集（runneradmin 仅创建用户/工作区/回收产物），`whoami /all` 完整回传证明无 Administrators 组成员资格 | 诚实 provenance；验证器合同对 ci 环境仅记录不拒绝；Windows 标准用户语义满足 M8-D 合同（M8DE-13/41）；采集自动化 `.github/workflows/evidence.yml` 不属于任何指纹域，不污染证据身份 | **CLOSED（架构事实登记）** |
 
 ## FC-07 承接矩阵
 
 | 义务 | 现状 | M8-E 处置 | 状态 |
 | --- | --- | --- | --- |
-| macOS PID 身份精度（`ps lstart` 一秒粒度） | recorded limitation | 评估更强身份原语；不要求改变已接受威胁模型 | PENDING |
-| F03 ancestor canonical trust | accepted deployment boundary | 复核私有根加固与祖先边界声明；不为满足覆盖率改变威胁模型 | PENDING |
-| F04 workspace hardlink alias | accepted same-inode boundary | 同上；保留真实 OS 行为证据 | PENDING |
-| F34 `MaxListenersExceededWarning` / archive `summary.json` checkCount | non-blocking noise | 工具卫生修复（新 program identity）+ 回归 | PENDING |
-| Python 脚本合同 | M8A-R05 待决 | M8E-RDR-01 | PENDING |
-| Bootstrap Exception | M8-A ONLY | E-01d 正式闭合，不引用为 M8-E 例外 | PENDING |
-| 历史 11 项精确映射 | R4 例外已接受 | 正式联合重算继续验证 | PENDING |
+| macOS PID 身份精度（`ps lstart` 一秒粒度） | recorded limitation | 评估更强身份原语；不要求改变已接受威胁模型 | PASS WITH RECORDED LIMITATIONS（F06；威胁模型不变） |
+| F03 ancestor canonical trust | accepted deployment boundary | 复核私有根加固与祖先边界声明；不为满足覆盖率改变威胁模型 | PASS WITH RECORDED LIMITATIONS（F06；边界声明保留） |
+| F04 workspace hardlink alias | accepted same-inode boundary | 同上；保留真实 OS 行为证据 | PASS WITH RECORDED LIMITATIONS（F06） |
+| F34 `MaxListenersExceededWarning` / archive `summary.json` checkCount | non-blocking noise | 工具卫生修复（新 program identity）+ 回归 | PASS（F06：M8-E 工具链中未复现/未新增） |
+| Python 脚本合同 | M8A-R05 待决 | M8E-RDR-01 | CLOSED（RDR-01 APPROVED；Python harness 5/5 等价验收） |
+| Bootstrap Exception | M8-A ONLY | E-01d 正式闭合，不引用为 M8-E 例外 | CLOSED（E-01d PASS；最终 run 真实覆盖全部 Bootstrap 对象） |
+| 历史 11 项精确映射 | R4 例外已接受 | 正式联合重算继续验证 | CLOSED（E-10 PASS；联合 verify historical gate 11 exact mappings 复核） |
