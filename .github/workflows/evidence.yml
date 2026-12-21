@@ -211,8 +211,8 @@ jobs:
           Start-Transcript -Path $log -Force | Out-Null
           try {
             Write-Host "whoami: $(whoami)"
-            Write-Host 'groups:'
-            whoami /groups | Select-Object -First 12
+            Write-Host '=== whoami /all (M8-D standard-user evidence) ==='
+            whoami /all
             # Start-Process -Credential inherits the CALLER's environment, so
             # every profile-rooted variable still points at runneradmin's
             # profile, which this user cannot even read. Repoint them at the
@@ -226,6 +226,15 @@ jobs:
             $env:TMP = "$wp\AppData\Local\Temp"
             $env:HOMEDRIVE = 'C:'
             $env:HOMEPATH = '\Users\lane-worker'
+            # The inherited PSModulePath still contains runneradmin-owned
+            # entries (e.g. the caller's Documents module folder). Windows
+            # PowerShell 5.1 enumerates every entry during module autoload
+            # discovery, and an unreadable foreign entry can break autoloading
+            # of even core modules (CouldNotAutoloadMatchingModule). Dropping
+            # the variable lets powershell.exe rebuild its correct per-user
+            # default (system32 modules + this user's own documents folder).
+            Write-Host "inherited PSModulePath: $env:PSModulePath"
+            Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
             foreach ($d in @($env:APPDATA, $env:LOCALAPPDATA, $env:TEMP)) {
               New-Item -ItemType Directory -Path $d -Force | Out-Null
             }
@@ -239,11 +248,36 @@ jobs:
             Write-Host "node: $(node --version)"
             Write-Host "git: $(git --version)"
             Write-Host "pnpm: $(pnpm --version)"
+            # The packed lanes launch a real Chromium; the repository default
+            # points at a machine-specific path that does not exist here, so
+            # resolve the conventional install locations into the documented
+            # CHROME_PATH override before any lane runs.
+            foreach ($candidate in @(
+              "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+              "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+              "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+            )) {
+              if (($candidate -ne $null) -and (Test-Path $candidate)) { $env:CHROME_PATH = $candidate; break }
+            }
+            Write-Host "CHROME_PATH: $env:CHROME_PATH"
+            Write-Host '=== diagnostics: tar / powershell-module autoload / acl ==='
+            Write-Host "tar resolution: $((Get-Command tar -ErrorAction SilentlyContinue).Source)"
+            tar --version 2>&1 | Select-Object -First 2 | Write-Host
+            $tarProbeRoot = Join-Path $env:TEMP ('tarprobe-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path "$tarProbeRoot\src\package" -Force | Out-Null
+            Set-Content "$tarProbeRoot\src\package\x.txt" 'x'
+            tar --force-local -czf "$tarProbeRoot\out.tgz" -C "$tarProbeRoot\src" package 2>&1 | Write-Host
+            Write-Host "tar force-local exit: $LASTEXITCODE"
+            tar -czf "$tarProbeRoot\out2.tgz" -C "$tarProbeRoot\src" package 2>&1 | Write-Host
+            Write-Host "tar plain exit: $LASTEXITCODE"
+            Write-Host "PSModulePath: $env:PSModulePath"
+            powershell.exe -NoProfile -NonInteractive -Command "`$ErrorActionPreference='Stop'; '[1]' | ConvertFrom-Json | Out-Null; (Get-Acl C:\).Owner; Write-Output 'ps-probe-ok'" 2>&1 | Write-Host
+            Write-Host "powershell module probe exit: $LASTEXITCODE"
             Set-Location C:\lane-work
             Write-Host '=== clone ==='
-            git clone https://github.com/cherrchen/dsh-fusion-mode.git repo 2>&1 | Write-Host
+            git clone https://github.com/cherrchen/dsh-fusion-mode.git 2>&1 | Write-Host
             if ($LASTEXITCODE -ne 0) { throw "git clone failed: $LASTEXITCODE" }
-            Set-Location repo
+            Set-Location dsh-fusion-mode
             git checkout $env:LANE_REVISION 2>&1 | Write-Host
             if ($LASTEXITCODE -ne 0) { throw "git checkout failed: $LASTEXITCODE" }
             $head = git rev-parse HEAD
@@ -276,7 +310,7 @@ jobs:
             }
             Write-Host '=== staging outputs ==='
             if (Test-Path 'C:\lane-work\repo\evidence') {
-              Copy-Item 'C:\lane-work\repo\evidence' 'C:\lane-stage\evidence' -Recurse -Force
+              Copy-Item 'C:\lane-work\dsh-fusion-mode\evidence' 'C:\lane-stage\evidence' -Recurse -Force
             }
             Copy-Item 'C:\lane-work\worker-main.log' 'C:\lane-stage\worker-main.log' -Force -ErrorAction SilentlyContinue
             Write-Host '=== worker done ==='
