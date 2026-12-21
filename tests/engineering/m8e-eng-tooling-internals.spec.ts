@@ -35,8 +35,14 @@ async function loadInstaller(options: {
   cwd?: string
 } = {}): Promise<LoadedInstaller> {
   const savedCi = process.env.CI
-  if (options.runMain === true) delete process.env.CI
-  else process.env.CI = 'true'
+  const savedGha = process.env.GITHUB_ACTIONS
+  if (options.runMain === true) {
+    delete process.env.CI
+    // The installer refuses to run inside any CI it can detect; simulating a
+    // real user invocation means clearing every detection channel, including
+    // the one GitHub Actions always sets in the test process itself.
+    delete process.env.GITHUB_ACTIONS
+  } else process.env.CI = 'true'
   const savedCwd = process.cwd()
   if (options.fsOverrides !== undefined) {
     vi.doMock('node:fs', async importOriginal => ({ ...await importOriginal<typeof import('node:fs')>(), ...options.fsOverrides }))
@@ -54,6 +60,8 @@ async function loadInstaller(options: {
     process.chdir(savedCwd)
     if (savedCi === undefined) delete process.env.CI
     else process.env.CI = savedCi
+    if (savedGha === undefined) delete process.env.GITHUB_ACTIONS
+    else process.env.GITHUB_ACTIONS = savedGha
   }
   return { module: (module ?? {}) as LoadedInstaller['module'], thrown }
 }
