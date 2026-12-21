@@ -1,0 +1,303 @@
+name: evidence
+
+# M8-E platform-lane collection on real hosted VMs. The Windows job drops from
+# the elevated runner account to a freshly created STANDARD user for every
+# collection command — the standard-user ACL/probe semantics are the object
+# under test, so no collection step may run elevated. The Linux job needs no
+# such dance: the runner account is already unprivileged.
+#
+# Iteration note: while this workflow is being brought up it triggers on pushes
+# to its own branch; the final trigger set is workflow_dispatch + main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Commit SHA to collect lanes at (default: the ref this run is triggered on)'
+        required: false
+        default: ''
+      lanes:
+        description: 'Comma-separated lane subset for debugging (default: all five)'
+        required: false
+        default: 'vitest,m7-stop,m6-sandbox,m2-cross-process,m3-lock'
+  push:
+    branches:
+      - ci-evidence
+
+permissions:
+  contents: read
+
+env:
+  CI: 'true'
+  FORCE_COLOR: '0'
+  TERM: dumb
+
+jobs:
+  linux-lanes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      LANES: ${{ github.event.inputs.lanes || 'm2-cross-process' }}
+      PIN_REVISION: ${{ github.event.inputs.revision }}
+    steps:
+      - name: Resolve the collection revision
+        run: |
+          if [ -n "$PIN_REVISION" ]; then echo "REVISION=$PIN_REVISION" >> "$GITHUB_ENV"; else echo "REVISION=${{ github.sha }}" >> "$GITHUB_ENV"; fi
+      - name: Checkout the evidence revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REVISION }}
+          fetch-depth: 0
+      - name: Verify checkout identity
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Enable corepack pnpm
+        run: |
+          corepack enable 2>/dev/null || sudo corepack enable
+          corepack prepare pnpm@11.25.0 --activate 2>/dev/null || sudo corepack prepare pnpm@11.25.0 --activate
+          pnpm --version
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm compat:check
+          pnpm pack:check
+      - name: Target identity self-check
+        run: |
+          node --input-type=module -e "
+            import { coverageTarget } from './scripts/coverage/formal-evidence.mjs'
+            const t = coverageTarget(process.cwd())
+            console.log('revision:', t.revision)
+            console.log('program:', t.program)
+            console.log('product:', t.identity.productSourceFingerprint)
+            console.log('engineering:', t.identity.engineeringSourceFingerprint)
+            console.log('coverage:', t.identity.coverageSourceFingerprint)
+            console.log('testHarness:', t.identity.testHarnessFingerprint)
+            console.log('dsh:', t.dsh)
+            if (t.revision !== process.env.REVISION) throw new Error('revision mismatch')
+          "
+      - name: Sandbox enforcement preflight
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          echo "bubblewrap: $(dpkg-query -W -f='${Version}' bubblewrap)"
+          if bwrap --dev-bind / / -- true 2>/dev/null; then
+            echo 'PREFLIGHT=userns-ok' >> "$GITHUB_ENV"
+          else
+            echo 'bubblewrap direct probe failed; relaxing the AppArmor userns restriction'
+            sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+            bwrap --dev-bind / / -- true && echo 'PREFLIGHT=sysctl-relaxed' >> "$GITHUB_ENV"
+          fi
+      - name: Collect lanes
+        run: |
+          failed=""
+          IFS=',' read -ra LANES_ARR <<< "$LANES"
+          for lane in "${LANES_ARR[@]}"; do
+            lane=$(echo "$lane" | tr -d ' ')
+            echo "=== collect $lane $(date -u +%H:%M:%S) ==="
+            if node scripts/coverage/formal-evidence.mjs collect "$lane" "evidence/ci-linux-$lane" 2>&1 | tee "collect-$lane.log"; then
+              echo "collect $lane exit: 0"
+            else
+              echo "collect $lane exit: $?"
+              failed="$failed $lane"
+            fi
+          done
+          echo '=== all linux lanes done ==='
+          if [ -n "$failed" ]; then echo "FAILED lanes:$failed"; exit 1; fi
+        shell: bash
+      - name: Environment identity
+        if: always()
+        run: |
+          {
+            echo "uname: $(uname -a)"
+            echo "node: $(node -v)"
+            echo "pnpm: $(pnpm --version 2>/dev/null)"
+            echo "whoami: $(whoami)"
+            echo "id: $(id)"
+            echo "chrome: $(google-chrome --version 2>/dev/null || chromium --version 2>/dev/null || echo unavailable)"
+            echo "bubblewrap: $(dpkg-query -W -f='${Version}' bubblewrap 2>/dev/null)"
+            echo "userns-restriction: $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
+            echo "revision: $(git rev-parse HEAD)"
+            echo "porcelain: $(git status --porcelain | head -3)"
+            echo "preflight: ${PREFLIGHT:-not-run}"
+          } | tee environment-identity.txt
+      - name: Upload lane artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-lanes
+          path: |
+            evidence/ci-linux-*/
+            collect-*.log
+            environment-identity.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows-lanes:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env:
+      LANES: ${{ github.event.inputs.lanes || 'm2-cross-process' }}
+      PIN_REVISION: ${{ github.event.inputs.revision }}
+    steps:
+      - name: Resolve the collection revision
+        shell: pwsh
+        run: |
+          if ($env:PIN_REVISION) { "REVISION=$env:PIN_REVISION" >> $env:GITHUB_ENV } else { "REVISION=${{ github.sha }}" >> $env:GITHUB_ENV }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Enable corepack pnpm for all users
+        shell: pwsh
+        run: |
+          node --version
+          Write-Host "node path: $((Get-Command node).Source)"
+          corepack enable
+          corepack prepare pnpm@11.25.0 --activate
+          pnpm --version
+      - name: Create the standard user and workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $userName = 'lane-worker'
+          $workRoot = 'C:\lane-work'
+          # A random throwaway password for a throwaway VM-local account.
+          $alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+          $password = -join (1..32 | ForEach-Object { $alphabet[(Get-Random -Maximum $alphabet.Length)] })
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          if (-not (Get-LocalUser -Name $userName -ErrorAction SilentlyContinue)) {
+            New-LocalUser -Name $userName -Password $secure -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          } else {
+            Set-LocalUser -Name $userName -Password $secure
+          }
+          $user = Get-LocalUser -Name $userName
+          Write-Host "user: $userName enabled=$($user.Enabled)"
+          net user $userName | Select-String -Pattern 'Group Memberships|Local Group'
+          New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
+          # The worker owns its workspace outright; nothing inside the runner
+          # admin profile is ever shared with it.
+          icacls $workRoot /grant "${userName}:(OI)(CI)F" /Q | Out-Null
+          # Hand the password to the spawn step through a file only the admin
+          # side of this throwaway VM reads; the machine dies with the job.
+          Set-Content -Path "$env:RUNNER_TEMP\lane-worker-password.txt" -Value $password -NoNewline
+          Write-Host "workspace ready: $workRoot"
+      - name: Generate the worker script
+        shell: pwsh
+        run: |
+          $script = @'
+          $ErrorActionPreference = 'Continue'
+          $log = 'C:\lane-work\worker-main.log'
+          Start-Transcript -Path $log -Force | Out-Null
+          try {
+            Write-Host "whoami: $(whoami)"
+            Write-Host 'groups:'
+            whoami /groups | Select-Object -First 12
+            $nodeHome = 'C:\hostedtoolcache\windows\node\24.22.3\x64'
+            if (Test-Path $nodeHome) { $env:PATH = "$nodeHome;$env:PATH" }
+            $env:PATH = "C:\Program Files\Git\cmd;$env:PATH"
+            $env:CI = 'true'
+            $env:FORCE_COLOR = '0'
+            $env:TERM = 'dumb'
+            Write-Host "node: $(node --version)"
+            Write-Host "git: $(git --version)"
+            Write-Host "pnpm: $(pnpm --version)"
+            Set-Location C:\lane-work
+            Write-Host '=== clone ==='
+            git clone https://github.com/cherrchen/dsh-fusion-mode.git repo 2>&1 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "git clone failed: $LASTEXITCODE" }
+            Set-Location repo
+            git checkout $env:LANE_REVISION 2>&1 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "git checkout failed: $LASTEXITCODE" }
+            $head = git rev-parse HEAD
+            Write-Host "HEAD: $head"
+            if ($head -ne $env:LANE_REVISION) { throw "revision mismatch: got $head" }
+            $porcelain = git status --porcelain
+            if ($porcelain) { throw "dirty checkout: $porcelain" }
+            Write-Host '=== install ==='
+            pnpm install --frozen-lockfile 2>&1 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "install failed: $LASTEXITCODE" }
+            Write-Host '=== build ==='
+            pnpm build 2>&1 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+            pnpm compat:check 2>&1 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "compat failed: $LASTEXITCODE" }
+            pnpm pack:check 2>&1 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "packcheck failed: $LASTEXITCODE" }
+            Write-Host '=== identity self-check ==='
+            node scripts/coverage/run-manifest.mjs --print-identity 2>&1 | Write-Host
+            Write-Host '=== lanes ==='
+            $lanes = $env:LANE_LANES -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+            $failed = @()
+            foreach ($lane in $lanes) {
+              Write-Host "=== collect $lane ==="
+              node scripts/coverage/formal-evidence.mjs collect $lane "evidence\ci-windows-$lane" 2>&1 | Write-Host
+              $code = $LASTEXITCODE
+              Write-Host "collect $lane exit: $code"
+              if ($code -ne 0) { $failed += $lane }
+            }
+            Write-Host '=== worker done ==='
+            if ($failed.Count -gt 0) { Write-Host "FAILED lanes: $($failed -join ', ')"; exit 1 }
+            exit 0
+          } catch {
+            Write-Host "WORKER FATAL: $_"
+            exit 2
+          } finally {
+            Stop-Transcript | Out-Null
+          }
+          '@
+          # yaml indentation survives into the scalar; PowerShell does not use
+          # significant indentation, so normalise every line to column zero.
+          $normalized = (($script -split "`n") | ForEach-Object { $_.TrimEnd() }) -join "`n"
+          $normalized = $normalized -replace "`n          ", "`n"
+          $header = "`$env:LANE_REVISION = '$env:REVISION'`n`$env:LANE_LANES = '$env:LANES'`n"
+          Set-Content -Path "$env:RUNNER_TEMP\lane-worker-script.ps1" -Value ($header + $normalized) -Encoding UTF8
+          Write-Host 'worker script generated'
+      - name: Run the lane collection as the standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $password = Get-Content "$env:RUNNER_TEMP\lane-worker-password.txt" -Raw
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          $credential = New-Object System.Management.Automation.PSCredential('lane-worker', $secure)
+          $argLine = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$env:RUNNER_TEMP\lane-worker-script.ps1`""
+          Write-Host 'spawning worker process as lane-worker (standard user)...'
+          # NOTE: -RedirectStandardOutput cannot combine with -Credential; the
+          # worker script's own transcript is the output capture.
+          $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Credential $credential -WorkingDirectory 'C:\lane-work' -Wait -PassThru
+          Write-Host "worker exit code: $($process.ExitCode)"
+          "WORKER_EXIT=$($process.ExitCode)" >> $env:GITHUB_ENV
+      - name: Harvest worker outputs
+        if: always()
+        shell: pwsh
+        run: |
+          $stage = "$env:GITHUB_WORKSPACE\lane-harvest"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          if (Test-Path 'C:\lane-work\worker-main.log') { Copy-Item 'C:\lane-work\worker-main.log' $stage -Force }
+          if (Test-Path 'C:\lane-work\repo\evidence') {
+            Copy-Item 'C:\lane-work\repo\evidence' (Join-Path $stage 'evidence') -Recurse -Force
+          }
+          $ver = [System.Environment]::OSVersion.VersionString
+          $workerWhoami = 'see worker-main.log transcript'
+          @(
+            "os: $ver"
+            "worker-exit: $env:WORKER_EXIT"
+            "revision-pinned: $env:REVISION"
+            "note: worker identity/node/pnpm versions are inside worker-main.log"
+          ) | Set-Content (Join-Path $stage 'environment-identity.txt')
+          Get-ChildItem -Recurse $stage | Select-Object -First 30 | ForEach-Object { Write-Host $_.FullName }
+      - name: Upload lane artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-lanes
+          path: lane-harvest/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Fail the job on worker failure
+        shell: pwsh
+        run: |
+          if ($env:WORKER_EXIT -ne '0') { throw "worker failed with exit $env:WORKER_EXIT; see artifact logs" }
