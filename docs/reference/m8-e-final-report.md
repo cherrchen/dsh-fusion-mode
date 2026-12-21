@@ -167,6 +167,6 @@ E-13 = **CLOSED**。
 | G8-07 Evidence Readiness | **READY**（三平台 Evidence Set PASS / ELIGIBLE） |
 | Commit / Push Readiness | **Commit = EXECUTED；Push = EXECUTED**（win32 remediation 链 `ec065c7` → 覆盖闭合 `6fa6cb8` → tar fixture `b79823e` → EPERM retry `576f602` 均已推送 `main`；evidence/文档收尾随 `ci-evidence` 合并）；tag / release / publish 未执行、未授权 |
 | M8-F Readiness | 待维护者最终签收后决定 |
-| **M8-E overall** | **PASS — 三平台联合证据完成，待维护者最终签收** |
+| **M8-E overall** | **PASS WITH RECORDED LIMITATIONS — 三平台联合证据完成（§10 限制如实登记），待维护者最终签收** |
 
 停止并等待维护者审查；不 tag/release/publish，不进入 M8-F。
