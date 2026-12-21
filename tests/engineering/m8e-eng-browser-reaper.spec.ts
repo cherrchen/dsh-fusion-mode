@@ -35,7 +35,7 @@ afterEach(() => {
         try { chmodSync(join(dir, entry), 0o755) } catch { /* not a directory */ }
       }
     } catch { /* best effort */ }
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
 
