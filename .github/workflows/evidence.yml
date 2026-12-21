@@ -94,6 +94,7 @@ jobs:
           fi
       - name: Collect lanes
         run: |
+          mkdir -p evidence
           failed=""
           IFS=',' read -ra LANES_ARR <<< "$LANES"
           for lane in "${LANES_ARR[@]}"; do
@@ -181,6 +182,14 @@ jobs:
           # The worker owns its workspace outright; nothing inside the runner
           # admin profile is ever shared with it.
           icacls $workRoot /grant "${userName}:(OI)(CI)F" /Q | Out-Null
+          # The profile directory is NOT created by the user (standard users
+          # cannot write C:\Users); materialize it here with worker ownership
+          # so the env-normalized caches have somewhere to live even if
+          # -LoadUserProfile does not run the full profile setup.
+          foreach ($pd in @('C:\Users\lane-worker', 'C:\Users\lane-worker\AppData\Local\Temp')) {
+            if (-not (Test-Path $pd)) { New-Item -ItemType Directory -Path $pd -Force | Out-Null }
+          }
+          icacls 'C:\Users\lane-worker' /grant "${userName}:(OI)(CI)F" /T /Q | Out-Null
           # Hand the password to the spawn step through a file only the admin
           # side of this throwaway VM reads; the machine dies with the job.
           Set-Content -Path "$env:RUNNER_TEMP\lane-worker-password.txt" -Value $password -NoNewline
@@ -196,6 +205,23 @@ jobs:
             Write-Host "whoami: $(whoami)"
             Write-Host 'groups:'
             whoami /groups | Select-Object -First 12
+            # Start-Process -Credential inherits the CALLER's environment, so
+            # every profile-rooted variable still points at runneradmin's
+            # profile, which this user cannot even read. Repoint them at the
+            # worker's own profile before anything (corepack, pnpm store,
+            # chrome, os.tmpdir) resolves them.
+            $wp = 'C:\Users\lane-worker'
+            $env:USERPROFILE = $wp
+            $env:APPDATA = "$wp\AppData\Roaming"
+            $env:LOCALAPPDATA = "$wp\AppData\Local"
+            $env:TEMP = "$wp\AppData\Local\Temp"
+            $env:TMP = "$wp\AppData\Local\Temp"
+            $env:HOMEDRIVE = 'C:'
+            $env:HOMEPATH = '\Users\lane-worker'
+            foreach ($d in @($env:APPDATA, $env:LOCALAPPDATA, $env:TEMP)) {
+              New-Item -ItemType Directory -Path $d -Force | Out-Null
+            }
+            Write-Host "USERPROFILE normalized to: $env:USERPROFILE"
             $nodeHome = 'C:\hostedtoolcache\windows\node\24.22.3\x64'
             if (Test-Path $nodeHome) { $env:PATH = "$nodeHome;$env:PATH" }
             $env:PATH = "C:\Program Files\Git\cmd;$env:PATH"
@@ -230,6 +256,7 @@ jobs:
             Write-Host '=== identity self-check ==='
             node scripts/coverage/run-manifest.mjs --print-identity 2>&1 | Write-Host
             Write-Host '=== lanes ==='
+            New-Item -ItemType Directory -Path evidence -Force | Out-Null
             $lanes = $env:LANE_LANES -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
             $failed = @()
             foreach ($lane in $lanes) {
@@ -267,7 +294,7 @@ jobs:
           Write-Host 'spawning worker process as lane-worker (standard user)...'
           # NOTE: -RedirectStandardOutput cannot combine with -Credential; the
           # worker script's own transcript is the output capture.
-          $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Credential $credential -WorkingDirectory 'C:\lane-work' -Wait -PassThru
+          $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Credential $credential -LoadUserProfile -WorkingDirectory 'C:\lane-work' -Wait -PassThru
           Write-Host "worker exit code: $($process.ExitCode)"
           "WORKER_EXIT=$($process.ExitCode)" >> $env:GITHUB_ENV
       - name: Harvest worker outputs
