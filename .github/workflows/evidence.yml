@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      LANES: ${{ github.event.inputs.lanes || 'm2-cross-process' }}
+      LANES: ${{ github.event.inputs.lanes || 'vitest,m7-stop,m6-sandbox,m2-cross-process,m3-lock' }}
       PIN_REVISION: ${{ github.event.inputs.revision }}
     steps:
       - name: Resolve the collection revision
@@ -142,7 +142,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 150
     env:
-      LANES: ${{ github.event.inputs.lanes || 'm2-cross-process' }}
+      LANES: ${{ github.event.inputs.lanes || 'vitest,m7-stop,m6-sandbox,m2-cross-process,m3-lock' }}
       PIN_REVISION: ${{ github.event.inputs.revision }}
     steps:
       - name: Resolve the collection revision
@@ -190,6 +190,14 @@ jobs:
             if (-not (Test-Path $pd)) { New-Item -ItemType Directory -Path $pd -Force | Out-Null }
           }
           icacls 'C:\Users\lane-worker' /grant "${userName}:(OI)(CI)F" /T /Q | Out-Null
+          # Staging area for the harvest: the lane evidence contains
+          # owner-only hardened ACLs (that hardening is the object under
+          # test), so runneradmin cannot read the originals. The worker
+          # copies them here instead; fresh copies inherit this directory's
+          # ACL, which leaves runneradmin its inherited full control while
+          # the worker writes freely.
+          New-Item -ItemType Directory -Path 'C:\lane-stage' -Force | Out-Null
+          icacls 'C:\lane-stage' /grant "${userName}:(OI)(CI)F" /Q | Out-Null
           # Hand the password to the spawn step through a file only the admin
           # side of this throwaway VM reads; the machine dies with the job.
           Set-Content -Path "$env:RUNNER_TEMP\lane-worker-password.txt" -Value $password -NoNewline
@@ -266,6 +274,11 @@ jobs:
               Write-Host "collect $lane exit: $code"
               if ($code -ne 0) { $failed += $lane }
             }
+            Write-Host '=== staging outputs ==='
+            if (Test-Path 'C:\lane-work\repo\evidence') {
+              Copy-Item 'C:\lane-work\repo\evidence' 'C:\lane-stage\evidence' -Recurse -Force
+            }
+            Copy-Item 'C:\lane-work\worker-main.log' 'C:\lane-stage\worker-main.log' -Force -ErrorAction SilentlyContinue
             Write-Host '=== worker done ==='
             if ($failed.Count -gt 0) { Write-Host "FAILED lanes: $($failed -join ', ')"; exit 1 }
             exit 0
@@ -303,9 +316,13 @@ jobs:
         run: |
           $stage = "$env:GITHUB_WORKSPACE\lane-harvest"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          if (Test-Path 'C:\lane-stage\worker-main.log') { Copy-Item 'C:\lane-stage\worker-main.log' $stage -Force }
+          # Prefer the finalized transcript over the worker's mid-flight copy;
+          # the workspace root keeps its permissive inherited ACL, so the
+          # original stays readable to the admin side.
           if (Test-Path 'C:\lane-work\worker-main.log') { Copy-Item 'C:\lane-work\worker-main.log' $stage -Force }
-          if (Test-Path 'C:\lane-work\repo\evidence') {
-            Copy-Item 'C:\lane-work\repo\evidence' (Join-Path $stage 'evidence') -Recurse -Force
+          if (Test-Path 'C:\lane-stage\evidence') {
+            Copy-Item 'C:\lane-stage\evidence' (Join-Path $stage 'evidence') -Recurse -Force
           }
           $ver = [System.Environment]::OSVersion.VersionString
           $workerWhoami = 'see worker-main.log transcript'
