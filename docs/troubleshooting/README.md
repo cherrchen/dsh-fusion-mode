@@ -23,7 +23,7 @@
 
 ## 当前状态
 
-暂无。插件尚未实现，尚无已验证、可复现的故障条目；M1 起的原生接口验证结果先记录在对应的 Spike 证据与 ADR 中，形成复发问题后再归档到本目录。
+- [windows-standard-user-acl-hardening.md](./windows-standard-user-acl-hardening.md)——Windows 标准用户下私有存储 ACL 加固极慢（`icacls /restore` 1300 → grant 序列梯队）
 
 ## 推荐命名
 

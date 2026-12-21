@@ -23,7 +23,7 @@ Only issues that are expected to recur and are costly to diagnose are worth reco
 
 ## Current State
 
-None yet. The plugin is not implemented, so there are no verified, reproducible failure entries. Native-interface findings from M1 onward are recorded in the corresponding spike evidence and ADRs first; they are archived here once they become recurring issues.
+- [windows-standard-user-acl-hardening.md](./windows-standard-user-acl-hardening.md) — extremely slow private-storage ACL hardening for Windows standard users (`icacls /restore` 1300 → the grant-sequence tier)
 
 ## Naming Convention
 
