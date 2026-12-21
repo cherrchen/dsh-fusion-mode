@@ -309,7 +309,7 @@ jobs:
               if ($code -ne 0) { $failed += $lane }
             }
             Write-Host '=== staging outputs ==='
-            if (Test-Path 'C:\lane-work\repo\evidence') {
+            if (Test-Path 'C:\lane-work\dsh-fusion-mode\evidence') {
               Copy-Item 'C:\lane-work\dsh-fusion-mode\evidence' 'C:\lane-stage\evidence' -Recurse -Force
             }
             Copy-Item 'C:\lane-work\worker-main.log' 'C:\lane-stage\worker-main.log' -Force -ErrorAction SilentlyContinue
