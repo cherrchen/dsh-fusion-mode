@@ -456,6 +456,136 @@ describe('Windows fast-path fallbacks', () => {
     })
     expect(createSystemProcessInspector().listGroup(7)).toEqual({ available: true, pids: [7], reason: null })
   })
+
+  /** One ntdll-probe shaped row set as the unprivileged query would emit it. */
+  function ntRows(rows: Array<Record<string, unknown>>): string {
+    return JSON.stringify({ rows })
+  }
+
+  /** Route only the ntdll probe; every other probe keeps the harness default. */
+  function routeNt(handler: (args: string[]) => unknown): number[] {
+    const counts: number[] = []
+    route('powershell.exe', args => {
+      counts.push(1)
+      const script = args.join(' ')
+      if (script.includes('NtQueryInformationProcess')) return handler(args)
+      return JSON.stringify({ rows: [] })
+    })
+    return counts
+  }
+
+  it('reads one identity through the unprivileged ntdll probe without any WMI query', () => {
+    let wmicCalls = 0
+    route('wmic.exe', () => {
+      wmicCalls += 1
+      return wmicList([])
+    })
+    routeNt(() => ntRows([{ alive: true, processId: 4242, parentProcessId: 1, commandLine: 'node worker.js', creationTicks: '123456' }]))
+    const identity = createSystemProcessInspector().readIdentity(4242)
+    expect(identity).toMatchObject({ available: true, alive: true, instanceId: 'win32:123456', parentPid: 1 })
+    expect(identity.argv).toEqual(['node', 'worker.js'])
+    expect(wmicCalls).toBe(0)
+  })
+
+  it('treats a successful ntdll probe without a row for the pid as authoritative', () => {
+    let wmicCalls = 0
+    route('wmic.exe', () => {
+      wmicCalls += 1
+      return wmicList([{ CommandLine: 'node wmic.js', CreationDate: '20240102030405.123456+000', ParentProcessId: 1, ProcessId: 4242 }])
+    })
+    routeNt(() => ntRows([{ alive: true, processId: 7, parentProcessId: 1, commandLine: 'other', creationTicks: '1' }]))
+    const identity = createSystemProcessInspector().readIdentity(4242)
+    expect(identity.alive).toBe(true)
+    expect(identity.instanceId).toBeNull()
+    expect(identity.reason).toContain('could not be read')
+    expect(wmicCalls).toBe(0)
+  })
+
+  it('falls through to WMIC when the ntdll probe itself fails', () => {
+    routeNt(() => {
+      throwLiteral('ntdll probe denied')
+    })
+    route('wmic.exe', () => wmicList([{ CommandLine: 'node wmic.js', CreationDate: '20240102030405.123456+000', ParentProcessId: 1, ProcessId: 4242 }]))
+    const identity = createSystemProcessInspector().readIdentity(4242)
+    expect(identity.alive).toBe(true)
+    expect(identity.instanceId).toMatch(/^win32:\d+$/)
+    expect(identity.commandLine).toBe('node wmic.js')
+  })
+
+  it('enumerates the group tree from the ntdll process table without any WMI query', () => {
+    let wmicCalls = 0
+    route('wmic.exe', () => {
+      wmicCalls += 1
+      return wmicList([])
+    })
+    routeNt(() => ntRows([
+      { alive: true, processId: 7, parentProcessId: 1, commandLine: 'root', creationTicks: '10' },
+      { alive: true, processId: 8, parentProcessId: 7, commandLine: 'child', creationTicks: '11' },
+      { alive: true, processId: 9, parentProcessId: 8, commandLine: 'grandchild', creationTicks: '12' },
+      { alive: true, processId: 50, parentProcessId: 1, commandLine: 'foreign', creationTicks: '13' },
+    ]))
+    expect(createSystemProcessInspector().listGroup(7)).toEqual({ available: true, pids: [7, 8, 9], reason: null })
+    expect(wmicCalls).toBe(0)
+  })
+
+  it('reads a batch of identities through CIM when the ntdll probe fails', () => {
+    route('powershell.exe', args => {
+      const script = args.join(' ')
+      if (script.includes('NtQueryInformationProcess')) throwLiteral('ntdll probe denied')
+      if (script.includes('Get-CimInstance Win32_Process')) {
+        return JSON.stringify({ rows: [
+          { alive: true, processId: 11, parentProcessId: 1, commandLine: 'node a.js', creationTicks: '100' },
+          { alive: true, processId: 12, parentProcessId: 1, commandLine: 'node b.js', creationTicks: '200' },
+          { alive: true, processId: 'not-a-number', parentProcessId: 1, commandLine: 'corrupt row', creationTicks: '300' },
+        ] })
+      }
+      return JSON.stringify({ rows: [] })
+    })
+    const results = createSystemProcessInspector().readIdentities([11, 12])
+    expect(results.get(11)).toMatchObject({ alive: true, instanceId: 'win32:100' })
+    expect(results.get(12)).toMatchObject({ alive: true, instanceId: 'win32:200' })
+  })
+
+  it('answers a repeated identity burst inside one decision round with a single probe', () => {
+    let probes = 0
+    route('powershell.exe', args => {
+      const script = args.join(' ')
+      if (script.includes('NtQueryInformationProcess')) {
+        probes += 1
+        return ntRows([{ alive: true, processId: 42, parentProcessId: 1, commandLine: 'node memo.js', creationTicks: '555' }])
+      }
+      return JSON.stringify({ rows: [] })
+    })
+    const inspector = createSystemProcessInspector()
+    const first = inspector.readIdentities([42])
+    const second = inspector.readIdentities([42])
+    expect(first.get(42)).toMatchObject({ alive: true, instanceId: 'win32:555' })
+    expect(second.get(42)).toEqual(first.get(42))
+    // The per-pid readIdentity path shares the same decision-round window.
+    expect(inspector.readIdentity(42)).toEqual(first.get(42))
+    expect(probes).toBe(1)
+  })
+
+  it('answers a repeated group enumeration inside one decision round with a single table scan', () => {
+    let scans = 0
+    route('powershell.exe', args => {
+      const script = args.join(' ')
+      if (script.includes('NtQueryInformationProcess')) {
+        scans += 1
+        return JSON.stringify({ rows: [
+          { alive: true, processId: 7, parentProcessId: 1, commandLine: 'root', creationTicks: '10' },
+          { alive: true, processId: 8, parentProcessId: 7, commandLine: 'child', creationTicks: '11' },
+        ] })
+      }
+      return JSON.stringify({ rows: [] })
+    })
+    const inspector = createSystemProcessInspector()
+    const first = inspector.listGroup(7)
+    const second = inspector.listGroup(7)
+    expect(first).toEqual({ available: true, pids: [7, 8], reason: null })
+    expect(second).toEqual(first)
+    expect(scans).toBe(1)
+  })
 })
 
 describe('default launcher selection', () => {

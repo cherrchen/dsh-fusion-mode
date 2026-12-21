@@ -203,7 +203,12 @@ check('stopped-task assertions passed', stoppedReport?.ok === true, stoppedRepor
 // ---------------------------------------------------------------- scenario 4
 // Cross-process single-writer lock: a live process holding the database makes
 // a second process fail closed instead of becoming a second writer.
-const lockHolder = startPhase('hold-lock', { M2_DB: join(RUN_DIR, 'lock', 'state.sqlite'), M2_OUT: RUN_DIR })
+// The hold must outlast the probe child's own startup: on Windows that
+// startup pays the unprivileged process probe and ACL pass inside PowerShell
+// spawns, so the POSIX 4 s hold is scaled there. The driver owns this policy
+// so the phase child stays a pure mechanism.
+const holdLockMs = process.platform === 'win32' ? 20_000 : 4000
+const lockHolder = startPhase('hold-lock', { M2_DB: join(RUN_DIR, 'lock', 'state.sqlite'), M2_OUT: RUN_DIR, M2_HOLD_LOCK_MS: String(holdLockMs) })
 mkdirSync(join(RUN_DIR, 'lock'), { recursive: true })
 // Wait until the holder really owns the database. A Windows holder pays the
 // unprivileged process probe and ACL pass inside a ~2 s PowerShell startup

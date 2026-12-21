@@ -21,7 +21,7 @@ const kills: NodeJS.Signals[] = []
 const reports: string[] = []
 const realKill = process.kill
 const realWrite = process.stdout.write
-const envKeys = ['M2_MODE', 'M2_DB', 'M2_STATE', 'M2_OUT', 'M2_STATE_TEXT'] as const
+const envKeys = ['M2_MODE', 'M2_DB', 'M2_STATE', 'M2_OUT', 'M2_STATE_TEXT', 'M2_HOLD_LOCK_MS'] as const
 let savedEnv: Record<string, string | undefined> = {}
 
 beforeAll(() => {
@@ -306,7 +306,7 @@ describe('M2 cross-process phase', () => {
     const paths = scenario()
     const realSetTimeout = globalThis.setTimeout
     vi.stubGlobal('setTimeout', ((callback: () => void, delay?: number, ...args: unknown[]) => realSetTimeout(callback, delay === 4000 ? 0 : delay, ...args)) as typeof setTimeout)
-    const held = await runPhase('hold-lock', paths)
+    const held = await runPhase('hold-lock', paths, { M2_HOLD_LOCK_MS: '4000' })
     vi.unstubAllGlobals()
     expect(held.error).toBeNull()
     const phases = reportsOf().map(entry => entry.phase)

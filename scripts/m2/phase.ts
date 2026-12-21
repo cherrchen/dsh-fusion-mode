@@ -227,9 +227,9 @@ async function main(): Promise<void> {
     const database = FusionDatabase.open({ path: databasePath })
     report({ mode, ok: true, pid: process.pid, phase: 'holding-lock' })
     // The try-open probe child must observe this lock while it is still held.
-    // On Windows its Node startup alone can outlast a 4 s hold, so the holder
-    // waits long enough for the probe's slower startup there.
-    await new Promise(resolve => setTimeout(resolve, process.platform === 'win32' ? 20_000 : 4000))
+    // The driver owns the platform policy (a Windows probe pays its slower
+    // Node startup before it can even attempt the open) and passes the budget.
+    await new Promise(resolve => setTimeout(resolve, Number(process.env.M2_HOLD_LOCK_MS)))
     database.close()
     report({ mode, ok: true, pid: process.pid, phase: 'released' })
     return

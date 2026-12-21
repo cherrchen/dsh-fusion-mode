@@ -385,6 +385,19 @@ describe('matrix orchestration and failure classification', () => {
     expect(buildRecoveryEnvironment({ moduleUrl: pathToFileURL(RECOVERY_DRIVER).href, env: { DSH_FUSION_E2E_KEEP: 'yes' } }).keep).toBe(false)
   })
 
+  it('scales the child marker and exit budgets for the Windows probe cost', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const environment = buildRecoveryEnvironment({ moduleUrl: pathToFileURL(RECOVERY_DRIVER).href, env: {} })
+      expect(environment.markerTimeoutMs).toBe(60_000)
+      expect(environment.exitTimeoutMs).toBe(15_000)
+    } finally {
+      if (platform === undefined) delete (process as { platform?: string }).platform
+      else Object.defineProperty(process, 'platform', platform)
+    }
+  })
+
   it('exits non-zero when the matrix reports a failed run', async () => {
     const evidenceRoot = scratch('m8-b3-cli-fail-')
     const exitCode = process.exitCode

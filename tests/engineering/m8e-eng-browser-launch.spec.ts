@@ -298,6 +298,37 @@ describe('spawn and discovery failures', () => {
     }
   })
 
+  it('falls back to the shared temporary chrome root when the environment is unset', async () => {
+    const root = makeRoot('launch-shared-root')
+    let script = process.execPath
+    if (process.platform !== 'win32') {
+      script = join(root, 'chrome.sh')
+      writeFileSync(script, '#!/bin/sh\nexit 0\n')
+      const { chmodSync } = await import('node:fs')
+      chmodSync(script, 0o755)
+    }
+    const previous = { chrome: process.env.CHROME_PATH, chromeRoot: process.env.FUSION_E2E_CHROME_ROOT }
+    process.env.CHROME_PATH = script
+    delete process.env.FUSION_E2E_CHROME_ROOT
+    try {
+      // The registry stays isolated; only the chrome root falls back to the
+      // shared temporary default, which the failed launch's own cleanup
+      // contract is responsible for removing.
+      const failure = await launchManagedBrowser({
+        label: 'shared-root-fallback',
+        startupTimeoutMs: 300,
+        registryRoot: join(root, 'registry'),
+      }).catch((error: unknown) => error)
+      expect(String((failure as Error).message)).toMatch(/Chrome exited before exposing its DevTools endpoint|did not expose a DevTools endpoint/)
+      expect((failure as BrowserLaunchError).details.report).toBeDefined()
+    } finally {
+      if (previous.chrome === undefined) delete process.env.CHROME_PATH
+      else process.env.CHROME_PATH = previous.chrome
+      if (previous.chromeRoot === undefined) delete process.env.FUSION_E2E_CHROME_ROOT
+      else process.env.FUSION_E2E_CHROME_ROOT = previous.chromeRoot
+    }
+  })
+
   it('reports an asynchronous spawn error delivered before a pid exists', async () => {
     state.route = () => {
       const child = new FakeChild(undefined)

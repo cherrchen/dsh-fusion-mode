@@ -175,7 +175,7 @@ interface Win32Routes {
   readonly wmic?: () => string | Buffer
   readonly whoami?: () => string | Buffer
   readonly icacls?: (args: readonly string[]) => string | Buffer
-  readonly powershell?: () => string | Buffer
+  readonly powershell?: (args?: readonly string[]) => string | Buffer
 }
 
 /** SDDL lines captured from the aclfile of each mocked icacls /restore call. */
@@ -192,7 +192,7 @@ function routeWin32(routes: Win32Routes): void {
       if (restoreIndex >= 0) restoreDescriptors.push(readFileSync(args[restoreIndex + 1]!, 'utf16le'))
       return routes.icacls !== undefined ? routes.icacls(args) : ''
     }
-    if (command === 'powershell.exe') return routes.powershell !== undefined ? routes.powershell() : ''
+    if (command === 'powershell.exe') return routes.powershell !== undefined ? routes.powershell(args) : ''
     return missingFile()
   }
 }
@@ -667,6 +667,39 @@ describe('win32 process-instance observation', () => {
     expect(held.processInstanceId).toBe('win32:' + win32Ticks(CIM_DATE))
   })
 
+  it('identifies the process through the unprivileged Get-Process probe before any WMI query', () => {
+    setPlatform('win32')
+    routeWin32({
+      wmic: () => {
+        missingFile()
+      },
+      powershell: () => '638000000000000010',
+    })
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    open(path)
+    const held = JSON.parse(readFileSync(`${path}.lock`, 'utf8')) as { processInstanceId?: string }
+    expect(held.processInstanceId).toBe('win32:638000000000000010')
+    // The numeric answer satisfies the first probe: no WMIC process query is
+    // ever spawned for the identity.
+    expect(state.calls.some(call => call.command === 'wmic.exe')).toBe(false)
+  })
+
+  it('falls back to WMIC when the Get-Process probe itself fails', () => {
+    setPlatform('win32')
+    routeWin32({
+      powershell: () => {
+        missingFile()
+      },
+    })
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    open(path)
+    const held = JSON.parse(readFileSync(`${path}.lock`, 'utf8')) as { processInstanceId?: string }
+    expect(held.processInstanceId).toBe('win32:' + win32Ticks(CIM_DATE))
+    expect(state.calls.some(call => call.command === 'wmic.exe')).toBe(true)
+  })
+
   it('falls back to the PowerShell CIM query when WMIC is unavailable', () => {
     setPlatform('win32')
     routeWin32({
@@ -686,6 +719,9 @@ describe('win32 process-instance observation', () => {
   it('falls back to the CIM query when the WMIC creation time is empty or unparseable', () => {
     setPlatform('win32')
     for (const creationDate of ['', 'not-a-cim-datetime']) {
+      // Each iteration must re-probe: the own-process identity is cached per
+      // process on win32, and iteration one already produced a valid one.
+      resetProcessInstanceIdentityForTest()
       routeWin32({
         wmic: () => Buffer.from('CreationDate=' + creationDate + '\r\n'),
         powershell: () => '{"creationTicks":"111"}',
@@ -701,6 +737,36 @@ describe('win32 process-instance observation', () => {
   it('refuses an identity when WMIC has no CreationDate line at all', () => {
     setPlatform('win32')
     routeWin32({ wmic: () => Buffer.from('CommandLine=node.exe\r\n') })
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    expect(() => FusionDatabase.open({ path })).toThrow(/cannot acquire the fusion-mode write lock/)
+  })
+
+  it('treats a literal null answer from the CIM fallback as a dead process', () => {
+    setPlatform('win32')
+    routeWin32({
+      wmic: () => {
+        missingFile()
+      },
+      powershell: args => {
+        // The unprivileged Get-Process probe must not identify anything here;
+        // only the CIM fallback answers the literal null payload.
+        return args !== undefined && args.join(' ').includes('Get-CimInstance') ? 'null' : '{}'
+      },
+    })
+    const dir = tempDir()
+    const path = join(dir, 'state.sqlite')
+    expect(() => FusionDatabase.open({ path })).toThrow(/cannot acquire the fusion-mode write lock|instance identity cannot be proven/)
+  })
+
+  it('refuses an identity when the CIM fallback carries an empty creation-ticks string', () => {
+    setPlatform('win32')
+    routeWin32({
+      wmic: () => {
+        missingFile()
+      },
+      powershell: () => '{"creationTicks":""}',
+    })
     const dir = tempDir()
     const path = join(dir, 'state.sqlite')
     expect(() => FusionDatabase.open({ path })).toThrow(/cannot acquire the fusion-mode write lock/)
@@ -829,6 +895,47 @@ describe('windows private ACL hardening', () => {
     const harden = await freshHarden()
     harden([tempDir()])
     expect(state.calls.some(call => call.command === 'powershell.exe')).toBe(true)
+  })
+
+  it('hardens through the grant sequence when icacls restore is denied but grants succeed', async () => {
+    setPlatform('win32')
+    routeWin32({
+      icacls: args => {
+        if (args.includes('/restore')) missingFile()
+        return ''
+      },
+    })
+    const harden = await freshHarden()
+    const dir = tempDir()
+    const file = join(dir, 'secret.txt')
+    writeFileSync(file, 'x')
+    harden([dir, file])
+    expect(state.calls.some(call => call.command === 'powershell.exe')).toBe(false)
+    const grants = state.calls.filter(call => call.command.endsWith('icacls.exe') && call.args.includes('/grant:r'))
+    // Each object gets its own invocation — icacls rejects multiple paths in
+    // one call — with inheritance flags only on directories.
+    expect(grants).toHaveLength(2)
+    expect(grants[0]!.args).toEqual([dir, '/inheritance:r', '/grant:r', '*S-1-5-21-77:(OI)(CI)F', '/Q'])
+    expect(grants[1]!.args).toEqual([file, '/inheritance:r', '/grant:r', '*S-1-5-21-77:F', '/Q'])
+  })
+
+  it('skips the grant sequence for missing paths exactly like the restore batch', async () => {
+    setPlatform('win32')
+    routeWin32({
+      icacls: args => {
+        if (args.includes('/restore')) missingFile()
+        return ''
+      },
+    })
+    const harden = await freshHarden()
+    const dir = tempDir()
+    const file = join(dir, 'secret.txt')
+    writeFileSync(file, 'x')
+    harden([file, join(dir, 'missing.txt')])
+    const grants = state.calls.filter(call => call.command.endsWith('icacls.exe') && call.args.includes('/grant:r'))
+    expect(grants).toHaveLength(1)
+    expect(grants[0]!.args[0]).toBe(file)
+    expect(state.calls.some(call => call.command === 'powershell.exe')).toBe(false)
   })
 
   it('skips missing paths inside the atomic icacls restore batch', async () => {
