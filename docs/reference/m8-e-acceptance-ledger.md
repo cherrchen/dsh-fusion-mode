@@ -1,6 +1,6 @@
 # M8-E 验收账本（Acceptance Ledger）
 
-> 本文是 M8-E 验收条目的唯一真源。实施计划见 [M8-E active plan](../plans/active/2026-12-13-m8-e-test-coverage-quality.md)；Findings 见 [m8-e-finding-ledger.md](./m8-e-finding-ledger.md)；证据见 [m8-e-evidence-index.md](./m8-e-evidence-index.md)。
+> 本文是 M8-E 验收条目的唯一真源。实施计划见 [M8-E plan（已归档）](../plans/completed/2026-12-13-m8-e-test-coverage-quality.md)；Findings 见 [m8-e-finding-ledger.md](./m8-e-finding-ledger.md)；证据见 [m8-e-evidence-index.md](./m8-e-evidence-index.md)。
 
 ## 入口与状态
 
@@ -10,7 +10,7 @@
 | DSH / Node / pnpm | `0.2.2-rc.5` / `v24.22.3` / `11.25.0` |
 | Accepted Baseline | `scripts/coverage/baseline.accepted.json`，SHA-256 `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`（未修改） |
 | E0 sealed run | `bc26271c-9eff-413e-ab9d-3441ddc1a679`，四门 PASS，141 files / 1464 tests / 1463 passed / 1 skipped |
-| 当前状态 | **三平台联合验收完成 / 待维护者最终签收**（2026-12-21）；证据 revision `576f602f320e608982e0bd0ab2eb0d161ef1fbcb`；联合 verify 十门全 PASS / verdict PASS / eligibility ELIGIBLE |
+| 当前状态 | **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-21 维护者最终签收）；证据 revision `576f602f320e608982e0bd0ab2eb0d161ef1fbcb`；联合 verify 十门全 PASS / verdict PASS / eligibility ELIGIBLE；计划已归档 `docs/plans/completed/` |
 
 ## E0 基线（用于缺口闭合判定，不是验收结论）
 

@@ -1,6 +1,6 @@
 # M8-E Final Report — Test Coverage & Quality Engineering
 
-> 状态：**三平台联合证据完成 — 待维护者最终签收**（2026-12-21）。证据 revision `576f602f320e608982e0bd0ab2eb0d161ef1fbcb`；macOS 本地工作站 + GitHub Actions hosted runners（`ubuntu-24.04` / `windows-2025`）三平台 15 条 lane 全部采集于同一 revision，联合 inspect/build/verify `--policy m8-e` **十门全 PASS / verdict PASS / eligibility ELIGIBLE**。win32 不合规烧穿（9 轮真实标准用户验证，102/88 failed → 0）、覆盖率缺口闭合（四指标精确 100%）与 CI 采集自动化（`.github/workflows/evidence.yml`）均在本阶段完成。e7 时代（`9923c0a`）的"Linux/Windows 不可达"阻塞已由 CI 采集架构解除；E-13 闭合。push 已执行；tag / release / publish 未执行，不进入 M8-F。
+> 状态：**COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**（2026-12-21 维护者最终签收）。证据 revision `576f602f320e608982e0bd0ab2eb0d161ef1fbcb`；macOS 本地工作站 + GitHub Actions hosted runners（`ubuntu-24.04` / `windows-2025`）三平台 15 条 lane 全部采集于同一 revision，联合 inspect/build/verify `--policy m8-e` **十门全 PASS / verdict PASS / eligibility ELIGIBLE**。win32 不合规烧穿（9 轮真实标准用户验证，102/88 failed → 0）、覆盖率缺口闭合（四指标精确 100%）与 CI 采集自动化（`.github/workflows/evidence.yml`）均在本阶段完成。e7 时代（`9923c0a`）的"Linux/Windows 不可达"阻塞已由 CI 采集架构解除；E-13 闭合。push 已执行；计划已归档；tag / release / publish 未授权、未执行；M8-F 待维护者授权。
 
 ## 1. Entry & baseline
 
@@ -166,7 +166,7 @@ E-13 = **CLOSED**。
 | Test Quality Acceptance | **PASS**（高风险谓词证据完整；final campaign 54 KILLED + 1 EQUIVALENT + 0 SURVIVED） |
 | G8-07 Evidence Readiness | **READY**（三平台 Evidence Set PASS / ELIGIBLE） |
 | Commit / Push Readiness | **Commit = EXECUTED；Push = EXECUTED**（win32 remediation 链 `ec065c7` → 覆盖闭合 `6fa6cb8` → tar fixture `b79823e` → EPERM retry `576f602` 均已推送 `main`；evidence/文档收尾随 `ci-evidence` 合并）；tag / release / publish 未执行、未授权 |
-| M8-F Readiness | 待维护者最终签收后决定 |
-| **M8-E overall** | **PASS WITH RECORDED LIMITATIONS — 三平台联合证据完成（§10 限制如实登记），待维护者最终签收** |
+| M8-F Readiness | 待维护者授权（M8-E 已签收） |
+| **M8-E overall** | **COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS（2026-12-21）** |
 
-停止并等待维护者审查；不 tag/release/publish，不进入 M8-F。
+维护者已于 2026-12-21 最终签收；tag/release/publish 未授权，M8-F 进入待维护者授权。

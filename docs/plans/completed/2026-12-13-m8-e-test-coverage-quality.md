@@ -1,6 +1,6 @@
 # M8-E — Test Coverage & Quality Engineering（实施计划）
 
-> **2026-12-21 最终状态**：三平台联合证据 PASS / 待维护者最终签收（联合 verify 十门全 PASS，证据 revision `576f602`）。状态恢复请读 [M8-E 会话交接](./2026-12-13-m8-e-session-handoff.md)。
+> **归档注记（2026-12-21）**：本计划已执行完成并获维护者最终签收。M8-E = **MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS**；证据 revision `576f602`，三平台 15 lanes 联合 verify 十门全 PASS / verdict PASS / eligibility ELIGIBLE。签发与证据见 [m8-e-final-report.md](../../reference/m8-e-final-report.md)、[m8-e-acceptance-ledger.md](../../reference/m8-e-acceptance-ledger.md) 与 `evidence/m8-e/e8/`。本文保留执行时的原始计划与合同，不随后续决策改写。
 
 ## Goal
 

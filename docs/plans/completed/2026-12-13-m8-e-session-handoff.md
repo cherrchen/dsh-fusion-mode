@@ -1,5 +1,7 @@
 # M8-E 会话交接（2026-12-21 最终状态）
 
+> **归档注记（2026-12-21）**：M8-E 已获维护者最终签收（MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS），会话交接文档使命完成归档。最终状态以 [m8-e-final-report.md](../../reference/m8-e-final-report.md) 与 [m8-e-acceptance-ledger.md](../../reference/m8-e-acceptance-ledger.md) 为准。
+
 > 用途：在上下文压缩、Agent 更换或隔日继续时，凭本文件恢复 M8-E 的准确状态、证据路径与下一步。**本文件不是签收记录**。M8-E 三平台联合证据已 PASS，待维护者最终签收；push 已执行，tag/release/publish 未授权，未进入 M8-F。
 
 ## 0. 一句话状态
