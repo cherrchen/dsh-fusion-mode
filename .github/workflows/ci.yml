@@ -10,6 +10,14 @@ on:
     branches:
       - main
 
+# A repeated run for the same workflow/ref supersedes the older one. In the
+# release.yml reusable-call path GitHub evaluates `github.workflow` against the
+# caller, so the effective group is `Release-refs/tags/v*`; release.yml itself
+# does not declare the same group, so the caller is not cancelled by this entry.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

@@ -24,6 +24,14 @@ on:
     branches:
       - main
 
+# Repeated push collections for the same ref supersede each other, but the
+# event type and dispatched pin are part of the group: a main push must never
+# cancel a manually dispatched historical-revision collection, and differently
+# pinned formal collections do not withdraw each other's evidence production.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.revision }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
