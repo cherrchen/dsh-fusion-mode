@@ -318,14 +318,12 @@ describe('managed browser lifecycle', () => {
       failure = error
     }
     expect(failure).toBeInstanceOf(BrowserLaunchError)
-    // POSIX finishes the ownership probe inside the fake Chrome's 20 ms
-    // post-version grace, so the disappearing endpoint surfaces as
-    // "exited before ready". Each Windows observation costs a PowerShell
-    // spawn, so the endpoint is always gone by verification time there and
-    // the same terminal condition is reported by the verification branch.
-    expect(String(failure.message)).toContain(process.platform === 'win32'
-      ? 'failed ownership verification'
-      : 'Chrome exited before the managed endpoint was ready')
+    // The ownership verification's first endpoint fetch follows the discovery
+    // fetch within microseconds on every platform, so it lands inside the fake
+    // Chrome's 20 ms post-version grace and verification succeeds; the listener
+    // is long gone by the post-verification readiness check, which surfaces the
+    // terminal condition as "exited before ready".
+    expect(String(failure.message)).toContain('Chrome exited before the managed endpoint was ready')
     expect(failure.details.report.ok, summarizeCleanupReport(failure.details.report)).toBe(true)
     expect(failure.details.report.outcome).toBe(CleanupOutcome.VERIFIED_CLEAN)
     expect(failure.details.report.endpointReleased).toBe(true)
