@@ -93,7 +93,7 @@
 | 15 条平台 lanes | `evidence/m8-e/e8/lanes/` | macos/linux/windows × {vitest, stop, sandbox, m2, m3}；逐 lane layerId / manifest SHA / checks 见 `lanes/README.md` |
 | 联合输入 | `evidence/m8-e/e8/input-all.json` | 15 inputs，三平台同一 revision `576f602` |
 | 联合 inspect/build/verify | `evidence/m8-e/e8/evidence-set-{inspect,build,verify}-all.log` | `--policy m8-e`，`576f602` 干净 eval worktree；**十门全 PASS / verdict PASS / eligibility ELIGIBLE** |
-| 负向控制 | `evidence/m8-e/e8/input-macos-linux.json` + `evidence-set-inspect-macos.log` | 10-lane 输入：非平台门全 PASS，win32 单元格 INCOMPLETE 无 FAIL——证明平台门对缺失平台不满足 |
+| 负向控制 | `evidence/m8-e/e8/input-macos-linux.json` + `evidence-set-inspect-macos-linux.log` | 10-lane 输入（macos+linux）：非平台 8 门全 PASS，matrix/obligations INCOMPLETE——证明平台门对缺失平台不满足；另有 macos-only 5-lane 控制 `input-macos.json` + `evidence-set-inspect-macos.log` |
 | 最终 formal run（macOS） | `evidence/m8-e/e8/lanes/macos-vitest/` | run `536dbc0a-8496-4633-8321-340fd14b82d7` sealed；260 files / 3,409 tests：3,408 passed / 0 failed / 1 skipped；Product 103/103 与 Engineering 76/76 逐文件四指标精确 100% |
 | win32 标准用户证据 | `evidence/m8-e/e8/windows-identity/` | `whoami /all` 完整 transcript：`lane-worker` SID-1003，仅 `BUILTIN\Users` 等标准组，无 Administrators，Medium integrity；全部 collect 以该用户执行（`worker-main.log` 全量会话记录） |
 | Linux sandbox enforcement | `evidence/m8-e/e8/lanes/linux-sandbox/runtime/capture.jsonl` | `"enforcement":"full"` 实锤 |
