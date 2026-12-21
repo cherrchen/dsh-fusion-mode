@@ -106,7 +106,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   for (const dir of dirs.splice(0)) {
     try { chmodSync(dir, 0o755) } catch { /* already gone */ }
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
 
