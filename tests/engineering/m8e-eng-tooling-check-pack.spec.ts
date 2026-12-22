@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { artifactIdentity, barePackageName, main as checkPack, readTarGz, resolveDtsMember } from '../../scripts/check-pack.mjs'
+import { artifactIdentity, barePackageName, main as checkPack, readTarGz, resolveDtsMember, tarballArgument } from '../../scripts/check-pack.mjs'
 
 /**
  * The pack gate owns the release artifact contract. These cases build real
@@ -245,6 +246,12 @@ describe('artifact identity', () => {
     const identity = artifactIdentity(tarball)
     expect(identity.compressedSha256).toMatch(/^[0-9a-f]{64}$/)
     expect(identity.compressedBytes).toBe(readFileSync(tarball).length)
+    // The SHA-512 pair is the npm `dist.integrity` oracle: the remote
+    // read-back compares this exact string without repacking anything.
+    const compressed = readFileSync(tarball)
+    expect(identity.compressedSha512).toBe(createHash('sha512').update(compressed).digest('hex'))
+    expect(identity.integrity).toBe('sha512-' + createHash('sha512').update(compressed).digest('base64'))
+    expect(identity.integrity).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/)
     expect(identity.uncompressedBytes).toBe(gunzipSync(readFileSync(tarball)).length)
     expect(identity.memberCount).toBe(validMembers().length)
     expect(Object.keys(identity.keyMembers)).toEqual([
@@ -695,6 +702,71 @@ describe('direct invocation', () => {
       else process.env.FAKE_PACK_SOURCE = savedSource
     }
     expect(streams.logs).toContain('[pack:check] the packed artifact is complete')
+    expect(process.exitCode).toBe(savedExitCode)
+  })
+})
+
+describe('tarball argument', () => {
+  it('returns undefined when the flag is absent, so the gate packs its own copy', () => {
+    expect(tarballArgument(['node', 'script'])).toBeUndefined()
+    expect(tarballArgument(['node', 'script', '--other', '--tarballer'])).toBeUndefined()
+  })
+
+  it('returns the explicit candidate path the release pipeline verified', () => {
+    expect(tarballArgument(['node', 'script', '--tarball', 'candidate.tgz'])).toBe('candidate.tgz')
+    expect(tarballArgument(['--tarball', '/tmp/candidate.tgz'])).toBe('/tmp/candidate.tgz')
+  })
+
+  it('refuses a missing value and a value that is another flag', () => {
+    expect(() => tarballArgument(['node', 'script', '--tarball'])).toThrow('--tarball requires a tarball path')
+    expect(() => tarballArgument(['--tarball', '--verbose'])).toThrow('--tarball requires a tarball path')
+  })
+})
+
+describe('borrowed candidate tarball', () => {
+  it('checks a pre-packed tarball without removing it or its directory', () => {
+    const fixture = packFixture(validMembers())
+    const streams = captureStreams()
+    const code = checkPack(() => ({ dir: undefined, tarball: fixture.tarball }))
+    expect(code).toBe(0)
+    expect(streams.logs).toContain('[pack:check] the packed artifact is complete')
+    // The borrowed-candidate branch must not delete evidence the release
+    // pipeline owns: the tarball and every member byte survive the gate.
+    expect(existsSync(fixture.tarball)).toBe(true)
+    expect(readFileSync(fixture.tarball).length).toBeGreaterThan(0)
+  })
+})
+
+describe('borrowed candidate negative case', () => {
+  it('fails an incomplete borrowed tarball and still preserves the evidence', () => {
+    const members = validMembers().filter(([name]) => name !== 'package/LICENSE')
+    const fixture = packFixture(members)
+    const streams = captureStreams()
+    const code = checkPack(() => ({ dir: undefined, tarball: fixture.tarball }))
+    expect(code).toBe(1)
+    expect(streams.errors.some(line => line.includes('missing required member package/LICENSE'))).toBe(true)
+    expect(existsSync(fixture.tarball)).toBe(true)
+  })
+})
+
+describe('direct invocation with --tarball', () => {
+  it('checks the exact candidate file the command line names', async () => {
+    const bundle = packFixture(validMembers())
+    const streams = captureStreams()
+    const savedArgv = process.argv
+    const savedExitCode = process.exitCode
+    const script = fileURLToPath(new URL('../../scripts/check-pack.mjs', import.meta.url))
+    process.argv = [process.execPath, script, '--tarball', bundle.tarball]
+    process.exitCode = undefined
+    vi.resetModules()
+    try {
+      await import('../../scripts/check-pack.mjs?direct=tarball')
+    } finally {
+      process.argv = savedArgv
+      process.exitCode = savedExitCode
+    }
+    expect(streams.logs).toContain('[pack:check] the packed artifact is complete')
+    expect(existsSync(bundle.tarball)).toBe(true)
     expect(process.exitCode).toBe(savedExitCode)
   })
 })

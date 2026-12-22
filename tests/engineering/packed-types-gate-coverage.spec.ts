@@ -30,7 +30,10 @@ async function runGate(responses: Array<{ status: number; stdout?: string; stder
     return { ...real, existsSync: (path: string) => String(path).endsWith(join('lib', 'index.d.ts')) || real.existsSync(path) }
   })
   vi.doMock('node:child_process', () => ({ spawnSync }))
-  vi.doMock('../../scripts/check-pack.mjs', () => ({ packTarball: () => ({ dir, tarball: fakeTarball }) }))
+  vi.doMock('../../scripts/check-pack.mjs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../scripts/check-pack.mjs')>()),
+    packTarball: () => ({ dir, tarball: fakeTarball }),
+  }))
   vi.resetModules()
   try {
     await import('../../scripts/check-packed-types.mjs?gate=' + String(Math.random()))

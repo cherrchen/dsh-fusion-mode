@@ -35,7 +35,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { packTarball } from './check-pack.mjs'
+import { packTarball, tarballArgument } from './check-pack.mjs'
 import { npmInvocation } from './lib/npm-cli.mjs'
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -225,9 +225,17 @@ function main() {
     mkdirSync(consumerDir, { recursive: true })
     mkdirSync(cacheDir, { recursive: true })
     mkdirSync(logsDir, { recursive: true })
-    const packDir = join(root, 'pack')
-    mkdirSync(packDir, { recursive: true })
-    const { tarball } = packTarball(packDir)
+    // `--tarball <path>` checks the one pre-packed release candidate instead
+    // of packing its own: every release gate must verify the SAME file.
+    const requested = tarballArgument(process.argv)
+    let tarball
+    if (requested === undefined) {
+      const packDir = join(root, 'pack')
+      mkdirSync(packDir, { recursive: true })
+      tarball = packTarball(packDir).tarball
+    } else {
+      tarball = resolve(requested)
+    }
     console.log('[types:packed] tarball=' + tarball + ' size=' + String(Math.round(readFileSync(tarball).length / 1024)) + 'KB')
 
     const env = {

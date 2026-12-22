@@ -23,7 +23,7 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { packTarball } from './check-pack.mjs'
+import { packTarball, tarballArgument } from './check-pack.mjs'
 import { BUNDLE_DIR } from './lib/dsh-runtime.mjs'
 import { removeScratchTree } from './lib/smoke-cleanup.mjs'
 
@@ -35,7 +35,12 @@ if (!existsSync(join(BUNDLE_DIR, 'lib', 'index.js'))) {
   process.exit(1)
 }
 
-const { dir: packDir, tarball } = packTarball()
+// `--tarball <path>` smokes the one pre-packed release candidate instead of
+// packing a private copy: every release gate must exercise the SAME file.
+const requested = tarballArgument(process.argv)
+const { dir: packDir, tarball } = requested === undefined
+  ? packTarball()
+  : { dir: undefined, tarball: resolve(requested) }
 console.log(`[smoke:packed] packed artifact: ${tarball}`)
 
 // The scratch home MUST live outside the repository: the install must resolve
@@ -69,7 +74,9 @@ try {
       await removeScratchTree(smokeHome)
     }
   } finally {
-    await removeScratchTree(packDir)
+    // A `--tarball` candidate is borrowed evidence owned by the release
+    // pipeline; only a self-packed temporary directory is removed here.
+    if (packDir !== undefined) await removeScratchTree(packDir)
   }
 }
 

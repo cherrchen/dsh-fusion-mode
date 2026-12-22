@@ -42,7 +42,10 @@ async function importHelpers() {
     const real = await importOriginal<typeof import('node:fs')>()
     return { ...real, existsSync: (path: string) => String(path).endsWith(join('lib', 'index.d.ts')) || real.existsSync(path) }
   })
-  vi.doMock('../../scripts/check-pack.mjs', () => ({ packTarball: () => ({ dir, tarball: fakeTarball }) }))
+  vi.doMock('../../scripts/check-pack.mjs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../scripts/check-pack.mjs')>()),
+    packTarball: () => ({ dir, tarball: fakeTarball }),
+  }))
   vi.spyOn(process, 'exit').mockImplementation((() => undefined) as typeof process.exit)
   vi.spyOn(console, 'log').mockImplementation(() => undefined)
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -57,6 +60,7 @@ async function runGate(options: {
   plainReadFailure?: string
   errorReadFailure?: string
   plainPackFailure?: boolean
+  explicitTarball?: boolean
   manifests?: { root?: Record<string, unknown>; bundle?: Record<string, unknown> }
 }): Promise<GateResult> {
   const dir = scratch()
@@ -85,6 +89,15 @@ async function runGate(options: {
   const savedKeep = process.env.DSH_TYPES_KEEP
   if (options.keep === true) process.env.DSH_TYPES_KEEP = '1'
   else delete process.env.DSH_TYPES_KEEP
+  // `--tarball` mode is read from the process arguments: an explicit release
+  // candidate path replaces the gate's own pack entirely.
+  const savedArgv = process.argv
+  let explicitPath: string | undefined
+  if (options.explicitTarball === true) {
+    explicitPath = join(dir, 'explicit-candidate.tgz')
+    writeFileSync(explicitPath, 'explicit-tarball-bytes')
+    process.argv = [...process.argv, '--tarball', explicitPath]
+  }
   vi.doMock('node:child_process', () => ({ spawnSync }))
   vi.doMock('node:fs', async importOriginal => {
     const real = await importOriginal<typeof import('node:fs')>()
@@ -105,7 +118,8 @@ async function runGate(options: {
       },
     }
   })
-  vi.doMock('../../scripts/check-pack.mjs', () => ({
+  vi.doMock('../../scripts/check-pack.mjs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../scripts/check-pack.mjs')>()),
     packTarball: () => {
       if (options.plainPackFailure === true) throw new String('plain-pack-failure')
       return { dir: packDir, tarball: fakeTarball }
@@ -118,6 +132,7 @@ async function runGate(options: {
   } catch (error) {
     thrown = error as Error
   } finally {
+    process.argv = savedArgv
     if (savedKeep === undefined) delete process.env.DSH_TYPES_KEEP
     else process.env.DSH_TYPES_KEEP = savedKeep
     vi.doUnmock('node:fs')
@@ -197,6 +212,18 @@ describe('packed types gate outcomes', () => {
     expect(commands[0]).toContain('install --no-audit')
     expect(commands[1]).toMatch(/node_modules[\\/]typescript[\\/]bin[\\/]tsc -p tsconfig\.control\.json$/u)
     expect(commands[2]).toMatch(/node_modules[\\/]typescript[\\/]bin[\\/]tsc -p tsconfig\.json$/u)
+  })
+
+  it('checks the explicit --tarball candidate instead of packing its own copy', async () => {
+    const result = await runGate({ responses: [{ status: 0 }, { status: 0 }, { status: 0 }], explicitTarball: true })
+    expect(result.thrown).toBeNull()
+    // Exactly one .tgz reaches npm install, and it is the borrowed candidate —
+    // not the self-packed copy the mock would have produced.
+    const install = result.calls[0]!
+    const tgzArgs = install.args.filter(arg => arg.endsWith('.tgz'))
+    expect(tgzArgs).toHaveLength(1)
+    expect(tgzArgs[0]).toMatch(/explicit-candidate\.tgz$/u)
+    expect(result.logs.some(line => line.startsWith('[types:packed] tarball=') && line.includes('explicit-candidate.tgz'))).toBe(true)
   })
 
   it('reports upstream diagnostics the plugin-free control still shows', async () => {

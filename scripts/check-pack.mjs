@@ -126,12 +126,30 @@ export function artifactIdentity(file) {
   return {
     compressedSha256: createHash('sha256').update(compressed).digest('hex'),
     compressedBytes: compressed.length,
+    compressedSha512: createHash('sha512').update(compressed).digest('hex'),
+    // The exact string npm records as `dist.integrity` for this gzip: the
+    // remote read-back oracle compares it without repacking anything.
+    integrity: `sha512-${createHash('sha512').update(compressed).digest('base64')}`,
     uncompressedSha256: createHash('sha256').update(uncompressed).digest('hex'),
     uncompressedBytes: uncompressed.length,
     memberCount: names.length,
     memberManifestSha256: createHash('sha256').update(manifestText).digest('hex'),
     keyMembers,
   }
+}
+
+/**
+ * The explicit `--tarball <path>` a packed gate should check instead of
+ * packing its own — the release candidate verifies ONE pre-packed artifact
+ * through every gate. Returns undefined when the flag is absent, so the
+ * default development behaviour (self-pack) is unchanged.
+ */
+export function tarballArgument(argv) {
+  const index = argv.indexOf('--tarball')
+  if (index < 0) return undefined
+  const value = argv[index + 1]
+  if (value === undefined || value.startsWith('--')) throw new Error('--tarball requires a tarball path')
+  return value
 }
 
 /** Every `default`/`types` target `exports` advertises, recursively. */
@@ -327,9 +345,14 @@ export function main(pack = packTarball) {
     console.log('[pack:check] the packed artifact is complete')
     return 0
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    // A `--tarball` candidate is borrowed evidence: the release pipeline owns
+    // its lifetime, so only a self-packed temporary directory is removed here.
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true })
   }
 }
 
 // `smoke:packed` imports packTarball; only check when invoked directly.
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main()
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const requested = tarballArgument(process.argv)
+  process.exitCode = requested === undefined ? main() : main(() => ({ dir: undefined, tarball: resolve(requested) }))
+}

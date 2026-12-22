@@ -289,6 +289,7 @@ async function runPacked(options: {
   behaviour: { code?: number | null; error?: Error }
   keep?: boolean
   hideBundle?: boolean
+  explicitTarball?: boolean
 }) {
   const packDir = scratch('m8e-pack-dir-')
   const tarball = join(packDir, 'dsh-fusion-mode-0.0.0.tgz')
@@ -299,6 +300,16 @@ async function runPacked(options: {
   writeFileSync(join(smokeHome, 'marker.txt'), 'x')
   if (options.keep === true) process.env.DSH_SMOKE_KEEP = '1'
   else delete process.env.DSH_SMOKE_KEEP
+  // `--tarball` mode is read from the process arguments: an explicit release
+  // candidate replaces the smoke's own pack and is never cleaned up.
+  const savedArgv = process.argv
+  let explicitPath: string | undefined
+  if (options.explicitTarball === true) {
+    const explicitDir = scratch('m8e-explicit-pack-')
+    explicitPath = join(explicitDir, 'explicit-candidate.tgz')
+    writeFileSync(explicitPath, 'explicit-tarball-bytes')
+    process.argv = [...process.argv, '--tarball', explicitPath]
+  }
   const calls: SpawnRecord[] = []
   const logs: string[] = []
   const errors: string[] = []
@@ -311,7 +322,10 @@ async function runPacked(options: {
       return fakeChild(options.behaviour)
     },
   }))
-  vi.doMock('../../scripts/check-pack.mjs', () => ({ packTarball: () => ({ dir: packDir, tarball }) }))
+  vi.doMock('../../scripts/check-pack.mjs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../scripts/check-pack.mjs')>()),
+    packTarball: () => ({ dir: packDir, tarball }),
+  }))
   vi.doMock('node:fs', async importOriginal => {
     const real = await importOriginal<typeof import('node:fs')>()
     return {
@@ -329,12 +343,13 @@ async function runPacked(options: {
   } catch (error) {
     thrown = error as Error
   } finally {
+    process.argv = savedArgv
     vi.doUnmock('node:fs')
     vi.doUnmock('node:child_process')
     vi.doUnmock('../../scripts/check-pack.mjs')
     vi.resetModules()
   }
-  return { calls, logs, errors, thrown, smokeHome, packDir, tarball }
+  return { calls, logs, errors, thrown, smokeHome, packDir, tarball, explicitPath }
 }
 
 describe('packed smoke', () => {
@@ -385,5 +400,19 @@ describe('packed smoke', () => {
     const result = await runPacked({ behaviour: { code: 0 }, hideBundle: true })
     expect(result.thrown?.message).toBe('EXIT:1')
     expect(result.errors.join('\n')).toContain('lib/ is missing — run `pnpm build` before the smoke')
+  })
+
+  it('smokes the explicit --tarball candidate and never cleans the borrowed evidence', async () => {
+    const result = await runPacked({ behaviour: { code: 0 }, explicitTarball: true })
+    expect(result.thrown).toBeNull()
+    const [call] = result.calls
+    expect(result.explicitPath).toBeDefined()
+    expect(call?.options.env.DSH_SMOKE_PLUGIN_SOURCE).toBe(result.explicitPath)
+    expect(result.logs).toContain('[smoke:packed] packed artifact: ' + String(result.explicitPath))
+    expect(result.logs).toContain('[smoke:packed] the packed artifact passed the composition smoke')
+    // The borrowed-candidate branch keeps the pipeline's evidence in place:
+    // neither the tarball nor the harness pack directory is the smoke's to delete.
+    expect(existsSync(String(result.explicitPath))).toBe(true)
+    expect(existsSync(result.smokeHome)).toBe(false)
   })
 })
