@@ -107,8 +107,8 @@ export function installedPackageDir(root, name, version) {
 
 /**
  * The license facts of one installed package: the declared expression, the
- * license text when the package carries a LICENSE file, and the author/
-// copyright holder attribution. Anything missing fails closed.
+ * license text when the package carries a LICENSE file, and the author or
+ * copyright holder attribution. Anything missing fails closed.
  */
 export function licenseFacts(directory) {
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
