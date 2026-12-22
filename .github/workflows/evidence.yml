@@ -52,7 +52,7 @@ jobs:
         run: |
           if [ -n "$PIN_REVISION" ]; then echo "REVISION=$PIN_REVISION" >> "$GITHUB_ENV"; else echo "REVISION=${{ github.sha }}" >> "$GITHUB_ENV"; fi
       - name: Checkout the evidence revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REVISION }}
           fetch-depth: 0
@@ -60,7 +60,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$REVISION"
           test -z "$(git status --porcelain)"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.22.3
       - name: Enable corepack pnpm
@@ -136,7 +136,7 @@ jobs:
           } | tee environment-identity.txt
       - name: Upload lane artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-lanes
           path: |
@@ -157,7 +157,7 @@ jobs:
         shell: pwsh
         run: |
           if ($env:PIN_REVISION) { "REVISION=$env:PIN_REVISION" >> $env:GITHUB_ENV } else { "REVISION=${{ github.sha }}" >> $env:GITHUB_ENV }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.22.3
       - name: Enable corepack pnpm for all users
@@ -377,7 +377,7 @@ jobs:
           Get-ChildItem -Recurse $stage | Select-Object -First 30 | ForEach-Object { Write-Host $_.FullName }
       - name: Upload lane artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-lanes
           path: lane-harvest/

@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # GitHub Actions supply chain: the SHA pins in the workflows stay current
+  # through these weekly pull requests. Dependabot updates both the pinned
+  # commit SHA and the trailing version comment. This is the ONLY update
+  # channel M8-F opens — npm dependencies deliberately stay out of scope,
+  # because an automatic @deepseek-ai/dsh* bump would violate the peer-pin
+  # release baseline of DEC-M8F-01.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: UTC
+    open-pull-requests-limit: 5
+    labels:
+      - supply-chain

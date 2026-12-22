@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "compat:check": "node scripts/check-dsh-compat.mjs",
     "docs:check": "node scripts/check-docs.mjs",
+    "workflow:check": "node scripts/check-workflow-security.mjs",
     "release": "node scripts/bump-version.mjs",
     "release:rehearse": "node scripts/release-rehearse.mjs",
     "pack:check": "node scripts/check-pack.mjs",
