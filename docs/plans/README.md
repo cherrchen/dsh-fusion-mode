@@ -43,7 +43,7 @@ completed/
 
 active：
 
-- 无（下一个单次任务计划尚未创建）。
+- [2026-12-22-m8-f-release-engineering.md](./active/2026-12-22-m8-f-release-engineering.md) — M8-F：Release Engineering & Supply Chain 实施计划；与 [M8F-RDR 决策包](../reference/m8-f-release-decision-package.md) 一并提交，**PENDING MAINTAINER RULING**——裁决落地前不开始实现，真实 tag / Release / publish 未授权。
 
 completed：
 
