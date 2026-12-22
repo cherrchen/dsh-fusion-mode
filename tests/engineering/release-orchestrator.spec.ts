@@ -489,6 +489,31 @@ describe('orchestrate end-to-end', () => {
     expect(result.mutations).toEqual([])
   })
 
+  it('recovers in-loop from a lost mutation response: one throw, read-back, convergence', async () => {
+    const dir = scratch()
+    const { context, tarballBytes } = assetContext(dir)
+    let publishCalls = 0
+    const npm = npmWorld({ packageExists: true })
+    const github = gitHubWorld()
+    // The first publish attempt throws exactly like a dropped response — but
+    // the mutation landed server-side: the world now carries the exact bytes.
+    const underlying = npm.publish.bind(npm)
+    npm.publish = async (...args: never[]) => {
+      publishCalls += 1
+      if (publishCalls === 1) {
+        npm.published = tarballBytes
+        throw new Error('socket hangup — response never arrived')
+      }
+      return underlying(...args)
+    }
+    const result = await harness(context, npm, github)
+    expect(result.outcome).toBe('released')
+    // No second publish attempt: the read-back classified exact bytes.
+    expect(publishCalls).toBe(1)
+    expect(result.mutations.map((mutation: { mutation: string }) => mutation.mutation)).not.toContain('publish-npm')
+    expect(result.trace.some((entry: { error?: string }) => typeof entry.error === 'string' && entry.error.includes('socket hangup'))).toBe(true)
+  })
+
   it('turns mutation failures into manual outcomes instead of throwing', async () => {
     const dir = scratch()
     const { context } = assetContext(dir)

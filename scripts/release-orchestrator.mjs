@@ -222,9 +222,10 @@ export function bindAction(action, githubState) {
  * for a decision-level condition, because every terminal condition of the
  * design is a reportable outcome, not an exception.
  */
-export async function orchestrate({ context, adapters, retry, maxIterations = 40, maxMutations = 24, log = () => {}, reportPath = undefined, writeFile = writeFileSync }) {
+export async function orchestrate({ context, adapters, retry, maxIterations = 40, maxMutations = 24, maxConsecutiveErrors = 3, log = () => {}, reportPath = undefined, writeFile = writeFileSync }) {
   const mutations = []
   const trace = []
+  let consecutiveErrors = 0
   const finish = result => {
     // The report is the machine-checkable publish receipt of the run: the
     // outcome, every mutation, the full decision trace and the last
@@ -277,9 +278,20 @@ export async function orchestrate({ context, adapters, retry, maxIterations = 40
     const bound = bindAction(action, githubState)
     try {
       const mutation = await executeAction(bound, adapters, context, retry, log)
-      mutations.push({ iteration, mutation })
+      mutations.push({ iteration, mutation, ...(typeof bound.name === 'string' ? { asset: bound.name } : {}) })
+      consecutiveErrors = 0
     } catch (error) {
-      return finish({ outcome: 'manual', reasons: [`${action.type} failed: ${error instanceof Error ? error.message : String(error)}`], mutations, trace, finalState })
+      // A thrown mutation is the signature of "the server may or may not
+      // have performed it" — the publish whose response never arrived is
+      // the canonical case. The designed answer is never a guess: the loop
+      // continues, the next classification reads the remote bytes back,
+      // and the state machine decides from evidence. Consecutive failure
+      // bound keeps a genuinely broken remote from being hammered.
+      consecutiveErrors += 1
+      trace.push({ iteration, action: action.type, error: error instanceof Error ? error.message : String(error) })
+      if (consecutiveErrors >= maxConsecutiveErrors) {
+        return finish({ outcome: 'manual', reasons: [`${action.type} failed ${String(consecutiveErrors)} times consecutively, last: ${error instanceof Error ? error.message : String(error)}`], mutations, trace, finalState })
+      }
     }
   }
   return finish({ outcome: 'manual', reasons: [`reconcile loop did not converge within ${maxIterations} iterations`], mutations, trace })

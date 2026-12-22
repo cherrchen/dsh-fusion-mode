@@ -20,6 +20,7 @@
     "compat:check": "node scripts/check-dsh-compat.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "release": "node scripts/bump-version.mjs",
+    "release:rehearse": "node scripts/release-rehearse.mjs",
     "pack:check": "node scripts/check-pack.mjs",
     "types:packed": "node scripts/check-packed-types.mjs",
     "smoke": "pnpm smoke:compose",
@@ -161,6 +162,7 @@
     "react-dom": "^18.3.1",
     "tsdown": "^0.22.0",
     "typescript": "^6.0.3",
+    "verdaccio": "7.2.0",
     "vitest": "^4.1.8",
     "yaml": "^2.9.0"
   }
