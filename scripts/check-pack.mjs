@@ -42,6 +42,7 @@ const REQUIRED = [
   'package/CHANGELOG.md',
   'package/CHANGELOG.en.md',
   'package/LICENSE',
+  'package/NOTICE',
   'package/lib/index.js',
   'package/lib/client.js',
   'package/lib/index.d.ts',

@@ -121,6 +121,7 @@ function validMembers(): Array<[string, string]> {
     ['package/CHANGELOG.md', '# changelog'],
     ['package/CHANGELOG.en.md', '# changelog en'],
     ['package/LICENSE', 'MIT'],
+    ['package/NOTICE', 'notice-text'],
     ['package/lib/index.js', "import './client.js'\nimport './service.js'\nexport const index = 1\n"],
     ['package/lib/client.js', "import './shared.js'\nimport 'node:fs'\nimport 'yaml'\nexport const client = 1\n"],
     ['package/lib/service.js', "import './shared.js'\nexport const service = 1\n"],

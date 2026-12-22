@@ -248,7 +248,7 @@ describe('packed artifact identity', () => {
         const members = manifest === undefined ? [] : [
           tarMember('package/package.json', Buffer.from(manifest)),
           tarMember('package/cordis.patch.yml', Buffer.from('{}')),
-          ...['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md', 'LICENSE', 'lib/index.js', 'lib/client.js',
+          ...['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md', 'LICENSE', 'NOTICE', 'lib/index.js', 'lib/client.js',
             'lib/index.d.ts', 'lib/client.d.ts', ...Array.from({ length: 6 }, (_, index) => `lib/extra-${index}.d.ts`)]
             .map(name => tarMember('package/' + name, Buffer.from(''))),
         ]

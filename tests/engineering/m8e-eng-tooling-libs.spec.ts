@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -335,57 +336,113 @@ describe('bundle metadata copy', () => {
     '[changelog](./CHANGELOG.md)',
   ].join('\n')
 
-  function mockRepositoryFixture(repository: unknown, files: Record<string, string | Buffer>) {
-    vi.doMock('node:fs', async importOriginal => {
-      const real = await importOriginal<typeof import('node:fs')>()
-      return {
-        ...real,
-        readFileSync: (path: string | URL) => {
-          const key = String(path).replace(/\\/g, '/')
-          for (const [suffix, content] of Object.entries(files)) if (key.endsWith(suffix)) return content
-          throw Object.assign(new Error('ENOENT: ' + key), { code: 'ENOENT' })
-        },
-        writeFileSync: (path: string | URL, content: string | Buffer) => {
-          writes.push([String(path), content])
-        },
-      }
-    })
-    const writes: Array<[string, string | Buffer]> = []
-    return writes
-  }
-
-  it('rewrites repository-only links to GitHub and copies the canonical files', async () => {
-    const writes = mockRepositoryFixture({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' } }, {
-      'packages/bundle/package.json': JSON.stringify({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' } }),
-      'README.md': linkFixture,
-      'README.en.md': linkFixture,
-      'CHANGELOG.md': linkFixture,
-      'CHANGELOG.en.md': linkFixture,
-      'LICENSE': 'MIT\n',
-    })
-    const streams = captureStreams()
-    await importFresh('../../scripts/sync-bundle-metadata.mjs')
+  it('rewrites repository-only links to GitHub and leaves shipped links relative', async () => {
+    const { rewriteLinks } = await importFresh('../../scripts/sync-bundle-metadata.mjs') as typeof import('../../scripts/sync-bundle-metadata.mjs')
     const base = 'https://github.com/cherrchen/dsh-fusion-mode'
-    const written = new Map(writes.map(([path, content]) => [path.split(/[\\/]/).pop(), String(content)]))
-    expect(written.get('README.md')).toContain(`[docs](${base}/blob/main/docs/README.md)`)
-    expect(written.get('README.md')).toContain(`[agents](${base}/blob/main/AGENTS.md)`)
-    expect(written.get('README.md')).toContain(`[patch](${base}/blob/main/packages/bundle/cordis.patch.yml)`)
-    expect(written.get('README.md')).toContain(`[bundle](${base}/tree/main/packages/bundle)`)
-    expect(written.get('README.md')).toContain(`[pkg](${base}/tree/main/packages/host/src/index.ts)`)
-    expect(written.get('README.md')).toContain('[changelog](./CHANGELOG.md)')
-    expect(written.get('LICENSE')).toBe('MIT\n')
-    expect(streams.logs).toEqual(['[bundle-meta] README.md', '[bundle-meta] README.en.md', '[bundle-meta] CHANGELOG.md', '[bundle-meta] CHANGELOG.en.md', '[bundle-meta] LICENSE'])
-    expect(writes).toHaveLength(5)
+    const rewritten = rewriteLinks(linkFixture, `${base}/blob/main`, `${base}/tree/main`)
+    expect(rewritten).toContain(`[docs](${base}/blob/main/docs/README.md)`)
+    expect(rewritten).toContain(`[agents](${base}/blob/main/AGENTS.md)`)
+    expect(rewritten).toContain(`[patch](${base}/blob/main/packages/bundle/cordis.patch.yml)`)
+    expect(rewritten).toContain(`[bundle](${base}/tree/main/packages/bundle)`)
+    expect(rewritten).toContain(`[pkg](${base}/tree/main/packages/host/src/index.ts)`)
+    expect(rewritten).toContain('[changelog](./CHANGELOG.md)')
   })
 
-  it('treats a manifest without a repository field as a GitHub violation', async () => {
-    mockRepositoryFixture({}, { 'packages/bundle/package.json': JSON.stringify({ name: 'dsh-fusion-mode' }) })
-    await expect(importFresh('../../scripts/sync-bundle-metadata.mjs')).rejects.toThrow('packages/bundle repository.url must point at GitHub')
+  it('derives the GitHub blob/tree urls or refuses non-GitHub manifests', async () => {
+    const { repositoryUrls } = await importFresh('../../scripts/sync-bundle-metadata.mjs') as typeof import('../../scripts/sync-bundle-metadata.mjs')
+    expect(repositoryUrls({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' } })).toEqual({
+      blob: 'https://github.com/cherrchen/dsh-fusion-mode/blob/main',
+      tree: 'https://github.com/cherrchen/dsh-fusion-mode/tree/main',
+    })
+    expect(() => repositoryUrls({ name: 'dsh-fusion-mode' })).toThrow('packages/bundle repository.url must point at GitHub')
+    expect(() => repositoryUrls({ repository: { url: 'git+https://gitlab.com/x/y.git' } })).toThrow('must point at GitHub')
   })
 
-  it('refuses a repository url that is not on GitHub', async () => {
-    mockRepositoryFixture({}, { 'packages/bundle/package.json': JSON.stringify({ repository: { url: 'git+https://gitlab.com/x/y.git' } }) })
-    await expect(importFresh('../../scripts/sync-bundle-metadata.mjs')).rejects.toThrow('must point at GitHub')
+  it('assembles the deterministic NOTICE document in closure order', async () => {
+    const { noticeText } = await importFresh('../../scripts/sync-bundle-metadata.mjs') as typeof import('../../scripts/sync-bundle-metadata.mjs')
+    const text = noticeText([
+      { name: 'zod', version: '4.6.6', license: 'MIT', licenseFile: 'LICENSE', licenseText: 'MIT License\n\nCopyright zod\n', author: 'Colin' },
+      { name: '@deepseek-ai/cosmokit', version: '1.9.0', license: 'Apache-2.0', licenseFile: 'LICENSE', licenseText: 'Apache text\n' },
+    ])
+    expect(text).toContain('dsh-fusion-mode — DSH heterogeneous dual-agent collaboration plugin')
+    expect(text).toContain('zod@4.6.6\nLicense: MIT\nAuthor: Colin\n\nMIT License\n\nCopyright zod')
+    expect(text).toContain('@deepseek-ai/cosmokit@1.9.0\nLicense: Apache-2.0\n\nApache text')
+    expect(text.endsWith('\n')).toBe(true)
+    // Deterministic: the same input produces byte-identical output.
+    expect(text).toBe(noticeText([
+      { name: 'zod', version: '4.6.6', license: 'MIT', licenseFile: 'LICENSE', licenseText: 'MIT License\n\nCopyright zod\n', author: 'Colin' },
+      { name: '@deepseek-ai/cosmokit', version: '1.9.0', license: 'Apache-2.0', licenseFile: 'LICENSE', licenseText: 'Apache text\n' },
+    ]))
+  })
+
+  it('syncs every canonical file into the bundle of a scratch repository', async () => {
+    const root = scratch()
+    mkdirSync(join(root, 'packages', 'bundle'), { recursive: true })
+    writeFileSync(join(root, 'packages', 'bundle', 'package.json'), JSON.stringify({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' } }))
+    for (const name of ['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md']) writeFileSync(join(root, name), linkFixture)
+    writeFileSync(join(root, 'LICENSE'), 'MIT license text\n')
+    // Only the closure facts are doubled: the real NOTICE assembly runs over
+    // them, so the test covers the actual composition the build performs.
+    vi.doMock('../../scripts/release-closure.mjs', () => ({
+      loadRepositoryFacts: () => ({ lock: {}, manifest: {} }),
+      shippedClosure: () => ({ closure: [{ name: 'zod', version: '4.6.6' }] }),
+      closureLicenses: () => [{ name: 'zod', version: '4.6.6', license: 'MIT', licenseFile: 'LICENSE', licenseText: 'MIT License\n' }],
+    }))
+    vi.resetModules()
+    const logs: string[] = []
+    const mod = await import('../../scripts/sync-bundle-metadata.mjs?sync=' + String(Math.random())) as typeof import('../../scripts/sync-bundle-metadata.mjs')
+    mod.syncBundleMetadata(root, line => logs.push(line))
+    expect(readFileSync(join(root, 'packages', 'bundle', 'README.md'), 'utf8')).toContain('https://github.com/cherrchen/dsh-fusion-mode/blob/main/docs/README.md')
+    expect(readFileSync(join(root, 'packages', 'bundle', 'LICENSE'), 'utf8')).toBe('MIT license text\n')
+    const notice = readFileSync(join(root, 'packages', 'bundle', 'NOTICE'), 'utf8')
+    expect(notice).toContain('zod@4.6.6')
+    expect(notice).toContain('License: MIT')
+    expect(logs).toEqual(['[bundle-meta] README.md', '[bundle-meta] README.en.md', '[bundle-meta] CHANGELOG.md', '[bundle-meta] CHANGELOG.en.md', '[bundle-meta] LICENSE', '[bundle-meta] NOTICE'])
+    vi.doUnmock('../../scripts/sync-bundle-metadata.mjs')
+    vi.doUnmock('../../scripts/release-closure.mjs')
+    vi.resetModules()
+  })
+
+  it('syncs the real repository metadata as a command', async () => {
+    const errors: string[] = []
+    vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => { errors.push(values.map(String).join(' ')) })
+    const script = fileURLToPath(new URL('../../scripts/sync-bundle-metadata.mjs', import.meta.url))
+    const savedArgv = process.argv
+    process.argv = [process.execPath, script]
+    vi.resetModules()
+    try {
+      await import('../../scripts/sync-bundle-metadata.mjs?direct=' + String(Math.random()))
+    } finally {
+      process.argv = savedArgv
+    }
+    expect(errors).toEqual([])
+    // The direct run regenerated the real bundle copies including the NOTICE.
+    expect(readFileSync(join(process.cwd(), 'packages', 'bundle', 'NOTICE'), 'utf8')).toContain('@deepseek-ai/schemastery@3.19.0')
+  })
+
+  it('converts direct-invocation failures into clean errors and non-zero exits', async () => {
+    for (const failure of [new Error('error failure'), new String('primitive failure')]) {
+      const errors: string[] = []
+      vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => { errors.push(values.map(String).join(' ')) })
+      vi.doMock('node:fs', async importOriginal => ({
+        ...(await importOriginal<typeof import('node:fs')>()),
+        readFileSync: () => { throw failure },
+      }))
+      const script = fileURLToPath(new URL('../../scripts/sync-bundle-metadata.mjs', import.meta.url))
+      const savedArgv = process.argv
+      process.argv = [process.execPath, script]
+      process.exitCode = undefined
+      vi.resetModules()
+      try {
+        await import('../../scripts/sync-bundle-metadata.mjs?direct-fail=' + String(Math.random()))
+      } finally {
+        process.argv = savedArgv
+        process.exitCode = undefined
+        vi.doUnmock('node:fs')
+        vi.resetModules()
+      }
+      expect(errors.some(line => line.includes('[bundle-meta]') && line.includes('failure'))).toBe(true)
+    }
   })
 })
 

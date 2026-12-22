@@ -169,6 +169,7 @@ vite.config.ts.timestamp-*
 /packages/bundle/CHANGELOG.md
 /packages/bundle/CHANGELOG.en.md
 /packages/bundle/LICENSE
+/packages/bundle/NOTICE
 
 # Generated build output outside the historical single-package layout.
 /packages/*/dist/

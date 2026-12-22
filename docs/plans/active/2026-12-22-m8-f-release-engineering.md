@@ -68,7 +68,7 @@ Remote Reconciliation（读回比对）
 push tag v* 或 workflow_dispatch(ref=tag)
   └─ verify      : reusable ci.yml（现有门禁全集，无改动复用）
   └─ candidate   : ubuntu-24.04 / Node 24.22.3 / pnpm 11.25.0 固定
-                   checkout(签名+annotated tag 验证) → install --frozen-lockfile
+                   checkout(tag↔commit 一致性验证) → install --frozen-lockfile
                    → build → pack 一次 → 同 runner 控制重打包对照
                    → pack:check / types:packed / smoke:packed --tarball <同一文件>
                    → security-audit → sbom/notice 生成 → receipt 生成
@@ -96,7 +96,7 @@ push tag v* 或 workflow_dispatch(ref=tag)
 | 字段组 | 内容 |
 | --- | --- |
 | schemaVersion / generator | 版本化 schema + 生成器版本 |
-| source | commit SHA、tag 名、annotated tag object SHA、tag verification 结果、manifest version 一致性 |
+| source | commit SHA、tag 名、tag 引用解析 SHA、tag↔commit 一致性验证结果、manifest version 一致性 |
 | artifact | compressed SHA-256/bytes、SHA-512 hex+base64（= npm `dist.integrity` 口径）、uncompressed tar SHA-256/bytes、sorted member-manifest digest、member count、key member hashes |
 | reproducibility | 同 runner 控制重打包 compressed SHA-256 对照结果 |
 | toolchain | runner os/arch、Node/pnpm/npm 版本、lockfile digest |
