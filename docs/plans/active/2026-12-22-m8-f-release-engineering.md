@@ -1,6 +1,6 @@
 # M8-F — Release Engineering & Supply Chain（实施计划）
 
-> **状态（2026-12-22）：PROPOSED / PENDING MAINTAINER RULING。** 本计划与 [M8F-RDR 决策包](../../reference/m8-f-release-decision-package.md) 一并提交维护者裁决。计划按 Lead 推荐选项（RDR-xx-A）撰写；维护者对任一决策作出不同裁决时，先修订本计划再动实现。**在裁决落地前不开始任何实现工作；M8-F 全阶段不执行真实 npm publish、不创建真实 GitHub Release、不向远端推送 tag。**
+> **状态（2026-12-22）：MAINTAINER RULED / IMPLEMENTATION AUTHORIZED。** M8F-RDR-01～08 维护者裁决已记录于 [决策包 §11](../../reference/m8-f-release-decision-package.md)，本计划已按裁决修订。裁决总原则：**"一切简化，简单普通的单人小项目"**——无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权；首发 `v0.0.0` 直发 `latest`。**M8-F 全阶段仍不执行真实 npm publish、不创建真实 GitHub Release、不向远端推送 tag；真实首发授权保留到 M8-G 之后。**
 
 ## Goal
 
@@ -16,8 +16,8 @@ Remote Reconciliation（读回比对）
 
 具体目标：
 
-1. **唯一 Artifact**：全流水线只打包一次；验证、审批、发布、对账绑定同一文件的多层摘要身份。
-2. **显式授权**：GitHub environment 审批 + digest-bound approval comment，审批可被机器验证且在任何远端 mutation 之前完成校验。
+1. **唯一 Artifact**：全流水线只打包一次；验证、发布、对账绑定同一文件的多层摘要身份。
+2. **显式授权（裁决口径）**：maintainer 推送 release tag 的刻意动作即授权；workflow 验证 tag 名精确等于 `v`+manifest version 后才允许任何远端 mutation。
 3. **恢复状态机**：覆盖 npm 未发布/已发布匹配/已存在不匹配、Release 不存在/草稿/已发布、asset 缺失/匹配/冲突/starter、中途失败、回执丢失、重复运行。
 4. **供应链闭合**：SC-01～SC-20 中属 M8-F 范围的每一项关闭或显式裁决延期；actions 升级并 pin 完整 SHA（关闭 M8-DEBT-04）；SBOM、NOTICE/license、漏洞审计通道、SECURITY.md/dependabot/CODEOWNERS 就位。
 5. **证据**：本地 Verdaccio 端到端矩阵 + 故障注入矩阵 + artifact 身份链证据 + CI 静态/负向验证；证据等级 E0～E4 如实标注，E4 全部 NOT RUN。
@@ -46,7 +46,7 @@ Remote Reconciliation（读回比对）
 3. 本地证据设施：Verdaccio 7.2.0 端到端 harness、GitHub API double（真实 HTTP 客户端/服务端语义由测试实现，E2 级）、fault-injection proxy、SIGKILL 断点矩阵。
 4. `release.yml` 重设计：verify（reusable）→ candidate（ubuntu-24.04 固定，build/pack 一次+控制重打包对照+三道 gates 同一 tarball+receipt+artifact 上传）→ publish（environment 保护、OIDC、无 install/build/pack、精确 tarball 发布、GitHub Release draft-first、读回对账）；`workflow_dispatch` 恢复通道（以目标 tag 为 ref）。
 5. 供应链资产：actions 升级+SHA pin+版本注释+静态 policy checker+dependabot；SBOM（CycloneDX 1.6 deterministic generator）；NOTICE/license 补全；三层分级漏洞审计门禁+exceptions registry；SECURITY.md；CODEOWNERS。
-6. GitHub 外部设置自动化/检查脚本（immutable releases、tag rulesets、environment）+ 操作 runbook 文档。
+6. 操作 runbook 文档 + CODEOWNERS（**裁决后 GitHub 侧无任何外部设置需要配置**，原外部设置脚本取消）。
 7. 证据索引、验收账本、最终报告（readiness verdicts）；文档双语同步。
 
 ## Non-goals
@@ -58,6 +58,7 @@ Remote Reconciliation（读回比对）
 - 不以验收为名做无边界重构；发现真实缺陷走"复现+最小整改+独立审查+回归"。
 - 不把 Verdaccio/GitHub double 行为冒充 npmjs.com/github.com E4 证据。
 - 不降低 coverage/changed-code/historical/docs 任何门禁。
+- 不配置任何 GitHub 平台加固设置（RDR-04 裁决：immutable releases / rulesets / 签名验证都不做）；不实现 environment 审批与 digest 评论机制（RDR-03 裁决）。
 
 ## Design
 
@@ -72,21 +73,21 @@ push tag v* 或 workflow_dispatch(ref=tag)
                    → pack:check / types:packed / smoke:packed --tarball <同一文件>
                    → security-audit → sbom/notice 生成 → receipt 生成
                    → upload-artifact(tarball + receipt + sbom + notice)
-  └─ publish     : environment=release（required reviewer + digest-bound comment）
+  └─ publish     : 无 environment 门（RDR-03 裁决：推 tag 即授权）
                    permissions: id-token+contents 最小化；无 install/build/pack
                    download-artifact(digest 校验) → orchestrator 恢复状态机：
                    preflight 只读分类 → 冲突预检（任何 mutation 之前）
                    → draft release（私有、可逆）→ asset 上传+轮询对账
                    → npm publish 精确 tarball → registry 读回对账
-                   → release publish（immutable 固化点）→ 最终对账+receipt 输出
+                   → release publish（公开固化点）→ 最终对账+receipt 输出
 ```
 
 关键边界：
 
 - **OIDC publish job 不执行 `pnpm install`、不 build/test/pack、不安装 pnpm**（关闭 SC-06）；npm CLI 仅作 registry 传输层（RDR-01-A）。
-- **审批绑定**：orchestrator 在任何远端 mutation 前通过 `/actions/runs/{id}/approvals` 读回审批记录，要求 comment 含完整 `sha256:<compressedSha256>` 且与 artifact 完全相等；缺失/不匹配 → 零 mutation 退出。
+- **授权一致性**：orchestrator 在任何远端 mutation 前验证 tag 名精确等于 `v`+manifest version、checkout commit 与 tag 指向一致；不一致 → 零 mutation 退出（RDR-03 裁决：不设 environment 审批，推 tag 即授权）。
 - **concurrency**：`release.yml` 自身 group 必须与 ci.yml 在 reusable-call 路径的有效 group 不同。ci.yml 注释已记录：workflow_call 内 `github.workflow` 解析为调用方名称 `Release`，有效 group = `Release-refs/tags/v*`。release.yml 采用 `group: release-publish-${{ github.ref }}`、`cancel-in-progress: false`——发布操作永远不可被中途取消，重复触发排队而非抢占；全 job 设置 timeout-minutes。
-- **trigger**：tag push + `workflow_dispatch`（必须显式选择目标 tag 作为运行 ref）；environment deployment rule 限 `v*` tag 模式，两通道语义一致。
+- **trigger**：tag push + `workflow_dispatch`（必须显式选择目标 tag 作为运行 ref），两通道语义一致。
 
 ### 2. Artifact receipt schema
 
@@ -100,9 +101,9 @@ push tag v* 或 workflow_dispatch(ref=tag)
 | reproducibility | 同 runner 控制重打包 compressed SHA-256 对照结果 |
 | toolchain | runner os/arch、Node/pnpm/npm 版本、lockfile digest |
 | verification | verify run id/result、三道 gates 结果、security-audit 摘要、SBOM/NOTICE digest |
-| provenance-expectation | 预期的 workflow path/repository/ref；alpha.0 bootstrap 例外标记 |
+| provenance-expectation | 预期的 workflow path/repository/ref；`0.0.0` manual bootstrap 例外标记 |
 
-自引用限制：receipt 不包含自身 digest；审批 digest 绑定 npm tarball 本体，其余 asset 由 artifact immutable handoff + receipt 清单防护。
+自引用限制：receipt 不包含自身 digest；npm tarball 本体 digest 是身份链主锚点，其余 asset 由 artifact immutable handoff + receipt 清单防护。
 
 ### 3. 恢复状态机决策表
 
@@ -124,8 +125,8 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 
 - metadata：`dist.integrity`（SHA-512 base64）与本地 receipt 相等；版本存在；dist-tag 指向正确 channel。
 - 下载 tarball 重新计算 compressed SHA-256 与 receipt 相等。
-- trusted publishing 结构验证（alpha.1 起）：`_npmUser.trustedPublisher.id=github`、`dist.signatures` 非空、`dist.attestations` subject sha512 = artifact、workflow repository/path/ref/gitCommit 指向本仓库 `release.yml` 与本 tag commit。
-- `0.1.0-alpha.0` manual bootstrap 例外：该版本无 provenance/trustedPublisher，orchestrator 仅在 exact-version 硬编码例外 + 显式输入确认下接受，并在 receipt/final report 永久记录。
+- trusted publishing 结构验证（`0.0.1` 起）：`_npmUser.trustedPublisher.id=github`、`dist.signatures` 非空、`dist.attestations` subject sha512 = artifact、workflow repository/path/ref/gitCommit 指向本仓库 `release.yml` 与本 tag commit。
+- `0.0.0` manual bootstrap 例外：该版本（首发，manual publish）无 provenance/trustedPublisher，orchestrator 仅在 exact-version 硬编码例外 + 显式输入确认下接受，并在 receipt/final report 永久记录。
 - dist-tag 不做 post-hoc mutation；读回错误 → conflict/manual。
 
 ### 5. 供应链资产设计
@@ -136,11 +137,7 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 - **漏洞审计**：`scripts/security-audit.mjs` 三层分级——shipped runtime closure moderate+ 硬门禁；peer/host closure 完整报告，critical/high 需 maintainer-accepted exception 或修复；dev/test 完整报告+weekly scheduled audit 不阻塞主线。`security/audit-exceptions.json` machine-readable，每条含 advisory/package/scope/path/reason/owner/expiry/link，过期即 fail。
 - **SECURITY.md / CODEOWNERS**：SECURITY.md 定义漏洞报告渠道与支持版本口径；CODEOWNERS 最小化（`* @cherrchen`），如实标注单人仓库边界。
 
-### 6. 外部设置执行模式
-
-`scripts/release-github-settings.mjs` 提供 `check`（read-only 审计 environments/rulesets/immutable releases 与期望状态 diff）与 `--apply`（执行 gh api mutation，dry-run 输出先行）。默认由维护者本机执行 `--apply`；agent 不擅自修改 GitHub 仓库设置。期望状态声明在 machine-readable spec 中，check 可重复执行并输出证据。
-
-### 7. 继承成本结构的落法
+### 6. 继承成本结构的落法
 
 - 全部新增/修改 `scripts/*.mjs` 与 `security/*.json` 校验逻辑进 coverage 范围，四指标精确 100%（含分支：每个恢复分支、每个冲突分支、每个故障注入路径都有测试）。
 - workflow yaml 保持薄壳：decision logic 全部在 scripts；yaml 只做 job 编排、permissions、artifact handoff。
@@ -153,7 +150,7 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 
 1. `check-pack.mjs` / `check-packed-types.mjs` / `smoke-packed.mjs` 增加 `--tarball` 模式；默认行为不变（自打包），candidate 模式验证传入文件。
 2. 扩展 `artifactIdentity()` + `scripts/artifact-receipt.mjs`：schema 定义、生成、校验（含 SHA-512 base64 口径）。
-3. `scripts/release-prepare.mjs`：tag/manifest/CHANGELOG/working-tree/签名 annotated tag 静态验证的纯函数核心（workflow 与本地 rehearsal 共用）。
+3. `scripts/release-prepare.mjs`：tag 名/manifest version/CHANGELOG/working-tree 一致性静态验证的纯函数核心（workflow 与本地 rehearsal 共用；RDR-04 裁决：不含签名验证）。
 4. 测试：`--tarball` 正/负例、receipt schema 全分支、控制重打包不一致负例。四指标 100%。
 
 退出判据：本地 rehearsal 中同一 tarball 过三道 gates 且 receipt 生成/校验通过；`pnpm coverage:gate` 绿。
@@ -169,9 +166,8 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 ### Phase 3 — 恢复状态机核心（独立提交）
 
 1. `scripts/release-state-machine.mjs`：纯函数决策核心（输入状态快照 → 行动序列/conflict/no-op）。
-2. `scripts/release-orchestrator.mjs`：adapter 接口（registry、github、approvals、artifact store）、bounded retry/backoff、mutation 计数器、receipt 输出。
-3. `scripts/release-approvals.mjs`：approvals API 解析 + digest comment 验证。
-4. 单元测试覆盖决策表全分支（含 unknown/冲突/幂等/no-op）。
+2. `scripts/release-orchestrator.mjs`：adapter 接口（registry、github、artifact store）、bounded retry/backoff、mutation 计数器、receipt 输出；首次 bootstrap 条件（package 不存在）的结构化 `MANUAL_BOOTSTRAP_REQUIRED` 干净停止。
+3. 单元测试覆盖决策表全分支（含 unknown/冲突/幂等/no-op/bootstrap）。
 
 ### Phase 4 — 本地证据设施与端到端矩阵（独立提交）
 
@@ -194,12 +190,11 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 3. CI 负向静态验证：workflow policy checker 覆盖新拓扑；非 tag ref dispatch 必须 fail-fast 在任何 mutation 之前（远程预期失败运行作为负向证据，如实记录）。
 4. 本地 `release:rehearse` 以同一 orchestrator 跑通全矩阵 = yaml 薄壳断言。
 
-### Phase 7 — 外部设置脚本 + runbook + CODEOWNERS（独立提交）
+### Phase 7 — runbook + CODEOWNERS（独立提交）
 
-1. `release-github-settings.mjs` check/apply/dry-run + machine-readable 期望状态。
-2. `docs/development/release-process.md`：首发 runbook（alpha.0 bootstrap 8 步序列）、恢复操作、故障处置、E4 operational validation 清单。
-3. CODEOWNERS + roadmap/release state 口径更新。
-4. 维护者执行外部设置后，check 输出作为证据归档（执行时机由维护者决定，可在 M8-F 内或首发前）。
+1. `docs/development/release-process.md`（+`.en.md`）：首发 runbook（`0.0.0` bootstrap 简化 6 步序列，见决策包 §5）、恢复操作、故障处置、E4 operational validation 清单、npm trusted publisher 配置指引（`npm trust` CLI 或 web UI）。
+2. CODEOWNERS + roadmap/release state 口径更新。
+3. 原外部设置脚本已按 RDR-04 裁决取消——GitHub 侧无任何待配置项。
 
 ### Phase 8 — 证据索引、验收账本、最终报告（独立提交）
 
@@ -221,10 +216,9 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 | --- | --- |
 | Verdaccio dist-tag 等行为与 npmjs.com 偏离 | 只作协议对端证据；差异写入证据限制；E4 留待授权首发 operational validation |
 | 100% 覆盖率成本高（orchestrator 分支多） | 纯函数决策核心与 adapter 分层，分支在纯函数层可测；逐 Phase 门禁不累积债务 |
-| approval comment API 语义与文档偏差 | Phase 3 以文档+API schema 防御性解析；未知字段 fail closed；E4 真相留待首发 |
 | actions major 升级引入行为回归 | Phase 5 独立提交+全 CI 观察；pin 前重新解析版本；artifact upload/download v7/v8 迁移语义逐条核对 |
-| 单人仓库审批无独立第二人 | 如实标注为 deliberate gate 而非独立第二人审查；prevent_self_review 在未来多 reviewer 时收紧 |
-| npm trusted publishing 配置 48h 过期窗口 | runbook 明确配置时机=首个 automated publish 前 2 天内；alpha.1 才依赖 OIDC |
+| 无平台加固（RDR-04 裁决）：published assets/tag 可被替换 | orchestrator 按政策冻结 published（mismatch=conflict，绝不自动覆盖）；平台不强制的事实写入证据限制 |
+| npm trusted publishing 配置 48h 过期窗口 | runbook 明确配置时机=首个 automated publish（`0.0.1`）前 2 天内 |
 
 ## Documentation Impact
 

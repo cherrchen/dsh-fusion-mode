@@ -97,7 +97,7 @@
 - [m8-coverage-scope-and-methodology.md](./m8-coverage-scope-and-methodology.md) — 覆盖率方法与范围权威；§14 为最终合同、§15 为 Formal Run Eligibility、§17 为 M8-E 最终合同与结果。
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改/反向验证结果（§6）。
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — 平台、数据生命周期、发布工程与供应链审计（M8-D/M8-F 输入）。
-- [m8-f-release-decision-package.md](./m8-f-release-decision-package.md) — M8-F Release Engineering & Supply Chain 维护者决策包（M8F-RDR-01～08）：已核实的发布/供应链事实基础、逐项选项矩阵与 Lead 建议；**PENDING MAINTAINER RULING（2026-12-22）**，裁决前不动实现、不执行真实发布。配套实施计划见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)。
+- [m8-f-release-decision-package.md](./m8-f-release-decision-package.md) — M8-F Release Engineering & Supply Chain 维护者决策包（M8F-RDR-01～08）：已核实的发布/供应链事实基础、逐项选项矩阵与 Lead 建议；**MAINTAINER RULED（2026-12-22）**：首发 `v0.0.0` 直发 latest、推 tag 即授权、GitHub 平台加固全不做、其余五项 ACCEPT；不执行真实发布。配套实施计划见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)。
 - [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — SP-01 隔离 PoC 与四维度判定；含 rc.5 菜单结构、SP-01-A/B/C/D、上游最小扩展合同与 §13 MD-02 后续架构决策（Composer Selective Native Fork）。
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：失败路径、225 次重复、根因未确立与剩余风险。
 - [m8-external-validation-prompt.md](./m8-external-validation-prompt.md) — 已执行的固定候选复验合同（`CANDIDATE_SHA` + 七项指纹 + 命令合同）。

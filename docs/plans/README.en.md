@@ -43,7 +43,7 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- [2026-12-22-m8-f-release-engineering.md](./active/2026-12-22-m8-f-release-engineering.md) — M8-F: Release Engineering & Supply Chain implementation plan; submitted together with the [M8F-RDR decision package](../reference/m8-f-release-decision-package.md), **PENDING MAINTAINER RULING** — no implementation starts before the ruling, and real tags / Releases / publishing remain unauthorized.
+- [2026-12-22-m8-f-release-engineering.md](./active/2026-12-22-m8-f-release-engineering.md) — M8-F: Release Engineering & Supply Chain implementation plan; companion to the [M8F-RDR decision package](../reference/m8-f-release-decision-package.md); **the M8F-RDR-01–08 maintainer decisions are recorded (2026-12-22)**, the plan is revised per the rulings, and implementation is starting; real tags / Releases / publishing remain unauthorized.
 
 completed:
 

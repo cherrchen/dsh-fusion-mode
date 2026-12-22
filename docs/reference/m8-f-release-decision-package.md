@@ -1,6 +1,6 @@
 # M8-F Release Engineering & Supply Chain 决策包（M8F-RDR）
 
-> 状态：**PENDING MAINTAINER RULING（2026-12-22）**。本文只提交决策选项、事实基础与 Lead 建议；在维护者逐项裁决前，不开始 M8-F 正式实现，不创建真实 tag / GitHub Release，不执行真实 npm publish。本文中的本地 registry 与 API double 结果全部是**预实施探针**，不是正式发布证据。
+> 状态：**MAINTAINER RULED（2026-12-22）**。维护者已逐项裁决 M8F-RDR-01～08（见 §11 裁决表与各处"维护者裁决"注记），总原则为**"一切简化，简单普通的单人小项目"**：无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权。本文只提交决策选项、事实基础与 Lead 建议。实施计划已按裁决修订（见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)）；真实 tag / GitHub Release / npm publish 仍未授权，E4 行为证据全部 NOT RUN。本文中的本地 registry 与 API double 结果全部是**预实施探针**，不是正式发布证据。
 
 ## 1. 决策边界与既定前提
 
@@ -110,14 +110,15 @@
 | RDR-02-C `0.0.1-alpha.0` | 更低版本起点 | 保守 | `0.1.0` 更符合 M1～M8 功能集成语义；并未实质降低风险 |
 | RDR-02-D `1.0.0-alpha.0` | 以 1.x alpha 起步 | 预留稳定 1.0 | 在上游 DSH 仍 rc、平台/真实模型限制未闭合时暗示过强的 API 稳定预期 |
 
-### Lead recommendation
+### 维护者裁决（2026-12-22）：MODIFY — 首版本号使用 `v0.0.0`
 
-**RDR-02-A**，并固定以下规则：
+维护者原话裁决：**首版本号使用 `v0.0.0`**，并按"一切简化"原则确认：首发即 `0.0.0`（当前 manifest 版本，首发连 bump 都不需要），之后 `0.0.1` / `0.0.2` 简单 patch 递增，**直发 `latest`，无 alpha/beta 预发渠道**。RDR-02-A 的 prerelease/channel 设计整体不采用。
+
+固定规则（取代 Lead 原建议）：
 
 - tag 永远精确为 `v` + bundle manifest version；不得存在额外 prefix/suffix；
-- prerelease channel 从 prerelease identifier 派生：`alpha` / `beta` / `rc`；stable 才使用 `latest`；
-- workflow 不使用 post-hoc `npm dist-tag`；publish 时一次性传入 `--tag <channel>`，读回发现错误即 conflict/manual；
-- GitHub Release 的 `prerelease` 与 npm channel 必须同源一致；pre-release `make_latest=false`；
+- 全部版本直发 `latest`（`npm publish` 默认 dist-tag，无需显式 `--tag`）；无 prerelease channel 概念；GitHub Release 均为非 prerelease、latest 正常语义；
+- workflow 不使用 post-hoc `npm dist-tag`；读回发现 dist-tag 错误即 conflict/manual；
 - `0.x` semver 口径必须写入 release docs：minor/patch 均可含 breaking change，不承诺稳定 API；
 - 首发前 CHANGELOG 双语与 roadmap release state 必须由 maintainer 按既有规则更新，release workflow 只验证不自动改写。
 
@@ -140,18 +141,19 @@
 | RDR-03-C `0.0.0-stage` placeholder bootstrap | 先 stage 一个占位包使 package 存在，再配置 trusted publisher | 首个真实 artifact 可由 OIDC 发布并带 provenance | 公开 placeholder 永久存在于版本历史；仍需一次真实 stage/manual approve； staged 机制不可本地验证；对用户造成噪音 |
 | RDR-03-D automation token | repo secret 存长期 npm token，CI 直接 publish | 最简单，首发无需 manual bootstrap | 长期凭据泄露面；违背 trusted publishing 方向；拒绝 |
 
-### Lead recommendation
+### 维护者裁决（2026-12-22）：MODIFY — 一切简化，推 tag 即授权
 
-**RDR-03-A**。精确 operational sequence（仅作为未来 runbook；本阶段不执行）：
+维护者裁决：**不要 environment 审批、不要 digest 评论机器验证那套**（"单人仓库审批边界这个没必要不要求这个，一切简化，简单普通的单人小项目"）。授权形式 = **maintainer 推送 release tag 这个刻意动作本身**；合同链 "Explicit Release Authorization" 由此满足。RDR-03-A 的 environment/digest-comment 机制整体不采用；RDR-03-B/C/D 均拒绝。direct trusted publishing + 一次性 manual exact-artifact bootstrap 保留。
 
-1. maintainer 配置 GitHub `release` environment：required reviewer=`cherrchen`，tag deployment rule=`v*`；当前单人仓库允许 self-review，否则流程死锁。若未来加入第二 reviewer，可改 `prevent_self_review=true`。
-2. `alpha.0` tag workflow 完成 candidate 后停在 environment approval。审批前 maintainer 下载 candidate artifact+receipt，核对 digest，并以完整 `sha256:<64 hex>` 作为 approval comment。orchestrator 通过 approvals API 验证 comment 与 artifact 完全相等。
-3. orchestrator 在 preflight 只读分类时识别出 package 不存在 = 首次发布 bootstrap 条件——由于 trusted publisher 在 package 存在前不可能配置，OIDC publish 在逻辑上不可执行，orchestrator 应以结构化 `MANUAL_BOOTSTRAP_REQUIRED` outcome **干净停止**（而非刻意发起一次注定失败的 publish）；此停止不得造成任何公开 npm mutation。若 draft GitHub release 已创建，它保持 draft/private，可被后续 recovery 采用。
-4. maintainer 在本地使用交互 npm 凭据对**同一个 tarball 文件**执行 manual publish（绝对路径、`--tag alpha`、`--access public`），不得 repack；发布后立即读回 integrity/digest 并记录。
-5. package 存在后，maintainer 创建 trusted publisher：owner/repo=`cherrchen/dsh-fusion-mode`、workflow filename=`release.yml`、environment=`release`、允许 direct `npm publish`，不授予 post-hoc `npm dist-tag`。该配置应在首个 automated publish 前 2 天内创建，避免过期。
-6. 通过 recovery workflow（在目标 tag ref 上 dispatch）完成 GitHub Release；recovery 读回 npm exact match 后不再 publish。
-7. `alpha.1` 成为首个 fully automated trusted/provenanced release；成功后再由 maintainer 开启 npm package “Require two-factor authentication and disallow tokens”。
-8. recovery dispatch 必须以目标 tag 为 workflow ref；这样 environment tag restriction 对 tag push 与 recovery 语义一致，也防止在 main 上选择任意 input tag 绕过 ref 约束。
+简化后的 operational sequence（仅作为未来 runbook；本阶段不执行）：
+
+1. maintainer 推送 `v0.0.0` tag → workflow 跑 verify + candidate（唯一 tarball、全部 gates、receipt）。
+2. orchestrator 在 preflight 只读分类时识别出 package 不存在 = 首次发布 bootstrap 条件——由于 trusted publisher 在 package 存在前不可能配置，OIDC publish 在逻辑上不可执行，orchestrator 以结构化 `MANUAL_BOOTSTRAP_REQUIRED` outcome **干净停止**（而非刻意发起一次注定失败的 publish）；此停止不得造成任何公开 npm mutation。若 draft GitHub release 已创建，它保持 draft/private，可被后续 recovery 采用。
+3. maintainer 从该 run 下载 candidate artifact+receipt，核对 digest 后在本地用交互 npm 凭据对**同一个 tarball 文件**执行 manual publish（绝对路径、`--access public`；默认 latest dist-tag），不得 repack；发布后立即读回 integrity/digest 并记录。
+4. package 存在后，maintainer 创建 trusted publisher：owner/repo=`cherrchen/dsh-fusion-mode`、workflow filename=`release.yml`、**不绑 environment**（无 environment 存在）、允许 direct `npm publish`，不授予 post-hoc `npm dist-tag`。该配置应在首个 automated publish 前 2 天内创建，避免过期。
+5. 通过 recovery workflow（在目标 tag ref 上 dispatch）完成 `v0.0.0` GitHub Release；recovery 读回 npm exact match 后不再 publish。
+6. `v0.0.1` 起为 fully automated trusted/provenanced release：推 tag 即一路自动完成 npm+Release+对账。可选加固（npm 官方强推荐、一次性点击、不影响流程）：`0.0.1` 成功后 maintainer 可在 npm package settings 开启 “Require two-factor authentication and disallow tokens”。
+7. recovery dispatch 必须以目标 tag 为 workflow ref，防止在 main 上选择任意 input tag 造成 ref 与版本不一致。
 
 ## 6. M8F-RDR-04 — GitHub Release/tag/source integrity 保护与外部设置执行权
 
@@ -164,17 +166,15 @@
 | RDR-04-C 仅 rulesets，不启用 immutable releases | 控制谁能创建/修改 tag | 配置较小 | published assets 可被替换，release attestation 缺失；不符合供应链目标 |
 | RDR-04-D 维持现状 | 无外部设置 | 无即时成本 | SC-07/08 与 release asset integrity 不闭合；拒绝 |
 
-### Lead recommendation
+### 维护者裁决（2026-12-22）：REJECT ALL — 都不做
 
-**RDR-04-A**，并明确以下执行边界：
+维护者裁决：**immutable releases、tag rulesets、签名验证全部不做**，保持 GitHub 仓库设置现状（"一切简化，简单普通的单人小项目"）。后果与残余设计如实记录：
 
-1. `bump-version.mjs --tag` 应改为显式创建签名 release commit 与签名 annotated tag（或在签名不可用时 fail closed），不再依赖隐含 global config。
-2. ruleset 建议拆分为两层：creation ruleset 只允许 maintainer bypass；update/delete ruleset 无 bypass。是否需要 `required_signatures` 可在实施时实测后启用，但即使启用也不得替代 tag object verification。
-3. 不强制在本阶段改变 `main` 的直接推送/PR 工作流；这是更大的开发流程决策。release 侧通过 tag creation restriction、signed tag、CI verify、environment approval 与 artifact digest binding 闭合首发链路，并在文档中如实说明单人仓库审查边界。
-4. 外部设置执行方式需要 maintainer 明示选择：
-   - **Lead 建议**：实现 `scripts/release-github-settings.mjs` 的 `check` / `--apply` 两种模式与 dry-run 输出，由 maintainer 自己在本机执行 `--apply`；agent 不擅自修改 GitHub repository settings。
-   - 替代：maintainer 在 GitHub UI 手工配置，脚本只做 read-only check 并出证据。
-   - 若 maintainer 明确书面授权，也可由 agent 用 `gh api` 一次性执行；这不是默认假设。
+1. **无 immutable releases**：已发布 Release 的附件/tag 在平台层可被替换或删除。orchestrator 仍按**政策**把 published 状态视为冻结——asset digest mismatch = hard conflict/manual，**绝不自动覆盖已发布资产**；平台不强制执行该冻结的事实写入证据限制。draft-first 顺序保留：其价值（私有、可逆预检、先备齐全部 assets 再公开）独立于 immutable 特性。
+2. **无 tag rulesets**：任何有 write 权限者都能推 `v*` tag——单人仓库即 maintainer 本人，残余风险接受。workflow 仍验证 tag 名精确等于 `v`+manifest version 且 checkout commit 与 tag 一致（防止误触发的最基本一致性，不涉及平台设置）。
+3. **无签名验证**：不要求 tag/commit 签名，workflow 不做 signature verification；`bump-version.mjs` 不增加签名逻辑（本地 global config 若自然签名，既不影响也不依赖）。
+4. **外部设置脚本取消**：`scripts/release-github-settings.mjs` 从 scope 删除——裁决后 GitHub 侧**不存在任何需要配置的外部设置**（无 environment、无 rulesets、无 immutable releases）。唯一的平台外配置是 npm 侧 trusted publisher（属 RDR-03 bootstrap 序列）。
+5. SC-07（任何人推 `v*` 即可发布）以**裁决接受**方式闭合：单人仓库推 tag 权限=maintainer 本人，授权模型=推 tag 本身；SC-08（未签名 tag）以**裁决接受残余风险**方式闭合。两者在 SC 对账表中标注为 maintainer-accepted residual，不得冒充平台强制闭合。
 
 ## 7. M8F-RDR-05 — 恢复状态机证据架构与本地 registry 选型
 
@@ -212,7 +212,7 @@
 7. asset absent / digest match / digest mismatch / `state=starter`；
 8. kill after draft creation、after asset upload、after npm success before release publish、after release publish before final receipt；
 9. repeated run → final exact state 下 no-op success，并证明零新增 mutation；
-10. approval comment 缺失或 digest 不匹配 → 任何远端不得 mutation。
+10. 首次发布 bootstrap 条件（package 不存在）→ 结构化 `MANUAL_BOOTSTRAP_REQUIRED` 干净停止，零 mutation，且不得误发起注定失败的 publish。
 
 必须显式记录为 NOT RUN / NOT PROVEN 的 E4 项：npm OIDC token exchange、npmjs.com provenance 生成、真实 npm dist-tag 行为、真实 GitHub immutable release/API 行为、stage publish。它们只能在未来的授权 alpha 首发中作为 operational validation 闭合。
 
@@ -235,7 +235,7 @@
 2. root LICENSE 仍为项目 canonical license；`sync-bundle-metadata.mjs` 生成 bundle 内 LICENSE/NOTICE；
 3. NOTICE 至少包含项目自身与 shipped runtime dependencies 的名称、版本、license、copyright/license text；未知或缺失 license 不得静默通过；
 4. SBOM 的 canonical scope 是 **shipped runtime closure**。DSH peers 是宿主/接口合同，不是 npm 自动安装的 runtime dependencies；如纳入同一 BOM，必须以 machine-readable properties 区分 `runtime` / `peer` / `dev-test-excluded`；
-5. release candidate receipt 记录 SBOM/NOTICE 的 SHA-256 与生成器版本；审批 digest 仍绑定 npm tarball本体，receipt 同时列出全部 release assets 防止 metadata 被替换。
+5. release candidate receipt 记录 SBOM/NOTICE 的 SHA-256 与生成器版本；npm tarball 本体 digest 是身份链主锚点，receipt 同时列出全部 release assets 防止 metadata 被替换。
 
 ## 9. M8F-RDR-07 — Actions SHA pinning 与更新通道
 
@@ -277,16 +277,18 @@
 
 请在裁决时逐项写明 `ACCEPT <option>` / `REJECT` / `MODIFY ...`：
 
-| ID | Lead recommendation | Maintainer decision |
+| ID | Lead recommendation | Maintainer decision（2026-12-22） |
 | --- | --- | --- |
-| M8F-RDR-01 Artifact/client | RDR-01-A npm CLI exact tarball | PENDING |
-| M8F-RDR-02 first version/tag/channel | RDR-02-A `v0.1.0-alpha.0` / alpha dist-tag | PENDING |
-| M8F-RDR-03 authorization/bootstrap | RDR-03-A direct trusted publishing + manual exact bootstrap + digest-bound approval | PENDING |
-| M8F-RDR-04 GitHub integrity protection | RDR-04-A immutable + tag rulesets + signed tags；maintainer 执行外部设置 | PENDING |
-| M8F-RDR-05 recovery evidence architecture | RDR-05-A Verdaccio 7.2.0 + doubles + fault injection | PENDING |
-| M8F-RDR-06 SBOM/license/NOTICE | RDR-06-A CycloneDX 1.6 + deterministic generator | PENDING |
-| M8F-RDR-07 Actions pinning/update | RDR-07-A supported majors + full SHA + Dependabot | PENDING |
-| M8F-RDR-08 vulnerability audit policy | RDR-08-A tiered scoped gates + exceptions | PENDING |
+| M8F-RDR-01 Artifact/client | RDR-01-A npm CLI exact tarball | **ACCEPT RDR-01-A** |
+| M8F-RDR-02 first version/tag/channel | RDR-02-A `v0.1.0-alpha.0` / alpha dist-tag | **MODIFY**：首发 `v0.0.0`（当前 manifest 版本，无需 bump），之后 `0.0.1`/`0.0.2` patch 递增，直发 `latest`，无 alpha/beta 渠道 |
+| M8F-RDR-03 authorization/bootstrap | RDR-03-A direct trusted publishing + manual exact bootstrap + digest-bound approval | **MODIFY**：推 tag 即显式授权；无 environment、无 digest 评论机制；manual exact-artifact bootstrap（仅 `0.0.0` 一次）+ direct trusted publishing 保留 |
+| M8F-RDR-04 GitHub integrity protection | RDR-04-A immutable + tag rulesets + signed tags；maintainer 执行外部设置 | **REJECT ALL**：immutable/rulesets/签名验证都不做，保持仓库设置现状；SC-07/08 以 maintainer-accepted residual 闭合 |
+| M8F-RDR-05 recovery evidence architecture | RDR-05-A Verdaccio 7.2.0 + doubles + fault injection | **ACCEPT RDR-05-A** |
+| M8F-RDR-06 SBOM/license/NOTICE | RDR-06-A CycloneDX 1.6 + deterministic generator | **ACCEPT RDR-06-A** |
+| M8F-RDR-07 Actions pinning/update | RDR-07-A supported majors + full SHA + Dependabot | **ACCEPT RDR-07-A** |
+| M8F-RDR-08 vulnerability audit policy | RDR-08-A tiered scoped gates + exceptions | **ACCEPT RDR-08-A** |
+
+裁决总原则（维护者原话）：**"一切简化，简单普通的单人小项目"**。
 
 ## 12. 明确不在本阶段授权的事项
 
