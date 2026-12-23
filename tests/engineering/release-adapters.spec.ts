@@ -11,6 +11,7 @@ import {
   runNpmCli,
   fetchPackument,
   provenanceOf,
+  extractProvenanceBundle,
   npmRegistryAdapter,
   githubReleasesAdapter,
 } from '../../scripts/release-adapters.mjs'
@@ -386,5 +387,129 @@ describe('deleteAsset with degraded release bodies', () => {
     const fetchImpl = async () => new Response(JSON.stringify({ id: 7, draft: true }), { status: 200 })
     const adapter = githubReleasesAdapter({ repository: 'o/r', apiBase: 'http://api', uploadBase: 'http://up', token: 't' }, { fetch: fetchImpl as never })
     await expect(adapter.deleteAsset('7', 'x')).rejects.toThrow('carries no asset x')
+  })
+})
+
+/** Build the sigstore bundle shape the real registry serves, with the in-toto statement as the DSSE payload. */
+function bundleFixture(statement: unknown, predicateType = 'https://slsa.dev/provenance/v1') {
+  return {
+    attestations: [
+      {
+        predicateType,
+        bundle: {
+          dsseEnvelope: {
+            payload: Buffer.from(JSON.stringify(statement), 'utf8').toString('base64'),
+          },
+        },
+      },
+    ],
+  }
+}
+
+function slsaStatement(overrides: Record<string, unknown> = {}) {
+  return {
+    subject: [{ name: 'pkg:npm/dsh-fusion-mode@0.0.1', digest: { sha512: 'ab12' } }],
+    predicate: {
+      buildDefinition: {
+        externalParameters: {
+          workflow: {
+            repository: 'https://github.com/cherrchen/dsh-fusion-mode',
+            path: '.github/workflows/release.yml',
+            ref: 'refs/tags/v0.0.1',
+          },
+        },
+        resolvedDependencies: [
+          { uri: 'git+https://github.com/cherrchen/dsh-fusion-mode@refs/tags/v0.0.1', digest: { gitCommit: 'commitsha' } },
+        ],
+      },
+    },
+    ...overrides,
+  }
+}
+
+describe('extractProvenanceBundle', () => {
+  it('extracts the deep oracle facts from the probe-verified bundle structure', () => {
+    const facts = extractProvenanceBundle(bundleFixture(slsaStatement()))
+    expect(facts).toEqual({
+      subjectSha512: 'ab12',
+      workflowRepository: 'https://github.com/cherrchen/dsh-fusion-mode',
+      workflowPath: '.github/workflows/release.yml',
+      workflowRef: 'refs/tags/v0.0.1',
+      gitCommit: 'commitsha',
+    })
+  })
+
+  it('returns empty facts when the attestations array is absent or carries no slsa provenance', () => {
+    expect(extractProvenanceBundle({})).toEqual({})
+    expect(extractProvenanceBundle(null)).toEqual({})
+    expect(extractProvenanceBundle({ attestations: 'nope' })).toEqual({})
+    expect(extractProvenanceBundle(bundleFixture(slsaStatement(), 'https://github.com/npm/attestation/tree/main/specs/publish/v0.1'))).toEqual({})
+  })
+
+  it('returns empty facts when the dsse payload is structurally absent', () => {
+    expect(extractProvenanceBundle({ attestations: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: {} }] })).toEqual({})
+    expect(extractProvenanceBundle({ attestations: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { dsseEnvelope: { payload: 42 } } }] })).toEqual({})
+  })
+
+  it('leaves unverifiable fields undefined rather than inventing them', () => {
+    const facts = extractProvenanceBundle(bundleFixture({ predicate: {} }))
+    expect(facts.subjectSha512).toBeUndefined()
+    expect(facts.workflowRepository).toBeUndefined()
+    expect(facts.gitCommit).toBeUndefined()
+  })
+
+  it('throws on a payload that is not JSON — a malformed registry bundle is a classification anomaly', () => {
+    const malformed = {
+      attestations: [
+        { predicateType: 'https://slsa.dev/provenance/v1', bundle: { dsseEnvelope: { payload: Buffer.from('not json').toString('base64') } } },
+      ],
+    }
+    expect(() => extractProvenanceBundle(malformed)).toThrow()
+  })
+})
+
+describe('viewVersion deep oracle wiring', () => {
+  const deepMeta = {
+    'dist.integrity': 'sha512-x',
+    'dist.tarball': 'http://t',
+    '_npmUser.trustedPublisher': { id: 'github' },
+    'dist.signatures': [{ keyid: 'k' }],
+    'dist.attestations': { url: 'http://registry.test/-/attestations/pkg@0.0.1', provenance: { predicateType: 'https://slsa.dev/provenance/v1' } },
+  }
+
+  function scriptedDeep(fetchResult: (url: string) => Promise<Response>) {
+    const { transport } = scripted([
+      { match: args => args[1] === 'pkg', result: { status: 0, stdout: JSON.stringify({ versions: ['0.0.1'], 'dist-tags': { latest: '0.0.1' } }) } },
+      { match: args => args[1] === 'pkg@0.0.1', result: { status: 0, stdout: JSON.stringify(deepMeta) } },
+    ])
+    return { transport, fetchImpl: fetchResult }
+  }
+
+  it('fetches the attestation bundle and merges the deep facts into provenance', async () => {
+    const { transport, fetchImpl } = scriptedDeep(async () => new Response(JSON.stringify(bundleFixture(slsaStatement())), { status: 200 }))
+    const adapter = npmRegistryAdapter(CONFIG, { spawn: transport as never, fetch: fetchImpl as never })
+    const view = await adapter.viewVersion('pkg', '0.0.1')
+    expect((view as never as { distTagLatest: string }).distTagLatest).toBe('0.0.1')
+    const provenance = (view as never as { provenance: Record<string, unknown> }).provenance
+    expect(provenance.subjectSha512).toBe('ab12')
+    expect(provenance.workflowPath).toBe('.github/workflows/release.yml')
+    expect(provenance.gitCommit).toBe('commitsha')
+    expect(provenance.attestationsUrl).toBeUndefined()
+  })
+
+  it('throws when the attestation fetch fails — the read-back never degrades silently', async () => {
+    const { transport, fetchImpl } = scriptedDeep(async () => new Response('nope', { status: 500 }))
+    const adapter = npmRegistryAdapter(CONFIG, { spawn: transport as never, fetch: fetchImpl as never })
+    await expect(adapter.viewVersion('pkg', '0.0.1')).rejects.toThrow('attestations fetch failed with HTTP 500')
+  })
+
+  it('reports undefined distTagLatest when the packument carries no dist-tags', async () => {
+    const { transport } = scripted([
+      { match: args => args[1] === 'pkg', result: { status: 0, stdout: JSON.stringify({ versions: ['0.0.1'] }) } },
+      { match: args => args[1] === 'pkg@0.0.1', result: { status: 0, stdout: JSON.stringify({ 'dist.integrity': 'sha512-x' }) } },
+    ])
+    const adapter = npmRegistryAdapter(CONFIG, { spawn: transport as never })
+    const view = await adapter.viewVersion('pkg', '0.0.1')
+    expect((view as never as { distTagLatest: unknown }).distTagLatest).toBeUndefined()
   })
 })

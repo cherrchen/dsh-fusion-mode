@@ -90,8 +90,37 @@ export function provenanceOf(fields) {
     trustedPublisher: publisher?.id,
     signaturesPresent: Array.isArray(signatures) && signatures.length > 0,
     attestationsPredicate: attestations?.provenance?.predicateType,
-    workflowRepository: undefined,
-    workflowRef: undefined,
+    attestationsUrl: attestations?.url,
+  }
+}
+
+/**
+ * The deep trusted-publishing facts inside one sigstore attestation bundle,
+ * probe-verified against the real registry: the SLSA v1 provenance payload
+ * carries the artifact subject digest and the GitHub workflow identity in
+ * `buildDefinition.externalParameters.workflow` plus the commit in
+ * `resolvedDependencies[0].digest.gitCommit`. Anything structurally absent
+ * stays undefined — absence is the assessor's finding, not the extractor's
+ * invention. Malformed JSON inside the envelope throws: a bundle the
+ * registry serves but nobody can read is a classification-level anomaly.
+ */
+export function extractProvenanceBundle(bundle) {
+  const attestations = bundle?.attestations
+  if (!Array.isArray(attestations)) return {}
+  const provenance = attestations.find(attestation => attestation?.predicateType === 'https://slsa.dev/provenance/v1')
+  if (provenance === undefined) return {}
+  const envelope = provenance.bundle?.dsseEnvelope
+  if (typeof envelope?.payload !== 'string') return {}
+  const statement = JSON.parse(Buffer.from(envelope.payload, 'base64').toString('utf8'))
+  const workflow = statement?.predicate?.buildDefinition?.externalParameters?.workflow
+  const dependencies = statement?.predicate?.buildDefinition?.resolvedDependencies
+  const subjects = statement?.subject
+  return {
+    subjectSha512: Array.isArray(subjects) ? subjects[0]?.digest?.sha512 : undefined,
+    workflowRepository: workflow?.repository,
+    workflowPath: workflow?.path,
+    workflowRef: workflow?.ref,
+    gitCommit: Array.isArray(dependencies) ? dependencies[0]?.digest?.gitCommit : undefined,
   }
 }
 
@@ -114,11 +143,23 @@ export function npmRegistryAdapter(config, transport = {}) {
       const meta = await runNpmCli(args, config.spawnOptions ?? {}, npmTransport)
       if (meta.status !== 0) throw new Error(`npm view ${packageName}@${version} dist failed: ${meta.stderr.trim().slice(0, 200)}`)
       const fields = JSON.parse(meta.stdout)
+      const provenance = provenanceOf(fields)
+      // The deep oracle: npmjs serves the sigstore attestation bundle at the
+      // URL inside dist.attestations. Fetching it is part of the read-back —
+      // a bundle that cannot be fetched or parsed throws into the bounded
+      // classification retry, never silently degrading the verification.
+      if (provenance?.attestationsUrl !== undefined) {
+        const response = await fetchImpl(provenance.attestationsUrl)
+        if (!response.ok) throw new Error(`attestations fetch failed with HTTP ${String(response.status)}`)
+        Object.assign(provenance, extractProvenanceBundle(await response.json()))
+        delete provenance.attestationsUrl
+      }
       return {
         status: 'present',
         integrity: fields['dist.integrity'],
         tarballUrl: fields['dist.tarball'],
-        provenance: provenanceOf(fields),
+        distTagLatest: document['dist-tags']?.latest,
+        provenance,
       }
     },
     async download(url) {

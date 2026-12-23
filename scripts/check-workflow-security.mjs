@@ -17,10 +17,12 @@
  *   6. local reusable-workflow references that do not resolve inside the
  *      repository.
  *
- * The release-topology rules of RDR-07 (OIDC-job hygiene, cache
- * prohibition, the ubuntu-24.04 candidate pin) are intentionally not here:
- * they are meaningful only against the redesigned release pipeline and
- * land with it in Phase 6, exactly as the plan sequences them.
+ *   7. release-topology rules (M8F-RDR-01/07) on `release.yml`: the OIDC
+ *      publish job must never install, build or pack — it composes the
+ *      already-verified artifact; dependency caches are forbidden in the
+ *      release supply chain; candidate and publish run on the pinned
+ *      ubuntu-24.04 image; release concurrency is per-ref and never
+ *      cancels a publish mid-flight.
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
@@ -133,6 +135,59 @@ export function localReferenceViolations(entries, file, root = REPO_ROOT) {
   return violations
 }
 
+/** The commands an OIDC-trusted job must never run: anything that rebuilds. */
+const REBUILD_PATTERN = /\bpnpm\s+(install|build|pack)\b|\bnpm\s+(install|ci|pack)\b|\byarn\s+(install|build|pack)\b/
+
+/**
+ * The release-topology rules, applied only to `release.yml`. They are the
+ * static shadow of the pipeline contract: the job that holds the OIDC
+ * publishing identity must be incapable of rebuilding the artifact, because
+ * the entire supply-chain design is that exactly one artifact exists and the
+ * publish job merely composes it.
+ */
+export function releaseTopologyViolations(document, file) {
+  if (!file.endsWith('release.yml')) return []
+  const violations = []
+  const jobs = document?.jobs ?? {}
+
+  const concurrency = document?.concurrency
+  if (concurrency?.['cancel-in-progress'] !== false) {
+    violations.push(`${file}: release concurrency must set cancel-in-progress: false — a publish killed mid-flight is the exact disaster the recovery design exists to avoid creating on purpose`)
+  }
+
+  for (const [name, job] of Object.entries(jobs)) {
+    if (typeof job !== 'object' || job === null) continue
+    if (name !== 'verify' && job['runs-on'] !== 'ubuntu-24.04') {
+      violations.push(`${file}: job ${name} must run on the pinned ubuntu-24.04 image, not ${String(job['runs-on'])}`)
+    }
+    const permissions = job.permissions ?? {}
+    const trusted = permissions['id-token'] === 'write'
+    for (const step of job.steps ?? []) {
+      if (typeof step !== 'object' || step === null) continue
+      const uses = typeof step.uses === 'string' ? step.uses : ''
+      const cacheInput = step.with?.cache
+      if (uses.startsWith('actions/setup-node@') && cacheInput !== undefined && cacheInput !== '' && cacheInput !== false) {
+        violations.push(`${file}: job ${name} enables the setup-node dependency cache — the release supply chain must never owe its bytes to cache correctness`)
+      }
+      if (!trusted) continue
+      if (uses.startsWith('pnpm/action-setup@')) {
+        violations.push(`${file}: OIDC job ${name} installs pnpm — the publish job composes the verified artifact, it never rebuilds`)
+      }
+      const run = typeof step.run === 'string' ? step.run : ''
+      if (REBUILD_PATTERN.test(run)) {
+        violations.push(`${file}: OIDC job ${name} runs an install/build/pack command — the publish job must never rebuild the artifact`)
+      }
+    }
+    if (trusted) {
+      const extra = Object.keys(permissions).filter(scope => !['contents', 'id-token'].includes(scope))
+      if (extra.length > 0) {
+        violations.push(`${file}: OIDC job ${name} grants ${extra.join(', ')} beyond contents+id-token — the publishing identity must be minimal`)
+      }
+    }
+  }
+  return violations
+}
+
 /** Analyze one workflow source text end to end. */
 export function analyzeWorkflow(source, file, root = REPO_ROOT) {
   const entries = usesEntries(source)
@@ -147,6 +202,7 @@ export function analyzeWorkflow(source, file, root = REPO_ROOT) {
   }
   violations.push(...permissionViolations(document, file))
   violations.push(...triggerViolations(document, file))
+  violations.push(...releaseTopologyViolations(document, file))
   return violations
 }
 
@@ -168,7 +224,7 @@ export function main(directory) {
     console.error(`[workflow-security] ${violations.length} violation(s)`)
     return 1
   }
-  console.log('[workflow-security] all workflows satisfy the pinning, permissions and trigger policies')
+  console.log('[workflow-security] all workflows satisfy the pinning, permissions, trigger and release-topology policies')
   return 0
 }
 

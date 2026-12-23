@@ -127,6 +127,9 @@ export function verifyReceipt(receipt, tarball) {
   for (const name of Object.keys(identity.keyMembers)) {
     if (!(name in expectedKeys)) mismatches.push(`keyMembers.${name}: absent from receipt`)
   }
+  if (receipt.controlRepack !== undefined && receipt.controlRepack.matchesPrimary !== true) {
+    mismatches.push('controlRepack.matchesPrimary: the control repack diverged — the pack is not reproducible and the candidate must be refused')
+  }
   const version = manifestVersion(tarball)
   if (receipt.source?.version !== version) mismatches.push(`source.version: receipt=${JSON.stringify(receipt.source?.version)} manifest=${version}`)
   if (receipt.source?.tag !== undefined && receipt.source.tag !== `v${version}`) mismatches.push(`source.tag: receipt=${receipt.source.tag} does not equal v${version}`)

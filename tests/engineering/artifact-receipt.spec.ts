@@ -237,6 +237,21 @@ describe('receipt verification', () => {
     expect(result.mismatches).toEqual([])
   })
 
+  it('passes a receipt whose control repack matched, and refuses one whose control diverged', () => {
+    const dir = scratch()
+    const tarball = candidate(dir)
+    const matched = receiptFor(tarball, { tag: 'v0.0.0', controlRepack: tarball })
+    expect(verifyReceipt(matched, tarball).ok).toBe(true)
+    // A genuinely diverging control repack produces matchesPrimary=false in
+    // the receipt itself — verification then refuses the unreproducible bytes.
+    const divergentControl = candidate(dir, '0.0.0', [], 'different-bytes', 'control.tgz')
+    const diverged = receiptFor(tarball, { tag: 'v0.0.0', controlRepack: divergentControl })
+    expect(diverged.controlRepack.matchesPrimary).toBe(false)
+    const result = verifyReceipt(diverged, tarball)
+    expect(result.ok).toBe(false)
+    expect(result.mismatches.some(line => line.includes('controlRepack.matchesPrimary'))).toBe(true)
+  })
+
   it('reports a tarball whose bytes no longer match the receipt', () => {
     const dir = scratch()
     const receipt = receiptFor(candidate(dir), { tag: 'v0.0.0' })

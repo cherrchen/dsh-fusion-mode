@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  assessDistTag,
   assessProvenance,
   bindAction,
   classifyGitHub,
@@ -55,6 +56,7 @@ function assetContext(dir: string, overrides: Record<string, unknown> = {}) {
     tag: 'v0.0.1',
     commit: 'commitsha',
     repository: 'cherrchen/dsh-fusion-mode',
+    workflowPath: '.github/workflows/release.yml',
     integrity: sha512base64(tarball),
     assets: [
       { name: 'dsh-fusion-mode-0.0.1.tgz', path: paths.tgz, sha256: sha256hex(tarball), primary: true },
@@ -69,11 +71,12 @@ function assetContext(dir: string, overrides: Record<string, unknown> = {}) {
 const noWait = { attempts: 3, wait: async () => {} }
 
 /** A stateful fake npm registry speaking bytes, not scripts. */
-function npmWorld(initial: { packageExists: boolean; bytes?: Buffer; provenance?: Record<string, unknown> }) {
+function npmWorld(initial: { packageExists: boolean; bytes?: Buffer; provenance?: Record<string, unknown>; distTagLatest?: string }) {
   const world = {
     published: initial.bytes === undefined ? undefined as Buffer | undefined : initial.bytes,
     packageExists: initial.packageExists,
     provenance: initial.provenance as Record<string, unknown> | undefined,
+    distTagLatest: initial.distTagLatest as string | undefined,
     calls: [] as unknown[][],
     publishStatus: 'published',
     async viewVersion(name: string, version: string) {
@@ -85,6 +88,9 @@ function npmWorld(initial: { packageExists: boolean; bytes?: Buffer; provenance?
         integrity: sha512base64(world.published),
         tarballUrl: 'https://registry.test/dsh-fusion-mode/-/dsh-fusion-mode-0.0.1.tgz',
         provenance: world.provenance,
+        // The fake writes latest on every publish exactly like a real
+        // registry; scenarios override it to rehearse the divergence oracle.
+        distTagLatest: world.distTagLatest ?? version,
       }
     },
     async download(url: string) {
@@ -293,24 +299,84 @@ describe('classifyGitHub', () => {
   })
 })
 
+/** The complete valid deep oracle structure for one context — what npm's real attestation chain proves. */
+function validProvenance(context: { integrity: string; repository: string; tag: string; workflowPath: string; commit: string }) {
+  return {
+    trustedPublisher: 'github',
+    signaturesPresent: true,
+    attestationsPredicate: 'https://slsa.dev/provenance/v1',
+    subjectSha512: Buffer.from(context.integrity.replace(/^sha512-/, ''), 'base64').toString('hex'),
+    workflowRepository: `https://github.com/${context.repository}`,
+    workflowRef: `refs/tags/${context.tag}`,
+    workflowPath: context.workflowPath,
+    gitCommit: context.commit,
+  }
+}
+
 describe('assessProvenance', () => {
-  const context = { version: '0.0.1', repository: 'cherrchen/dsh-fusion-mode', tag: 'v0.0.1' }
+  const integrity = 'sha512-' + Buffer.alloc(64, 7).toString('base64')
+  const context = { version: '0.0.1', repository: 'cherrchen/dsh-fusion-mode', tag: 'v0.0.1', integrity, commit: 'commitsha', workflowPath: '.github/workflows/release.yml' }
 
   it('exempts the bootstrap version unconditionally', () => {
     expect(assessProvenance(undefined, { ...context, version: '0.0.0' })).toEqual([])
     expect(assessProvenance(null, { ...context, version: '0.0.0' })).toEqual([])
   })
 
+  it('accepts the complete valid deep structure without a single finding', () => {
+    expect(assessProvenance({ provenance: validProvenance(context) }, context)).toEqual([])
+  })
+
   it('flags missing provenance and structural contradictions', () => {
     expect(assessProvenance(undefined, context)[0]).toContain('no trusted-publishing provenance')
     expect(assessProvenance(null, context)[0]).toContain('no trusted-publishing provenance')
-    const clean = { trustedPublisher: 'github', workflowRepository: 'cherrchen/dsh-fusion-mode', workflowRef: 'refs/tags/v0.0.1' }
-    expect(assessProvenance({ provenance: clean }, context)).toEqual([])
-    const wrong = { trustedPublisher: 'elsewhere', workflowRepository: 'evil/repo', workflowRef: 'refs/tags/v9' }
+    const wrong = {
+      ...validProvenance(context),
+      trustedPublisher: 'elsewhere',
+      workflowRepository: 'https://github.com/evil/repo',
+      workflowRef: 'refs/tags/v9',
+    }
     const findings = assessProvenance({ provenance: wrong }, context)
     expect(findings.some(line => line.includes('not github'))).toBe(true)
     expect(findings.some(line => line.includes('evil/repo'))).toBe(true)
     expect(findings.some(line => line.includes('refs/tags/v9'))).toBe(true)
+  })
+
+  it('fails closed on every missing deep field — absence and divergence are the same verdict', () => {
+    const shallow = { trustedPublisher: 'github', signaturesPresent: true }
+    const findings = assessProvenance({ provenance: shallow }, context)
+    expect(findings.some(line => line.includes('subject sha512'))).toBe(true)
+    expect(findings.some(line => line.includes('workflow repository'))).toBe(true)
+    expect(findings.some(line => line.includes('workflow ref'))).toBe(true)
+    expect(findings.some(line => line.includes('workflow path'))).toBe(true)
+    expect(findings.some(line => line.includes('gitCommit'))).toBe(true)
+  })
+
+  it('flags absent signatures, a foreign artifact digest, a foreign workflow path and a foreign commit', () => {
+    const wrong = {
+      ...validProvenance(context),
+      signaturesPresent: false,
+      subjectSha512: 'deadbeef',
+      workflowPath: '.github/workflows/evil.yml',
+      gitCommit: 'foreigncommit',
+    }
+    const findings = assessProvenance({ provenance: wrong }, context)
+    expect(findings.some(line => line.includes('signatures'))).toBe(true)
+    expect(findings.some(line => line.includes('subject sha512'))).toBe(true)
+    expect(findings.some(line => line.includes('evil.yml'))).toBe(true)
+    expect(findings.some(line => line.includes('foreigncommit'))).toBe(true)
+  })
+})
+
+describe('assessDistTag', () => {
+  it('passes when latest points at the released version', () => {
+    expect(assessDistTag({ distTagLatest: '0.0.1' }, { version: '0.0.1' })).toEqual([])
+  })
+
+  it('flags a latest pointing anywhere else as manual judgment, never silent passage', () => {
+    const findings = assessDistTag({ distTagLatest: '0.0.2' }, { version: '0.0.1' })
+    expect(findings[0]).toContain('0.0.2')
+    expect(findings[0]).toContain('0.0.1')
+    expect(assessDistTag({}, { version: '0.0.1' })[0]).toContain('undefined')
   })
 })
 
@@ -580,7 +646,7 @@ describe('orchestrate end-to-end', () => {
     const npm = npmWorld({
       packageExists: true,
       bytes: tarballBytes,
-      provenance: { trustedPublisher: 'github', workflowRepository: 'cherrchen/dsh-fusion-mode', workflowRef: 'refs/tags/v0.0.1' },
+      provenance: validProvenance(context as never),
     })
     const github = gitHubWorld({ id: 'rel-1', draft: false, assets: context.assets.map((asset, index) => ({ id: `a${index}`, name: asset.name, state: 'uploaded', digest: 'sha256:' + asset.sha256 })) })
     const result = await harness(context, npm, github)

@@ -97,7 +97,7 @@ export async function classifyNpm(adapter, query, retry) {
     } catch {
       continue
     }
-    return { kind: 'exact', details: { provenance: view.provenance } }
+    return { kind: 'exact', details: { provenance: view.provenance, distTagLatest: view.distTagLatest } }
   }
   return { kind: 'unknown' }
 }
@@ -147,13 +147,41 @@ export function assessProvenance(details, context) {
     return findings
   }
   if (provenance.trustedPublisher !== 'github') findings.push(`trustedPublisher is ${String(provenance.trustedPublisher)}, not github`)
-  if (provenance.workflowRepository !== undefined && provenance.workflowRepository !== context.repository) {
-    findings.push(`provenance workflow repository ${String(provenance.workflowRepository)} is not ${context.repository}`)
+  if (provenance.signaturesPresent !== true) findings.push('dist.signatures is absent or empty — the registry signature structure is missing')
+  // The deep oracle is fail-closed in production: the attestation payload
+  // must provably bind this artifact, this repository, this workflow, this
+  // tag and this commit. Absence is a finding exactly like divergence —
+  // "we could not check" and "the check failed" are the same verdict here.
+  const integrityHex = Buffer.from(String(context.integrity).replace(/^sha512-/, ''), 'base64').toString('hex')
+  if (provenance.subjectSha512 !== integrityHex) findings.push('provenance subject sha512 does not equal the artifact integrity')
+  if (provenance.workflowRepository !== `https://github.com/${context.repository}`) {
+    findings.push(`provenance workflow repository ${String(provenance.workflowRepository)} is not https://github.com/${context.repository}`)
   }
-  if (provenance.workflowRef !== undefined && provenance.workflowRef !== `refs/tags/${context.tag}`) {
+  if (provenance.workflowRef !== `refs/tags/${context.tag}`) {
     findings.push(`provenance workflow ref ${String(provenance.workflowRef)} is not refs/tags/${context.tag}`)
   }
+  if (provenance.workflowPath !== context.workflowPath) {
+    findings.push(`provenance workflow path ${String(provenance.workflowPath)} is not ${String(context.workflowPath)}`)
+  }
+  if (provenance.gitCommit !== context.commit) {
+    findings.push(`provenance gitCommit ${String(provenance.gitCommit)} is not the release commit ${context.commit}`)
+  }
   return findings
+}
+
+/**
+ * The dist-tag read-back: after this pipeline publishes a version, npm must
+ * point `latest` at it. A divergence is never auto-remediated — post-hoc
+ * dist-tag mutation is deliberately outside the design — so the finding is
+ * manual judgment, exactly like a provenance anomaly. The comparison only
+ * engages for exact versions; everything else is already a harder state.
+ */
+export function assessDistTag(details, context) {
+  const latest = details?.distTagLatest
+  if (latest !== context.version) {
+    return [`dist-tags.latest is ${String(latest)}, not the released ${context.version}`]
+  }
+  return []
 }
 
 /** Execute one decided action through the adapters, counting the mutation. */
@@ -257,17 +285,26 @@ export async function orchestrate({ context, adapters, retry, maxIterations = 40
     trace.push({ iteration, npm: npmState.kind, github: githubState.kind, action: action.type })
     const finalState = { npm: npmState.kind, github: githubState.kind }
     if (action.type === 'done' || action.type === 'conflict' || action.type === 'manual') {
-      const provenanceFindings = npmState.kind === 'exact' && context.expectProvenance !== false ? assessProvenance(npmState.details, context) : []
+      // Two independent read-back assessments on an exact version: the
+      // trusted-publishing structure (gated — rehearsal registries have no
+      // attestations at all) and the dist-tag truth (ungated — every real
+      // registry, Verdaccio included, writes dist-tags on publish).
+      const readbackFindings = npmState.kind !== 'exact'
+        ? []
+        : [
+          ...(context.expectProvenance !== false ? assessProvenance(npmState.details, context) : []),
+          ...assessDistTag(npmState.details, context),
+        ]
       if (action.type === 'done') {
         // Exact bytes without the trusted-publishing structure are not a
         // success: someone may have published the right bytes outside the
         // pipeline. That anomaly is manual judgment, never silent passage.
-        if (provenanceFindings.length > 0) {
-          return finish({ outcome: 'manual', reasons: [...provenanceFindings], provenanceFindings, mutations, trace, finalState })
+        if (readbackFindings.length > 0) {
+          return finish({ outcome: 'manual', reasons: [...readbackFindings], readbackFindings, mutations, trace, finalState })
         }
-        return finish({ outcome: mutations.length === 0 ? 'noop' : 'released', reasons: [], provenanceFindings, mutations, trace, finalState })
+        return finish({ outcome: mutations.length === 0 ? 'noop' : 'released', reasons: [], readbackFindings, mutations, trace, finalState })
       }
-      return finish({ outcome: action.type, reasons: action.reasons, provenanceFindings, mutations, trace, finalState })
+      return finish({ outcome: action.type, reasons: action.reasons, readbackFindings, mutations, trace, finalState })
     }
     if (action.type === 'bootstrap-required') {
       return finish({ outcome: 'bootstrap-required', reasons: [`MANUAL_BOOTSTRAP_REQUIRED: the package has never been published — publish exactly this tarball manually once, then rerun the workflow`], mutations, trace, finalState })

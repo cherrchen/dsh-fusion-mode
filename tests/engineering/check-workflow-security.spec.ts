@@ -15,6 +15,7 @@ import {
   pinViolations,
   permissionViolations,
   triggerViolations,
+  releaseTopologyViolations,
   localReferenceViolations,
   analyzeWorkflow,
   analyzeWorkflowDirectory,
@@ -268,5 +269,92 @@ describe('direct invocation of the CLI entry', () => {
       process.argv = savedArgv
     }
     expect(logs.some(line => line.includes('satisfy'))).toBe(true)
+  })
+})
+
+/** Parse helper mirroring the analyzer's own yaml dependency. */
+async function parseYaml(text: string) {
+  const { parse } = await import('yaml')
+  return parse(text)
+}
+
+describe('releaseTopologyViolations', () => {
+  const compliant = `
+concurrency:
+  group: release-publish-\${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+  candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-node@${SHA} # v7.2.0
+        with:
+          cache: ''
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@${SHA} # v7.0.1
+      - run: node scripts/release-publish.mjs --artifacts x
+`
+
+  it('ignores workflows that are not release.yml', async () => {
+    expect(releaseTopologyViolations(await parseYaml('jobs: {}'), 'ci.yml')).toEqual([])
+  })
+
+  it('accepts the compliant production topology', async () => {
+    expect(releaseTopologyViolations(await parseYaml(compliant), 'release.yml')).toEqual([])
+  })
+
+  it('fails a concurrency block that permits cancellation mid-publish', async () => {
+    const document = await parseYaml(compliant.replace('cancel-in-progress: false', 'cancel-in-progress: true'))
+    const violations = releaseTopologyViolations(document, 'release.yml')
+    expect(violations.some(line => line.includes('cancel-in-progress'))).toBe(true)
+    const missing = await parseYaml('jobs:\n  candidate:\n    runs-on: ubuntu-24.04\n')
+    expect(releaseTopologyViolations(missing, 'release.yml').some(line => line.includes('cancel-in-progress'))).toBe(true)
+  })
+
+  it('fails release jobs that drift off the pinned runner image', async () => {
+    const document = await parseYaml(compliant.replace('runs-on: ubuntu-24.04', 'runs-on: ubuntu-latest'))
+    const violations = releaseTopologyViolations(document, 'release.yml')
+    expect(violations.some(line => line.includes('ubuntu-latest'))).toBe(true)
+  })
+
+  it('fails any dependency cache inside the release supply chain', async () => {
+    const document = await parseYaml(compliant.replace("cache: ''", "cache: pnpm"))
+    const violations = releaseTopologyViolations(document, 'release.yml')
+    expect(violations.some(line => line.includes('cache'))).toBe(true)
+  })
+
+  it('fails an OIDC job that installs pnpm or rebuilds anything', async () => {
+    const withPnpm = await parseYaml(compliant.replace('uses: actions/checkout@', 'uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1\n      - uses: actions/checkout@'))
+    expect(releaseTopologyViolations(withPnpm, 'release.yml').some(line => line.includes('installs pnpm'))).toBe(true)
+    const withInstall = await parseYaml(compliant.replace('node scripts/release-publish.mjs --artifacts x', 'pnpm install --frozen-lockfile'))
+    expect(releaseTopologyViolations(withInstall, 'release.yml').some(line => line.includes('install/build/pack'))).toBe(true)
+  })
+
+  it('fails an OIDC job whose permissions exceed contents+id-token', async () => {
+    const document = await parseYaml(compliant.replace('contents: write', 'contents: write\n      attestations: write'))
+    const violations = releaseTopologyViolations(document, 'release.yml')
+    expect(violations.some(line => line.includes('attestations'))).toBe(true)
+  })
+
+  it('tolerates a release workflow whose jobs block is absent entirely', async () => {
+    const document = await parseYaml('concurrency:\n  cancel-in-progress: false\n')
+    expect(releaseTopologyViolations(document, 'release.yml')).toEqual([])
+    // A null document still trips the concurrency rule — but the jobs scan
+    // itself must tolerate the absence without inventing further findings.
+    const nullViolations = releaseTopologyViolations(null, 'release.yml')
+    expect(nullViolations).toHaveLength(1)
+    expect(nullViolations[0]).toContain('cancel-in-progress')
+  })
+
+  it('tolerates malformed job entries without inventing findings', async () => {
+    const document = await parseYaml('concurrency:\n  cancel-in-progress: false\njobs:\n  candidate: null\n  publish:\n    runs-on: ubuntu-24.04\n    permissions:\n      id-token: write\n    steps:\n      - null\n      - run: echo hi\n')
+    expect(releaseTopologyViolations(document, 'release.yml')).toEqual([])
   })
 })
