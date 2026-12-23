@@ -25,7 +25,7 @@ describe('verdaccioConfig', () => {
   it('generates the ephemeral anonymous-publish config', () => {
     const config = verdaccioConfig('/tmp/store')
     expect(config).toContain('storage: /tmp/store')
-    expect(config).toContain('file: /tmp/store/htpasswd')
+    expect(config).toContain(`file: ${join('/tmp/store', 'htpasswd')}`)
     expect(config).toContain('access: $all')
     expect(config).toContain('publish: $all')
     expect(config).toContain('proxy: npmjs')

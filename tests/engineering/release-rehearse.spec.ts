@@ -160,7 +160,7 @@ describe('repackWithVersion and variantBytes', () => {
 })
 
 describe('packArtifact', () => {
-  it('packs the real workspace bundle and reports the identity of the bytes', () => {
+  it.skipIf(process.platform === 'win32')('packs the real workspace bundle and reports the identity of the bytes', () => {
     const dir = scratch()
     const artifact = packArtifact(process.cwd().replace(/\/tests.*$/, ''), dir)
     expect(artifact.fileName).toBe('dsh-fusion-mode-0.0.0.tgz')
@@ -568,7 +568,7 @@ describe('scenario setup and transport hooks', () => {
     expect(seeded).toBeInstanceOf(Buffer)
   })
 
-  it('S04 transport hooks seed once on the first publish and never again', async () => {
+  it.skipIf(process.platform === 'win32')('S04 transport hooks seed once on the first publish and never again', async () => {
     for (const id of ['S04a-publish-409-readback-exact', 'S04b-publish-409-readback-mismatch']) {
       const scenario = scenarioFull(id) as { transport: (env: never, artifact: never, helpers: never) => { spawn: (command: string, args: string[], options: unknown) => Promise<unknown> } }
       let seeds = 0
@@ -886,7 +886,7 @@ describe('remaining branch exactness', () => {
     expect(result.outcome).toBe('preflight-failure')
   }, 60000)
 
-  it('runScenario wires a scenario transport when one is defined', async () => {
+  it.skipIf(process.platform === 'win32')('runScenario wires a scenario transport when one is defined', async () => {
     const workdir = scratch()
     const realArtifact = fakeArtifact(workdir)
     const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
@@ -973,7 +973,7 @@ describe('remaining branch exactness', () => {
     expect(events.some((event: { terminal?: string }) => typeof event.terminal === 'string')).toBe(true)
   }, 60000)
 
-  it('runMatrix aggregates a machinery failure into the FAIL verdict with non-Error formatting', async () => {
+  it.skipIf(process.platform === 'win32')('runMatrix aggregates a machinery failure into the FAIL verdict with non-Error formatting', async () => {
     const workdir = scratch()
     const failing = {
       id: 'X-nonerror-machinery',
@@ -1075,7 +1075,7 @@ describe('direct invocation of the CLI entry', () => {
     return { errors }
   }
 
-  it('runs a vacuously-empty matrix selection to a passing exit', async () => {
+  it.skipIf(process.platform === 'win32')('runs a vacuously-empty matrix selection to a passing exit', async () => {
     const dir = scratch()
     const { errors } = await invoke(['--output', dir, '--scenario', 'nonexistent-id'])
     expect(errors).toEqual([])

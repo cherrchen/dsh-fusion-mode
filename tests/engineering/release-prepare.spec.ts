@@ -154,6 +154,11 @@ describe('cli behaviour against a repository layout', () => {
   it('reads every workspace manifest version through the exported helper', () => {
     const root = scratch()
     writeRepository(root, '1.2.3')
+    // A stray file inside packages/ — editor metadata, a leftover tarball —
+    // is not a workspace package and must be skipped deterministically. (This
+    // branch was once covered by a local .DS_Store accident, which a clean
+    // CI checkout does not have — the fixture now carries the proof itself.)
+    writeFileSync(join(root, 'packages', 'stray-file'), 'not a directory')
     const versions = workspaceVersions(root)
     expect(versions['package.json']).toBe('1.2.3')
     expect(versions['packages/bundle/package.json']).toBe('1.2.3')
