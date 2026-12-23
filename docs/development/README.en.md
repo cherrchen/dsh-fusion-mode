@@ -7,6 +7,7 @@
 </div>
 
 - [Low-memory build and release pipeline](./build-pipeline.md): JS bundling plus modular tsc declaration assembly, a serial low-memory build, the declaration closure, and the independent-consumer type gate.
+- [Release process](./release-process.en.md): the tag-driven single-artifact release pipeline, the first-release bootstrap, trusted publisher configuration, idempotent recovery and failure handling.
 
 ## What Belongs Here
 

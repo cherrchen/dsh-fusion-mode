@@ -46,6 +46,7 @@ This directory holds the long-term documentation and engineering knowledge for `
 | Requirement, decision, and milestone traceability matrix | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | Implementation and verification workflow | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | Low-memory build and release pipeline | [`development/build-pipeline.md`](./development/build-pipeline.md) |
+| Release process (tag-driven pipeline / bootstrap / recovery) | [`development/release-process.en.md`](./development/release-process.en.md) |
 | **M8-A consolidated entry (audit + Closure + final validation)** | [`reference/m8-a-final-report.md`](./reference/m8-a-final-report.md) |
 | M8-A verification reports (initial audit / Closure / final independent validation) | [`reference/m8-foundation-verification-report.md`](./reference/m8-foundation-verification-report.md) / [`reference/m8-a-foundation-closure-report.md`](./reference/m8-a-foundation-closure-report.md) / [`reference/m8-a-final-independent-validation-report.md`](./reference/m8-a-final-independent-validation-report.md) |
 | M8-A unified evidence navigation and findings | [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) / [`reference/m8-a-foundation-closure-finding-ledger.md`](./reference/m8-a-foundation-closure-finding-ledger.md) |

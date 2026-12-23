@@ -495,7 +495,7 @@ Astra 的 3 个隔离 spec / 9 个用例在当前候选上 9/9 复现（复现�
 | M8-DEBT-01 | ChatGPT CR-06（PTC 内存证据索引无界增长） | MEDIUM | 登记 Backlog；M8-C = **CLOSED / VERIFIED**（2026-12-08；见 [m8-c-evidence-index.md](./m8-c-evidence-index.md)） |
 | M8-DEBT-02 | Astra M10（高频投影读取完整域历史） | MEDIUM | 登记 Backlog；M8-C = **CLOSED / VERIFIED**（2026-12-08；窄读取，见 [m8-c-projection.md](./m8-c-projection.md)） |
 | M8-DEBT-03 | ChatGPT CR-07 / Astra I1（唯一发布 Artifact 与部分成功恢复） | MEDIUM | 登记 Backlog，M8 发布门禁 |
-| M8-DEBT-04 | ChatGPT CR-08（Actions 未固定不可变 SHA） | LOW | 登记 Backlog |
+| M8-DEBT-04 | ChatGPT CR-08（Actions 未固定不可变 SHA） | LOW | 登记 Backlog；M8-F = **CLOSED / VERIFIED**（2026-12-23；全部外部 actions 固定 40 字符 SHA + 版本注释，`check-workflow-security.mjs` 在 CI 强制执行 pin/permissions/trigger/release 拓扑四类规则，Dependabot 周频维护，final-main CI `51254874115` success） |
 
 ## CMRR-CC 合同闭合复核（2026-12-02）
 

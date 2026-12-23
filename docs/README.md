@@ -46,6 +46,7 @@
 | 需求、决策与里程碑追踪矩阵 | [`reference/dsh-fusion-mode-traceability.md`](./reference/dsh-fusion-mode-traceability.md) |
 | 实施与验证工作流 | [`development/implementation-workflow.md`](./development/implementation-workflow.md) |
 | 构建与发布流水线（低内存声明装配） | [`development/build-pipeline.md`](./development/build-pipeline.md) |
+| 发布流程（tag 驱动流水线 / bootstrap / 恢复） | [`development/release-process.md`](./development/release-process.md) |
 | **M8-A 综合交付入口（审计 + Closure + 最终验证）** | [`reference/m8-a-final-report.md`](./reference/m8-a-final-report.md) |
 | M8-A 验证报告（初始审计 / Closure / 最终独立验证） | [`reference/m8-foundation-verification-report.md`](./reference/m8-foundation-verification-report.md) / [`reference/m8-a-foundation-closure-report.md`](./reference/m8-a-foundation-closure-report.md) / [`reference/m8-a-final-independent-validation-report.md`](./reference/m8-a-final-independent-validation-report.md) |
 | M8-A 统一证据导航与 Finding | [`reference/m8-evidence-index.md`](./reference/m8-evidence-index.md) / [`reference/m8-a-foundation-closure-finding-ledger.md`](./reference/m8-a-foundation-closure-finding-ledger.md) |

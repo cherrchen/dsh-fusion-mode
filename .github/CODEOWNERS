@@ -1,0 +1,17 @@
+# Ownership record for the single-maintainer repository. Without branch
+# protection this file carries no enforcement teeth — it documents who is
+# accountable for each surface, and it is the hook review rules attach to
+# if protection is ever enabled.
+#
+# Everything default-owned by the maintainer; the release supply chain is
+# called out explicitly because changes there change what gets published.
+* @cherrchen
+
+# Release supply chain: the pipeline, the orchestrator and the policies
+# that decide what may reach npm and GitHub Releases.
+/.github/workflows/ @cherrchen
+/scripts/release-*.mjs @cherrchen
+/scripts/artifact-receipt.mjs @cherrchen
+/scripts/check-workflow-security.mjs @cherrchen
+/scripts/generate-sbom.mjs @cherrchen
+/scripts/security-audit.mjs @cherrchen

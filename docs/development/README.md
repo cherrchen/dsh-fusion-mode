@@ -7,6 +7,7 @@
 </div>
 
 - [构建与发布流水线（低内存）](./build-pipeline.md)：JS Bundling + 模块化 tsc 声明装配、串行低内存构建、声明闭包与独立消费者类型门禁。
+- [发布流程](./release-process.md)：tag 驱动的唯一 artifact 发布流水线、首发 bootstrap、trusted publisher 配置、幂等恢复与故障处置。
 
 ## 这里存放什么
 
