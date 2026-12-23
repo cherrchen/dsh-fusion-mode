@@ -86,7 +86,7 @@ function counters(path) {
 }
 
 /** Whether one scenario expectation holds. */
-function satisfied(path, expect) {
+export function satisfied(path, expect) {
   const state = counters(path)
   const acceptedBatches = state.batches.filter((status) => status === 'accepted').length
   const acceptedTasks = state.tasks.filter((status) => status === 'accepted').length

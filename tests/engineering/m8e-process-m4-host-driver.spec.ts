@@ -218,6 +218,16 @@ describe('M4 real-Host driver', () => {
     database.close()
   })
 
+  it('treats an unconfirmed effect as unsatisfied until it is confirmed', () => {
+    const dir = tempDir()
+    const { path, database } = evidenceDatabase(dir)
+    database.exec("INSERT INTO effects (state) VALUES ('sent')")
+    expect(driver.satisfied(path, { allEffectsConfirmed: true })).toBe(false)
+    database.exec("UPDATE effects SET state = 'confirmed'")
+    expect(driver.satisfied(path, { allEffectsConfirmed: true })).toBe(true)
+    database.close()
+  })
+
   it('really polls until every durable expectation holds', async () => {
     const dir = tempDir()
     const { path, database } = evidenceDatabase(dir)
