@@ -3,6 +3,8 @@
 > 本文是 M8-F 的收尾报告，提交维护者签收。验收账本（SC-01～20 对账与 readiness verdicts）见 [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md)；证据导航见 [m8-f-evidence-index.md](./m8-f-evidence-index.md)；操作手册见[发布流程](../development/release-process.md)。
 >
 > **底线事实**：M8-F 交付的是机制、证据与运营就绪。**没有执行任何真实发布行为**——无 tag、无 npm publish、无 GitHub Release、无 production mutation。E4 证据全部 NOT RUN，这是设计使然而非缺陷。
+>
+> **整改记录（2026-12-23）**：独立审查发现并已修复：GitHub draft Release 查找端点错误（真实 GitHub 对 `/releases/tags/{tag}` 的 draft 返回 404）、读回顺序晚于公开提交点、receipt 缺少 RDR-06-A #5 要求的资产/SBOM/NOTICE/验证/provenance 期望字段、publish 未校验 receipt、恢复矩阵归档早于最终代码、weekly 审计工作流缺失、workflow policy checker 可绕过、bootstrap 前置缺失、测试与版本绑定及 m4 driver 覆盖分支的计时依赖、win32 skip 未登记。整改提交 `05e93dc`、`ddd5a71`（本批为文档收尾）；无真实发布授权变更。
 
 ## 1. 交付总览
 
@@ -11,55 +13,56 @@
 | 决策入档 | M8F-RDR-01～08 维护者裁决记录与计划修订 | `a23241f` |
 | Phase 1 | 唯一 artifact 验证基础设施：`--tarball` 三门禁、receipt、`release-prepare` | `396eaaf` |
 | Phase 2 | 供应链资产：确定性 SBOM（CycloneDX 1.6 严格校验）、NOTICE、分层漏洞审计、SECURITY.md | `71ecc3a` |
-| Phase 3 | 恢复状态机纯核 + reconcile 编排器（bounded retry、mutation 记账、机器可核验报告） | `59a76a6` |
-| Phase 4 | 本地证据基础设施：真实 adapters、Verdaccio harness、GitHub API double、fault proxy、14 场景矩阵 | `5d0282d` |
+| Phase 3 | 恢复状态机纯核 + reconcile 编排器（bounded retry、mutation/attempt 记账、机器可核验报告） | `59a76a6` |
+| Phase 4 | 本地证据基础设施：真实 adapters、Verdaccio harness、GitHub API double、fault proxy、恢复矩阵 | `5d0282d` |
 | Phase 5 | Actions 供应链：全量 SHA pin + 受支持 major 升级、policy checker、Dependabot | `3f2e4ab` |
 | 可移植性修复 | 干净检出/win32 负向修复（覆盖剧场消除） | `13a21ff` |
 | Phase 6 | `release.yml` 重设计（guard/verify/candidate/publish）、生产驱动、深度 provenance + dist-tag oracle、拓扑断言 | `4dc4430` |
 | Phase 7 | 发布 runbook 双语、CODEOWNERS、M8-DEBT-04 关闭入档 | `447a162` |
-| Phase 8 | 证据索引、验收账本、最终报告（本文） | 本批 |
+| Phase 8 | 证据索引、验收账本、最终报告 | `b83c4f4` |
+| 独立审查整改 | 恢复/供应链/证据/测试全部审查发现的最小修复与重证 | `05e93dc`、`ddd5a71`、本批 |
 
 ## 2. 验证摘要
 
 | 门禁 | 结果 |
 | --- | --- |
-| sealed run `fca04fd2-a717-44d9-b790-c0b9fc5823d0` | test execution PASS（274 files / 3,804 passed / 1 skipped）；completion gate exact-100%×4 PASS；object-level anti-regression PASS |
-| 恢复矩阵（最终代码） | **14/14 PASS** — 完整首发流 / 幂等 / noop / 硬冲突与 asset 冲突零 mutation / publish 409 读回两分支 / starter 清理 / SIGKILL 三断点恢复 / bootstrap 干净停止 / publish 响应丢失故障注入（S05：服务端已 mutation 但 response 丢失，全部流量经 fault proxy） |
-| final-main CI `51254874115`（`4dc4430`） | SUCCESS — 全 lane + coverage completion gate |
-| final-main CI `51256790863`（`447a162`） | SUCCESS |
-| final-main evidence `51256790948`（`447a162`） | SUCCESS — linux-lanes + **windows-lanes** 全绿（此前 win32 失败的 6 个测试由 `13a21ff` 修复并远端验证闭合） |
-| lint / typecheck / docs:check / scope audit | 全绿（每次提交前） |
+| sealed run `668ec8d8-a902-4074-8d9c-67c3992c7da8`（clean `ddd5a71`，`dirty=false`） | test execution PASS（274 files / 3,871 passed / 1 skipped / 0 failed，共 3,872 tests）；completion gate exact-100%×4 PASS；object-level anti-regression PASS（regressions 0）；historical 11 精确映射 PASS |
+| 恢复矩阵（最终代码，source identity 内嵌） | **15/15 PASS** — 完整首发流 / 幂等 / noop / 硬冲突与 asset 冲突零 mutation / publish 409 读回两分支 / starter 清理 / SIGKILL 四点恢复（S10d：release publish 后 killed→零 mutation noop）/ bootstrap 干净停止 / publish 响应丢失故障注入（全部流量经本地离线 fault proxy；本地 Verdaccio 无 npmjs uplink） |
+| final-main CI `51273527534`（`ddd5a71`） | **SUCCESS** — verify×3 / coverage（sealed run + exact-100%×4 gate）/ releases / gate 全绿 |
+| final-main evidence `51273527562`（`ddd5a71`） | **SUCCESS** — linux-lanes + **windows-lanes**（含 win32 skip policy 登记后的采集） |
+| 本地全链 `pnpm verify:all`（`ddd5a71`） | exit 0 — lint / typecheck / build / test（274 files / 3,870 passed / 1 skipped）/ smoke:compose 32/32 / pack:check / types:packed / smoke:packed |
+| 静态门禁 | `workflow:check` / `docs:check` / `compat:check` / `security-audit` 全 PASS（8 条例外未过期，expiry `2027-06-30`） |
 
 ## 3. 关键设计裁决的实现落点
 
-1. **唯一 artifact**：candidate 打包一次，digest 交接，publish 校验后发布同一个文件。receipt 多层身份（compressed/uncompressed/member/key-member + SHA-512 integrity）支持第三方独立复算。
-2. **YAML 薄壳**：publish job 的全部逻辑是 `release-publish.mjs` 一个文件（wiring, not policy），编排器/状态机/adapters 全部精确 100% 覆盖。
-3. **读回对账，绝不修补**：字节、integrity、dist-tag、trusted publisher、provenance 五层读回；provenance 深度 oracle 经真实 npmjs 数据探针建立提取路径（subject sha512 ↔ integrity 逐字节验证一致）；异常一律 manual/conflict，无 post-hoc dist-tag mutation。
-4. **推 tag 即授权（RDR-03 裁决）**：无 environment、无 digest 评论；tag↔commit↔manifest 一致性在任何 mutation 之前。
-5. **首发 bootstrap（RDR-02/03 裁决）**：`v0.0.0` 手动例外干净停止（`bootstrap-required`），绝不发起注定失败的 OIDC publish；`0.0.1` 起全自动。
-6. **供应链加固（RDR-07/08 裁决）**：SHA pin + checker + Dependabot；OIDC job 无 install/build/pack；ubuntu-24.04 固定；缓存禁令；分层漏洞审计。
+1. **唯一 artifact**：candidate 打包一次，digest 交接，publish 校验后发布同一个文件。receipt 记录多层身份（compressed/uncompressed/member/key-member + SHA-512 integrity）、完整 release 资产清单（tarball/SBOM/NOTICE 摘要 + 生成器版本 + 自引用 receipt）、验证与审计摘要、control repack 一致性、以及 provenance 期望（`v0.0.0` 手动例外显式记录），支持第三方按 receipt 独立复算。
+2. **YAML 薄壳**：publish job 全部逻辑是 `release-publish.mjs`（先验证 receipt 结构/tag/commit/tarball+SBOM 摘要，再驱动同一恢复编排器）；编排器/状态机/adapters 全部精确 100% 覆盖。
+3. **读回对账，绝不修补**：draft Release 经认证的 releases 列表端点分页查找（真实 GitHub `/releases/tags/{tag}` 对 draft 返回 404，double 已如实建模）；字节、integrity、dist-tag、trusted publisher、provenance 全链读回在**每一后续 mutation（含发布 GitHub Release 的公开提交点）之前**执行；provenance 深度 oracle 经真实 npmjs 数据探针建立提取路径；异常一律 manual/conflict，无 post-hoc dist-tag mutation。
+4. **推 tag 即授权（RDR-03 裁决）**：无 environment、无 digest 评论；tag↔commit↔manifest 一致性在任何 mutation 之前，并在 publish 前以 `git ls-remote` 复核远端 tag 指向本次 commit；handoff 逐文件验证 tarball/SBOM/receipt/notes digest。
+5. **首发 bootstrap（RDR-02/03 裁决）**：仅精确 `v0.0.0` 在包不存在时干净停止（`bootstrap-required`，零 mutation）；其他版本 package-absent 为 manual；`0.0.1` 起全自动。
+6. **供应链加固（RDR-07/08 裁决）**：SHA pin + 加固 checker（AST/raw `uses` 交叉校验、拒绝 write-all、OIDC job action/命令白名单、trigger 归一化、guard/依赖链/timeout 规则）+ Dependabot；OIDC job 无 install/build/pack；ubuntu-24.04 固定；缓存禁令；分层漏洞审计（shipped moderate+ 硬门禁 / peer-host critical·high 未过期例外 / dev/test 仅报告）+ 每周 scheduled audit workflow；8 条阻塞例外已登记（owner `cherrchen`，expiry `2027-06-30`）。
 
 ## 4. 诚实边界与残余风险
 
 1. **E4 全部 NOT RUN**：所有 PASS 证据为 E0～E3。Verdaccio 不是 npmjs.com 克隆（dist-tag/OIDC/provenance 服务端行为不可证）；GitHub double 最高 E2；provenance oracle 的生产证据为零（提取路径经他人包验证）。首发时必须按 runbook §9 清单现场取证。
-2. **裁决接受的模型残余**：单人仓库无 branch protection——能推 `v*` tag 者即能发布（RDR-03 裁决接受）；tag 不签名（RDR-04 REJECT ALL）；`v0.0.0` 永久无 provenance（硬编码精确版本例外，已记录于 receipt/报告设计）。
-3. **非 tag dispatch 负向证据 NOT RUN**：需要真实 dispatch（未授权）；现有静态证据为 guard 实现 + checker 拓扑断言。建议获得授权后作为首发前的低成本取证项补做（秒级失败、零 mutation 风险）。
-4. **两项 SC 判定请维护者确认**：SC-13 以"发布不依赖升级通道证据"结构性关闭；SC-19（`dsh plugin add` 人体工学）建议延期出 M8-F。详见验收账本。
-5. **21 条 advisory 全部在传递链**（0 shipped）：triage 草稿已备，上游修复版本均存在但经 pinned host 树引入无法自主升级；例外注册表目前为空——首个发布前维护者需审阅 triage 并决定是否登记例外。
+2. **裁决接受的模型残余**：单人仓库无 branch protection——能推 `v*` tag 者即能发布（RDR-03 裁决接受）；tag 不签名（RDR-04 REJECT ALL）；`v0.0.0` 永久无 provenance（硬编码精确版本例外，已记录于 receipt `provenanceExpectation` 与 publish report `provenanceExemption`）。
+3. **非 tag dispatch 负向证据仍 NOT RUN**：需要真实 dispatch（未授权）；现有静态证据为 guard 实现 + checker 拓扑断言 + yaml 审查。建议获得授权后作为首发前的低成本取证项补做（秒级失败、零 mutation 风险）。
+4. **漏洞例外到期风险**：21 条 advisory 全部在传递链（0 shipped）；8 条 critical/high 例外于 `2027-06-30` 到期，未续期则 candidate 审计门禁自动 fail-closed；undici 组列为 0.3.x 兼容评估最高优先级动因。dev+test 2 条不阻塞、本轮未修复。
+5. **两项 SC 判定**：维护者整改授权（2026-12-23）确认 SC-13 按结构性关闭；SC-19（`dsh plugin add` 开发期人体工学）显式延期至 M8-G/独立 backlog。
 
 ## 5. Readiness Verdicts（引用验收账本）
 
 | 能力 | Verdict |
 | --- | --- |
-| 机制就绪 | **READY** |
-| 运营就绪 | **READY-WITH-PREREQUISITES**（bootstrap 序列 + trusted publisher 2 天时效窗） |
+| 机制就绪 | **READY（整改后）** |
+| 运营就绪 | **READY-WITH-PREREQUISITES**（首发前：写入 `## [0.0.0]` CHANGELOG 双语段落、确认 `security/audit-exceptions.json` 未过期、执行 bootstrap 序列、配置 trusted publisher 2 天时效窗） |
 | 证据就绪 | **E0-E3 COMPLETE / E4 ABSENT-BY-DESIGN** |
 | M8-F 退出 | **提请维护者签收**；真实首发授权仍保留到 M8-G 之后 |
 
 ## 6. 维护者签收清单（建议）
 
-1. 审阅验收账本的 SC-01～20 对账，重点确认 SC-07/08（裁决口径关闭）、SC-13、SC-19 两项待确认判定；
-2. 审阅 runbook 的 bootstrap 序列与 trusted publisher 配置指引的可操作性；
-3. 审阅 triage 草稿并决定 21 条传递链 advisory 的例外登记口径；
-4. 决定是否授权补做"非 tag dispatch 负向取证"（秒级、零风险）；
+1. 审阅验收账本的 SC-01～20 对账（SC-13 结构性关闭、SC-19 延期已按整改授权记录）；
+2. 审阅 runbook 的 bootstrap 序列与 trusted publisher 配置指引（含 CHANGELOG 与审计例外前置）；
+3. 审阅 `security/audit-exceptions.json`（8 条，expiry `2027-06-30`）与 weekly audit workflow；
+4. 决定是否授权补做“非 tag dispatch 负向取证”（秒级、零风险）；
 5. 签收后 M8-F = COMPLETED；首发授权仍在 M8-G 之后另行授予。

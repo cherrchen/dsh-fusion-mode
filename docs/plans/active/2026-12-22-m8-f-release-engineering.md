@@ -1,6 +1,6 @@
 # M8-F — Release Engineering & Supply Chain（实施计划）
 
-> **状态（2026-12-22）：MAINTAINER RULED / IMPLEMENTATION AUTHORIZED。** M8F-RDR-01～08 维护者裁决已记录于 [决策包 §11](../../reference/m8-f-release-decision-package.md)，本计划已按裁决修订。裁决总原则：**"一切简化，简单普通的单人小项目"**——无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权；首发 `v0.0.0` 直发 `latest`。**M8-F 全阶段仍不执行真实 npm publish、不创建真实 GitHub Release、不向远端推送 tag；真实首发授权保留到 M8-G 之后。**
+> **状态（2026-12-23）：IMPLEMENTATION + REVIEW REMEDIATION COMPLETE / PENDING MAINTAINER ACCEPTANCE。** M8F-RDR-01～08 维护者裁决已记录于 [决策包 §11](../../reference/m8-f-release-decision-package.md)，本计划已按裁决修订。裁决总原则：**"一切简化，简单普通的单人小项目"**——无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权；首发 `v0.0.0` 直发 `latest`。**M8-F 全阶段仍不执行真实 npm publish、不创建真实 GitHub Release、不向远端推送 tag；真实首发授权保留到 M8-G 之后。** 2026-12-23 独立审查整改（提交 `05e93dc`、`ddd5a71`）已关闭审查发现：draft 列表查找、读回前置、receipt 资产/摘要/期望字段与 publish 校验、checker 加固、审计例外物化与 weekly workflow、bootstrap 前置文档、矩阵 15/15（含 source identity）、测试解耦、m4 driver 覆盖确定性。
 
 ## Goal
 
@@ -225,6 +225,15 @@ GitHub 侧：draft 可修改/补齐；published + asset digest mismatch → conf
 - 新增：`docs/development/release-process.md`（+`.en.md`）、SECURITY.md、本计划归档注记、`evidence/m8-f/` 索引、验收账本、最终报告。
 - 更新：`docs/reference/m8-platform-release-audit.md` SC 状态对账、roadmap M8-F 行进 ledger、plans/reference/development README 双语索引、`.agent/note/` 如有 durable 知识。
 - CHANGELOG：首发内容在真实发布前按既有规则更新（不在本计划执行）。
+
+## Remediation (2026-12-23)
+
+独立审查发现全部整改并回归（证据见 [证据索引](../../reference/m8-f-evidence-index.md)、[验收账本](../../reference/m8-f-acceptance-ledger.md)）：
+
+1. **恢复机制**：GitHub 列表端点分页查找（真实 draft 可寻；double 对 `/tags/{tag}` draft 返回 404）；provenance/dist-tag 读回先于任何后续 mutation（含 publish-release）；缺失 `dist.integrity` 可重试绝不判 exact；`package-absent` 仅 `v0.0.0` bootstrap，published-vs-npm 次序冲突；`attempts` 记录抛错尝试、mutation 仅计完成。
+2. **Artifact 身份链**：receipt 新增 release 资产清单、SBOM/NOTICE SHA-256 与生成器版本、gates/audit 摘要、control repack 一致性、provenanceExpectation（含 `v0.0.0` 例外）；publish 驱动 validate/verify receipt、核对 tag/commit 与 SBOM/tarball；workflow 逐文件校验 handoff digest 并复核远端 tag 指针。
+3. **供应链**：8 条阻塞例外物化（expiry `2027-06-30`）、registry schemaVersion/严格日期校验、weekly scheduled audit workflow、NOTICE 含项目自身信息、SPDX 校验、closure optionalDependencies/peer-suffixed snapshot、SBOM closure edges；checker 加固（AST/raw uses、write-all、OIDC 白名单、trigger、guard/链/timeout、远端 tag 步骤）；各 workflow job 补齐 timeout。
+4. **证据与测试**：恢复矩阵新增 S10d（release publish 后 SIGKILL → 零 mutation noop）共 15/15 并内嵌 source identity；真实 registry 离线（无 uplink）+ 30s 就绪预算 + 动态端口 + 失败诊断输出；win32 skips 登记 m8-e policy；`release-prepare`/`release-rehearse` 测试与仓库版本/changelog 解耦；m4 driver `satisfied` 分支确定性覆盖；clean `ddd5a71` sealed run `668ec8d8…` 三门 PASS + CI `51273527534` / evidence `51273527562` SUCCESS。
 
 ## Completion Criteria
 
