@@ -99,6 +99,9 @@
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — 平台、数据生命周期、发布工程与供应链审计（M8-D/M8-F 输入）。
 - [m8-f-release-decision-package.md](./m8-f-release-decision-package.md) — M8-F Release Engineering & Supply Chain 维护者决策包（M8F-RDR-01～08）：已核实的发布/供应链事实基础、逐项选项矩阵与 Lead 建议；**MAINTAINER RULED（2026-12-22）**：首发 `v0.0.0` 直发 latest、推 tag 即授权、GitHub 平台加固全不做、其余五项 ACCEPT；不执行真实发布。配套实施计划见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)。
 - [m8-f-advisory-triage.md](./m8-f-advisory-triage.md) — M8-F 漏洞审计首次维护者 triage（**DRAFT / 待维护者裁决**）：当前 21 条 advisory 的三层归因（0 条 shipped / 19 条 peer+host / 2 条 dev+test）、8 条阻塞项逐条分析、例外条目草案与裁决问题清单；裁决结果将物化为 `security/audit-exceptions.json`。
+- [m8-f-final-report.md](./m8-f-final-report.md) — M8-F 最终报告：发布工程与供应链收尾，机制/证据/运营就绪判定，E4 全部 NOT RUN，提请维护者签收。
+- [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md) — M8-F 验收账本：SC-01～SC-20 逐项对账、计划验收条目逐条判定与 readiness verdicts。
+- [m8-f-evidence-index.md](./m8-f-evidence-index.md) — M8-F 证据索引：E0～E4 等级总表、sealed run、恢复矩阵、artifact 身份链、npm oracle 探针与证据诚实边界。
 - [m8-sp01-native-model-selector-poc.md](./m8-sp01-native-model-selector-poc.md) — SP-01 隔离 PoC 与四维度判定；含 rc.5 菜单结构、SP-01-A/B/C/D、上游最小扩展合同与 §13 MD-02 后续架构决策（Composer Selective Native Fork）。
 - [m8-h07-investigation.md](./m8-h07-investigation.md) — H07 非确定性失败专项调查：失败路径、225 次重复、根因未确立与剩余风险。
 - [m8-external-validation-prompt.md](./m8-external-validation-prompt.md) — 已执行的固定候选复验合同（`CANDIDATE_SHA` + 七项指纹 + 命令合同）。
