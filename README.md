@@ -161,7 +161,7 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 
 - **发布级验证** — M8 涵盖集成回归、跨平台 Sandbox 覆盖和发布验收。[路线图](./docs/roadmap/README.md#m8--集成回归与安全发布验收)
 - **E4 真实 Provider 未授权未运行**：M4 与 M5 的模型请求全部由脚本化 Provider 响应，只证明检索、引用、装配、压缩与 Plan/Batch/验收机制；模型自主选择通信/证据/计划并判断验收的能力、缓存收益与真实成本尚未验证，在获得 Provider、模型、预算与数据边界授权前保持阻塞。
-- **验证平台有限** — 原生 Sandbox 强制执行已在非嵌套 macOS arm64 验证。Windows、Linux、SSH、WSL、远端与多根工作区及真实模型仍待验证。
+- **验证平台边界** — 原生 Sandbox 强制执行在非嵌套 macOS arm64 验证；M8-D/M8-E 已补充 macOS/Linux/Windows 平台、安全与覆盖率证据（详见[兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) 与 [M8-E 报告](./docs/reference/m8-e-final-report.md)）。SSH、WSL、远端与多根工作区及真实模型仍待验证。
 - **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
 - **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`），`fusion` preset 无法用它直接运行；M3～M5 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
 - **退役 RC 证据边界**：`0.2.2-rc.1` 仅有历史打包产物安装/加载/禁用/卸载与部分工程记录，rc.1～rc.4 均不再是支持版本。

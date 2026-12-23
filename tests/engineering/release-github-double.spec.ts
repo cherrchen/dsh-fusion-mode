@@ -79,10 +79,14 @@ describe('startGitHubDouble over real HTTP', () => {
       expect(created.id).toBe(1)
       expect(created.draft).toBe(true)
 
-      const byTag = await fetch(`${double.base}/repos/o/r/releases/tags/v0.0.1`)
-      expect(byTag.status).toBe(200)
-      const found = await byTag.json()
-      expect(found.tag_name).toBe('v0.0.1')
+      // Real GitHub /releases/tags/{tag} only resolves published releases.
+      const draftByTag = await fetch(`${double.base}/repos/o/r/releases/tags/v0.0.1`)
+      expect(draftByTag.status).toBe(404)
+      // The authenticated list endpoint includes drafts.
+      const listed = await (await fetch(`${double.base}/repos/o/r/releases?per_page=10&page=1`)).json()
+      expect(listed).toHaveLength(1)
+      expect(listed[0].tag_name).toBe('v0.0.1')
+      expect(listed[0].draft).toBe(true)
 
       const byId = await fetch(`${double.base}/repos/o/r/releases/1`)
       expect(byId.status).toBe(200)
@@ -101,6 +105,9 @@ describe('startGitHubDouble over real HTTP', () => {
       const publish = await post(`${double.base}/repos/o/r/releases/1`, { draft: false }, 'PATCH')
       expect(publish.status).toBe(200)
       expect((await publish.json()).draft).toBe(false)
+      const byTag = await fetch(`${double.base}/repos/o/r/releases/tags/v0.0.1`)
+      expect(byTag.status).toBe(200)
+      expect((await byTag.json()).tag_name).toBe('v0.0.1')
 
       const deletion = await fetch(`${double.base}/repos/o/r/releases/assets/1`, { method: 'DELETE' })
       expect(deletion.status).toBe(204)
@@ -133,6 +140,25 @@ describe('startGitHubDouble over real HTTP', () => {
       double.control.finishStarterUploads()
       const release = await (await fetch(`${double.base}/repos/o/r/releases/1`)).json()
       expect(release.assets[0].state).toBe('uploaded')
+    } finally {
+      await double.stop()
+    }
+  })
+
+  it('lists drafts newest-first with per_page/page slicing and defaults', async () => {
+    const double = await startGitHubDouble()
+    try {
+      await makeRelease(double.base, 'v1.0.0')
+      await makeRelease(double.base, 'v2.0.0')
+      await makeRelease(double.base, 'v3.0.0')
+      const first = await (await fetch(`${double.base}/repos/o/r/releases?per_page=2&page=1`)).json()
+      expect(first.map((release: { tag_name: string }) => release.tag_name)).toEqual(['v3.0.0', 'v2.0.0'])
+      const second = await (await fetch(`${double.base}/repos/o/r/releases?per_page=2&page=2`)).json()
+      expect(second.map((release: { tag_name: string }) => release.tag_name)).toEqual(['v1.0.0'])
+      const defaults = await (await fetch(`${double.base}/repos/o/r/releases`)).json()
+      expect(defaults).toHaveLength(3)
+      const beyond = await (await fetch(`${double.base}/repos/o/r/releases?page=9&per_page=2`)).json()
+      expect(beyond).toEqual([])
     } finally {
       await double.stop()
     }

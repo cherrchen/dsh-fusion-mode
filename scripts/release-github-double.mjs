@@ -5,7 +5,9 @@
  * adapter speaking real REST, but the server semantics are implemented
  * here — this is not GitHub and must never be cited as GitHub behavior.
  * What it does implement faithfully is the contract surface the recovery
- * state machine depends on: release lookup by tag with real 404s, draft
+ * state machine depends on: authenticated release listing that includes
+ * drafts (real pagination), the /releases/tags/{tag} endpoint answering 404
+ * for drafts exactly like GitHub's published-release-only contract, draft
  * creation, asset upload with sha256 digest computation over the actual
  * bytes, starter-state simulation for killed-upload recovery, asset
  * deletion, and the draft-to-published transition after which the double
@@ -31,9 +33,16 @@ export function routeRequest(state, method, segments, query, body) {
   const releasesIndex = segments.indexOf('releases')
   const tagsIndex = segments.indexOf('tags')
   const assetsIndex = segments.indexOf('assets')
+  if (method === 'GET' && releasesIndex >= 0 && assetsIndex < 0 && tagsIndex < 0 && segments[releasesIndex + 1] === undefined) {
+    const perPage = Number(query.get('per_page') ?? '30')
+    const page = Math.max(1, Number(query.get('page') ?? '1'))
+    const all = [...state.releases.values()].reverse()
+    const start = (page - 1) * perPage
+    return [200, all.slice(start, start + perPage).map(releaseView)]
+  }
   if (method === 'GET' && tagsIndex >= 0 && releasesIndex >= 0) {
     const tag = decodeURIComponent(segments[tagsIndex + 1] ?? '')
-    const release = [...state.releases.values()].find(candidate => candidate.tag === tag)
+    const release = [...state.releases.values()].find(candidate => candidate.tag === tag && candidate.draft === false)
     if (release === undefined) return [404, { message: 'Not Found' }]
     return [200, releaseView(release)]
   }

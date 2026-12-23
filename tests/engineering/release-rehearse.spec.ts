@@ -18,6 +18,8 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import {
   digestOf,
+  rehearsalVersion,
+  sourceIdentity,
   packArtifact,
   freePort,
   readTarEntries,
@@ -64,6 +66,24 @@ function fakeArtifact(dir: string) {
 describe('digestOf', () => {
   it('hashes bytes as lowercase sha256 hex', () => {
     expect(digestOf(Buffer.from('abc'))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  })
+})
+
+describe('rehearsalVersion and sourceIdentity', () => {
+  it('derives the next patch version and refuses malformed versions', () => {
+    expect(rehearsalVersion('0.0.0')).toBe('0.0.1')
+    expect(rehearsalVersion('0.0.1')).toBe('0.0.2')
+    expect(rehearsalVersion('1.2.3-rc.1')).toBe('1.2.4')
+    expect(() => rehearsalVersion('not-a-version')).toThrow('cannot derive a rehearsal version')
+  })
+
+  it('records the digest identity of every script the matrix executes', () => {
+    const identity = sourceIdentity(process.cwd())
+    expect(identity.node).toBe(process.version)
+    expect(identity.platform).toBe(process.platform)
+    expect(identity.arch).toBe(process.arch)
+    expect(Object.keys(identity.files)).toContain('scripts/release-orchestrator.mjs')
+    expect(identity.files['scripts/release-rehearse.mjs']).toBe(digestOf(readFileSync(join(process.cwd(), 'scripts/release-rehearse.mjs'))))
   })
 })
 
@@ -163,7 +183,8 @@ describe('packArtifact', () => {
   it.skipIf(process.platform === 'win32')('packs the real workspace bundle and reports the identity of the bytes', () => {
     const dir = scratch()
     const artifact = packArtifact(process.cwd().replace(/\/tests.*$/, ''), dir)
-    expect(artifact.fileName).toBe('dsh-fusion-mode-0.0.0.tgz')
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), 'packages/bundle/package.json'), 'utf8'))
+    expect(artifact.fileName).toBe(`dsh-fusion-mode-${String(manifest.version)}.tgz`)
     expect(artifact.bytes.length).toBeGreaterThan(100000)
     expect(artifact.sha256).toBe(digestOf(artifact.bytes))
   }, 30000)
@@ -391,8 +412,16 @@ describe('scenario assertions in both polarities', () => {
         { method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 409 },
       ],
       trace: [{ error: 'npm publish failed' }],
+      attempts: [{ mutation: 'publish-npm', status: 'threw', error: 'npm publish failed' }],
     })
     expect(assert(good as never)).toEqual([])
+    const unrecordedAttempt = perfectRecord({
+      mutations: perfectRecord().mutations.filter(entry => entry.mutation !== 'publish-npm'),
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+      trace: [{ error: 'npm publish failed' }],
+      attempts: [],
+    })
+    expect(assert(unrecordedAttempt as never).some(failure => failure.includes('attempted-mutation'))).toBe(true)
     const notLanded = perfectRecord({ mutations: [], proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 500 }], trace: [{ error: 'x' }] })
     expect(assert(notLanded as never).length).toBeGreaterThan(0)
     const noDedup = perfectRecord({
@@ -508,6 +537,30 @@ describe('scenario assertions in both polarities', () => {
       const badState = { ...good, finalState: {} }
       expect(assert(badState as never).some(failure => failure.includes('final state'))).toBe(true)
     }
+  })
+
+  it('S10d demands a zero-mutation noop after the release publish already committed', () => {
+    const { assert } = scenarioById('S10d-sigkill-after-release-publish')
+    const good = {
+      outcome: 'noop',
+      killedRun: { committedMutations: ['mutation create-draft x', 'mutation publish-release'] },
+      mutations: [],
+      finalState: { npm: 'exact', github: 'published' },
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+    }
+    expect(assert(good as never)).toEqual([])
+    const missingBreakpoint = { ...good, killedRun: { committedMutations: ['mutation create-draft x'] } }
+    expect(assert(missingBreakpoint as never).some(failure => failure.includes('never committed'))).toBe(true)
+    const wrongOutcome = { ...good, outcome: 'released' }
+    expect(assert(wrongOutcome as never)[0]).toContain('not noop')
+    const extraMutation = { ...good, mutations: [{ mutation: 'publish-release' }] }
+    expect(assert(extraMutation as never).some(failure => failure.includes('recovery mutations'))).toBe(true)
+    const noPublish = { ...good, proxyLog: [] }
+    expect(assert(noPublish as never).some(failure => failure.includes('no publish attempt'))).toBe(true)
+    const badState = { ...good, finalState: {} }
+    expect(assert(badState as never).some(failure => failure.includes('final state'))).toBe(true)
+    const bare = assert({ outcome: 'noop' } as never)
+    expect(bare.some(failure => failure.includes('never committed'))).toBe(true)
   })
 
   it('S10c additionally forbids the npm republish in recovery', () => {
@@ -753,7 +806,7 @@ describe.skipIf(!posix)('real environment integration (posix-only: npm CLI spawn
     const realArtifact = fakeArtifact(workdir)
     const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
     const record = await runScenario(scenario, { workdir, realArtifact, artifact, artifactVersion: '0.0.1' } as never)
-    expect(record.verdict).toBe('PASS')
+    expect(record.verdict, record.failures.join('; ')).toBe('PASS')
     expect(record.outcome).toBe('bootstrap-required')
     expect(record.mutations).toHaveLength(0)
   }, 60000)
@@ -764,7 +817,7 @@ describe.skipIf(!posix)('real environment integration (posix-only: npm CLI spawn
     const realArtifact = fakeArtifact(workdir)
     const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
     const record = await runScenario(scenario, { workdir, realArtifact, artifact, artifactVersion: '0.0.1' } as never)
-    expect(record.verdict).toBe('PASS')
+    expect(record.verdict, record.failures.join('; ')).toBe('PASS')
     expect(record.outcome).toBe('released')
     expect(record.mutations).toHaveLength(6)
     expect(record.rerun).toEqual({ outcome: 'noop', mutationCount: 0 })
@@ -777,7 +830,7 @@ describe.skipIf(!posix)('real environment integration (posix-only: npm CLI spawn
     const realArtifact = fakeArtifact(workdir)
     const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
     const record = await runScenario(scenario, { workdir, realArtifact, artifact, artifactVersion: '0.0.1' } as never)
-    expect(record.verdict).toBe('PASS')
+    expect(record.verdict, record.failures.join('; ')).toBe('PASS')
     expect(record.outcome).toBe('noop')
   }, 90000)
 
@@ -802,12 +855,15 @@ describe.skipIf(!posix)('real environment integration (posix-only: npm CLI spawn
 
   it('runMatrix runs a filtered real selection and shapes the evidence object', async () => {
     const workdir = scratch()
-    const matrix = await runMatrix({ workdir, scenario: 'S11-bootstrap-clean-stop' } as never)
+    const matrix = await runMatrix({ workdir, scenario: 'S11-bootstrap-clean-stop', version: '9.9.9' } as never)
     expect(matrix.verdict).toBe('PASS')
     expect(matrix.scenarios).toHaveLength(1)
-    expect(matrix.artifact.realBytes.fileName).toBe('dsh-fusion-mode-0.0.0.tgz')
-    expect(matrix.artifact.rehearsalBytes.fileName).toBe('dsh-fusion-mode-0.0.1.tgz')
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), 'packages/bundle/package.json'), 'utf8'))
+    expect(matrix.artifact.realBytes.fileName).toBe(`dsh-fusion-mode-${String(manifest.version)}.tgz`)
+    expect(matrix.artifact.rehearsalBytes.fileName).toBe('dsh-fusion-mode-9.9.9.tgz')
     expect(matrix.artifact.realBytes.sha256).not.toBe(matrix.artifact.rehearsalBytes.sha256)
+    expect(matrix.source.platform).toBe(process.platform)
+    expect(Object.keys(matrix.source.files)).toContain('scripts/release-orchestrator.mjs')
   }, 90000)
 
   it('runScenario reports machinery failure instead of throwing when the world cannot be arranged', async () => {
@@ -1033,8 +1089,19 @@ describe.skipIf(!posix)('real integration extension: the mismatch conflict and t
     const realArtifact = fakeArtifact(workdir)
     const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
     const record = await runScenario(scenario, { workdir, realArtifact, artifact, artifactVersion: '0.0.1' } as never)
-    expect(record.verdict).toBe('PASS')
+    expect(record.verdict, record.failures.join('; ')).toBe('PASS')
     expect(record.outcome).toBe('conflict')
+    expect(record.mutations).toHaveLength(0)
+  }, 90000)
+
+  it('runScenario executes S10d: SIGKILL after the release publish converges as a zero-mutation noop', async () => {
+    const scenario = MATRIX.find(candidate => candidate.id === 'S10d-sigkill-after-release-publish') as never
+    const workdir = scratch()
+    const realArtifact = fakeArtifact(workdir)
+    const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
+    const record = await runScenario(scenario, { workdir, realArtifact, artifact, artifactVersion: '0.0.1' } as never)
+    expect(record.verdict, record.failures.join('; ')).toBe('PASS')
+    expect(record.outcome).toBe('noop')
     expect(record.mutations).toHaveLength(0)
   }, 90000)
 
@@ -1044,7 +1111,7 @@ describe.skipIf(!posix)('real integration extension: the mismatch conflict and t
     const realArtifact = fakeArtifact(workdir)
     const artifact = repackWithVersion(realArtifact, '0.0.1', join(workdir, 'repack'))
     const record = await runScenario(scenario, { workdir, realArtifact, artifact, artifactVersion: '0.0.1' } as never)
-    expect(record.verdict).toBe('PASS')
+    expect(record.verdict, record.failures.join('; ')).toBe('PASS')
     expect(record.killedRun?.committedMutations.some(line => line.startsWith('mutation create-draft'))).toBe(true)
     expect(record.outcome).toBe('released')
     expect(record.mutations.some(entry => entry.mutation === 'create-draft')).toBe(false)

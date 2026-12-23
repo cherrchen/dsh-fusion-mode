@@ -211,6 +211,7 @@ export function githubReleasesAdapter(config, transport = {}) {
   const mapRelease = release => ({
     id: String(release.id),
     draft: release.draft,
+    tagName: release.tag_name,
     assets: (release.assets ?? []).map(asset => ({
       id: String(asset.id),
       name: asset.name,
@@ -218,11 +219,21 @@ export function githubReleasesAdapter(config, transport = {}) {
       digest: asset.digest ?? undefined,
     })),
   })
+  const releaseListPerPage = 100
+  const releaseListMaxPages = 5
   return {
     async getRelease(tag) {
-      const result = await api('GET', `/repos/${config.repository}/releases/tags/${encodeURIComponent(tag)}`)
-      if (result.status === 404) return null
-      return mapRelease(result.body)
+      // GitHub's /releases/tags/{tag} endpoint only resolves published
+      // releases (drafts answer 404). The authenticated list endpoint
+      // returns drafts too, so reconciliation walks it page by page.
+      for (let page = 1; page <= releaseListMaxPages; page += 1) {
+        const result = await api('GET', `/repos/${config.repository}/releases?per_page=${String(releaseListPerPage)}&page=${String(page)}`)
+        if (!Array.isArray(result.body)) throw new Error(`github release list for ${tag} did not return an array`)
+        const match = result.body.find(candidate => candidate.tag_name === tag)
+        if (match !== undefined) return mapRelease(match)
+        if (result.body.length < releaseListPerPage) return null
+      }
+      throw new Error(`github release lookup for ${tag} exceeded ${String(releaseListMaxPages)} pages of ${String(releaseListPerPage)} results`)
     },
     async createRelease(input) {
       const result = await api('POST', `/repos/${config.repository}/releases`, {
@@ -237,6 +248,7 @@ export function githubReleasesAdapter(config, transport = {}) {
     },
     async deleteAsset(releaseId, name) {
       const release = await api('GET', `/repos/${config.repository}/releases/${releaseId}`)
+      if (release.status === 404) throw new Error(`github release ${releaseId} does not exist`)
       const asset = (release.body.assets ?? []).find(candidate => candidate.name === name)
       if (asset === undefined) throw new Error(`release ${releaseId} carries no asset ${name}`)
       await api('DELETE', `/repos/${config.repository}/releases/assets/${String(asset.id)}`)
@@ -254,7 +266,8 @@ export function githubReleasesAdapter(config, transport = {}) {
       }
     },
     async publishRelease(releaseId) {
-      await api('PATCH', `/repos/${config.repository}/releases/${releaseId}`, { draft: false })
+      const result = await api('PATCH', `/repos/${config.repository}/releases/${releaseId}`, { draft: false })
+      if (result.status === 404) throw new Error(`github release ${releaseId} does not exist`)
     },
   }
 }

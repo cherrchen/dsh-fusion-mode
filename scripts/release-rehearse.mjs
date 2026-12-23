@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { orchestrate } from './release-orchestrator.mjs'
+import { manifestVersion } from './artifact-receipt.mjs'
 import { npmRegistryAdapter, githubReleasesAdapter } from './release-adapters.mjs'
 import { startVerdaccio } from './release-verdaccio.mjs'
 import { startGitHubDouble } from './release-github-double.mjs'
@@ -40,6 +41,32 @@ export const MATRIX_SCHEMA_VERSION = 1
 /** The sha256 hex digest of bytes, lowercase. */
 export function digestOf(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
+}
+
+/** The rehearsal version for a real manifest version: the next patch release. */
+export function rehearsalVersion(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-.+)?$/u.exec(String(version))
+  if (match === null) throw new Error(`cannot derive a rehearsal version from ${String(version)}`)
+  return `${match[1]}.${match[2]}.${String(Number(match[3]) + 1)}`
+}
+
+/** The source identity the matrix evidence was produced from. */
+export function sourceIdentity(root) {
+  const files = [
+    'scripts/release-orchestrator.mjs',
+    'scripts/release-state-machine.mjs',
+    'scripts/release-adapters.mjs',
+    'scripts/release-rehearse.mjs',
+    'scripts/release-verdaccio.mjs',
+    'scripts/release-github-double.mjs',
+    'scripts/release-fault-proxy.mjs',
+    'scripts/release-publish.mjs',
+    'scripts/artifact-receipt.mjs',
+    'scripts/artifact-identity.mjs',
+  ]
+  const digests = {}
+  for (const file of files) digests[file] = digestOf(readFileSync(join(root, file)))
+  return { node: process.version, platform: process.platform, arch: process.arch, files: digests }
 }
 
 /** Allocate one currently-free loopback port for one sequential scenario. */
@@ -409,6 +436,7 @@ export async function runScenario(scenario, options) {
       const result = await runOne({})
       record.outcome = result.outcome
       record.mutations = result.mutations
+      record.attempts = result.attempts
       record.trace = result.trace
       record.finalState = result.finalState
       record.reasons = result.reasons
@@ -440,23 +468,25 @@ export async function runMatrix(options) {
   const workdir = options.workdir
   mkdirSync(workdir, { recursive: true })
   const realArtifact = packArtifact(REPO_ROOT, join(workdir, 'pack'))
-  const artifact = repackWithVersion(realArtifact, options.version ?? '0.0.1', join(workdir, 'repack'))
+  const version = options.version ?? rehearsalVersion(manifestVersion(realArtifact.path))
+  const artifact = repackWithVersion(realArtifact, version, join(workdir, 'repack'))
   const records = []
   for (const scenario of options.scenarios ?? selectScenarios(options.scenario)) {
     const record = await runScenario(scenario, {
       workdir,
       realArtifact: options.realArtifact ?? realArtifact,
       artifact,
-      artifactVersion: options.version ?? '0.0.1',
+      artifactVersion: version,
       spawnImpl: options.spawnImpl,
     })
     records.push(record)
   }
   return {
     schemaVersion: MATRIX_SCHEMA_VERSION,
+    source: sourceIdentity(REPO_ROOT),
     artifact: {
       realBytes: { fileName: realArtifact.fileName, sha256: realArtifact.sha256 },
-      rehearsalBytes: { fileName: artifact.fileName, sha256: artifact.sha256, versionNote: 'the workspace 0.0.0 bytes with only the manifest version field rewritten — 0.0.0 is bootstrap-protected by design and can never witness the publish path' },
+      rehearsalBytes: { fileName: artifact.fileName, sha256: artifact.sha256, versionNote: 'the workspace bytes with only the manifest version field rewritten — the bootstrap version 0.0.0 can never witness the publish path' },
     },
     scenarios: records,
     verdict: records.every(record => record.verdict === 'PASS') ? 'PASS' : 'FAIL',
@@ -614,6 +644,7 @@ export const MATRIX = [
       check(failures, mutationTypes(record).filter(mutation => mutation === 'publish-npm').length === 0, 'the thrown publish was counted as a completed mutation — dishonest accounting')
       check(failures, mutationTypes(record).filter(mutation => mutation === 'publish-release').length === 1, 'the release was not published exactly once after the read-back found exact bytes')
       check(failures, (record.trace ?? []).some(entry => typeof entry.error === 'string'), 'the trace carries no record of the thrown publish')
+      check(failures, (record.attempts ?? []).some(entry => entry.mutation === 'publish-npm' && entry.status === 'threw' && typeof entry.error === 'string'), 'the thrown publish attempt is absent from the attempted-mutation accounting')
       return failures
     },
   },
@@ -696,6 +727,21 @@ export const MATRIX = [
   sigkillScenario('S10a-sigkill-after-draft', 'create-draft', 'SIGKILL lands right after the draft commit: the rerun reuses the draft, never recreates it'),
   sigkillScenario('S10b-sigkill-after-asset-upload', 'upload-asset', 'SIGKILL lands mid-upload-sequence: uploaded assets survive exact, the rest complete'),
   sigkillScenario('S10c-sigkill-after-npm-publish', 'publish-npm', 'SIGKILL lands after npm committed but before the release publish: the rerun publishes only the release'),
+  {
+    id: 'S10d-sigkill-after-release-publish',
+    title: 'SIGKILL lands right after the release publish commit: everything is exact, the rerun converges as a zero-mutation noop',
+    killAfter: 'publish-release',
+    assert(record) {
+      const failures = []
+      check(failures, (record.killedRun?.committedMutations ?? []).some(line => line.startsWith('mutation publish-release')), 'the killed run never committed the breakpoint publish-release')
+      check(failures, record.outcome === 'noop', `recovery outcome is ${String(record.outcome)}, not noop`)
+      check(failures, (record.mutations ?? []).length === 0, `${String((record.mutations ?? []).length)} recovery mutations happened after the completed release`)
+      const attempts = publishAttempts({ ...record, proxyLog: record.proxyLog ?? [] })
+      check(failures, attempts.length >= 1, 'no publish attempt transited across the killed run')
+      check(failures, record.finalState?.npm === 'exact' && record.finalState?.github === 'published', `final state is ${JSON.stringify(record.finalState)}`)
+      return failures
+    },
+  },
   {
     id: 'S11-bootstrap-clean-stop',
     title: 'the package has never been published: MANUAL_BOOTSTRAP_REQUIRED, zero mutation, structured stop',

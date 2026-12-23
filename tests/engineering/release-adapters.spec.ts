@@ -256,22 +256,46 @@ describe('githubReleasesAdapter', () => {
 
   const releaseJson = (overrides: Record<string, unknown> = {}) => ({ id: 7, draft: true, assets: [], ...overrides })
 
-  it('maps a release found by tag', async () => {
+  it('maps a release found by tag through the authenticated list endpoint', async () => {
     const { fetchImpl } = scriptedFetch([
-      { match: url => url.includes('/releases/tags/v1'), response: () => new Response(JSON.stringify(releaseJson({ assets: [{ id: 3, name: 'a', state: 'uploaded', digest: 'sha256:x' }] })), { status: 200 }) },
+      { match: url => url.includes('/releases?per_page=100&page=1'), response: () => new Response(JSON.stringify([releaseJson({ tag_name: 'v1', assets: [{ id: 3, name: 'a', state: 'uploaded', digest: 'sha256:x' }] })]), { status: 200 }) },
     ])
     const adapter = githubReleasesAdapter(CONFIG_GH, { fetch: fetchImpl as never })
     const release = await adapter.getRelease('v1')
-    expect(release).toMatchObject({ id: '7', draft: true })
+    expect(release).toMatchObject({ id: '7', draft: true, tagName: 'v1' })
     expect(release?.assets[0]).toEqual({ id: '3', name: 'a', state: 'uploaded', digest: 'sha256:x' })
   })
 
-  it('returns null for a 404 tag lookup', async () => {
+  it('returns null when the list ends without a matching tag', async () => {
     const { fetchImpl } = scriptedFetch([
-      { match: () => true, response: () => new Response('{}', { status: 404 }) },
+      { match: () => true, response: () => new Response('[]', { status: 200 }) },
     ])
     const adapter = githubReleasesAdapter(CONFIG_GH, { fetch: fetchImpl as never })
     expect(await adapter.getRelease('v1')).toBeNull()
+  })
+
+  it('walks past a full page of other releases to find the tag', async () => {
+    const page = (tag?: string, count = 100) => Array.from({ length: count }, (_, index) => ({ id: index + 1, draft: true, tag_name: index === count - 1 && tag !== undefined ? tag : `other-${String(index)}`, assets: [] }))
+    const { fetchImpl, calls } = scriptedFetch([
+      { match: url => url.endsWith('page=1'), response: () => new Response(JSON.stringify(page()), { status: 200 }) },
+      { match: url => url.endsWith('page=2'), response: () => new Response(JSON.stringify(page('v1', 3)), { status: 200 }) },
+    ])
+    const adapter = githubReleasesAdapter(CONFIG_GH, { fetch: fetchImpl as never })
+    const release = await adapter.getRelease('v1')
+    expect(release?.id).toBe('3')
+    expect(calls).toHaveLength(2)
+  })
+
+  it('refuses a non-array list response and an exhausted page budget', async () => {
+    const nonArray = scriptedFetch([
+      { match: () => true, response: () => new Response('{}', { status: 200 }) },
+    ])
+    await expect(githubReleasesAdapter(CONFIG_GH, { fetch: nonArray.fetchImpl as never }).getRelease('v1')).rejects.toThrow('did not return an array')
+    const fullPage = JSON.stringify(Array.from({ length: 100 }, (_, index) => ({ id: index, tag_name: `other-${String(index)}`, assets: [] })))
+    const exhausted = scriptedFetch([
+      { match: () => true, response: () => new Response(fullPage, { status: 200 }) },
+    ])
+    await expect(githubReleasesAdapter(CONFIG_GH, { fetch: exhausted.fetchImpl as never }).getRelease('v1')).rejects.toThrow('exceeded 5 pages')
   })
 
   it('throws on lookup failures with the server message', async () => {
@@ -307,7 +331,7 @@ describe('githubReleasesAdapter', () => {
 
   it('handles releases without an assets array', async () => {
     const { fetchImpl } = scriptedFetch([
-      { match: () => true, response: () => new Response(JSON.stringify({ id: 7, draft: true }), { status: 200 }) },
+      { match: () => true, response: () => new Response(JSON.stringify([{ id: 7, draft: true, tag_name: 'v1' }]), { status: 200 }) },
     ])
     const adapter = githubReleasesAdapter(CONFIG_GH, { fetch: fetchImpl as never })
     const release = await adapter.getRelease('v1')
@@ -316,7 +340,7 @@ describe('githubReleasesAdapter', () => {
 
   it('keeps a missing asset digest undefined', async () => {
     const { fetchImpl } = scriptedFetch([
-      { match: () => true, response: () => new Response(JSON.stringify(releaseJson({ assets: [{ id: 3, name: 'a', state: 'uploaded' }] })), { status: 200 }) },
+      { match: () => true, response: () => new Response(JSON.stringify([releaseJson({ tag_name: 'v1', assets: [{ id: 3, name: 'a', state: 'uploaded' }] })]), { status: 200 }) },
     ])
     const adapter = githubReleasesAdapter(CONFIG_GH, { fetch: fetchImpl as never })
     const release = await adapter.getRelease('v1')
@@ -379,6 +403,15 @@ describe('githubReleasesAdapter', () => {
     await adapter.publishRelease('7')
     expect(calls[0].init.method).toBe('PATCH')
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ draft: false })
+  })
+
+  it('fails loudly when deleting an asset or publishing a missing release (404)', async () => {
+    const { fetchImpl } = scriptedFetch([
+      { match: () => true, response: () => new Response('{}', { status: 404 }) },
+    ])
+    const adapter = githubReleasesAdapter(CONFIG_GH, { fetch: fetchImpl as never })
+    await expect(adapter.deleteAsset('9', 'x')).rejects.toThrow('github release 9 does not exist')
+    await expect(adapter.publishRelease('9')).rejects.toThrow('github release 9 does not exist')
   })
 })
 

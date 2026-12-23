@@ -6,26 +6,41 @@
  * every gate, publishes that exact file, and reconciles the remotes against
  * it. The receipt is the persistent anchor of that chain: it records every
  * identity digest of the artifact (including the SHA-512 base64 `integrity`
- * string npm reports as `dist.integrity`), where the artifact came from, and
- * the same-runner control repack comparison. `verify` recomputes the digests
- * of a candidate file and the internal consistency of the receipt itself —
+ * string npm reports as `dist.integrity`), where the artifact came from, the
+ * same-runner control repack comparison, the release asset inventory with
+ * the SBOM and NOTICE digests and generator versions, the verification and
+ * audit summary, and the provenance expectation (including the exact v0.0.0
+ * manual-bootstrap exemption). `verify` recomputes the digests of a
+ * candidate file and the internal consistency of the receipt itself —
  * nobody has to trust a JSON document that contradicts its own bytes.
  *
  * @module scripts/artifact-receipt
  */
 
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { artifactIdentity, readTarGz } from './check-pack.mjs'
+import { artifactIdentity, readTarGz } from './artifact-identity.mjs'
 
 export const SCHEMA_VERSION = 1
+export const RECEIPT_ASSET_NAME = 'release-candidate.json'
+
+/** Generator versions recorded for the companion release assets. */
+export const GENERATORS = Object.freeze({
+  sbom: Object.freeze({ name: 'generate-sbom.mjs', version: '1' }),
+  notice: Object.freeze({ name: 'sync-bundle-metadata.mjs', version: '1' }),
+})
 
 const SHA256 = /^[0-9a-f]{64}$/u
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u
 const USAGE = `Usage:
-  node scripts/artifact-receipt.mjs write --tarball <file> --out <file> [--tag <vX.Y.Z>] [--commit <sha>] [--control-repack <file>] [--run-url <url>] [--pnpm <version>]
-  node scripts/artifact-receipt.mjs verify --receipt <file> --tarball <file>`
+  node scripts/artifact-receipt.mjs write --tarball <file> --out <file> [--tag <vX.Y.Z>] [--commit <sha>] [--control-repack <file>] [--run-url <url>] [--pnpm <version>] [--sbom <file>] [--notice <file>] [--gates <csv>] [--security-audit-report <file>] [--workflow-path <path>] [--repository <owner/repo>]
+  node scripts/artifact-receipt.mjs verify --receipt <file> --tarball <file> [--sbom <file>]`
+
+function sha256Bytes(bytes) {
+  return createHash('sha256').update(bytes).digest('hex')
+}
 
 /** The version the tarball itself declares in `package/package.json`. */
 export function manifestVersion(tarball) {
@@ -43,12 +58,51 @@ export function manifestVersion(tarball) {
  */
 export function receiptFor(tarball, details = {}) {
   const identity = artifactIdentity(tarball)
+  const version = manifestVersion(tarball)
+  const provenanceExpectation = {
+    expectProvenance: version !== '0.0.0',
+    exemption: version === '0.0.0' ? 'v0.0.0-manual-bootstrap' : null,
+    workflowPath: details.workflowPath ?? '.github/workflows/release.yml',
+    repository: details.repository ?? 'cherrchen/dsh-fusion-mode',
+  }
+  const assets = [
+    { name: basename(tarball), role: 'tarball', primary: true, releaseAsset: true, sha256: identity.compressedSha256 },
+  ]
+  if (details.sbom !== undefined) {
+    assets.push({
+      name: basename(details.sbom),
+      role: 'sbom',
+      primary: false,
+      releaseAsset: true,
+      sha256: sha256Bytes(readFileSync(details.sbom)),
+      generator: { ...GENERATORS.sbom },
+    })
+  }
+  if (details.notice !== undefined) {
+    assets.push({
+      name: basename(details.notice),
+      role: 'notice',
+      primary: false,
+      releaseAsset: false,
+      sha256: sha256Bytes(readFileSync(details.notice)),
+      generator: { ...GENERATORS.notice },
+    })
+  }
+  assets.push({
+    name: details.receiptName ?? RECEIPT_ASSET_NAME,
+    role: 'receipt',
+    primary: false,
+    releaseAsset: true,
+    selfReferential: true,
+  })
   const receipt = {
     schemaVersion: SCHEMA_VERSION,
     generator: 'artifact-receipt.mjs',
     artifact: { fileName: basename(tarball), ...identity },
-    source: { version: manifestVersion(tarball) },
+    source: { version },
     toolchain: { node: process.version, platform: process.platform, arch: process.arch },
+    assets,
+    provenanceExpectation,
   }
   if (details.tag !== undefined) receipt.source.tag = details.tag
   if (details.commit !== undefined) receipt.source.commit = details.commit
@@ -61,6 +115,20 @@ export function receiptFor(tarball, details = {}) {
       matchesPrimary: control.compressedSha256 === identity.compressedSha256,
     }
   }
+  const verification = {}
+  if (details.gates !== undefined) {
+    const gates = details.gates.split(',').map(gate => gate.trim()).filter(gate => gate !== '')
+    if (gates.length === 0) throw new Error('gates must name at least one gate')
+    verification.gates = gates
+  }
+  if (details.securityAuditReport !== undefined) {
+    const report = JSON.parse(readFileSync(details.securityAuditReport, 'utf8'))
+    if (report === null || typeof report !== 'object' || typeof report.verdict !== 'string' || report.summary === null || typeof report.summary !== 'object') {
+      throw new Error('security audit report must carry a verdict and a summary object')
+    }
+    verification.securityAudit = { verdict: report.verdict, summary: report.summary }
+  }
+  if (Object.keys(verification).length > 0) receipt.verification = verification
   return receipt
 }
 
@@ -100,10 +168,75 @@ export function validateReceipt(value) {
       if (typeof toolchain[key] !== 'string' || toolchain[key] === '') errors.push(`toolchain.${key} is missing`)
     }
   }
+  if (value.assets !== undefined) {
+    if (!Array.isArray(value.assets) || value.assets.length === 0) {
+      errors.push('assets must be a non-empty array')
+    } else {
+      let tarballCount = 0
+      for (const asset of value.assets) {
+        if (asset === null || typeof asset !== 'object' || Array.isArray(asset)) {
+          errors.push('asset entry is not an object')
+          continue
+        }
+        if (typeof asset.name !== 'string' || asset.name === '') errors.push('asset entry has no name')
+        if (typeof asset.role !== 'string' || asset.role === '') errors.push('asset entry has no role')
+        if (asset.selfReferential === true) {
+          if (asset.sha256 !== undefined) errors.push(`self-referential asset ${String(asset.name)} must not carry a sha256`)
+        } else if (!SHA256.test(asset.sha256 ?? '')) {
+          errors.push(`asset ${String(asset.name)} sha256 is malformed`)
+        }
+        if (asset.generator !== undefined) {
+          const generator = asset.generator
+          if (generator === null || typeof generator !== 'object' || typeof generator.name !== 'string' || generator.name === '' || typeof generator.version !== 'string' || generator.version === '') {
+            errors.push(`asset ${String(asset.name)} generator is malformed`)
+          }
+        }
+        if (asset.role === 'tarball') {
+          tarballCount += 1
+          if (asset.primary !== true) errors.push('tarball asset must be primary')
+          if (asset.sha256 !== artifact?.compressedSha256) errors.push('tarball asset sha256 disagrees with artifact.compressedSha256')
+        }
+      }
+      if (tarballCount !== 1) errors.push('assets must carry exactly one tarball entry')
+    }
+  }
   if (value.controlRepack !== undefined) {
     const control = value.controlRepack
     if (control === null || typeof control !== 'object' || !SHA256.test(control.compressedSha256 ?? '') || typeof control.matchesPrimary !== 'boolean') {
       errors.push('controlRepack is malformed')
+    } else if (control.matchesPrimary !== (control.compressedSha256 === artifact?.compressedSha256)) {
+      errors.push('controlRepack.matchesPrimary disagrees with the recorded digests')
+    }
+  }
+  if (value.provenanceExpectation !== undefined) {
+    const expectation = value.provenanceExpectation
+    if (expectation === null || typeof expectation !== 'object' || Array.isArray(expectation)) {
+      errors.push('provenanceExpectation is malformed')
+    } else {
+      if (typeof expectation.expectProvenance !== 'boolean') errors.push('provenanceExpectation.expectProvenance must be boolean')
+      if (expectation.exemption !== null && typeof expectation.exemption !== 'string') errors.push('provenanceExpectation.exemption must be a string or null')
+      if (typeof expectation.workflowPath !== 'string' || expectation.workflowPath === '') errors.push('provenanceExpectation.workflowPath is missing')
+      if (typeof expectation.repository !== 'string' || expectation.repository === '') errors.push('provenanceExpectation.repository is missing')
+      if (source?.version === '0.0.0') {
+        if (expectation.expectProvenance !== false || expectation.exemption !== 'v0.0.0-manual-bootstrap') errors.push('provenanceExpectation must exempt the v0.0.0 bootstrap version')
+      } else if (typeof source?.version === 'string') {
+        if (expectation.expectProvenance !== true || expectation.exemption !== null) errors.push('provenanceExpectation must expect provenance after the bootstrap version')
+      }
+    }
+  }
+  if (value.verification !== undefined) {
+    const verification = value.verification
+    if (verification === null || typeof verification !== 'object' || Array.isArray(verification)) {
+      errors.push('verification is malformed')
+    } else {
+      if (verification.gates !== undefined && (!Array.isArray(verification.gates) || verification.gates.length === 0 || verification.gates.some(gate => typeof gate !== 'string' || gate === ''))) {
+        errors.push('verification.gates must be non-empty strings')
+      }
+      if (verification.securityAudit !== undefined) {
+        const audit = verification.securityAudit
+        if (audit === null || typeof audit !== 'object' || typeof audit.verdict !== 'string' || audit.summary === null || typeof audit.summary !== 'object') errors.push('verification.securityAudit is malformed')
+      }
+      if (verification.gates === undefined && verification.securityAudit === undefined) errors.push('verification carries no verification facts')
     }
   }
   return errors
@@ -112,9 +245,10 @@ export function validateReceipt(value) {
 /**
  * Recompute the digests of `tarball` and report every mismatch against the
  * receipt — including the receipt's own internal consistency (the embedded
- * version/tag must agree with the bytes the tarball actually carries).
+ * version/tag must agree with the bytes the tarball actually carries, the
+ * asset inventory must agree with the tarball and provided companions).
  */
-export function verifyReceipt(receipt, tarball) {
+export function verifyReceipt(receipt, tarball, companions = {}) {
   const mismatches = []
   const identity = artifactIdentity(tarball)
   for (const key of ['compressedSha256', 'compressedBytes', 'compressedSha512', 'integrity', 'uncompressedSha256', 'uncompressedBytes', 'memberCount', 'memberManifestSha256']) {
@@ -127,8 +261,27 @@ export function verifyReceipt(receipt, tarball) {
   for (const name of Object.keys(identity.keyMembers)) {
     if (!(name in expectedKeys)) mismatches.push(`keyMembers.${name}: absent from receipt`)
   }
-  if (receipt.controlRepack !== undefined && receipt.controlRepack.matchesPrimary !== true) {
-    mismatches.push('controlRepack.matchesPrimary: the control repack diverged — the pack is not reproducible and the candidate must be refused')
+  if (Array.isArray(receipt.assets)) {
+    const tarballAsset = receipt.assets.find(asset => asset.role === 'tarball')
+    if (tarballAsset !== undefined && (tarballAsset.name !== receipt.artifact?.fileName || tarballAsset.sha256 !== identity.compressedSha256)) {
+      mismatches.push(`assets.tarball: receipt=${JSON.stringify(tarballAsset)} does not match the tarball`)
+    }
+    const noticeAsset = receipt.assets.find(asset => asset.role === 'notice')
+    if (noticeAsset !== undefined) {
+      const member = readTarGz(tarball).get('package/NOTICE')
+      if (member === undefined) mismatches.push('assets.notice: the tarball carries no package/NOTICE member')
+      else if (sha256Bytes(member) !== noticeAsset.sha256) mismatches.push(`assets.notice: receipt=${String(noticeAsset.sha256)} tarball=${sha256Bytes(member)}`)
+    }
+    const sbomAsset = receipt.assets.find(asset => asset.role === 'sbom')
+    if (sbomAsset !== undefined && companions.sbom !== undefined) {
+      const digest = sha256Bytes(readFileSync(companions.sbom))
+      if (digest !== sbomAsset.sha256) mismatches.push(`assets.sbom: receipt=${String(sbomAsset.sha256)} file=${digest}`)
+    }
+  }
+  if (receipt.controlRepack !== undefined) {
+    const supposed = receipt.controlRepack.compressedSha256 === identity.compressedSha256
+    if (receipt.controlRepack.matchesPrimary !== supposed) mismatches.push(`controlRepack: matchesPrimary=${String(receipt.controlRepack.matchesPrimary)} disagrees with the recorded bytes`)
+    if (receipt.controlRepack.matchesPrimary !== true) mismatches.push('controlRepack.matchesPrimary: the control repack diverged — the pack is not reproducible and the candidate must be refused')
   }
   const version = manifestVersion(tarball)
   if (receipt.source?.version !== version) mismatches.push(`source.version: receipt=${JSON.stringify(receipt.source?.version)} manifest=${version}`)
@@ -150,6 +303,12 @@ export function parseArgs(argv) {
     '--control-repack': 'controlRepack',
     '--run-url': 'runUrl',
     '--pnpm': 'pnpm',
+    '--sbom': 'sbom',
+    '--notice': 'notice',
+    '--gates': 'gates',
+    '--security-audit-report': 'securityAuditReport',
+    '--workflow-path': 'workflowPath',
+    '--repository': 'repository',
   }
   for (let index = 0; index < rest.length; index += 1) {
     const key = flags[rest[index]]
@@ -172,13 +331,14 @@ export function main(argv = process.argv.slice(2), logger = console) {
   const { command, options } = parseArgs(argv)
   if (command === 'write') {
     const tarball = resolve(requireOption(options, 'tarball'))
-    const receipt = receiptFor(tarball, options)
+    const out = resolve(requireOption(options, 'out'))
+    const receipt = receiptFor(tarball, { ...options, receiptName: basename(out) })
     const errors = validateReceipt(receipt)
     if (errors.length > 0) {
       for (const error of errors) logger.error(`[artifact-receipt] invalid receipt: ${error}`)
       return 1
     }
-    writeFileSync(resolve(requireOption(options, 'out')), JSON.stringify(receipt, null, 2) + '\n')
+    writeFileSync(out, JSON.stringify(receipt, null, 2) + '\n')
     logger.log(`[artifact-receipt] wrote receipt for ${receipt.artifact.fileName} compressedSha256=${receipt.artifact.compressedSha256} integrity=${receipt.artifact.integrity}`)
     return 0
   }
@@ -190,7 +350,8 @@ export function main(argv = process.argv.slice(2), logger = console) {
     for (const error of errors) logger.error(`[artifact-receipt] invalid receipt: ${error}`)
     return 1
   }
-  const verification = verifyReceipt(receipt, tarballPath)
+  const companions = options.sbom === undefined ? {} : { sbom: resolve(options.sbom) }
+  const verification = verifyReceipt(receipt, tarballPath, companions)
   if (!verification.ok) {
     for (const mismatch of verification.mismatches) logger.error(`[artifact-receipt] MISMATCH ${mismatch}`)
     return 1

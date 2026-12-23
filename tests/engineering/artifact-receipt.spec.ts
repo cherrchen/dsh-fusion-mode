@@ -1,10 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { main as receiptMain, manifestVersion, parseArgs, receiptFor, validateReceipt, verifyReceipt } from '../../scripts/artifact-receipt.mjs'
+import { GENERATORS, main as receiptMain, manifestVersion, parseArgs, receiptFor, validateReceipt, verifyReceipt } from '../../scripts/artifact-receipt.mjs'
 
 /**
  * The artifact receipt anchors the release identity chain. These cases build
@@ -428,5 +429,294 @@ describe('direct invocation error conversion', () => {
       vi.resetModules()
     }
     expect(errors.some(line => line.includes('[artifact-receipt] primitive failure'))).toBe(true)
+  })
+})
+
+describe('release asset inventory, verification summary and provenance expectation', () => {
+  function fullFixture() {
+    const dir = scratch()
+    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+      { name: 'package/lib/index.js', body: 'content' },
+      { name: 'package/lib/client.js', body: 'content' },
+      { name: 'package/NOTICE', body: 'notice text\n' },
+    ])
+    const sbom = join(dir, 'sbom.cyclonedx.json')
+    writeFileSync(sbom, '{"bomFormat":"CycloneDX"}\n')
+    const notice = join(dir, 'NOTICE')
+    writeFileSync(notice, 'notice text\n')
+    const audit = join(dir, 'security-audit-report.json')
+    writeFileSync(audit, JSON.stringify({ verdict: 'pass', summary: { shipped: {} } }))
+    return { dir, tarball, sbom, notice, audit }
+  }
+
+  it('records every release asset with SBOM/NOTICE digests, generator versions, verification and provenance expectation', () => {
+    const fixture = fullFixture()
+    const receipt = receiptFor(fixture.tarball, {
+      tag: 'v0.0.1',
+      commit: 'a'.repeat(40),
+      sbom: fixture.sbom,
+      notice: fixture.notice,
+      gates: ' pack:check, types:packed,smoke:packed ',
+      securityAuditReport: fixture.audit,
+      workflowPath: 'custom/workflow.yml',
+      repository: 'owner/repo',
+      receiptName: 'custom-receipt.json',
+    })
+    const sbomDigest = createHash('sha256').update(readFileSync(fixture.sbom)).digest('hex')
+    const noticeDigest = createHash('sha256').update(readFileSync(fixture.notice)).digest('hex')
+    expect(receipt.assets).toEqual([
+      { name: 'dsh-fusion-mode-0.0.1.tgz', role: 'tarball', primary: true, releaseAsset: true, sha256: receipt.artifact.compressedSha256 },
+      { name: 'sbom.cyclonedx.json', role: 'sbom', primary: false, releaseAsset: true, sha256: sbomDigest, generator: { name: 'generate-sbom.mjs', version: '1' } },
+      { name: 'NOTICE', role: 'notice', primary: false, releaseAsset: false, sha256: noticeDigest, generator: { name: 'sync-bundle-metadata.mjs', version: '1' } },
+      { name: 'custom-receipt.json', role: 'receipt', primary: false, releaseAsset: true, selfReferential: true },
+    ])
+    expect(receipt.verification).toEqual({
+      gates: ['pack:check', 'types:packed', 'smoke:packed'],
+      securityAudit: { verdict: 'pass', summary: { shipped: {} } },
+    })
+    expect(receipt.provenanceExpectation).toEqual({
+      expectProvenance: true,
+      exemption: null,
+      workflowPath: 'custom/workflow.yml',
+      repository: 'owner/repo',
+    })
+    expect(validateReceipt(receipt)).toEqual([])
+    expect(verifyReceipt(receipt, fixture.tarball, { sbom: fixture.sbom })).toEqual({ ok: true, mismatches: [] })
+  })
+
+  it('defaults the provenance expectation path and records the exact bootstrap exemption', () => {
+    const dir = scratch()
+    const receipt = receiptFor(candidate(dir))
+    expect(receipt.provenanceExpectation).toEqual({
+      expectProvenance: false,
+      exemption: 'v0.0.0-manual-bootstrap',
+      workflowPath: '.github/workflows/release.yml',
+      repository: 'cherrchen/dsh-fusion-mode',
+    })
+    expect(receipt.assets.map(asset => asset.role)).toEqual(['tarball', 'receipt'])
+    expect(receipt.assets[1]?.name).toBe('release-candidate.json')
+    expect(receipt.verification).toBeUndefined()
+  })
+
+  it('rejects empty gates and malformed security audit reports', () => {
+    const dir = scratch()
+    const tarball = candidate(dir)
+    expect(() => receiptFor(tarball, { gates: ' , ' })).toThrow('gates must name at least one gate')
+    for (const report of [null, {}, { verdict: 'pass' }, { verdict: 'pass', summary: null }, { summary: {} }, { verdict: 42, summary: {} }]) {
+      const path = join(dir, 'audit.json')
+      writeFileSync(path, JSON.stringify(report))
+      expect(() => receiptFor(tarball, { securityAuditReport: path })).toThrow('security audit report must carry a verdict and a summary object')
+    }
+  })
+
+  it('keeps generator versions and versions aligned with the generator modules', async () => {
+    const { GENERATOR_VERSION } = await import('../../scripts/generate-sbom.mjs')
+    const { NOTICE_GENERATOR_VERSION } = await import('../../scripts/sync-bundle-metadata.mjs')
+    expect(GENERATORS.sbom).toEqual({ name: 'generate-sbom.mjs', version: String(GENERATOR_VERSION) })
+    expect(GENERATORS.notice).toEqual({ name: 'sync-bundle-metadata.mjs', version: String(NOTICE_GENERATOR_VERSION) })
+  })
+})
+
+describe('validation of the new receipt sections', () => {
+  function baseReceipt() {
+    const dir = scratch()
+    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+      { name: 'package/lib/index.js', body: 'content' },
+      { name: 'package/lib/client.js', body: 'content' },
+    ])
+    const sbom = join(dir, 'sbom.cyclonedx.json')
+    writeFileSync(sbom, '{}')
+    return receiptFor(tarball, { sbom, gates: 'pack:check' })
+  }
+  function errorsFor(mutate: (receipt: Record<string, any>) => void) {
+    const receipt = baseReceipt() as unknown as Record<string, any>
+    mutate(receipt)
+    return validateReceipt(receipt)
+  }
+
+  it('reports malformed asset inventories in every shape', () => {
+    expect(errorsFor(receipt => { receipt.assets = {} })).toContain('assets must be a non-empty array')
+    expect(errorsFor(receipt => { receipt.assets = [] })).toContain('assets must be a non-empty array')
+    const entryErrors = errorsFor(receipt => {
+      receipt.assets = [
+        null,
+        'text',
+        [],
+        {},
+        { name: '', role: '', sha256: 'zz' },
+        { name: 'self.json', role: 'receipt', selfReferential: true, sha256: 'a'.repeat(64) },
+        { name: 'sbom.json', role: 'sbom', selfReferential: false, sha256: 'b'.repeat(64), generator: null },
+        { name: 'g1', role: 'sbom', sha256: 'c'.repeat(64), generator: {} },
+        { name: 'g2', role: 'sbom', sha256: 'd'.repeat(64), generator: { name: '', version: '' } },
+        { name: 'g3', role: 'sbom', sha256: 'e'.repeat(64), generator: { name: 'g', version: 3 } },
+        { name: 't1', role: 'tarball', primary: false, sha256: '0'.repeat(64) },
+        { name: 't2', role: 'tarball', primary: true, sha256: '1'.repeat(64) },
+      ]
+    })
+    expect(entryErrors).toContain('asset entry is not an object')
+    expect(entryErrors).toContain('asset entry has no name')
+    expect(entryErrors).toContain('asset entry has no role')
+    expect(entryErrors).toContain('asset  sha256 is malformed')
+    expect(entryErrors).toContain('self-referential asset self.json must not carry a sha256')
+    expect(entryErrors).toContain('asset sbom.json generator is malformed')
+    expect(entryErrors).toContain('asset g1 generator is malformed')
+    expect(entryErrors).toContain('asset g2 generator is malformed')
+    expect(entryErrors).toContain('asset g3 generator is malformed')
+    expect(entryErrors).toContain('tarball asset must be primary')
+    expect(entryErrors).toContain('tarball asset sha256 disagrees with artifact.compressedSha256')
+    expect(entryErrors).toContain('assets must carry exactly one tarball entry')
+  })
+
+  it('rejects a control repack flag that contradicts the recorded digests', () => {
+    expect(errorsFor(receipt => {
+      receipt.controlRepack = { compressedSha256: '0'.repeat(64), matchesPrimary: true }
+    })).toContain('controlRepack.matchesPrimary disagrees with the recorded digests')
+    expect(errorsFor(receipt => {
+      receipt.controlRepack = { compressedSha256: receipt.artifact.compressedSha256, matchesPrimary: false }
+    })).toContain('controlRepack.matchesPrimary disagrees with the recorded digests')
+  })
+
+  it('reports malformed provenance expectations and bootstrap consistency violations', () => {
+    expect(errorsFor(receipt => { receipt.provenanceExpectation = null })).toContain('provenanceExpectation is malformed')
+    expect(errorsFor(receipt => { receipt.provenanceExpectation = [] })).toContain('provenanceExpectation is malformed')
+    const typeErrors = errorsFor(receipt => {
+      receipt.provenanceExpectation = { expectProvenance: 'yes', exemption: 42, workflowPath: '', repository: '' }
+    })
+    expect(typeErrors).toContain('provenanceExpectation.expectProvenance must be boolean')
+    expect(typeErrors).toContain('provenanceExpectation.exemption must be a string or null')
+    expect(typeErrors).toContain('provenanceExpectation.workflowPath is missing')
+    expect(typeErrors).toContain('provenanceExpectation.repository is missing')
+    expect(errorsFor(receipt => {
+      receipt.source.version = '0.0.0'
+      receipt.provenanceExpectation = { expectProvenance: true, exemption: null, workflowPath: 'w', repository: 'r' }
+    })).toContain('provenanceExpectation must exempt the v0.0.0 bootstrap version')
+    expect(errorsFor(receipt => {
+      receipt.provenanceExpectation = { expectProvenance: false, exemption: 'v0.0.0-manual-bootstrap', workflowPath: 'w', repository: 'r' }
+    })).toContain('provenanceExpectation must expect provenance after the bootstrap version')
+    const versionless = errorsFor(receipt => {
+      delete receipt.source.version
+      receipt.provenanceExpectation = { expectProvenance: true, exemption: null, workflowPath: 'w', repository: 'r' }
+    })
+    expect(versionless).not.toContain('provenanceExpectation must expect provenance after the bootstrap version')
+  })
+
+  it('reports malformed verification summaries', () => {
+    expect(errorsFor(receipt => { receipt.verification = null })).toContain('verification is malformed')
+    expect(errorsFor(receipt => { receipt.verification = [] })).toContain('verification is malformed')
+    expect(errorsFor(receipt => { receipt.verification = {} })).toContain('verification carries no verification facts')
+    const gateErrors = errorsFor(receipt => {
+      receipt.verification = { gates: [] }
+    })
+    expect(gateErrors).toContain('verification.gates must be non-empty strings')
+    expect(errorsFor(receipt => { receipt.verification = { gates: 'x' } })).toContain('verification.gates must be non-empty strings')
+    expect(errorsFor(receipt => { receipt.verification = { gates: ['ok', 42] } })).toContain('verification.gates must be non-empty strings')
+    expect(errorsFor(receipt => { receipt.verification = { gates: ['ok', ''] } })).toContain('verification.gates must be non-empty strings')
+    expect(errorsFor(receipt => { receipt.verification = { gates: ['ok'] } })).not.toContain('verification.gates must be non-empty strings')
+    expect(errorsFor(receipt => { receipt.verification = { securityAudit: null } })).toContain('verification.securityAudit is malformed')
+    expect(errorsFor(receipt => { receipt.verification = { securityAudit: {} } })).toContain('verification.securityAudit is malformed')
+    expect(errorsFor(receipt => { receipt.verification = { securityAudit: { verdict: 'pass', summary: null } } })).toContain('verification.securityAudit is malformed')
+    expect(errorsFor(receipt => { receipt.verification = { securityAudit: { verdict: 'pass', summary: {} } } })).not.toContain('verification.securityAudit is malformed')
+  })
+})
+
+describe('verification of assets, notice and control repack edges', () => {
+  function fixture() {
+    const dir = scratch()
+    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+      { name: 'package/lib/index.js', body: 'content' },
+      { name: 'package/lib/client.js', body: 'content' },
+      { name: 'package/NOTICE', body: 'notice text\n' },
+    ])
+    const sbom = join(dir, 'sbom.cyclonedx.json')
+    writeFileSync(sbom, '{"bomFormat":"CycloneDX"}\n')
+    const notice = join(dir, 'NOTICE')
+    writeFileSync(notice, 'notice text\n')
+    const receipt = receiptFor(tarball, { tag: 'v0.0.1', sbom, notice })
+    return { dir, tarball, sbom, notice, receipt }
+  }
+
+  it('flags a mismatching tarball asset entry, missing or diverging NOTICE and diverging SBOM', () => {
+    const { dir, tarball, sbom, receipt } = fixture()
+    const tamperedAsset = structuredClone(receipt)
+    tamperedAsset.assets[0]!.name = 'other.tgz'
+    expect(verifyReceipt(tamperedAsset, tarball, { sbom }).mismatches.some(line => line.startsWith('assets.tarball'))).toBe(true)
+    const noNoticeTarball = writeTarball(join(dir, 'no-notice.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+    ])
+    const missing = verifyReceipt(receipt, noNoticeTarball, { sbom })
+    expect(missing.mismatches).toContain('assets.notice: the tarball carries no package/NOTICE member')
+    const drifted = structuredClone(receipt)
+    drifted.assets.find(asset => asset.role === 'notice')!.sha256 = '0'.repeat(64)
+    const divergedNotice = verifyReceipt(drifted, tarball, { sbom })
+    expect(divergedNotice.mismatches.some(line => line.startsWith('assets.notice:'))).toBe(true)
+    writeFileSync(sbom, '{"tampered":true}\n')
+    expect(verifyReceipt(receipt, tarball, { sbom }).mismatches.some(line => line.startsWith('assets.sbom:'))).toBe(true)
+    // Without the companion SBOM the digest clause simply cannot engage.
+    expect(verifyReceipt(receipt, tarball).mismatches.some(line => line.startsWith('assets.sbom:'))).toBe(false)
+    const restored = fixture()
+    writeFileSync(restored.notice, 'notice text\n')
+    // Legacy receipts without an asset inventory skip those checks entirely.
+    const legacy = structuredClone(receipt)
+    delete (legacy as Record<string, unknown>).assets
+    expect(verifyReceipt(legacy, tarball).ok).toBe(true)
+  })
+
+  it('flags a control repack that claims a match while the digest disagrees', () => {
+    const { tarball, receipt } = fixture()
+    const forged = structuredClone(receipt)
+    forged.controlRepack = { compressedSha256: '0'.repeat(64), matchesPrimary: true }
+    const result = verifyReceipt(forged, tarball)
+    expect(result.mismatches.some(line => line.startsWith('controlRepack: matchesPrimary=true'))).toBe(true)
+    const inverted = structuredClone(receipt)
+    inverted.controlRepack = { compressedSha256: receipt.artifact.compressedSha256, matchesPrimary: false }
+    const invertedResult = verifyReceipt(inverted, tarball)
+    expect(invertedResult.mismatches.some(line => line.startsWith('controlRepack: matchesPrimary=false'))).toBe(true)
+  })
+})
+
+describe('CLI flags for the extended receipt', () => {
+  it('parses the new write and verify flags', () => {
+    const parsed = parseArgs(['write', '--tarball', 'a.tgz', '--out', 'r.json', '--sbom', 'b.json', '--notice', 'N', '--gates', 'g', '--security-audit-report', 'audit.json', '--workflow-path', 'w.yml', '--repository', 'o/r'])
+    expect(parsed.options).toEqual({
+      tarball: 'a.tgz', out: 'r.json', sbom: 'b.json', notice: 'N', gates: 'g', securityAuditReport: 'audit.json', workflowPath: 'w.yml', repository: 'o/r',
+    })
+    expect(parseArgs(['verify', '--receipt', 'r.json', '--tarball', 'a.tgz', '--sbom', 'b.json']).options.sbom).toBe('b.json')
+  })
+
+  it('writes a complete receipt and verifies it with its SBOM companion', () => {
+    const dir = scratch()
+    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+      { name: 'package/lib/index.js', body: 'content' },
+      { name: 'package/lib/client.js', body: 'content' },
+      { name: 'package/NOTICE', body: 'notice text\n' },
+    ])
+    const sbom = join(dir, 'sbom.cyclonedx.json')
+    writeFileSync(sbom, '{"bomFormat":"CycloneDX"}\n')
+    const notice = join(dir, 'NOTICE')
+    writeFileSync(notice, 'notice text\n')
+    const audit = join(dir, 'audit.json')
+    writeFileSync(audit, JSON.stringify({ verdict: 'pass', summary: {} }))
+    const out = join(dir, 'release-candidate.json')
+    const writeStream = logger()
+    const code = receiptMain([
+      'write', '--tarball', tarball, '--out', out, '--tag', 'v0.0.1', '--commit', 'a'.repeat(40),
+      '--sbom', sbom, '--notice', notice, '--gates', 'pack:check', '--security-audit-report', audit,
+      '--workflow-path', '.github/workflows/release.yml', '--repository', 'cherrchen/dsh-fusion-mode',
+    ], writeStream)
+    expect(code).toBe(0)
+    const written = JSON.parse(readFileSync(out, 'utf8'))
+    expect(written.assets.map((asset: { role: string }) => asset.role)).toEqual(['tarball', 'sbom', 'notice', 'receipt'])
+    expect(written.verification.securityAudit.verdict).toBe('pass')
+    const ok = logger()
+    expect(receiptMain(['verify', '--receipt', out, '--tarball', tarball, '--sbom', sbom], ok)).toBe(0)
+    expect(ok.logs).toContain('[artifact-receipt] the tarball matches every digest and the receipt is internally consistent')
+    writeFileSync(sbom, '{"tampered":true}\n')
+    const bad = logger()
+    expect(receiptMain(['verify', '--receipt', out, '--tarball', tarball, '--sbom', sbom], bad)).toBe(1)
+    expect(bad.errors.some(line => line.includes('MISMATCH assets.sbom:'))).toBe(true)
   })
 })

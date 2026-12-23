@@ -130,11 +130,19 @@ export function buildSbom({ manifest, direct, closure, licenses, peers, identity
  */
 export function closureEdges(lock, closure) {
   const edges = new Map()
+  const snapshots = lock.snapshots ?? {}
   for (const entry of closure) {
-    const key = `${entry.name}@${entry.version}`
-    const snapshot = lock.snapshots[key]
-    if (snapshot === undefined) continue
-    edges.set(entry.name, Object.keys(snapshot.dependencies ?? {}).sort())
+    const exact = `${entry.name}@${entry.version}`
+    let key = snapshots[exact] === undefined ? undefined : exact
+    if (key === undefined) {
+      const variants = Object.keys(snapshots).filter(candidate => candidate.startsWith(`${exact}(`))
+      if (variants.length > 1) throw new Error(`ambiguous snapshot records for ${exact}: ${variants.join(', ')}`)
+      key = variants[0]
+    }
+    if (key === undefined) continue
+    const snapshot = snapshots[key]
+    const dependencies = Object.keys({ ...(snapshot.optionalDependencies ?? {}), ...(snapshot.dependencies ?? {}) }).sort()
+    edges.set(entry.name, dependencies)
   }
   return edges
 }

@@ -69,11 +69,24 @@ export function advisoryDecision(tier, severity) {
   return 'report'
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u
+
+/** True only for a real YYYY-MM-DD calendar date, verified by UTC round-trip. */
+function isCalendarDate(value) {
+  if (!ISO_DATE_PATTERN.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(parsed.getTime())) return false
+  return parsed.toISOString().slice(0, 10) === value
+}
+
 /** Validate the exception registry shape independent of any live audit. */
 export function validateExceptions(registry, today) {
   const errors = []
   if (registry === null || typeof registry !== 'object' || !Array.isArray(registry.exceptions)) {
     return ['registry is not an object with an exceptions array']
+  }
+  if (registry.schemaVersion !== SCHEMA_VERSION) {
+    errors.push(`registry schemaVersion must be ${SCHEMA_VERSION}`)
   }
   registry.exceptions.forEach((exception, index) => {
     const label = `exceptions[${index}]`
@@ -86,7 +99,7 @@ export function validateExceptions(registry, today) {
     }
     if (typeof exception.scope === 'string' && !TIERS.includes(exception.scope)) errors.push(`${label}.scope must be one of ${TIERS.join('/')}`)
     if (typeof exception.expiry === 'string' && exception.expiry.trim() !== '') {
-      if (!/^\d{4}-\d{2}-\d{2}$/u.test(exception.expiry) || Number.isNaN(Date.parse(exception.expiry))) {
+      if (!isCalendarDate(exception.expiry)) {
         errors.push(`${label}.expiry is not an ISO date`)
       } else if (exception.expiry <= today) {
         errors.push(`${label} expired on ${exception.expiry}`)
@@ -118,7 +131,7 @@ export function evaluateAudit(audit, context, registry, today) {
   })
   // Only structurally sound exceptions may satisfy a requirement: an expired
   // or malformed entry is a registry error, never a covering approval.
-  const sound = (registry.exceptions ?? []).map(exception => validateExceptions({ exceptions: [exception] }, today).length === 0)
+  const sound = (registry.exceptions ?? []).map(exception => validateExceptions({ schemaVersion: SCHEMA_VERSION, exceptions: [exception] }, today).length === 0)
   const matched = new Set()
   const failures = []
   for (const entry of advisories) {

@@ -98,7 +98,7 @@
 - [m8-test-quality-audit.md](./m8-test-quality-audit.md) — 测试质量审计（初始快照）与 M8-E 整改/反向验证结果（§6）。
 - [m8-platform-release-audit.md](./m8-platform-release-audit.md) — 平台、数据生命周期、发布工程与供应链审计（M8-D/M8-F 输入）。
 - [m8-f-release-decision-package.md](./m8-f-release-decision-package.md) — M8-F Release Engineering & Supply Chain 维护者决策包（M8F-RDR-01～08）：已核实的发布/供应链事实基础、逐项选项矩阵与 Lead 建议；**MAINTAINER RULED（2026-12-22）**：首发 `v0.0.0` 直发 latest、推 tag 即授权、GitHub 平台加固全不做、其余五项 ACCEPT；不执行真实发布。配套实施计划见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)。
-- [m8-f-advisory-triage.md](./m8-f-advisory-triage.md) — M8-F 漏洞审计首次维护者 triage（**DRAFT / 待维护者裁决**）：当前 21 条 advisory 的三层归因（0 条 shipped / 19 条 peer+host / 2 条 dev+test）、8 条阻塞项逐条分析、例外条目草案与裁决问题清单；裁决结果将物化为 `security/audit-exceptions.json`。
+- [m8-f-advisory-triage.md](./m8-f-advisory-triage.md) — M8-F 漏洞审计维护者 triage（**RESOLVED，2026-12-23**）：21 条 advisory 的三层归因（0 条 shipped / 19 条 peer+host / 2 条 dev+test）、8 条阻塞项逐条分析与裁决；8 条例外已物化为 `security/audit-exceptions.json`（expiry `2027-06-30`），每周审计由 `.github/workflows/security-audit.yml` 执行。
 - [m8-f-final-report.md](./m8-f-final-report.md) — M8-F 最终报告：发布工程与供应链收尾，机制/证据/运营就绪判定，E4 全部 NOT RUN，提请维护者签收。
 - [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md) — M8-F 验收账本：SC-01～SC-20 逐项对账、计划验收条目逐条判定与 readiness verdicts。
 - [m8-f-evidence-index.md](./m8-f-evidence-index.md) — M8-F 证据索引：E0～E4 等级总表、sealed run、恢复矩阵、artifact 身份链、npm oracle 探针与证据诚实边界。

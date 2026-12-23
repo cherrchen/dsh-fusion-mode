@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -136,8 +136,8 @@ describe('decisions', () => {
 
 describe('exception validation', () => {
   it('accepts a sound registry', () => {
-    expect(validateExceptions({ exceptions: [validException()] }, '2026-12-22')).toEqual([])
-    expect(validateExceptions({ exceptions: [] }, '2026-12-22')).toEqual([])
+    expect(validateExceptions({ schemaVersion: 1, exceptions: [validException()] }, '2026-12-22')).toEqual([])
+    expect(validateExceptions({ schemaVersion: 1, exceptions: [] }, '2026-12-22')).toEqual([])
   })
 
   it('rejects a malformed registry container', () => {
@@ -145,8 +145,33 @@ describe('exception validation', () => {
     expect(validateExceptions({}, '2026-12-22')).toEqual(['registry is not an object with an exceptions array'])
   })
 
+  it('requires the registry schemaVersion', () => {
+    expect(validateExceptions({ exceptions: [] }, '2026-12-22')).toEqual(['registry schemaVersion must be 1'])
+    expect(validateExceptions({ schemaVersion: 2, exceptions: [] }, '2026-12-22')).toEqual(['registry schemaVersion must be 1'])
+  })
+
+  it('rejects impossible calendar dates while accepting real ones', () => {
+    const errors = validateExceptions({
+      schemaVersion: 1,
+      exceptions: [
+        validException({ expiry: '2027-02-30' }),
+        validException({ expiry: '2027-13-01' }),
+        validException({ expiry: '2027-02-29' }),
+        validException({ expiry: '2028-02-29' }),
+        validException({ expiry: '2026-2-3' }),
+      ],
+    }, '2026-12-22')
+    expect(errors).toEqual([
+      'exceptions[0].expiry is not an ISO date',
+      'exceptions[1].expiry is not an ISO date',
+      'exceptions[2].expiry is not an ISO date',
+      'exceptions[4].expiry is not an ISO date',
+    ])
+  })
+
   it('reports every missing field, bad scope, bad date and expiry', () => {
     const errors = validateExceptions({
+      schemaVersion: 1,
       exceptions: [
         {},
         'not-an-object',
@@ -170,38 +195,38 @@ describe('exception validation', () => {
 
 describe('audit evaluation', () => {
   it('passes a clean inventory', () => {
-    const report = evaluateAudit({ advisories: {} }, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const report = evaluateAudit({ advisories: {} }, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(report.verdict).toBe('pass')
     expect(report.failures).toEqual([])
   })
 
   it('fails shipped moderate+ without any exception escape', () => {
     const audit = auditOf([advisory('zod', 'moderate', ['packages/bundle>zod'])])
-    const report = evaluateAudit(audit, CONTEXT, { exceptions: [validException({ advisory: 'GHSA-zod-test', package: 'zod', scope: 'shipped' })] }, '2026-12-22')
+    const report = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [validException({ advisory: 'GHSA-zod-test', package: 'zod', scope: 'shipped' })] }, '2026-12-22')
     expect(report.verdict).toBe('fail')
     expect(report.failures.some(line => line.includes('shipped vulnerability') && line.includes('accepts fixes, not exceptions'))).toBe(true)
   })
 
   it('fails peer-host critical/high without exceptions and passes with sound ones', () => {
     const audit = auditOf([advisory('cross-spawn', 'critical', ['.>@deepseek-ai/dsh>cross-spawn'])])
-    const bare = evaluateAudit(audit, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const bare = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(bare.verdict).toBe('fail')
     expect(bare.failures.some(line => line.includes('no maintainer exception'))).toBe(true)
-    const covered = evaluateAudit(audit, CONTEXT, { exceptions: [validException()] }, '2026-12-22')
+    const covered = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [validException()] }, '2026-12-22')
     expect(covered.verdict).toBe('pass')
     expect(covered.advisories[0]?.decision).toBe('excepted')
   })
 
   it('refuses expired or malformed exceptions as covering approvals', () => {
     const audit = auditOf([advisory('cross-spawn', 'critical', ['.>@deepseek-ai/dsh>cross-spawn'])])
-    const expired = evaluateAudit(audit, CONTEXT, { exceptions: [validException({ expiry: '2020-01-01' })] }, '2026-12-22')
+    const expired = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [validException({ expiry: '2020-01-01' })] }, '2026-12-22')
     expect(expired.verdict).toBe('fail')
     expect(expired.failures.some(line => line.includes('no maintainer exception'))).toBe(true)
     expect(expired.registryErrors.some(line => line.includes('expired'))).toBe(true)
   })
 
   it('fails stale exceptions that match no live advisory', () => {
-    const report = evaluateAudit({ advisories: {} }, CONTEXT, { exceptions: [validException()] }, '2026-12-22')
+    const report = evaluateAudit({ advisories: {} }, CONTEXT, { schemaVersion: 1, exceptions: [validException()] }, '2026-12-22')
     expect(report.verdict).toBe('fail')
     expect(report.failures.some(line => line.includes('matches no live advisory'))).toBe(true)
   })
@@ -213,7 +238,7 @@ describe('audit evaluation', () => {
       advisory('vite', 'critical', ['@vitest/coverage-v8>vite']),
       advisory('zod', 'low', ['packages/bundle>zod']),
     ])
-    const report = evaluateAudit(audit, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const report = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(report.verdict).toBe('pass')
     expect(report.summary['peer-host'].moderate).toBe(1)
     expect(report.summary['peer-host'].low).toBe(1)
@@ -222,10 +247,10 @@ describe('audit evaluation', () => {
   })
 
   it('tolerates missing advisories, titles and urls', () => {
-    const bare = evaluateAudit({}, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const bare = evaluateAudit({}, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(bare.verdict).toBe('pass')
     const noMeta = auditOf([advisory('vite', 'critical', ['x'], { title: undefined, url: undefined })])
-    const report = evaluateAudit(noMeta, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const report = evaluateAudit(noMeta, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(report.advisories[0]?.title).toBe('')
     expect(report.advisories[0]?.url).toBe('')
   })
@@ -240,14 +265,14 @@ describe('audit evaluation', () => {
 
   it('ignores severities outside the known scale in the summary', () => {
     const audit = auditOf([advisory('vite', 'criticalish', ['x'])])
-    const report = evaluateAudit(audit, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const report = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(report.summary['dev-test'].critical).toBe(0)
     expect(report.advisories[0]?.severity).toBe('criticalish')
   })
 
   it('falls back to the numeric id when no ghsa is recorded', () => {
     const audit = auditOf([advisory('zod', 'low', ['x'], { github_advisory_id: '' })])
-    const report = evaluateAudit(audit, CONTEXT, { exceptions: [] }, '2026-12-22')
+    const report = evaluateAudit(audit, CONTEXT, { schemaVersion: 1, exceptions: [] }, '2026-12-22')
     expect(report.advisories[0]?.advisory).toBe('12345')
   })
 })
@@ -355,11 +380,37 @@ describe('cli behaviour', () => {
   })
 
   it('uses the repository defaults for today and the registry path', () => {
-    // No --today/--exceptions: the cli reads the real registry of this
-    // repository and the wall-clock date, exactly like the CI invocation.
+    // No --today/--exceptions: the cli reads `security/audit-exceptions.json`
+    // under its root and the wall-clock date, exactly like the CI invocation.
+    const root = scratch('m8f-audit-root-')
+    mkdirSync(join(root, 'packages', 'bundle'), { recursive: true })
+    mkdirSync(join(root, 'security'), { recursive: true })
+    writeFileSync(join(root, 'pnpm-lock.yaml'), [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  packages/bundle:',
+      '    dependencies:',
+      '      zod:',
+      '        specifier: 4.6.6',
+      '        version: 4.6.6',
+      'packages:',
+      '  zod@4.6.6:',
+      '    resolution:',
+      '      integrity: sha512-AAAA',
+      'snapshots:',
+      '  zod@4.6.6: {}',
+      '',
+    ].join('\n'))
+    writeFileSync(join(root, 'packages', 'bundle', 'package.json'), JSON.stringify({
+      name: 'dsh-fusion-mode',
+      version: '0.0.0',
+      dependencies: { zod: '4.6.6' },
+      peerDependencies: { react: '^18.3.1' },
+    }))
+    writeJson(join(root, 'security'), 'audit-exceptions.json', { schemaVersion: 1, exceptions: [] })
     const stream = logger()
     const spawn = () => ({ status: 1, stdout: JSON.stringify({ advisories: {} }), stderr: '' })
-    expect(auditMain([], stream, process.cwd(), spawn as never)).toBe(0)
+    expect(auditMain([], stream, root, spawn as never)).toBe(0)
     expect(stream.logs.some(line => line.includes('verdict: PASS'))).toBe(true)
   })
 

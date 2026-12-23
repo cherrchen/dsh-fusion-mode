@@ -47,6 +47,36 @@ describe('expectedAssets', () => {
     ])
   })
 
+  it('derives release assets from the receipt asset inventory when present', () => {
+    const list = expectedAssets(
+      {
+        artifact: { fileName: 'x.tgz', compressedSha256: A },
+        assets: [
+          null,
+          'not-an-object',
+          { name: 'NOTICE', role: 'notice', releaseAsset: false, sha256: 'd'.repeat(64) },
+          { name: 'x.tgz', role: 'tarball', releaseAsset: true, sha256: A },
+          { name: 'sbom.cyclonedx.json', role: 'sbom', releaseAsset: true, sha256: B },
+          { name: 'release-candidate.json', role: 'receipt', releaseAsset: true, selfReferential: true },
+        ],
+      },
+      { 'release-candidate.json': C },
+    )
+    expect(list).toEqual([
+      { name: 'x.tgz', sha256: A, primary: true },
+      { name: 'sbom.cyclonedx.json', sha256: B, primary: false },
+      { name: 'release-candidate.json', sha256: C, primary: false },
+    ])
+    expect(() => expectedAssets(
+      { artifact: { fileName: 'x.tgz', compressedSha256: A }, assets: [{ name: 'release-candidate.json', role: 'receipt', releaseAsset: true, selfReferential: true }] },
+      {},
+    )).toThrow('no local digest computed for release-candidate.json')
+    expect(() => expectedAssets(
+      { artifact: { fileName: 'x.tgz', compressedSha256: A }, assets: [{ name: 'sbom.cyclonedx.json', role: 'sbom', releaseAsset: true }] },
+      {},
+    )).toThrow('no local digest computed for sbom.cyclonedx.json')
+  })
+
   it('fails closed on a receipt without the artifact facts', () => {
     expect(() => expectedAssets({ artifact: {} }, {} as never)).toThrow('no artifact.fileName')
     expect(() => expectedAssets({}, {} as never)).toThrow('no artifact.fileName')
@@ -99,6 +129,9 @@ describe('nextAction zero-mutation terminals', () => {
     }
     const later = nextAction({ npm: { kind: 'version-absent' }, github: { kind: 'absent' } }, context())
     expect(later.type).not.toBe('bootstrap-required')
+    const absentNonBootstrap = nextAction({ npm: { kind: 'package-absent' }, github: { kind: 'absent' } }, context())
+    expect(absentNonBootstrap.type).toBe('manual')
+    expect((absentNonBootstrap as { reasons: string[] }).reasons[0]).toContain('only the 0.0.0 bootstrap version')
   })
 })
 
@@ -118,6 +151,11 @@ describe('nextAction under a published release', () => {
     )
     expect(action.type).toBe('conflict')
     expect((action as { reasons: string[] }).reasons[0]).toContain('external')
+    const packageAbsent = nextAction(
+      { npm: { kind: 'package-absent' }, github: { kind: 'published', assets: completeRemote() } },
+      context({ version: '0.0.0' }),
+    )
+    expect(packageAbsent.type).toBe('conflict')
   })
 
   it('conflicts on any published asset gap because published is frozen by policy', () => {

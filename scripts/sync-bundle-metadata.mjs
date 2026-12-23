@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { closureLicenses, loadRepositoryFacts, shippedClosure } from './release-closure.mjs'
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+export const NOTICE_GENERATOR_VERSION = 1
 const COPIES = ['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md']
 
 /** Rewrite repository-only links for the packed README. */
@@ -43,7 +44,7 @@ const RULE = '-'.repeat(80)
  * exactly as the dependency published it. The closure order is already
  * sorted by name, so the output is stable across runs and machines.
  */
-export function noticeText(licenses) {
+export function noticeText(licenses, project) {
   const sections = licenses.map(facts => [
     RULE,
     `${facts.name}@${facts.version}`,
@@ -53,6 +54,14 @@ export function noticeText(licenses) {
     facts.licenseText.trim(),
     '',
   ].join('\n'))
+  const projectSection = [
+    RULE,
+    `${project.name}@${project.version}`,
+    `License: ${project.license}`,
+    '',
+    project.licenseText.trim(),
+    '',
+  ].join('\n')
   return [
     'dsh-fusion-mode — DSH heterogeneous dual-agent collaboration plugin',
     'Project license: MIT (see the LICENSE file for the full text)',
@@ -60,6 +69,7 @@ export function noticeText(licenses) {
     'This distribution ships the third-party runtime dependencies listed below.',
     'Each entry reproduces the license text exactly as published by its authors.',
     '',
+    projectSection,
     ...sections,
   ].join('\n') + '\n'
 }
@@ -84,9 +94,15 @@ export function syncBundleMetadata(root = REPO_ROOT, log = console.log) {
   }
   writeFileSync(join(bundle, 'LICENSE'), readFileSync(join(root, 'LICENSE')))
   log('[bundle-meta] LICENSE')
+  const rootManifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const { lock, manifest: bundleManifest } = loadRepositoryFacts(root)
   const { closure } = shippedClosure(lock, bundleManifest)
-  writeFileSync(join(bundle, 'NOTICE'), noticeText(closureLicenses(root, closure)))
+  writeFileSync(join(bundle, 'NOTICE'), noticeText(closureLicenses(root, closure), {
+    name: 'dsh-fusion-mode',
+    version: String(rootManifest.version),
+    license: String(rootManifest.license),
+    licenseText: readFileSync(join(root, 'LICENSE'), 'utf8'),
+  }))
   log('[bundle-meta] NOTICE')
 }
 

@@ -19,6 +19,7 @@ import {
   main,
 } from '../../scripts/release-publish.mjs'
 import { startGitHubDouble } from '../../scripts/release-github-double.mjs'
+import { receiptFor } from '../../scripts/artifact-receipt.mjs'
 
 const temporaryDirectories: string[] = []
 
@@ -65,29 +66,30 @@ function artifactFixture(version: string): Buffer {
   return gzipSync(tar)
 }
 
+const COMMIT = 'c'.repeat(40)
+
 /** Write the artifact triplet — tarball, sbom, receipt — into one directory. */
-function artifactSet(dir: string, version: string, bytes: Buffer) {
+function artifactSet(dir: string, version: string, bytes: Buffer, overrides: Record<string, unknown> = {}) {
   const fileName = `dsh-fusion-mode-${version}.tgz`
-  writeFileSync(join(dir, fileName), bytes)
+  const tarballPath = join(dir, fileName)
+  writeFileSync(tarballPath, bytes)
   writeFileSync(join(dir, 'sbom.cyclonedx.json'), '{"bomFormat":"CycloneDX"}\n')
-  const receipt = {
-    schemaVersion: 1,
-    artifact: {
-      fileName,
-      compressedSha256: sha256hex(bytes),
-      integrity: sha512base64(bytes),
-    },
-    source: { version },
-  }
+  const receipt = receiptFor(tarballPath, {
+    tag: `v${version}`,
+    commit: COMMIT,
+    sbom: join(dir, 'sbom.cyclonedx.json'),
+    gates: 'pack:check,types:packed,smoke:packed',
+    ...overrides,
+  })
   writeFileSync(join(dir, 'release-candidate.json'), JSON.stringify(receipt, null, 2) + '\n')
   return { fileName, receipt }
 }
 
-const ARGS = (dir: string, extra: string[] = []) => [
+const ARGS = (dir: string, extra: string[] = [], version = '0.0.1') => [
   '--artifacts', dir,
-  '--tag', 'v0.0.1',
-  '--commit', 'abc123',
-  '--tag-commit', 'abc123',
+  '--tag', `v${version}`,
+  '--commit', COMMIT,
+  '--tag-commit', COMMIT,
   '--report', join(dir, 'report.json'),
   ...extra,
 ]
@@ -115,8 +117,8 @@ describe('productionContext', () => {
       receiptPath: join(dir, 'release-candidate.json'),
       artifactsDir: dir,
       tag: 'v0.0.1',
-      commit: 'abc',
-      tagCommit: 'abc',
+      commit: COMMIT,
+      tagCommit: COMMIT,
     })
     expect(context.version).toBe('0.0.1')
     expect(context.integrity).toBe(sha512base64(bytes))
@@ -137,8 +139,8 @@ describe('productionContext', () => {
       receiptPath: join(dir, 'release-candidate.json'),
       artifactsDir: dir,
       tag: 'v0.0.1',
-      commit: 'abc',
-      tagCommit: 'abc',
+      commit: COMMIT,
+      tagCommit: COMMIT,
       notesPath: join(dir, 'notes.md'),
     })
     expect(context.releaseBody).toBe('# notes\n')
@@ -147,8 +149,10 @@ describe('productionContext', () => {
   it('fails closed when the receipt lacks a version', () => {
     const dir = scratch()
     artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
-    writeFileSync(join(dir, 'release-candidate.json'), JSON.stringify({ artifact: { fileName: 'x', compressedSha256: 'a'.repeat(64), integrity: 'sha512-x' }, source: {} }))
-    expect(() => productionContext({ receiptPath: join(dir, 'release-candidate.json'), artifactsDir: dir, tag: 'v0.0.1', commit: 'a', tagCommit: 'a' })).toThrow('source.version')
+    const receipt = JSON.parse(readFileSync(join(dir, 'release-candidate.json'), 'utf8'))
+    delete receipt.source.version
+    writeFileSync(join(dir, 'release-candidate.json'), JSON.stringify(receipt))
+    expect(() => productionContext({ receiptPath: join(dir, 'release-candidate.json'), artifactsDir: dir, tag: 'v0.0.1', commit: COMMIT, tagCommit: COMMIT })).toThrow('source.version')
   })
 
   it('fails closed when the receipt lacks integrity', () => {
@@ -157,7 +161,36 @@ describe('productionContext', () => {
     const receipt = JSON.parse(readFileSync(join(dir, 'release-candidate.json'), 'utf8'))
     delete receipt.artifact.integrity
     writeFileSync(join(dir, 'release-candidate.json'), JSON.stringify(receipt))
-    expect(() => productionContext({ receiptPath: join(dir, 'release-candidate.json'), artifactsDir: dir, tag: 'v0.0.1', commit: 'a', tagCommit: 'a' })).toThrow('artifact.integrity')
+    expect(() => productionContext({ receiptPath: join(dir, 'release-candidate.json'), artifactsDir: dir, tag: 'v0.0.1', commit: COMMIT, tagCommit: COMMIT })).toThrow('artifact.integrity')
+  })
+
+  it('validates the receipt against the tag, commit, inventory and downloaded bytes', () => {
+    const dir = scratch()
+    artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
+    const receiptPath = join(dir, 'release-candidate.json')
+    const base = { receiptPath, artifactsDir: dir, tag: 'v0.0.1', commit: COMMIT, tagCommit: COMMIT }
+    const baseline = readFileSync(receiptPath, 'utf8')
+    const mutated = (mutate: (receipt: Record<string, any>) => void) => {
+      const receipt = JSON.parse(baseline)
+      mutate(receipt)
+      writeFileSync(receiptPath, JSON.stringify(receipt))
+      return () => productionContext(base)
+    }
+    expect(mutated(receipt => { receipt.source.tag = 'v9.9.9' })).toThrow('does not equal v0.0.1')
+    expect(mutated(receipt => { receipt.source.commit = 'd'.repeat(40) })).toThrow('does not equal')
+    expect(mutated(receipt => { delete receipt.provenanceExpectation })).toThrow('provenanceExpectation')
+    expect(mutated(receipt => { delete receipt.assets })).toThrow('asset inventory')
+    expect(mutated(receipt => { receipt.assets = receipt.assets.filter((asset: { role: string }) => asset.role !== 'sbom') })).toThrow('no sbom asset entry')
+    expect(mutated(receipt => { receipt.assets = receipt.assets.filter((asset: { role: string }) => asset.role !== 'receipt') })).toThrow('no receipt asset entry')
+    expect(mutated(receipt => { receipt.assets.find((asset: { role: string }) => asset.role === 'sbom').sha256 = '0'.repeat(64) })).toThrow('does not verify')
+    expect(mutated(receipt => { receipt.schemaVersion = 2 })).toThrow('candidate receipt is invalid')
+  })
+
+  it('defaults the receipt path inside the artifacts directory', () => {
+    const dir = scratch()
+    artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
+    const context = productionContext({ artifactsDir: dir, tag: 'v0.0.1', commit: COMMIT, tagCommit: COMMIT })
+    expect(context.version).toBe('0.0.1')
   })
 })
 
@@ -184,7 +217,7 @@ describe('productionWiring', () => {
     const dir = scratch()
     artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
     for (const flag of ['artifacts', 'tag', 'commit', 'tag-commit', 'report']) {
-      const args: Record<string, string> = { artifacts: dir, tag: 'v0.0.1', commit: 'a', 'tag-commit': 'a', report: 'r' }
+      const args: Record<string, string> = { artifacts: dir, tag: 'v0.0.1', commit: COMMIT, 'tag-commit': COMMIT, report: 'r' }
       delete args[flag]
       expect(() => productionWiring(args as never, { GITHUB_TOKEN: 't' })).toThrow(`--${flag} is required`)
     }
@@ -193,7 +226,7 @@ describe('productionWiring', () => {
   it('requires the GitHub token in the environment', () => {
     const dir = scratch()
     artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
-    const args = { artifacts: dir, tag: 'v0.0.1', commit: 'a', 'tag-commit': 'a', report: 'r' }
+    const args = { artifacts: dir, tag: 'v0.0.1', commit: COMMIT, 'tag-commit': COMMIT, report: 'r' }
     expect(() => productionWiring(args as never, {} as never)).toThrow('GITHUB_TOKEN')
     expect(() => productionWiring(args as never, { GITHUB_TOKEN: '' } as never)).toThrow('GITHUB_TOKEN')
   })
@@ -201,7 +234,7 @@ describe('productionWiring', () => {
   it('wires the production endpoints by default', () => {
     const dir = scratch()
     artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
-    const args = { artifacts: dir, tag: 'v0.0.1', commit: 'a', 'tag-commit': 'a', report: join(dir, 'r.json') }
+    const args = { artifacts: dir, tag: 'v0.0.1', commit: COMMIT, 'tag-commit': COMMIT, report: join(dir, 'r.json') }
     const wiring = productionWiring(args as never, { GITHUB_TOKEN: 't' } as never)
     expect(wiring.context.packageName).toBe('dsh-fusion-mode')
     expect(wiring.reportPath).toBe(join(dir, 'r.json'))
@@ -212,7 +245,7 @@ describe('productionWiring', () => {
     const dir = scratch()
     artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
     writeFileSync(join(dir, 'notes.md'), '# release notes\n')
-    const args = { artifacts: dir, tag: 'v0.0.1', commit: 'a', 'tag-commit': 'a', report: join(dir, 'r.json'), notes: join(dir, 'notes.md') }
+    const args = { artifacts: dir, tag: 'v0.0.1', commit: COMMIT, 'tag-commit': COMMIT, report: join(dir, 'r.json'), notes: join(dir, 'notes.md') }
     const wiring = productionWiring(args as never, { GITHUB_TOKEN: 't' } as never)
     expect(wiring.context.releaseBody).toBe('# release notes\n')
   })
@@ -275,7 +308,7 @@ describe('main end to end', () => {
             },
           },
           resolvedDependencies: [
-            { uri: 'git+https://github.com/cherrchen/dsh-fusion-mode@refs/tags/v0.0.1', digest: { gitCommit: 'abc123' } },
+            { uri: 'git+https://github.com/cherrchen/dsh-fusion-mode@refs/tags/v0.0.1', digest: { gitCommit: COMMIT } },
           ],
         },
       },
@@ -305,8 +338,8 @@ describe('main end to end', () => {
 
   it('stops clean at the bootstrap condition with a failing exit and a written report', async () => {
     const dir = scratch()
-    const bytes = artifactFixture('0.0.1')
-    artifactSet(dir, '0.0.1', bytes)
+    const bytes = artifactFixture('0.0.0')
+    artifactSet(dir, '0.0.0', bytes)
     const { double, rewrite } = await wiredDouble()
     const transport = {
       spawn: () => ({ status: 1, stdout: '', stderr: 'npm error code E404\nnpm error 404 Not Found' }),
@@ -315,11 +348,30 @@ describe('main end to end', () => {
     const logs: string[] = []
     vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => { logs.push(values.map(String).join(' ')) })
     const retry = { attempts: 1, wait: async () => {} }
-    const code = await main(ARGS(dir), { GITHUB_TOKEN: 't' } as never, retry as never, transport as never)
+    const code = await main(ARGS(dir, [], '0.0.0'), { GITHUB_TOKEN: 't' } as never, retry as never, transport as never)
     expect(code).toBe(1)
     expect(logs.some(line => line.includes('bootstrap-required'))).toBe(true)
     const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))
     expect(report.outcome).toBe('bootstrap-required')
+    expect(report.provenanceExemption).toBe('v0.0.0-manual-bootstrap')
+    expect(report.mutations).toEqual([])
+    await new Promise(resolvePromise => double.server.close(resolvePromise))
+  }, 30000)
+
+  it('stops as manual when the package is absent for a non-bootstrap version', async () => {
+    const dir = scratch()
+    artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
+    const { double, rewrite } = await wiredDouble()
+    const transport = {
+      spawn: () => ({ status: 1, stdout: '', stderr: 'npm error code E404\nnpm error 404 Not Found' }),
+      fetch: rewrite,
+    }
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const retry = { attempts: 3, wait: async () => {} }
+    const code = await main(ARGS(dir), { GITHUB_TOKEN: 't' } as never, retry as never, transport as never)
+    expect(code).toBe(1)
+    const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))
+    expect(report.outcome).toBe('manual')
     expect(report.mutations).toEqual([])
     await new Promise(resolvePromise => double.server.close(resolvePromise))
   }, 30000)
@@ -424,9 +476,10 @@ describe('direct invocation of the CLI entry', () => {
     vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => { logs.push(values.map(String).join(' ')) })
     const savedToken = process.env.GITHUB_TOKEN
     process.env.GITHUB_TOKEN = 'test-token'
-    // The deliberate tag mismatch fails preflight before the first remote
-    // read — the run resolves through the entry promise chain with no network.
-    const args = ARGS(dir).map((value, index) => (index === 3 ? 'v9.9.9' : value))
+    // The deliberate tag-commit mismatch fails preflight before the first
+    // remote read — the run resolves through the entry promise chain with no
+    // network.
+    const args = ARGS(dir).map((value, index) => (index === 7 ? 'd'.repeat(40) : value))
     try {
       const script = fileURLToPath(new URL('../../scripts/release-publish.mjs', import.meta.url))
       const savedArgv = process.argv

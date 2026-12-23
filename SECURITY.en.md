@@ -19,7 +19,7 @@ Please include when reporting: affected versions, a summary of trigger condition
 
 - Only the latest published version receives security fixes; in the pre-release phase (`0.0.x`) there are no back-maintained older version lines.
 - This policy covers the `dsh-fusion-mode` plugin's own code and release supply chain (tarball contents, release workflow, artifact identity chain).
-- It does **not** cover vulnerabilities in the upstream DSH host or its dependency tree: the plugin's peer dependencies are provided by the host application, and their security issues should be reported to the DSH upstream. This repository's vulnerability audit channel (`security/audit-exceptions.json` and the tiered gate) continuously tracks upstream advisories and adjudicates them explicitly at the release gate, but the fix responsibility remains upstream.
+- It does **not** cover vulnerabilities in the upstream DSH host or its dependency tree: the plugin's peer dependencies are provided by the host application, and their security issues should be reported to the DSH upstream. This repository's vulnerability audit channel (`security/audit-exceptions.json`, the tiered gate, and the weekly scheduled audit in `.github/workflows/security-audit.yml`) continuously tracks upstream advisories and adjudicates them explicitly at the release gate, but the fix responsibility remains upstream.
 
 ## Supply Chain Mechanisms
 

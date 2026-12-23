@@ -65,7 +65,9 @@ export function shippedClosure(lock, manifest) {
     byName.set(name, { name, version, integrity })
     const snapshot = lock.snapshots[key]
     if (snapshot === undefined) throw new Error(`no snapshot recorded for ${key}`)
-    for (const [dependency, resolved] of Object.entries(snapshot.dependencies ?? {})) {
+    // Optional dependencies are part of the installed runtime closure too.
+    const edges = { ...(snapshot.optionalDependencies ?? {}), ...(snapshot.dependencies ?? {}) }
+    for (const [dependency, resolved] of Object.entries(edges)) {
       visit(dependency, stripPeerSuffix(String(resolved)))
     }
   }
@@ -105,16 +107,46 @@ export function installedPackageDir(root, name, version) {
   return join(store, matches[0], 'node_modules', name)
 }
 
+const SPDX_ID = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/u
+const SPDX_OPERATORS = new Set(['AND', 'OR', 'WITH'])
+
+/**
+ * Validate the shape of an SPDX license expression. `UNLICENSED`/`NONE` and
+ * free-form text are refused so an unknown license can never slip into the
+ * NOTICE or SBOM as if it were an identifier.
+ */
+export function isSpdxExpression(value) {
+  if (typeof value !== 'string') return false
+  const text = value.trim()
+  if (text === '') return false
+  const tokens = text.replace(/[()]/gu, ' ').trim().split(/\s+/u).filter(token => token !== '')
+  if (tokens.length === 0) return false
+  let expectId = true
+  for (const token of tokens) {
+    if (expectId) {
+      if (SPDX_OPERATORS.has(token) || token === 'UNLICENSED' || token === 'NONE' || !SPDX_ID.test(token)) return false
+      expectId = false
+    } else {
+      if (!SPDX_OPERATORS.has(token)) return false
+      expectId = true
+    }
+  }
+  return !expectId
+}
+
 /**
  * The license facts of one installed package: the declared expression, the
  * license text when the package carries a LICENSE file, and the author or
- * copyright holder attribution. Anything missing fails closed.
+ * copyright holder attribution. Anything missing or invalid fails closed.
  */
 export function licenseFacts(directory) {
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
   const license = manifest.license
   if (typeof license !== 'string' || license.trim() === '') {
     throw new Error(`${String(manifest.name)}@${String(manifest.version)} declares no license expression`)
+  }
+  if (!isSpdxExpression(license)) {
+    throw new Error(`${String(manifest.name)}@${String(manifest.version)} declares an invalid license expression ${JSON.stringify(license)}`)
   }
   const file = readdirSync(directory).find(entry => /^(licen[cs]e|copying)(\.|$)/iu.test(entry))
   if (file === undefined) throw new Error(`${String(manifest.name)}@${String(manifest.version)} carries no license text file`)

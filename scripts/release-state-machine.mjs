@@ -40,12 +40,21 @@ export const BOOTSTRAP_VERSION = '0.0.0'
  * disk — the tarball digest alone comes from the receipt, because the
  * receipt exists to vouch for exactly that file.
  */
-export function expectedAssets(receipt, companions) {
+export function expectedAssets(receipt, companions = {}) {
   const artifact = receipt.artifact ?? {}
   const fileName = artifact.fileName
   if (typeof fileName !== 'string' || fileName === '') throw new Error('the receipt carries no artifact.fileName')
   if (typeof artifact.compressedSha256 !== 'string') throw new Error('the receipt carries no artifact.compressedSha256')
   const assets = [{ name: fileName, sha256: artifact.compressedSha256, primary: true }]
+  if (Array.isArray(receipt.assets)) {
+    for (const entry of receipt.assets) {
+      if (entry === null || typeof entry !== 'object' || entry.releaseAsset !== true || entry.role === 'tarball') continue
+      const sha256 = entry.selfReferential === true ? companions[entry.name] : entry.sha256
+      if (typeof sha256 !== 'string') throw new Error(`no local digest computed for ${entry.name}`)
+      assets.push({ name: entry.name, sha256, primary: false })
+    }
+    return assets
+  }
   for (const companion of ['sbom.cyclonedx.json', 'release-candidate.json']) {
     const sha256 = companions[companion]
     if (typeof sha256 !== 'string') throw new Error(`no local digest computed for ${companion}`)
@@ -102,12 +111,6 @@ export function nextAction(snapshot, context) {
   if (github.kind === 'unknown') {
     return { type: 'manual', reasons: ['GitHub release state could not be classified after bounded readback'] }
   }
-  if (npm.kind === 'package-absent') {
-    return { type: 'bootstrap-required' }
-  }
-  if (npm.kind === 'version-absent' && version === BOOTSTRAP_VERSION) {
-    return { type: 'bootstrap-required' }
-  }
 
   if (github.kind === 'published') {
     const statuses = assets.map(expected => assetStatus(expected, github.assets))
@@ -118,10 +121,20 @@ export function nextAction(snapshot, context) {
         reasons: broken.map(status => `published release asset ${status.name} is ${status.status} — a published release is frozen by policy`),
       }
     }
-    if (npm.kind === 'version-absent') {
-      return { type: 'conflict', reasons: [`the release is published but npm carries no ${version} — the pipeline publishes npm first, so this ordering is external`] }
+    if (npm.kind !== 'exact') {
+      return { type: 'conflict', reasons: [`the release is published but npm does not carry ${version} as exact bytes — the pipeline publishes npm first, so this ordering is external`] }
     }
     return { type: 'done' }
+  }
+
+  if (npm.kind === 'package-absent') {
+    if (version !== BOOTSTRAP_VERSION) {
+      return { type: 'manual', reasons: [`npm package is absent for ${version} — only the ${BOOTSTRAP_VERSION} bootstrap version may stop for a manual first publish`] }
+    }
+    return { type: 'bootstrap-required' }
+  }
+  if (npm.kind === 'version-absent' && version === BOOTSTRAP_VERSION) {
+    return { type: 'bootstrap-required' }
   }
 
   if (github.kind === 'absent') {

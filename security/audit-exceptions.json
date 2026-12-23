@@ -1,4 +1,86 @@
 {
   "$schema": "m8-f-security-audit-exceptions/v1",
-  "exceptions": []
+  "schemaVersion": 1,
+  "exceptions": [
+    {
+      "advisory": "GHSA-ghv9-86vm-4v8m",
+      "package": "cross-spawn",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@modelcontextprotocol/client>cross-spawn",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). Critical Windows command injection when spawning batch files; requires a malicious MCP configuration or project content to influence host spawn arguments.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
+    },
+    {
+      "advisory": "GHSA-m6qr-m48x-3xhh",
+      "package": "cross-spawn",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@modelcontextprotocol/client>cross-spawn",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High Windows argument injection via backslashes before a double quote; requires a malicious MCP configuration or project content to influence host spawn arguments.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh"
+    },
+    {
+      "advisory": "GHSA-w3gc-668g-rf8f",
+      "package": "cross-spawn",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@modelcontextprotocol/client>cross-spawn",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High Windows command injection when the command is not a plain program name or path; requires a malicious MCP configuration or project content to influence host spawn arguments.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-w3gc-668g-rf8f"
+    },
+    {
+      "advisory": "GHSA-xjj6-f33q-929c",
+      "package": "undici",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@deepseek-ai/dsh-subprocess>@deepseek-ai/dsh-http-proxy>undici",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High denial of service via unhandled error on excessive content-encodings in the host network stack; highest-priority driver for the post-release 0.3.x host compatibility evaluation.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-xjj6-f33q-929c"
+    },
+    {
+      "advisory": "GHSA-4w7w-5xrc-9h26",
+      "package": "undici",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@deepseek-ai/dsh-subprocess>@deepseek-ai/dsh-http-proxy>undici",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High cache poisoning and cross-user disclosure via cross-origin redirects in the host network stack; highest-priority driver for the post-release 0.3.x host compatibility evaluation.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-4w7w-5xrc-9h26"
+    },
+    {
+      "advisory": "GHSA-2m5v-pch6-74hx",
+      "package": "undici",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@deepseek-ai/dsh-subprocess>@deepseek-ai/dsh-http-proxy>undici",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High TLS certificate validation bypass via dropped tls options in Agent in the host network stack; highest-priority driver for the post-release 0.3.x host compatibility evaluation.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-2m5v-pch6-74hx"
+    },
+    {
+      "advisory": "GHSA-qrxm-fqhp-jwvm",
+      "package": "undici",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-acp-app>@deepseek-ai/dsh-acp>@deepseek-ai/dsh-mcp-client>@deepseek-ai/dsh-subprocess>@deepseek-ai/dsh-http-proxy>undici",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High denial of service via TLS 1.2 certificate-changing renegotiation in the host network stack; highest-priority driver for the post-release 0.3.x host compatibility evaluation.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-qrxm-fqhp-jwvm"
+    },
+    {
+      "advisory": "GHSA-37g9-w4hg-h9qr",
+      "package": "ws",
+      "scope": "peer-host",
+      "path": ".>@deepseek-ai/dsh>@deepseek-ai/dsh-base>@deepseek-ai/dsh-api-gateway>ws",
+      "reason": "Pinned host @deepseek-ai/dsh@0.2.2-rc.5 transitive dependency (host-provided, not shipped in the tarball; the plugin cannot upgrade it independently; the upstream fix requires a host release; per DEC-M8F-01 the first release stays on rc.5). High memory-exhaustion denial of service via unbounded automatic pong responses in the host WebSocket layer.",
+      "owner": "cherrchen",
+      "expiry": "2027-06-30",
+      "link": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr"
+    }
+  ]
 }

@@ -31,15 +31,15 @@ export function verdaccioConfig(storage) {
     '  htpasswd:',
     `    file: ${join(storage, 'htpasswd')}`,
     '    max_users: 10',
-    'uplinks:',
-    '  npmjs:',
-    '    url: https://registry.npmjs.org/',
-    '    timeout: 10s',
+    // No uplink: the rehearsal registry is fully local and offline. A
+    // package-absent lookup answers 404 from the harness itself instead of
+    // depending on a live npmjs.org round-trip, so the matrix never flakes
+    // on external network latency or availability.
+    'uplinks: {}',
     'packages:',
     '  \'**\':',
     '    access: $all',
     '    publish: $all',
-    '    proxy: npmjs',
     'log:',
     '  type: stdout',
     '  format: pretty',
@@ -59,7 +59,10 @@ export function harnessNpmrc(port, token) {
 
 /** Poll until the registry answers its ping endpoint or the budget ends. */
 export async function waitForRegistry(url, options) {
-  const attempts = options.attempts ?? 60
+  // Verdaccio is a real process starting under whatever parallel load the
+  // suite carries; the readiness budget is generous enough for a loaded CI
+  // runner while still bounded.
+  const attempts = options.attempts ?? 300
   const delay = options.delayMs ?? 100
   const fetchImpl = options.fetch ?? fetch
   const sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))

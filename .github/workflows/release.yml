@@ -50,6 +50,9 @@ jobs:
     outputs:
       version: ${{ steps.facts.outputs.version }}
       artifact-sha256: ${{ steps.handoff.outputs.artifact-sha256 }}
+      sbom-sha256: ${{ steps.handoff.outputs.sbom-sha256 }}
+      receipt-sha256: ${{ steps.handoff.outputs.receipt-sha256 }}
+      notes-sha256: ${{ steps.handoff.outputs.notes-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,7 +106,7 @@ jobs:
           pnpm types:packed --tarball "$tarball"
           pnpm smoke:packed --tarball "$tarball"
       - name: Tiered vulnerability audit
-        run: node scripts/security-audit.mjs
+        run: node scripts/security-audit.mjs --json "$GITHUB_WORKSPACE/dist/security-audit-report.json"
       - name: Generate the deterministic SBOM
         run: node scripts/generate-sbom.mjs --tarball "$TARBALL" --out "$GITHUB_WORKSPACE/dist/sbom.cyclonedx.json"
       - name: Generate the release notes
@@ -118,12 +121,24 @@ jobs:
             --commit "$GITHUB_SHA" \
             --control-repack "$control" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --pnpm 11.25.0
+            --pnpm 11.25.0 \
+            --sbom "$GITHUB_WORKSPACE/dist/sbom.cyclonedx.json" \
+            --notice "$GITHUB_WORKSPACE/packages/bundle/NOTICE" \
+            --gates "release-prepare,pack:check,types:packed,smoke:packed" \
+            --security-audit-report "$GITHUB_WORKSPACE/dist/security-audit-report.json" \
+            --workflow-path ".github/workflows/release.yml" \
+            --repository "$GITHUB_REPOSITORY"
       - name: Verify the receipt against the bytes it claims
-        run: node scripts/artifact-receipt.mjs verify --receipt "$GITHUB_WORKSPACE/dist/release-candidate.json" --tarball "$TARBALL"
-      - name: Record the artifact digest for the handoff
+        run: node scripts/artifact-receipt.mjs verify --receipt "$GITHUB_WORKSPACE/dist/release-candidate.json" --tarball "$TARBALL" --sbom "$GITHUB_WORKSPACE/dist/sbom.cyclonedx.json"
+      - name: Record the artifact digests for the handoff
         id: handoff
-        run: echo "artifact-sha256=$(sha256sum "$TARBALL" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: |
+          {
+            echo "artifact-sha256=$(sha256sum "$TARBALL" | cut -d' ' -f1)"
+            echo "sbom-sha256=$(sha256sum "$GITHUB_WORKSPACE/dist/sbom.cyclonedx.json" | cut -d' ' -f1)"
+            echo "receipt-sha256=$(sha256sum "$GITHUB_WORKSPACE/dist/release-candidate.json" | cut -d' ' -f1)"
+            echo "notes-sha256=$(sha256sum "$GITHUB_WORKSPACE/dist/release-notes.md" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate
@@ -132,6 +147,7 @@ jobs:
             dist/sbom.cyclonedx.json
             dist/release-candidate.json
             dist/release-notes.md
+            dist/security-audit-report.json
           retention-days: 30
 
   publish:
@@ -146,6 +162,9 @@ jobs:
       # install, no build, no pack, no pnpm. Everything it mutates is
       # decided by the same state machine the local rehearsal matrix proves.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The full tag objects must be present for the tag↔commit proof.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.22.3
@@ -153,16 +172,33 @@ jobs:
         with:
           name: release-candidate
           path: candidate
-      - name: Verify the handoff digest before anything else
+      - name: Verify every handoff digest before anything else
         run: |
           tarball="$(ls "$GITHUB_WORKSPACE"/candidate/*.tgz)"
-          digest="$(sha256sum "$tarball" | cut -d' ' -f1)"
-          expected="${{ needs.candidate.outputs.artifact-sha256 }}"
-          if [ "$digest" != "$expected" ]; then
-            echo "::error::downloaded tarball sha256 $digest does not match the candidate output $expected"
+          check() {
+            actual="$(sha256sum "$1" | cut -d' ' -f1)"
+            if [ "$actual" != "$2" ]; then
+              echo "::error::downloaded $1 sha256 $actual does not match the candidate output $2"
+              exit 1
+            fi
+            echo "handoff digest verified: $1 -> $actual"
+          }
+          check "$tarball" "${{ needs.candidate.outputs.artifact-sha256 }}"
+          check "$GITHUB_WORKSPACE/candidate/sbom.cyclonedx.json" "${{ needs.candidate.outputs.sbom-sha256 }}"
+          check "$GITHUB_WORKSPACE/candidate/release-candidate.json" "${{ needs.candidate.outputs.receipt-sha256 }}"
+          check "$GITHUB_WORKSPACE/candidate/release-notes.md" "${{ needs.candidate.outputs.notes-sha256 }}"
+      - name: Verify the remote tag still points at this commit
+        run: |
+          tag="$GITHUB_REF_NAME"
+          lines="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+          direct="$(printf '%s\n' "$lines" | awk '$2 !~ /\^\{\}$/ {print $1}' | tail -n 1)"
+          peeled="$(printf '%s\n' "$lines" | awk '$2 ~ /\^\{\}$/ {print $1}' | tail -n 1)"
+          target="${peeled:-$direct}"
+          if [ -z "$target" ] || [ "$target" != "$GITHUB_SHA" ]; then
+            echo "::error::remote tag $tag resolves to ${target:-<missing>}, not $GITHUB_SHA — refusing any mutation"
             exit 1
           fi
-          echo "handoff digest verified: $digest"
+          echo "remote tag $tag resolves to $target"
       - name: Resolve the tag commit for the consistency proof
         run: |
           # The tag must resolve in this checkout — silently falling back to

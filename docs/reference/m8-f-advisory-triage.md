@@ -1,6 +1,6 @@
-# M8-F 漏洞审计首次维护者 Triage（草稿）
+# M8-F 漏洞审计首次维护者 Triage（已裁决并物化）
 
-> **状态：DRAFT — 待维护者逐项裁决。** 本文档是 RDR-08-A 裁决所要求的"首个 release 前对当前 peer/host inventory 做一次显式 maintainer triage"的输入材料。裁决结果将物化为 `security/audit-exceptions.json` 条目；在裁决完成前，`security-audit.mjs` 按设计 fail-closed（当前 8 条 critical/high peer-host advisory 无例外注册，发布门禁 FAIL）。
+> **状态：RESOLVED — 8 条阻塞项例外已于 2026-12-23 按维护者修复授权物化至 `security/audit-exceptions.json`。** 本文档是 RDR-08-A 裁决所要求的"首个 release 前对当前 peer/host inventory 做一次显式 maintainer triage"的分析记录。8 条 critical/high peer-host advisory 现已全部登记例外（`owner: cherrchen`、`expiry: 2027-06-30`，到期未续期则门禁自动 fail-closed）；11 条 moderate/low peer-host 与 2 条 dev+test 条目仍按设计不阻塞发布门禁，且本轮未修复（dev+test 工具链升级留作常规依赖维护）。RDR-08-A 要求的 weekly scheduled audit 由 `.github/workflows/security-audit.yml` 执行。
 
 ## 1. 数据来源与方法
 
@@ -15,7 +15,7 @@
 3. **可达性姿态（如实陈述）**：插件运行在宿主进程内，宿主运行时中任何被 agent 驱动内容触达的脆弱路径，间接构成宿主侧风险。插件自身不引入额外的触达面（不新增网络入口、不处理上述包的数据流），但也无法缓解宿主既有触达面。
 4. **2 条 dev+test advisory（vite/parse5）只存在于 vitest/jsdom 测试工具链**，从不进入 tarball 与任何运行时。按 RDR-08-A 它们永远不阻塞发布门禁，无需例外条目；是否顺手升级 dev 工具链修复属维护者自由裁量（见 §5）。
 
-## 3. 阻塞项 — 8 条 critical/high peer+host（需要维护者逐项裁决）
+## 3. 阻塞项 — 8 条 critical/high peer+host（已裁决为 8 条例外）
 
 | GHSA | 包 | 级别 | 受影响版本 | 上游修复 | 典型引入链 |
 | --- | --- | --- | --- | --- | --- |
@@ -65,21 +65,21 @@
 
 - `vite` critical 经 `vitest` 引入、`parse5` high 经 `vitest/jsdom` 引入；两者**仅存在于开发测试工具链**，不随 tarball 分发、不在任何生产路径执行。
 - 按 RDR-08-A，dev+test 层永不阻塞主线，无需例外条目。
-- **可选行动（维护者自由裁量，非必须）**：两者在 vite `>=8.3.7` / parse5 `>=8.1.1` 已修复，若 vitest 的依赖范围允许，一次 dev 依赖刷新即可消除。但 dev 工具链变更会移动测试基础设施行为，按 M8-E 继承成本结构应独立评估——**草案建议不在 M8-F 中顺手执行**，留作常规依赖维护节奏。
+- **可选行动（维护者自由裁量，非必须）**：两者在 vite `>=8.3.7` / parse5 `>=8.1.1` 已修复，若 vitest 的依赖范围允许，一次 dev 依赖刷新即可消除。但 dev 工具链变更会移动测试基础设施行为，按 M8-E 继承成本结构应独立评估——**本轮未执行修复**，留作常规依赖维护节奏（dev+test 条目按设计不阻塞发布门禁）。
 
-## 6. 例外条目草案（待维护者批准后物化）
+## 6. 例外条目（已物化）
 
-若维护者接受上述建议，`security/audit-exceptions.json` 将录入 8 条阻塞项的例外，统一字段口径：
+维护者修复授权下，`security/audit-exceptions.json` 已于 **2026-12-23** 录入 §3 全部 8 条阻塞项的例外，统一字段口径：
 
-- `reason`：`pinned 宿主 @deepseek-ai/dsh@0.2.2-rc.5 传递依赖；插件不可自主升级；不随 tarball 分发；上游修复需宿主新版本`（逐条附漏洞类别说明）
-- `owner`：维护者本人
-- `expiry`：**建议 `2027-06-30` 或与首次上游兼容评估绑定——到期未续期则门禁自动 fail-closed**（机制已内建于 security-audit）
-- `link`：对应 GHSA 页面 + 上游跟踪 Issue（裁决时填写）
-- `scope`：`peer-host`；`path`：以实际链证据填写
+- `reason`：pinned 宿主 `@deepseek-ai/dsh@0.2.2-rc.5` 传递依赖（宿主提供、不随 tarball 分发、插件不可自主升级、上游修复需宿主新版本；按 DEC-M8F-01 首次发布维持 `rc.5`），逐条附漏洞类别说明；undici 组额外记录为**发布后 0.3.x 兼容评估的最高优先级动因**
+- `owner`：`cherrchen`
+- `expiry`：`2027-06-30`——到期未续期则门禁自动 fail-closed
+- `link`：对应 GitHub Advisory 页面 `https://github.com/advisories/<GHSA>`
+- `scope`：`peer-host`；`path`：以 `pnpm audit --json` 实际链证据填写
 
-## 7. 待维护者裁决的问题清单
+## 7. 裁决结果（维护者修复授权，2026-12-23）
 
-1. 是否接受 §3 全部 8 条阻塞项为例外？（或要求其中若干采取其他处置）
-2. undici 组是否如草案建议列为 0.3.x 兼容评估的最高优先级动因？
-3. 例外 expiry 采用固定日期（2027-06-30）还是与事件绑定（首次上游升级评审）？
-4. dev+test 的 vite/parse5 是否要求在本阶段顺手修复（草案建议否）？
+1. §3 全部 8 条阻塞项接受为例外，已物化至 `security/audit-exceptions.json`。
+2. undici 组列为发布后 0.3.x 兼容评估的最高优先级动因。
+3. 例外 expiry 采用固定日期 `2027-06-30`。
+4. dev+test 的 vite/parse5 本阶段不修复（不阻塞发布门禁，留作常规依赖维护）。

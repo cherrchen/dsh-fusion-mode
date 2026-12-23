@@ -22,13 +22,15 @@ function scratch() {
 }
 
 describe('verdaccioConfig', () => {
-  it('generates the ephemeral anonymous-publish config', () => {
+  it('generates the ephemeral anonymous-publish config without any uplink', () => {
     const config = verdaccioConfig('/tmp/store')
     expect(config).toContain('storage: /tmp/store')
     expect(config).toContain(`file: ${join('/tmp/store', 'htpasswd')}`)
     expect(config).toContain('access: $all')
     expect(config).toContain('publish: $all')
-    expect(config).toContain('proxy: npmjs')
+    expect(config).toContain('uplinks: {}')
+    expect(config).not.toContain('npmjs.org')
+    expect(config).not.toContain('proxy: npmjs')
   })
 })
 
@@ -139,14 +141,16 @@ describe('startVerdaccio failure branches', () => {
 describe('startVerdaccio real lifecycle', () => {
   it('boots a genuine registry, speaks the publish protocol and reaps the child', async () => {
     const dir = scratch()
+    const { freePort } = await import('../../scripts/release-rehearse.mjs')
+    const port = await freePort()
     const harness = await startVerdaccio({
       directory: dir,
-      port: 14999,
+      port,
       root: process.cwd(),
       credentials: { name: 'specuser', password: 'spec-pass' },
     })
     try {
-      expect(harness.url).toBe('http://127.0.0.1:14999')
+      expect(harness.url).toBe(`http://127.0.0.1:${String(port)}`)
       expect(typeof harness.token).toBe('string')
       expect(harness.token.length).toBeGreaterThan(10)
       expect(existsSync(harness.userconfig)).toBe(true)
@@ -163,9 +167,10 @@ describe('startVerdaccio real lifecycle', () => {
 
   it('stops promptly even when the child already exited', async () => {
     const dir = scratch()
+    const { freePort } = await import('../../scripts/release-rehearse.mjs')
     const harness = await startVerdaccio({
       directory: dir,
-      port: 14998,
+      port: await freePort(),
       root: process.cwd(),
       credentials: { name: 'specuser', password: 'spec-pass' },
     })

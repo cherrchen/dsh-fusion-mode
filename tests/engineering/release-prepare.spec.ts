@@ -185,11 +185,12 @@ describe('direct invocation', () => {
     return { errors }
   }
 
-  it('validates this repository as a command and fails the missing release sections cleanly', async () => {
-    // The repository is genuinely unreleased at v0.0.0: the command must fail
-    // on the missing changelog sections, not on the invocation itself.
-    const { errors } = await invoke(['--tag', 'v0.0.0'])
-    expect(errors.some(line => line.includes('CHANGELOG.md has no ## [0.0.0] section'))).toBe(true)
+  it('validates this repository as a command and reports clean coherence errors', async () => {
+    // Tag v9.9.9 can never equal the workspace manifest: the command must fail
+    // on coherence, not on the invocation itself, independent of whether the
+    // current release changelog section has been prepared yet.
+    const { errors } = await invoke(['--tag', 'v9.9.9'])
+    expect(errors.some(line => line.includes('tag v9.9.9 names 9.9.9 but packages/bundle/package.json is'))).toBe(true)
   })
 
   it('prints a clean usage error and a non-zero exit for invalid arguments', async () => {

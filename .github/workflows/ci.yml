@@ -24,6 +24,7 @@ permissions:
 jobs:
   releases:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       versions: ${{ steps.contract.outputs.versions }}
     steps:
@@ -211,6 +212,7 @@ jobs:
     needs: [releases, verify, coverage]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Require exact success upstream
         run: |

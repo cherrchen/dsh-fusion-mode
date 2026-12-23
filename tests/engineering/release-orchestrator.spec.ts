@@ -226,13 +226,26 @@ describe('classifyNpm', () => {
     expect(dl.kind).toBe('mismatch')
   })
 
-  it('falls back to the download comparison when the metadata carries no integrity', async () => {
+  it('treats missing metadata integrity as retryable, never as exact', async () => {
     const bytes = Buffer.from('real bytes')
     const world = npmWorld({ packageExists: true, bytes })
     const original = world.viewVersion.bind(world)
     world.viewVersion = async (name: string, version: string) => ({ ...(await original(name, version)), integrity: undefined })
-    const result = await classifyNpm(world as never, { ...query, compressedSha256: sha256hex(bytes) }, noWait)
-    expect(result.kind).toBe('exact')
+    expect((await classifyNpm(world as never, { ...query, compressedSha256: sha256hex(bytes) }, noWait)).kind).toBe('unknown')
+    // Missing integrity on one attempt, present and matching on the next.
+    let missingOnce = true
+    const recovering = npmWorld({ packageExists: true, bytes })
+    const originalRecover = recovering.viewVersion.bind(recovering)
+    recovering.viewVersion = async (name: string, version: string) => {
+      const view = await originalRecover(name, version)
+      if (missingOnce) {
+        missingOnce = false
+        return { ...view, integrity: undefined }
+      }
+      return view
+    }
+    const recovered = await classifyNpm(recovering as never, { ...query, integrity: sha512base64(bytes), compressedSha256: sha256hex(bytes) }, noWait)
+    expect(recovered.kind).toBe('exact')
   })
 
   it('retries transient failures and reports unknown after exhaustion', async () => {
@@ -296,6 +309,20 @@ describe('classifyGitHub', () => {
     expect((await classifyGitHub(world as never, 'v1', noWait)).kind).toBe('absent')
     world.getRelease = async () => { throw new Error('down') }
     expect((await classifyGitHub(world as never, 'v1', noWait)).kind).toBe('unknown')
+  })
+
+  it('rejects a release whose reported tag name is not the requested tag', async () => {
+    let calls = 0
+    const adapter = {
+      async getRelease() {
+        calls += 1
+        if (calls === 1) return { id: 'r', draft: true, tagName: 'v9', assets: [] }
+        return { id: 'r', draft: true, tagName: 'v1', assets: [] }
+      },
+    }
+    const result = await classifyGitHub(adapter as never, 'v1', noWait)
+    expect(result.kind).toBe('draft')
+    expect(calls).toBe(2)
   })
 })
 
@@ -580,6 +607,17 @@ describe('orchestrate end-to-end', () => {
     expect(result.trace.some((entry: { error?: string }) => typeof entry.error === 'string' && entry.error.includes('socket hangup'))).toBe(true)
   })
 
+  it('records an asset name on a thrown upload attempt', async () => {
+    const dir = scratch()
+    const { context } = assetContext(dir)
+    const npm = npmWorld({ packageExists: true })
+    const github = gitHubWorld()
+    github.uploadAsset = async () => { throw new Error('upload dropped') }
+    const result = await harness(context, npm, github)
+    expect(result.outcome).toBe('manual')
+    expect(result.attempts.some((entry: { mutation: string; status: string; asset?: string }) => entry.mutation === 'upload-asset' && entry.status === 'threw' && entry.asset === 'dsh-fusion-mode-0.0.1.tgz')).toBe(true)
+  })
+
   it('turns mutation failures into manual outcomes instead of throwing', async () => {
     const dir = scratch()
     const { context } = assetContext(dir)
@@ -628,6 +666,53 @@ describe('orchestrate end-to-end', () => {
     const result = await harness(context, npm, github, { maxIterations: 1 })
     expect(result.outcome).toBe('manual')
     expect(result.reasons[0]).toContain('did not converge')
+  })
+
+  it('stops before publish-release when provenance or dist-tag readback fails on exact bytes', async () => {
+    const dir = scratch()
+    const { context, tarballBytes } = assetContext(dir, { expectProvenance: true })
+    const npm = npmWorld({ packageExists: true, bytes: tarballBytes })
+    const github = gitHubWorld({ id: 'rel-1', draft: true, assets: context.assets.map((asset, index) => ({ id: `a${index}`, name: asset.name, state: 'uploaded', digest: 'sha256:' + asset.sha256 })) })
+    const result = await harness(context, npm, github)
+    expect(result.outcome).toBe('manual')
+    expect(result.mutations).toEqual([])
+    expect(github.release?.draft).toBe(true)
+    expect(result.reasons.some((line: string) => line.includes('provenance'))).toBe(true)
+    // A wrong latest dist-tag also freezes the public commit point.
+    const { context: plain } = assetContext(dir, { expectProvenance: false })
+    const npmTag = npmWorld({ packageExists: true, bytes: tarballBytes, distTagLatest: '9.9.9' })
+    const ghTag = gitHubWorld({ id: 'rel-1', draft: true, assets: plain.assets.map((asset, index) => ({ id: `a${index}`, name: asset.name, state: 'uploaded', digest: 'sha256:' + asset.sha256 })) })
+    const tagResult = await harness(plain, npmTag, ghTag)
+    expect(tagResult.outcome).toBe('manual')
+    expect(tagResult.mutations).toEqual([])
+    expect(tagResult.reasons.some((line: string) => line.includes('dist-tags.latest'))).toBe(true)
+  })
+
+  it('records completed and thrown attempts and the provenance expectation in every report', async () => {
+    const dir = scratch()
+    const { context } = assetContext(dir, { expectProvenance: true })
+    const npm = npmWorld({ packageExists: true, provenance: validProvenance(context as never) })
+    const github = gitHubWorld()
+    const released = await harness(context, npm, github)
+    expect(released.outcome).toBe('released')
+    expect(released.expectedProvenance).toBe(true)
+    expect(released.provenanceExemption).toBeNull()
+    expect(released.attempts.every((entry: { status: string }) => entry.status === 'completed')).toBe(true)
+    expect(released.attempts).toHaveLength(6)
+    const bootstrapContext = { ...context, version: '0.0.0', tag: 'v0.0.0', expectProvenance: false }
+    const bootstrap = await harness(bootstrapContext, npmWorld({ packageExists: false }), gitHubWorld())
+    expect(bootstrap.outcome).toBe('bootstrap-required')
+    expect(bootstrap.expectedProvenance).toBe(false)
+    expect(bootstrap.provenanceExemption).toBe('v0.0.0-manual-bootstrap')
+    // A thrown mutation is recorded as attempted, never silently dropped.
+    const lostDir = scratch()
+    const lost = assetContext(lostDir)
+    const lostNpm = npmWorld({ packageExists: true })
+    const lostGithub = gitHubWorld({ id: 'rel-1', draft: true, assets: lost.context.assets.map((asset, index) => ({ id: `a${index}`, name: asset.name, state: 'uploaded', digest: 'sha256:' + asset.sha256 })) })
+    lostNpm.publish = async () => { lostNpm.published = lost.tarballBytes; throw new Error('response lost') }
+    const thrown = await harness(lost.context, lostNpm, lostGithub)
+    expect(thrown.outcome).toBe('released')
+    expect(thrown.attempts.some((entry: { mutation: string; status: string; error?: string }) => entry.mutation === 'publish-npm' && entry.status === 'threw' && entry.error === 'response lost')).toBe(true)
   })
 
   it('flags missing provenance on a post-bootstrap release as manual even when bytes are exact', async () => {

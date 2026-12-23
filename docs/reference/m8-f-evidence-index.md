@@ -66,7 +66,7 @@
 | --- | --- |
 | SBOM | CycloneDX 1.6 strict schema 校验通过；确定性输出（同输入 byte-identical）；shipped closure 全量覆盖；负路径（篡改校验失败）验证 |
 | NOTICE | 覆盖 shipped closure 全部 4 个直接运行时依赖及其传递闭包 license；`check-pack` 强制 `package/NOTICE` 成员存在 |
-| 漏洞审计 | 21 条 advisory 分层归因：0 条 shipped / 19 条 tier-2（dsh 链）/ 2 条 tier-3（vite/parse5 dev-test 链）；shipped fail-closed 实证（合成 shipped advisory 即 exit 1）；triage 草稿 [m8-f-advisory-triage.md](./m8-f-advisory-triage.md)；例外注册表空初始化 |
+| 漏洞审计 | 21 条 advisory 分层归因：0 条 shipped / 19 条 tier-2（dsh 链）/ 2 条 tier-3（vite/parse5 dev-test 链）；shipped fail-closed 实证（合成 shipped advisory 即 exit 1）；8 条 critical/high peer-host 例外已物化至 `security/audit-exceptions.json`（owner `cherrchen`，expiry `2027-06-30`，2026-12-23 维护者修复授权）；triage 记录 [m8-f-advisory-triage.md](./m8-f-advisory-triage.md)；weekly scheduled audit [security-audit.yml](../../.github/workflows/security-audit.yml) |
 | Actions pinning | 全部外部 actions 固定 40 字符 SHA + `# vX.Y.Z` 注释；Dependabot weekly（github-actions only）已激活并产出首个成功 run；M8-DEBT-04 = CLOSED / VERIFIED |
 
 ## 8. 证据的诚实边界

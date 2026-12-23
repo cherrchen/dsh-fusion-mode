@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { orchestrate, sha256hex } from './release-orchestrator.mjs'
 import { expectedAssets } from './release-state-machine.mjs'
 import { npmRegistryAdapter, githubReleasesAdapter } from './release-adapters.mjs'
+import { RECEIPT_ASSET_NAME, validateReceipt, verifyReceipt } from './artifact-receipt.mjs'
 
 export const PRODUCTION_REGISTRY = 'https://registry.npmjs.org'
 export const PRODUCTION_API_BASE = 'https://api.github.com'
@@ -56,24 +57,32 @@ export function parseArgs(argv) {
 /**
  * Build the orchestrator context from the candidate receipt and the bytes
  * on disk. Everything digest-shaped comes from the receipt or the files
- * themselves, never from the workflow's word: the receipt is what the
- * candidate job proved, and the preflight recomputes it all anyway.
+ * themselves, never from the workflow's word: the receipt is structurally
+ * validated and its bytes are verified against the downloaded tarball and
+ * SBOM before anything is wired, and the receipt's tag/commit must equal
+ * the run's tag/commit before a single remote call.
  */
 export function productionContext(options) {
   const artifactsDir = resolve(options.artifactsDir)
-  const receipt = JSON.parse(readFileSync(options.receiptPath, 'utf8'))
-  const version = receipt.source?.version
-  if (typeof version !== 'string') throw new Error('the candidate receipt carries no source.version')
-  const integrity = receipt.artifact?.integrity
-  if (typeof integrity !== 'string') throw new Error('the candidate receipt carries no artifact.integrity')
-  const companions = {}
-  for (const name of ['sbom.cyclonedx.json', 'release-candidate.json']) {
-    companions[name] = sha256hex(readFileSync(join(artifactsDir, name)))
-  }
-  const assets = expectedAssets(receipt, companions).map(asset => ({
-    ...asset,
-    path: join(artifactsDir, asset.name),
-  }))
+  const receiptPath = resolve(options.receiptPath ?? join(artifactsDir, RECEIPT_ASSET_NAME))
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'))
+  const receiptErrors = validateReceipt(receipt)
+  if (receiptErrors.length > 0) throw new Error(`the candidate receipt is invalid: ${receiptErrors.join('; ')}`)
+  const version = receipt.source.version
+  const integrity = receipt.artifact.integrity
+  if (receipt.source.tag !== options.tag) throw new Error(`the candidate receipt tag ${String(receipt.source.tag)} does not equal ${options.tag}`)
+  if (receipt.source.commit !== options.commit) throw new Error(`the candidate receipt commit ${String(receipt.source.commit)} does not equal ${options.commit}`)
+  if (receipt.provenanceExpectation === undefined) throw new Error('the candidate receipt carries no provenanceExpectation')
+  if (!Array.isArray(receipt.assets)) throw new Error('the candidate receipt carries no asset inventory')
+  const tarballPath = join(artifactsDir, receipt.artifact.fileName)
+  const sbomEntry = receipt.assets.find(asset => asset.role === 'sbom')
+  if (sbomEntry === undefined) throw new Error('the candidate receipt carries no sbom asset entry')
+  const receiptEntry = receipt.assets.find(asset => asset.role === 'receipt')
+  if (receiptEntry === undefined) throw new Error('the candidate receipt carries no receipt asset entry')
+  const verified = verifyReceipt(receipt, tarballPath, { sbom: join(artifactsDir, sbomEntry.name) })
+  if (!verified.ok) throw new Error(`the candidate receipt does not verify: ${verified.mismatches.join('; ')}`)
+  const companions = { [receiptEntry.name]: sha256hex(readFileSync(receiptPath)) }
+  const assets = expectedAssets(receipt, companions).map(asset => ({ ...asset, path: join(artifactsDir, asset.name) }))
   const context = {
     packageName: 'dsh-fusion-mode',
     version,
@@ -83,9 +92,9 @@ export function productionContext(options) {
     repository: PRODUCTION_REPOSITORY,
     // The provenance oracle binds the attestation to exactly this workflow —
     // a publish that any other workflow produced is an anomaly, not a release.
-    workflowPath: '.github/workflows/release.yml',
+    workflowPath: receipt.provenanceExpectation.workflowPath,
     integrity,
-    expectProvenance: true,
+    expectProvenance: receipt.provenanceExpectation.expectProvenance,
     assets,
   }
   if (options.notesPath !== undefined) context.releaseBody = readFileSync(options.notesPath, 'utf8')
@@ -112,7 +121,7 @@ export function productionWiring(args, env = process.env, transport = {}) {
   const token = env.GITHUB_TOKEN
   if (typeof token !== 'string' || token === '') throw new Error('GITHUB_TOKEN is not in the environment')
   const context = productionContext({
-    receiptPath: join(args.artifacts, 'release-candidate.json'),
+    receiptPath: join(args.artifacts, RECEIPT_ASSET_NAME),
     artifactsDir: args.artifacts,
     tag: args.tag,
     commit: args.commit,

@@ -90,7 +90,8 @@ export async function classifyNpm(adapter, query, retry) {
     }
     if (view.status === 'package-absent') return { kind: 'package-absent' }
     if (view.status === 'version-absent') return { kind: 'version-absent' }
-    if (typeof view.integrity === 'string' && view.integrity !== query.integrity) return { kind: 'mismatch' }
+    if (typeof view.integrity !== 'string') continue
+    if (view.integrity !== query.integrity) return { kind: 'mismatch' }
     try {
       const bytes = await adapter.download(view.tarballUrl)
       if (sha256hex(bytes) !== query.compressedSha256) return { kind: 'mismatch' }
@@ -117,6 +118,7 @@ export async function classifyGitHub(adapter, tag, retry) {
       continue
     }
     if (release === null) return { kind: 'absent' }
+    if (typeof release.tagName === 'string' && release.tagName !== tag) continue
     const assets = new Map()
     for (const asset of release.assets ?? []) {
       const digest = typeof asset.digest === 'string' && asset.digest.startsWith('sha256:')
@@ -252,15 +254,22 @@ export function bindAction(action, githubState) {
  */
 export async function orchestrate({ context, adapters, retry, maxIterations = 40, maxMutations = 24, maxConsecutiveErrors = 3, log = () => {}, reportPath = undefined, writeFile = writeFileSync }) {
   const mutations = []
+  const attempts = []
   const trace = []
+  const identity = {
+    expectedProvenance: context.expectProvenance !== false,
+    provenanceExemption: context.version === '0.0.0' ? 'v0.0.0-manual-bootstrap' : null,
+  }
   let consecutiveErrors = 0
   const finish = result => {
     // The report is the machine-checkable publish receipt of the run: the
-    // outcome, every mutation, the full decision trace and the last
-    // classified state of both remotes, so the evidence chain never has to
-    // take the orchestrator's word on trust.
-    if (reportPath !== undefined) writeFile(reportPath, JSON.stringify(result, null, 2) + '\n')
-    return result
+    // outcome, every completed mutation, every attempted mutation (including
+    // the ones that threw and may have landed), the decision trace, the
+    // provenance expectation and the last classified state of both remotes,
+    // so the evidence chain never has to take the orchestrator's word on trust.
+    const report = { ...identity, attempts, ...result }
+    if (reportPath !== undefined) writeFile(reportPath, JSON.stringify(report, null, 2) + '\n')
+    return report
   }
   const preflightErrors = preflight(context)
   if (preflightErrors.length > 0) {
@@ -284,17 +293,19 @@ export async function orchestrate({ context, adapters, retry, maxIterations = 40
     const action = nextAction(snapshot, { version: context.version, assets: context.assets })
     trace.push({ iteration, npm: npmState.kind, github: githubState.kind, action: action.type })
     const finalState = { npm: npmState.kind, github: githubState.kind }
+    // Two independent read-back assessments on an exact version: the
+    // trusted-publishing structure (gated — rehearsal registries have no
+    // attestations at all) and the dist-tag truth (ungated — every real
+    // registry, Verdaccio included, writes dist-tags on publish). They gate
+    // every later mutation, including publish-release: the public commit
+    // point only happens after the registry state has been verified.
+    const readbackFindings = npmState.kind !== 'exact'
+      ? []
+      : [
+        ...(context.expectProvenance !== false ? assessProvenance(npmState.details, context) : []),
+        ...assessDistTag(npmState.details, context),
+      ]
     if (action.type === 'done' || action.type === 'conflict' || action.type === 'manual') {
-      // Two independent read-back assessments on an exact version: the
-      // trusted-publishing structure (gated — rehearsal registries have no
-      // attestations at all) and the dist-tag truth (ungated — every real
-      // registry, Verdaccio included, writes dist-tags on publish).
-      const readbackFindings = npmState.kind !== 'exact'
-        ? []
-        : [
-          ...(context.expectProvenance !== false ? assessProvenance(npmState.details, context) : []),
-          ...assessDistTag(npmState.details, context),
-        ]
       if (action.type === 'done') {
         // Exact bytes without the trusted-publishing structure are not a
         // success: someone may have published the right bytes outside the
@@ -309,6 +320,9 @@ export async function orchestrate({ context, adapters, retry, maxIterations = 40
     if (action.type === 'bootstrap-required') {
       return finish({ outcome: 'bootstrap-required', reasons: [`MANUAL_BOOTSTRAP_REQUIRED: the package has never been published — publish exactly this tarball manually once, then rerun the workflow`], mutations, trace, finalState })
     }
+    if (readbackFindings.length > 0) {
+      return finish({ outcome: 'manual', reasons: [...readbackFindings], readbackFindings, mutations, trace, finalState })
+    }
     if (mutations.length >= maxMutations) {
       return finish({ outcome: 'manual', reasons: [`mutation budget ${maxMutations} exhausted — stopping rather than risking a mutation storm`], mutations, trace, finalState })
     }
@@ -316,18 +330,22 @@ export async function orchestrate({ context, adapters, retry, maxIterations = 40
     try {
       const mutation = await executeAction(bound, adapters, context, retry, log)
       mutations.push({ iteration, mutation, ...(typeof bound.name === 'string' ? { asset: bound.name } : {}) })
+      attempts.push({ iteration, mutation, status: 'completed', ...(typeof bound.name === 'string' ? { asset: bound.name } : {}) })
       consecutiveErrors = 0
     } catch (error) {
       // A thrown mutation is the signature of "the server may or may not
       // have performed it" — the publish whose response never arrived is
       // the canonical case. The designed answer is never a guess: the loop
       // continues, the next classification reads the remote bytes back,
-      // and the state machine decides from evidence. Consecutive failure
-      // bound keeps a genuinely broken remote from being hammered.
+      // and the state machine decides from evidence. The attempt is still
+      // recorded so the report never undercounts what was attempted;
+      // consecutive failure bound keeps a broken remote from being hammered.
+      const message = error instanceof Error ? error.message : String(error)
       consecutiveErrors += 1
-      trace.push({ iteration, action: action.type, error: error instanceof Error ? error.message : String(error) })
+      attempts.push({ iteration, mutation: action.type, status: 'threw', ...(typeof bound.name === 'string' ? { asset: bound.name } : {}), error: message })
+      trace.push({ iteration, action: action.type, error: message })
       if (consecutiveErrors >= maxConsecutiveErrors) {
-        return finish({ outcome: 'manual', reasons: [`${action.type} failed ${String(consecutiveErrors)} times consecutively, last: ${error instanceof Error ? error.message : String(error)}`], mutations, trace, finalState })
+        return finish({ outcome: 'manual', reasons: [`${action.type} failed ${String(consecutiveErrors)} times consecutively, last: ${message}`], mutations, trace, finalState })
       }
     }
   }

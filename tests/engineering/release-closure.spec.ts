@@ -9,6 +9,7 @@ import {
   loadRepositoryFacts,
   peerContracts,
   shippedClosure,
+  isSpdxExpression,
   snapshotKey,
   storeDirectoryName,
   stripPeerSuffix,
@@ -136,6 +137,13 @@ describe('shipped closure walk', () => {
     expect(() => shippedClosure(lockFixture(), bundleManifest({ dependencies: undefined }))).toThrow('declares no runtime dependencies')
   })
 
+  it('walks optionalDependencies into the closure and refuses invalid license expressions', () => {
+    const withOptional = lockFixture()
+    ;(withOptional.snapshots as Record<string, { optionalDependencies?: Record<string, string>; dependencies?: Record<string, string> }>)['@deepseek-ai/schemastery@3.19.0'].optionalDependencies = { '@standard-schema/spec': '1.1.0' }
+    const { closure } = shippedClosure(withOptional, bundleManifest())
+    expect(closure.map(entry => entry.name)).toContain('@standard-schema/spec')
+  })
+
   it('handles peer-suffixed resolutions inside the graph', () => {
     const suffixed = lockFixture()
     delete suffixed.packages['@deepseek-ai/cosmokit@1.9.0']
@@ -232,6 +240,8 @@ describe('license facts', () => {
     expect(() => licenseFacts(blank)).toThrow('declares no license expression')
     const noFile = packageFixture(join(scratch(), 'pkg3'), { name: 'x', version: '1.0.0', license: 'MIT' }, { 'README.md': 'x' })
     expect(() => licenseFacts(noFile)).toThrow('carries no license text file')
+    const unlicensed = packageFixture(join(scratch(), 'pkg4'), { name: 'x', version: '1.0.0', license: 'UNLICENSED' })
+    expect(() => licenseFacts(unlicensed)).toThrow('declares an invalid license expression')
   })
 
   it('handles an author object without a name', () => {
@@ -242,6 +252,29 @@ describe('license facts', () => {
   it('omits authorship when the manifest has no author', () => {
     const dir = packageFixture(join(scratch(), 'pkg'), { name: 'x', version: '1.0.0', license: 'MIT' })
     expect(licenseFacts(dir).author).toBeUndefined()
+  })
+})
+
+describe('SPDX expression validation', () => {
+  it('accepts identifiers, operators and parentheses', () => {
+    expect(isSpdxExpression('MIT')).toBe(true)
+    expect(isSpdxExpression('Apache-2.0')).toBe(true)
+    expect(isSpdxExpression('(MIT OR Apache-2.0) AND BSD-3-Clause')).toBe(true)
+    expect(isSpdxExpression('GPL-2.0-only WITH Classpath-exception-2.0')).toBe(true)
+  })
+
+  it('rejects non-strings, blanks, operators in id position, UNLICENSED/NONE and free text', () => {
+    expect(isSpdxExpression(42)).toBe(false)
+    expect(isSpdxExpression('   ')).toBe(false)
+    expect(isSpdxExpression('( )')).toBe(false)
+    expect(isSpdxExpression('MIT AND')).toBe(false)
+    expect(isSpdxExpression('AND MIT')).toBe(false)
+    expect(isSpdxExpression('OR')).toBe(false)
+    expect(isSpdxExpression('UNLICENSED')).toBe(false)
+    expect(isSpdxExpression('NONE')).toBe(false)
+    expect(isSpdxExpression('MIT Apache-2.0')).toBe(false)
+    expect(isSpdxExpression('MIT!')).toBe(false)
+    expect(isSpdxExpression('Custom License')).toBe(false)
   })
 })
 

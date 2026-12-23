@@ -149,6 +149,24 @@ describe('closure edges', () => {
     expect(edges.get('zod')).toEqual([])
     expect(edges.has('absent')).toBe(false)
   })
+
+  it('resolves peer-suffixed snapshot keys, merges optional edges and refuses ambiguity', () => {
+    const lock = {
+      snapshots: {
+        'react@18.3.1(peer-a)': { dependencies: { zod: '4.6.6' }, optionalDependencies: { '@deepseek-ai/cosmokit': '1.9.0' } },
+      },
+    }
+    const edges = closureEdges(lock, [{ name: 'react', version: '18.3.1' }])
+    expect(edges.get('react')).toEqual(['@deepseek-ai/cosmokit', 'zod'])
+    const ambiguous = {
+      snapshots: {
+        'react@18.3.1(a)': {},
+        'react@18.3.1(b)': {},
+      },
+    }
+    expect(() => closureEdges(ambiguous, [{ name: 'react', version: '18.3.1' }])).toThrow('ambiguous snapshot records for react@18.3.1')
+    expect(closureEdges({}, [{ name: 'react', version: '18.3.1' }]).has('react')).toBe(false)
+  })
 })
 
 describe('schema validation', () => {

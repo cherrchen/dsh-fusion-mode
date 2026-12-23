@@ -69,7 +69,23 @@ export default Object.freeze({
     ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'refuses an invalid worktree config file while the extension is active', ['win32'], 'unprivileged win32 cannot create a git-readable non-regular file'],
     // On win32 lstat through a file maps to ENOENT (treated as absent), not
     // ENOTDIR, so the ENOTDIR refusal path has no trigger.
-    ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'rethrows a worktree config lstat failure that is not a missing file', ['win32'], 'win32 lstat maps to ENOENT not ENOTDIR'],
+    // The release rehearsal exercises real npm CLI child processes, loopback
+    // registries and POSIX SIGKILL breakpoints; win32 cannot witness those
+    // process semantics. The pure scenario definitions still run everywhere.
+    ['tests/engineering/release-rehearse.spec.ts', 'packs the real workspace bundle and reports the identity of the bytes', ['win32'], 'real npm pack fixture relies on POSIX process semantics'],
+    ['tests/engineering/release-rehearse.spec.ts', 'S04 transport hooks seed once on the first publish and never again', ['win32'], 'real npm CLI spawn semantics'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario executes S11 end-to-end against a fresh real registry', ['win32'], 'real npm CLI spawn and local registry process'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario executes S01 as the full real pipeline with a zero-mutation rerun', ['win32'], 'real npm CLI spawn and POSIX process semantics'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario executes S09 against a pre-converged world as a first-run noop', ['win32'], 'real npm CLI spawn and local registry process'],
+    ['tests/engineering/release-rehearse.spec.ts', 'childMain runs the whole pipeline in-process through the serialized config', ['win32'], 'real npm CLI spawn semantics'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runMatrix runs a filtered real selection and shapes the evidence object', ['win32'], 'real npm pack and registry process'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario reports machinery failure instead of throwing when the world cannot be arranged', ['win32'], 'real npm CLI spawn and local registry process'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario wires a scenario transport when one is defined', ['win32'], 'real npm CLI spawn semantics'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runMatrix aggregates a machinery failure into the FAIL verdict with non-Error formatting', ['win32'], 'real npm pack and registry process'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario executes S03: foreign bytes in the registry freeze the pipeline at zero mutations', ['win32'], 'real npm CLI spawn and local registry process'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario executes S10a: SIGKILL after the draft commit, recovery never recreates it', ['win32'], 'POSIX SIGKILL process truth'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runScenario executes S10d: SIGKILL after the release publish converges as a zero-mutation noop', ['win32'], 'POSIX SIGKILL process truth'],
+    ['tests/engineering/release-rehearse.spec.ts', 'runs a vacuously-empty matrix selection to a passing exit', ['win32'], 'real npm pack and registry process'],
   ],
   obligations: [
     {
