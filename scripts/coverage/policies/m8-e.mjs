@@ -67,6 +67,7 @@ export default Object.freeze({
     // `git rev-parse` fail before the check runs).
     ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'refuses a common config that is not a regular file', ['win32'], 'unprivileged win32 cannot create a git-readable non-regular file'],
     ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'refuses an invalid worktree config file while the extension is active', ['win32'], 'unprivileged win32 cannot create a git-readable non-regular file'],
+    ['tests/engineering/m8e-eng-tooling-lefthook.spec.ts', 'rethrows a worktree config lstat failure that is not a missing file', ['win32'], 'win32 maps lstat-through-a-file to ENOENT instead of ENOTDIR'],
     // On win32 lstat through a file maps to ENOENT (treated as absent), not
     // ENOTDIR, so the ENOTDIR refusal path has no trigger.
     // The release rehearsal exercises real npm CLI child processes, loopback
