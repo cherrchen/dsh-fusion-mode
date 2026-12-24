@@ -5,6 +5,8 @@
 > **底线事实**：M8-F 交付的是机制、证据与运营就绪。**没有执行任何真实发布行为**——无 tag、无 npm publish、无 GitHub Release、无 production mutation。E4 证据全部 NOT RUN，这是设计使然而非缺陷。
 >
 > **整改记录（2026-12-23）**：独立审查发现并已修复：GitHub draft Release 查找端点错误（真实 GitHub 对 `/releases/tags/{tag}` 的 draft 返回 404）、读回顺序晚于公开提交点、receipt 缺少 RDR-06-A #5 要求的资产/SBOM/NOTICE/验证/provenance 期望字段、publish 未校验 receipt、恢复矩阵归档早于最终代码、weekly 审计工作流缺失、workflow policy checker 可绕过、bootstrap 前置缺失、测试与版本绑定及 m4 driver 覆盖分支的计时依赖、win32 skip 未登记。整改提交 `05e93dc`、`ddd5a71`（本批为文档收尾）；无真实发布授权变更。
+>
+> **2026-12-24 补充**：真实非 tag `workflow_dispatch` 负向对照已执行（run `51499968792`，guard 拒绝非 tag ref、零 npm/GitHub mutation；E4 仍 NOT RUN）；SC-19 本地源码目录安装已修复并关闭（根 `prepare` 在本地 install 后 build；`tests/engineering/prepare-workspace.spec.ts` scoped 9 passed，干净检出经真实 `dsh plugin add <abs>/packages/bundle` + `smoke-compose` 32/32 PASS，GHA-skip 路径实测不构建 lib）；raw git / GitHub 托管源码安装仍不支持（残余限制，请用 npm 包或 packed tarball）；最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` / `pnpm test:coverage` + `pnpm coverage:gate` / 静态门禁全 EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36` 确认四指标精确 100%×4（Product 103/103、Engineering 92/92）与 anti-regression PASS，新脚本完整覆盖精确 100%；该 coverage run 为 dirty working tree（非 clean 检出）；维护者签收仍待完成。
 
 ## 1. 交付总览
 
@@ -32,6 +34,7 @@
 | final-main evidence `51273527562`（`ddd5a71`） | **SUCCESS** — linux-lanes + **windows-lanes**（含 win32 skip policy 登记后的采集） |
 | 本地全链 `pnpm verify:all`（`ddd5a71`） | exit 0 — lint / typecheck / build / test（274 files / 3,870 passed / 1 skipped）/ smoke:compose 32/32 / pack:check / types:packed / smoke:packed |
 | 静态门禁 | `workflow:check` / `docs:check` / `compat:check` / `security-audit` 全 PASS（8 条例外未过期，expiry `2027-06-30`） |
+| 最终验证（2026-12-24，working tree @ `148a6ce` + 未提交改动，`dirty=true`） | `pnpm verify:all` **EXIT 0** — lint / typecheck / build / test（275 files / 3,880 passed / 1 skipped / 0 failed）/ smoke:compose 32/32 / pack:check（127 members）/ types:packed / smoke:packed；`pnpm test:coverage` + `pnpm coverage:gate` **EXIT 0**，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`：275 files / 3,881 tests = 3,880 passed / 1 skipped / 0 failed，Product 103/103 与 Engineering 92/92 四指标精确 100%，object-level anti-regression PASS（regressions 0 / historical 11 / anomalies 0）；`compat:check` / `docs:check` / `workflow:check` / `security-audit` 全 exit 0（shipped clean，21 advisories，verdict PASS）；该 run 的 coverage manifest `git dirty=true`，**非 clean 检出** |
 
 ## 3. 关键设计裁决的实现落点
 
@@ -46,9 +49,9 @@
 
 1. **E4 全部 NOT RUN**：所有 PASS 证据为 E0～E3。Verdaccio 不是 npmjs.com 克隆（dist-tag/OIDC/provenance 服务端行为不可证）；GitHub double 最高 E2；provenance oracle 的生产证据为零（提取路径经他人包验证）。首发时必须按 runbook §9 清单现场取证。
 2. **裁决接受的模型残余**：单人仓库无 branch protection——能推 `v*` tag 者即能发布（RDR-03 裁决接受）；tag 不签名（RDR-04 REJECT ALL）；`v0.0.0` 永久无 provenance（硬编码精确版本例外，已记录于 receipt `provenanceExpectation` 与 publish report `provenanceExemption`）。
-3. **非 tag dispatch 负向证据仍 NOT RUN**：需要真实 dispatch（未授权）；现有静态证据为 guard 实现 + checker 拓扑断言 + yaml 审查。建议获得授权后作为首发前的低成本取证项补做（秒级失败、零 mutation 风险）。
+3. **非 tag dispatch 负向证据已真实执行（2026-12-24）**：维护者授权后执行 `gh workflow run release.yml --ref main`，GitHub Actions run `51499968792`（event `workflow_dispatch`，headBranch `main`，headSha `148a6ce8656764bcad1d7c37a0ea147b69e04b2d`）conclusion **failure**；guard job 在 `Fail fast unless this run targets a release tag` 步骤以 `release runs require a tag ref (refs/tags/v*), got refs/heads/main` exit 1 拒绝，candidate / verify / publish 全部 skipped，**零 npm/GitHub mutation**，`origin/main` 未变；URL https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51499968792 。**该执行是真实 GitHub Actions 负向对照，不是 E4 mutation / provenance 证据；E4 仍全部 NOT RUN。**
 4. **漏洞例外到期风险**：21 条 advisory 全部在传递链（0 shipped）；8 条 critical/high 例外于 `2027-06-30` 到期，未续期则 candidate 审计门禁自动 fail-closed；undici 组列为 0.3.x 兼容评估最高优先级动因。dev+test 2 条不阻塞、本轮未修复。
-5. **两项 SC 判定**：维护者整改授权（2026-12-23）确认 SC-13 按结构性关闭；SC-19（`dsh plugin add` 开发期人体工学）显式延期至 M8-G/独立 backlog。
+5. **两项 SC 判定**：维护者整改授权（2026-12-23）确认 SC-13 按结构性关闭；SC-19 本地源码目录安装已于 2026-12-24 关闭（根 `prepare` 在本地 `pnpm install` 后 build；scoped 单测 9 passed、最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）确认脚本完整覆盖四指标精确 100% 且 `verify:all` / `coverage:gate` / 静态门禁全 EXIT 0、干净检出真实 `dsh plugin add <abs>/packages/bundle` smoke 32/32 PASS、GHA-skip 实测不构建 lib），**残余限制**：raw git / GitHub 托管源码安装仍不支持（git-hosted prepare 不运行根 workspace build；pnpm allowBuilds；包非自包含），请改用 npm 包或 packed tarball。
 
 ## 5. Readiness Verdicts（引用验收账本）
 
@@ -61,8 +64,8 @@
 
 ## 6. 维护者签收清单（建议）
 
-1. 审阅验收账本的 SC-01～20 对账（SC-13 结构性关闭、SC-19 延期已按整改授权记录）；
+1. 审阅验收账本的 SC-01～20 对账（SC-13 结构性关闭；SC-19 本地源码目录关闭，git-hosted 源安装残余限制已记录）；
 2. 审阅 runbook 的 bootstrap 序列与 trusted publisher 配置指引（含 CHANGELOG 与审计例外前置）；
 3. 审阅 `security/audit-exceptions.json`（8 条，expiry `2027-06-30`）与 weekly audit workflow；
-4. 决定是否授权补做“非 tag dispatch 负向取证”（秒级、零风险）；
+4. 知悉“非 tag dispatch 负向取证”已于 2026-12-24 真实执行（run `51499968792`，guard 拒绝非 tag ref、candidate/verify/publish skipped、零 mutation；E4 仍 NOT RUN）；
 5. 签收后 M8-F = COMPLETED；首发授权仍在 M8-G 之后另行授予。

@@ -13,6 +13,7 @@
     "clean": "node scripts/clean-artifacts.mjs",
     "build:meta": "node scripts/sync-bundle-metadata.mjs",
     "bundle": "pnpm --filter dsh-fusion-mode run build",
+    "prepare": "node scripts/prepare-workspace.mjs",
     "typecheck": "pnpm -r run typecheck",
     "lint": "oxlint",
     "test": "vitest run",

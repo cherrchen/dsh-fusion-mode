@@ -14,6 +14,8 @@
 | final-main CI | `51273527534` SUCCESS（`ddd5a71`，含 coverage lane sealed run + completion gate PASS）；`51254874115` SUCCESS（`4dc4430`）；`51256790863` SUCCESS（`447a162`） |
 | final-main evidence | `51273527562` SUCCESS（`ddd5a71`）— linux + windows lanes 全绿；`51256790948` SUCCESS（`447a162`） |
 | 授权边界 | **真实 tag / npm publish / GitHub Release 全部 NOT RUN / 未授权** |
+| 2026-12-24 补充 | 维护者授权真实 `gh workflow run release.yml --ref main`：run `51499968792`（event `workflow_dispatch`，headSha `148a6ce`）guard 拒绝非 tag ref（`release runs require a tag ref (refs/tags/v*), got refs/heads/main`，exit 1），candidate/verify/publish skipped，零 npm/GitHub mutation；这是负向对照执行，不是 E4 mutation/provenance 证据，真实发布授权边界不变 |
+| 2026-12-24 补充（SC-19） | 本地源码目录安装人体工学已修复：根 `package.json` `prepare` → `scripts/prepare-workspace.mjs` 在本地 `pnpm install` 后执行 `pnpm run build`（`GITHUB_ACTIONS=true` 默认跳过，`DSH_FUSION_PREPARE=1` 强制）；单测 scoped 9 passed；最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` EXIT 0（275 files / 3,880 passed / 1 skipped / 0 failed；smoke:compose 32/32；pack:check 127 members；types:packed / smoke:packed passed），`pnpm test:coverage` + `pnpm coverage:gate` EXIT 0（sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`；Product 103/103、Engineering 92/92 四指标精确 100%；object-level anti-regression PASS），静态门禁 compat/docs/workflow/security-audit 全 exit 0；该 coverage manifest `git dirty=true`，非 clean 检出；干净检出经真实 `dsh plugin add <abs>/packages/bundle` + `smoke-compose` 32/32 PASS；GHA-skip 路径干净检出不构建 lib 已实测；残余限制：raw git/GitHub 托管源码安装仍不支持（请用 npm 包或 packed tarball）；M8-F 仍 PENDING MAINTAINER ACCEPTANCE |
 
 ## SC-01～SC-20 逐项对账
 
@@ -34,12 +36,12 @@
 | SC-11 | 无 license/NOTICE；bundle 缺 license 字段 | **CLOSED** | `sync-bundle-metadata` 生成 NOTICE（含项目自身名称/版本/license 文本 + shipped closure 依赖名称/版本/license/版权文本）并修正 bundle manifest；SPDX 表达式校验 fail-closed；`check-pack` 强制 `package/NOTICE` 成员 |
 | SC-12 | 无漏洞审计通道 | **CLOSED** | 分层审计引擎（shipped moderate+ 硬门禁 / peer-host critical·high 必须未过期例外 / dev-test 仅报告）+ 例外注册表严格 schemaVersion/ISO 日期/过期校验 + SECURITY.md；8 条阻塞例外已按审查整改物化为 `security/audit-exceptions.json`（owner `cherrchen`，expiry `2027-06-30`）+ triage 记录；每周 scheduled audit `.github/workflows/security-audit.yml` 上传报告 artifact |
 | SC-13 | 升级通道不构成发布证据 | **CLOSED（结构性；维护者确认）** | actions 升级通道已建（Dependabot weekly + 全 CI）；**发布不依赖任何升级通道证据**——每次发布在 tag 上从零重证全部门禁，升级证据是否充分因此不构成发布风险；npm 依赖升级策略按 RDR-07 明确不属 M8-F 范围。维护者整改授权（2026-12-23）确认该结构性关闭 |
-| SC-14 | 无 `workflow_dispatch` 回退 | **CLOSED** | dispatch 恢复通道实现；tag-ref 约束 + guard 秒级拒绝非 tag + checker guard/依赖链静态强制；恢复幂等性矩阵验证；非 tag dispatch 真实负向证据仍 NOT RUN（未授权，如实记录） |
+| SC-14 | 无 `workflow_dispatch` 回退 | **CLOSED** | dispatch 恢复通道实现；tag-ref 约束 + guard 秒级拒绝非 tag + checker guard/依赖链静态强制；恢复幂等性矩阵验证；**非 tag dispatch 真实负向证据已执行（2026-12-24）**：run `51499968792`（`gh workflow run release.yml --ref main`，headSha `148a6ce`）conclusion failure，guard 在 `Fail fast unless this run targets a release tag` 以 `release runs require a tag ref (refs/tags/v*), got refs/heads/main` exit 1 拒绝，candidate/verify/publish skipped，零 npm/GitHub mutation，`origin/main` 未变；E4 仍 NOT RUN（该负向执行不构成 mutation/provenance 证据） |
 | SC-15 | 无发布超时与 concurrency | **CLOSED** | release.yml 全 job timeout-minutes（reusable workflow call job 按 GitHub actionlint 规则豁免）+ 其他 workflow job 补齐；concurrency per-ref + cancel-in-progress:false；checker 强制 |
 | SC-16 | 无 dist-tag 策略 | **CLOSED** | RDR-02 裁决直发 latest；dist-tag 读回 oracle（divergence=manual，绝不事后修补，且在公开 Release 发布前检查）；Verdaccio 语义差异已如实标注 |
 | SC-17 | HEAD 未接入覆盖率 | **CLOSED-ELSEWHERE** | M8-E E-01f 已实现 CI coverage 硬门禁并在本轮持续执行（coverage lane sealed run + exact-100% gate PASS，`51273527534`） |
 | SC-18 | 无 CODEOWNERS / SECURITY.md / dependabot | **CLOSED** | 三者就位（P2/P5/P7）；CODEOWNERS 无 enforcement 的事实如实写入文件头 |
-| SC-19 | 源码目录不能直接 `dsh plugin add` | **DEFERRED（维护者确认）** | 开发期人体工学项，与发布供应链无耦合；M8-F 各 phase 未覆盖；维护者整改授权（2026-12-23）确认转入 M8-G 或独立 backlog |
+| SC-19 | 源码目录不能直接 `dsh plugin add` | **CLOSED（本地源码目录，2026-12-24；含残余限制）** | 根 `package.json` `prepare` → `scripts/prepare-workspace.mjs` 在本地 `pnpm install` 后运行 `pnpm run build`，`GITHUB_ACTIONS=true` 默认跳过、`DSH_FUSION_PREPARE=1` 强制；`tests/engineering/prepare-workspace.spec.ts` scoped 9 passed；最终 formal coverage（working tree @ `148a6ce` + 未提交改动，`dirty=true`，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`）确认新脚本四指标精确 100%、Engineering 92/92 四指标精确 100%（Product 103/103；anti-regression PASS）；干净检出（无已构建 lib）非 GHA `pnpm install --frozen-lockfile` 经根 prepare 构建 `packages/bundle/lib/index.js`，`node scripts/smoke-compose.mjs` 32 passed / 0 failed / 0 skipped（经真实 `dsh plugin add /abs/.../packages/bundle`）；GHA-skip 路径干净检出不构建 lib 已观察；**残余限制**：raw git / GitHub 托管源安装仍不支持（git-hosted prepare 不运行根 workspace build；pnpm allowBuilds；包非自包含），应使用 npm 包或 packed tarball |
 | SC-20 | 无 provenance 验证文档 | **CLOSED** | runbook §5/§8/§9 完整记录 trusted publisher 配置、oracle 链与 E4 清单；oracle 本身已实现并经真实 npmjs 数据结构探针验证；runbook 已与实现同步（mutation 顺序、读回前置、attempts、审计分级、SBOM 非嵌入、bootstrap 前置） |
 
 ## 验收条目（计划 Completion Criteria 逐条）
@@ -48,7 +50,7 @@
 | --- | --- | --- | --- |
 | 1 | M8F-RDR-01～08 维护者裁决全部入档，计划按裁决修订一致 | **PASS** | `a23241f`；决策包 §11 裁决表；SC-13/19 整改授权确认 |
 | 2 | Phase 1～8 各自独立提交合入，门禁全绿 | **PASS（8/8 + 整改）** | `396eaaf`/`71ecc3a`/`59a76a6`/`5d0282d`/`3f2e4ab`/`13a21ff`+`4dc4430`/`447a162`/`b83c4f4`；整改 `05e93dc`/`ddd5a71`；clean `ddd5a71` sealed/CI/evidence 全绿 |
-| 3 | SC-01～20 属 M8-F 范围项全部 CLOSED 或显式延期；M8-DEBT-04 = CLOSED | **PASS** | 上表；SC-13 确认关闭、SC-19 确认延期；M8-DEBT-04 = CLOSED / VERIFIED |
+| 3 | SC-01～20 属 M8-F 范围项全部 CLOSED 或显式延期；M8-DEBT-04 = CLOSED | **PASS** | 上表；SC-13 结构性关闭、SC-19 本地源码目录关闭（git-hosted 源安装残余限制已记录，无显式延期项）；M8-DEBT-04 = CLOSED / VERIFIED；最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` / `pnpm test:coverage` / `pnpm coverage:gate` / 静态门禁全 EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36` exact 100%×4 + anti-regression PASS（dirty，非 clean 检出） |
 | 4 | 恢复矩阵 10/10 + 故障注入 + 幂等/no-op 证据归档，证据等级如实标注 | **PASS（超额 15/15）** | `evidence/m8-f/recovery-matrix-final/matrix.json`（source identity 内嵌；S10a-d 四断点 + S05 故障注入） |
 | 5 | artifact 身份链证据闭合；唯一 artifact 合同可被第三方按 receipt 独立复算 | **PASS** | receipt 多层身份 + 资产清单/SBOM/NOTICE 摘要/生成器版本 + 三门 rehearsal + control repack 一致性校验 + 独立复算测试 |
 | 6 | 最终报告含 readiness verdicts；维护者签收 = M8-F 退出；真实发布授权仍保留 | **待签收** | [m8-f-final-report.md](./m8-f-final-report.md) |
@@ -60,4 +62,4 @@
 | 机制就绪（mechanism readiness） | **READY（整改后）** | 全部机制实现、测试、矩阵验证；修复了真实 GitHub draft 查找、读回顺序、receipt 校验链路；无任何一项经过生产端真实运行 |
 | 运营就绪（operational readiness） | **READY-WITH-PREREQUISITES** | runbook 完整；首发依赖：写入 `## [0.0.0]` 双语 CHANGELOG 段落、确认 `security/audit-exceptions.json` 覆盖且未过期（8 条，expiry `2027-06-30`）、执行 §4 bootstrap 序列与 §5 trusted publisher 配置（2 天时效窗） |
 | 证据就绪（evidence readiness） | **E0-E3 COMPLETE / E4 ABSENT-BY-DESIGN** | E4 全部 NOT RUN；首发时必须按 runbook §9 清单现场取证 |
-| 风险残余 | **如实记录** | Verdaccio/double 与生产的语义差、单人仓库无 branch protection（裁决接受）、`v0.0.0` 无 provenance（裁决接受的硬编码例外）、8 条例外 2027-06-30 到期需续期、非 tag dispatch 真实负向证据未跑 |
+| 风险残余 | **如实记录** | Verdaccio/double 与生产的语义差、单人仓库无 branch protection（裁决接受）、`v0.0.0` 无 provenance（裁决接受的硬编码例外）、8 条例外 2027-06-30 到期需续期（非 tag dispatch 真实负向对照已于 2026-12-24 执行，run `51499968792`，零 mutation；E4 仍 NOT RUN） |

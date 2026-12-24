@@ -1,6 +1,8 @@
 # M8-F — Release Engineering & Supply Chain（实施计划）
 
 > **状态（2026-12-23）：IMPLEMENTATION + REVIEW REMEDIATION COMPLETE / PENDING MAINTAINER ACCEPTANCE。** M8F-RDR-01～08 维护者裁决已记录于 [决策包 §11](../../reference/m8-f-release-decision-package.md)，本计划已按裁决修订。裁决总原则：**"一切简化，简单普通的单人小项目"**——无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权；首发 `v0.0.0` 直发 `latest`。**M8-F 全阶段仍不执行真实 npm publish、不创建真实 GitHub Release、不向远端推送 tag；真实首发授权保留到 M8-G 之后。** 2026-12-23 独立审查整改（提交 `05e93dc`、`ddd5a71`）已关闭审查发现：draft 列表查找、读回前置、receipt 资产/摘要/期望字段与 publish 校验、checker 加固、审计例外物化与 weekly workflow、bootstrap 前置文档、矩阵 15/15（含 source identity）、测试解耦、m4 driver 覆盖确定性。
+>
+> **2026-12-24 补充：** 非 tag `workflow_dispatch` 真实负向对照已执行（run `51499968792`，guard 拒绝非 tag ref，零 npm/GitHub mutation；E4 仍 NOT RUN）；SC-19 本地源码目录安装关闭（根 `prepare` 在本地 install 后 build；scoped 单测 9 passed，干净检出经真实 `dsh plugin add <abs>/packages/bundle` smoke 32/32 PASS，GHA-skip 路径实测不构建 lib；raw git / GitHub 托管源安装仍不支持，记录为残余限制）；最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` EXIT 0（275 files / 3,880 passed / 1 skipped / 0 failed；smoke:compose 32/32；pack:check 127 members；types:packed / smoke:packed passed），`pnpm test:coverage` + `pnpm coverage:gate` EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`（Product 103/103、Engineering 92/92 四指标精确 100%，新脚本完整覆盖精确 100%，anti-regression PASS；coverage manifest `git dirty=true`，非 clean 检出），静态门禁 compat/docs/workflow/security-audit 全 exit 0；当前状态仍 PENDING MAINTAINER ACCEPTANCE。
 
 ## Goal
 

@@ -67,7 +67,20 @@
 - `pnpm types:packed`：仓库外独立临时项目安装真实 Tarball + 固定版本 Peer Dependencies（`skipLibCheck` 关闭），严格 TypeScript Consumer 编译七个公开入口、代表性 Host/Contracts/Client 类型与 Cordis/DSH 模块增强；上游声明诊断单独记录，本包诊断一律失败。
 - `pnpm verify:all`、CI `verify` 与 Release 流程都执行上述两项。
 
-## 6. 已知限制
+## 6. 本地源码安装（`prepare`）
+
+仓库根 `package.json` 的 `prepare` 生命周期脚本会在本地 `pnpm install` 后执行 `node scripts/prepare-workspace.mjs`，在仓库根运行 `pnpm run build`。因此全新 checkout 只需 `pnpm install`，即可直接把 `packages/bundle` 作为本地源码目录安装：
+
+```sh
+pnpm install
+dsh plugin --profile web add /abs/path/to/repo/packages/bundle
+```
+
+- `GITHUB_ACTIONS=true` 时默认跳过隐式构建（各 CI lane 按需显式构建）；设置 `DSH_FUSION_PREPARE=1` 可强制运行。
+- 修改源码后需重新执行 `pnpm build`（或 `pnpm run prepare`），再重新执行 `dsh plugin add`。
+- 剩余限制：`packages/bundle` 自身仍没有自包含的 `prepare`，从 GitHub 等 git 源直接安装源码仍不支持——git 托管安装不会触发仓库根的 workspace 构建，且 pnpm 默认会拦截依赖构建脚本（`allowBuilds`/`onlyBuiltDependencies`）；请使用 npm 包或 tarball。
+
+## 7. 已知限制
 
 - `types:packed` 需要访问 npm registry（与 `smoke:packed` 相同的环境前提）。
 - 声明重写依赖 Workspace `exports` 合同；合同变化时装配脚本与 pack:check 会失败，必须在同一变更中更新映射。

@@ -65,7 +65,18 @@
 | final-main evidence `51256790948`（`447a162`） | **SUCCESS**（历史基线）— linux-lanes + windows-lanes 全绿 |
 | 可移植性负向证据 | 首版 evidence run 暴露 win32/干净检出失败（5+1 测试）——修复后 `13a21ff` 入库，属于诚实的负向→正向闭环 |
 | 历史 CI 赤红记录 | `b83c4f4` 的 coverage lane 因 release-rehearse S11 间歇失败而红（`3803 passed / 1 failed`）；整改后离线 Verdaccio + 30s 就绪预算 + 失败详情输出 + 动态端口已消除根因，`ddd5a71` 全绿 |
-| 非 tag dispatch 负向证据 | **NOT RUN** —— 需要真实 dispatch（未授权）；当前静态证据为 guard job 纯 shell 实现 + checker guard/依赖链规则 + yaml 审查 |
+| 非 tag dispatch 负向证据（真实执行） | **EXECUTED / FAIL-FAST PASS（2026-12-24）** — 维护者授权后真实执行 `gh workflow run release.yml --ref main`：GitHub Actions run `51499968792`，event `workflow_dispatch`，headBranch `main`，headSha `148a6ce8656764bcad1d7c37a0ea147b69e04b2d`，conclusion **failure**；guard job 在 `Fail fast unless this run targets a release tag` 步骤以 `release runs require a tag ref (refs/tags/v*), got refs/heads/main` exit 1 拒绝；candidate / verify / publish 全部 skipped；**零 npm/GitHub mutation**，`origin/main` 未变；URL https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51499968792 。此为真实 GitHub Actions 负向对照执行，**不是 E4 mutation / provenance 证据**：E4（真实 npmjs.com / github.com mutation）仍 **NOT RUN**（未授权） |
+
+### 本地源码目录安装准备证据（SC-19，2026-12-24）
+
+| 证据 | 结果 |
+| --- | --- |
+| 修复机制 | 根 `package.json` `prepare` → `scripts/prepare-workspace.mjs`，在本地 `pnpm install` 后执行 `pnpm run build`，使干净检出可直接 `dsh plugin add <abs>/packages/bundle`；`GITHUB_ACTIONS=true` 时默认跳过（`DSH_FUSION_PREPARE=1` 可强制） |
+| 单元测试 | `tests/engineering/prepare-workspace.spec.ts` scoped 运行 **9 passed**；最终 formal coverage 确认新脚本四指标精确 100%（Engineering 92/92 四指标精确 100%） |
+| 最终验证（2026-12-24，working tree @ `148a6ce` + 未提交改动，`dirty=true`） | `pnpm verify:all` **EXIT 0** — lint / typecheck / build / test（275 files / 3,880 passed / 1 skipped / 0 failed）/ smoke:compose 32/32 / pack:check（127 members）/ types:packed / smoke:packed；`pnpm test:coverage` + `pnpm coverage:gate` **EXIT 0**，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`（manifest `git dirty=true`，**非 clean 检出**）：275 files / 3,881 tests = 3,880 passed / 1 skipped / 0 failed，Product 103/103（stmt 11042/11042、branch 9282/9282、func 2039/2039、lines 9198/9198）与 Engineering 92/92（stmt 13238/13238、branch 10070/10070、func 1903/1903、lines 11212/11212）四指标精确 100%，object-level anti-regression PASS（regressions 0 / historical exact mappings 11 / anomalies 0）；`compat:check` / `docs:check` / `workflow:check` / `security-audit` 全 exit 0（shipped clean，21 advisories，verdict PASS）；该 formal coverage 运行基于 dirty working tree，不构成 clean 检出声明 |
+| 干净检出证明 | 干净检出副本（无已构建 lib）非 GHA `pnpm install --frozen-lockfile` 经根 `prepare` 构建出 `packages/bundle/lib/index.js`；`node scripts/smoke-compose.mjs` **32 passed / 0 failed / 0 skipped**，经真实 `dsh plugin add /abs/.../packages/bundle` |
+| GHA-skip 路径 | 干净检出在 `GITHUB_ACTIONS=true` 下默认跳过 prepare，观察确认不构建 lib |
+| 残余限制 | raw git / GitHub 托管源码安装仍不支持（git-hosted prepare 不运行根 workspace build；pnpm allowBuilds；包非自包含）；应使用 npm 包或 packed tarball |
 
 ## 7. 供应链资产证据
 
@@ -82,3 +93,4 @@
 2. **GitHub double 最高 E2**：draft/asset/state/eventual-consistency 语义由测试实现（现包含 `/releases/tags/{tag}` 对 draft 返回 404 与认证列表分页的真实契约）；真实 API 行为（上传竞态、digest 报告时机）只能由 E4 证实。
 3. **provenance 深度 oracle 的生产证据为零**：提取路径经真实 npmjs 数据（他人包）验证，oracle 逻辑经全分支单元测试与脚本化端到端测试覆盖，但没有任何一次真实 `dsh-fusion-mode` publish 存在。
 4. **覆盖证据的单平台性**：exact-100 覆盖测量于 macOS（本地 clean sealed run + CI coverage lane）；win32 上 release-rehearse 的 POSIX 进程语义测试诚实跳过并已登记 m8-e policy；平台采集由 evidence workflow 的 linux/windows lanes 覆盖。
+5. **非 tag dispatch 负向证据 ≠ E4**：run `51499968792` 只证明真实 GitHub Actions 上 guard 对非 tag ref 秒级拒绝且零 mutation；它不构成任何真实 npmjs.com / github.com mutation 或 provenance 证据，E4 仍全部 NOT RUN。

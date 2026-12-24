@@ -46,15 +46,19 @@ pnpm verify:all
 
 `pnpm verify:all` 依次运行 lint、workspace typecheck、构建四个包、单测、组合/生命周期冒烟、打包门禁与打包冒烟；首次运行需要访问 npm registry。它验证的是**插件骨架与工程链**，不是尚未实现的协作功能。
 
+本地 `pnpm install` 会通过仓库根 `prepare` 生命周期脚本（`node scripts/prepare-workspace.mjs`）自动执行 `pnpm build`；只有 `GITHUB_ACTIONS=true` 时默认跳过，设置 `DSH_FUSION_PREPARE=1` 可强制运行（`CI=true` 不会跳过本地构建）。
+
 ## 安装与验证组合
 
-先构建，再把**发布包目录**（不是仓库根）装进 DSH：
+本地 `pnpm install` 已通过根 `prepare` 构建 workspace，无需额外手动构建，即可把**发布包目录**（不是仓库根）装进 DSH：
 
 ```sh
-pnpm build
+pnpm install
 dsh plugin --profile web add /path/to/repo/packages/bundle
 dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 ```
+
+修改源码后，请重新执行 `pnpm build`（或 `pnpm run prepare`），再重新执行 `dsh plugin add`。
 
 预期输出：
 
@@ -166,7 +170,7 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 - **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`），`fusion` preset 无法用它直接运行；M3～M5 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
 - **退役 RC 证据边界**：`0.2.2-rc.1` 仅有历史打包产物安装/加载/禁用/卸载与部分工程记录，rc.1～rc.4 均不再是支持版本。
 - **尚未发布**：npm 包未发布，未创建 GitHub Release；版本保持 `v0.0.0`。
-- **源码安装需要先构建**：`packages/bundle` 没有 `prepare` 脚本，`dsh plugin add` 前必须先在仓库执行 `pnpm build`；从 GitHub 直接安装源码的路径尚未支持。
+- **源码安装边界**：本地源码目录安装在 `pnpm install` 时由仓库根 `prepare` 自动构建；`packages/bundle` 自身仍没有 `prepare`。从 GitHub 等 git 源直接安装源码仍不支持——请使用 npm 包或打包后的 tarball：git 托管的安装不会在已检出仓库中触发根 workspace 构建，且 pnpm 默认会拦截依赖构建脚本（`allowBuilds`/`onlyBuiltDependencies`）。
 
 ## 贡献指南
 

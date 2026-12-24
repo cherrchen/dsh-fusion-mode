@@ -46,15 +46,19 @@ pnpm verify:all
 
 `pnpm verify:all` runs lint, workspace typecheck, all four package builds, unit tests, the composition/lifecycle smoke, the pack gate, and the packed smoke in order; the first run needs npm registry access. It verifies the **plugin skeleton and engineering chain**, not the collaboration behavior that does not exist yet.
 
+A local `pnpm install` runs the root `prepare` lifecycle script (`node scripts/prepare-workspace.mjs`), which builds the workspace with `pnpm build`. It is skipped by default only when `GITHUB_ACTIONS=true`; set `DSH_FUSION_PREPARE=1` to force it (`CI=true` does not skip the local build).
+
 ## Install and Verify the Composition
 
-Build first, then install the **published package directory** (not the repository root) into DSH:
+A local `pnpm install` has already built the workspace through the root `prepare`, so the **published package directory** (not the repository root) can be installed into DSH without a separate manual build:
 
 ```sh
-pnpm build
+pnpm install
 dsh plugin --profile web add /path/to/repo/packages/bundle
 dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 ```
+
+After editing source, rerun `pnpm build` (or `pnpm run prepare`) before running `dsh plugin add` again.
 
 Expected output:
 
@@ -166,7 +170,7 @@ Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 - **Headless Host evidence level**: the shipped `dsh headless` app rejects preset-composed sessions (upstream `assertAdoptable`), so a `fusion` preset cannot run through it directly; M3–M5 therefore produced their UI-less evidence with the real Web-profile Host composition driven through the public `ctx.sessionController`, without upstream changes and without substituting the Native Testkit for a real Host.
 - **Retired RC evidence boundary**: `0.2.2-rc.1` has only historical packed install/load/disable/uninstall and partial engineering records; rc.1–rc.4 are no longer supported releases.
 - **Unreleased**: the npm package is not published and no GitHub Release exists; the version stays `v0.0.0`.
-- **Source installs must build first**: `packages/bundle` has no `prepare` script, so `pnpm build` must run before `dsh plugin add`; installing raw source from GitHub is not supported yet.
+- **Source install boundary**: local source-directory installs are built by the root `prepare` during `pnpm install`; `packages/bundle` still has no `prepare` of its own. Installing raw source directly from git (for example GitHub) remains unsupported — use the npm package or a packed tarball: a git-hosted install does not run the repository root's workspace build, and pnpm blocks dependency build scripts by default (`allowBuilds`/`onlyBuiltDependencies`).
 
 ## Contributing
 
