@@ -35,9 +35,9 @@
 | E-04 | Client / UI 全模块逐文件精确 100%，不改变已签收 UI 合同 | 最终 formal run 全部 client 文件精确 100%；420 combined tests；F7/F10/F13 整改；F08-R1/R2/R3 killed；build/declaration gate 修复 `SidebarRightOpenTab` 泄漏 | PASS |
 | E-05 | Engineering 全脚本精确 100%（含真实子进程 lane 与平台分支） | 最终 formal run Engineering 76/76 files 精确 100%；WG-05A 22 scripts、WG-05B browser/E2E、WG-05C process drivers、Python harness 5/5；E-06 F09/F10/F11/F15 审查（TOCTOU guard 恢复、browser extraction 反例 killed） | PASS（macOS） |
 | E-06 | 独立测试质量审查、Mutation/负向对照、Flaky/Skip 治理 | 最终 campaign：55 base → 54 KILLED + 1 EQUIVALENT + 0 SURVIVED；M10b/M12/M12b 缺失 Oracle 经 WG-03A 返工后 recheck 3/3 KILLED；19 supplemental → 16 KILLED + 3 SUPERSEDED；13/13 historical survivors 解决；F08/F10/F11/F12/F13/F15/F16/F17/F18/F20 审查与返工；S32/S29/T11/T13/H07 bounded repetition | **PASS** |
-| E-07 | Product 四项精确 100%（逐文件） | 最终 formal run `5c8a98d9-191e-4973-85a4-f26df8f872a7`：103 files · S 11016/11016 · B 9266/9266 · F 2037/2037 · L 9177/9177 | **PASS** |
-| E-08 | Engineering 精确 100%（正式语言合同） | 最终 formal run：76 files · S 11083/11083 · B 8510/8510 · F 1567/1567 · L 9431/9431；Python 以 RDR-01 等价验收独立报告 | **PASS（macOS）** |
-| E-09 | Incremental/Cumulative 精确 100% × 4 | 最终 formal run：Incremental S 3085/3085 · B 1919/1919 · F 512/512 · L 2362/2362；Cumulative S 5474/5474 · B 4065/4065 · F 959/959 · L 4282/4282；均 CLEAN exit 0 | **PASS** |
+| E-07 | Product 四项精确 100%（逐文件） | 最终 formal run `536dbc0a-8496-4633-8321-340fd14b82d7`（e8）：103 files · S 11042/11042 · B 9282/9282 · F 2039/2039 · L 9198/9198；e7 run `5c8a98d9-191e-4973-85a4-f26df8f872a7` 为历史记录，已由 e8 取代 | **PASS** |
+| E-08 | Engineering 精确 100%（正式语言合同） | 最终 formal run `536dbc0a-8496-4633-8321-340fd14b82d7`（e8）：76 files · S 11125/11125 · B 8554/8554 · F 1571/1571 · L 9468/9468；Python 以 RDR-01 等价验收独立报告；e7 计数为历史记录，已由 e8 取代 | **PASS（macOS）** |
+| E-09 | Incremental/Cumulative 精确 100% × 4 | 最终 formal run `536dbc0a-8496-4633-8321-340fd14b82d7`（e8）：Incremental（base `9923c0a`）S 102/102 · B 58/58 · F 7/7 · L 72/72；Cumulative（base `01ebeae`）S 5560/5560 · B 4117/4117 · F 966/966 · L 4346/4346；均 CLEAN exit 0；e7 run 与旧 changed-code 值为历史记录，已由 e8 取代 | **PASS** |
 | E-10 | Historical Regression PASS（0/0/0/0，11 项精确映射） | 最终 formal run：0 regressions / 0 unverified / 0 anomalies / 0 unresolved；11 exact mappings；M8E-RDR-06 re-anchor + E-06 审查 | **PASS** |
 | E-11 | Scope Audit 无未分类可执行源码、无未批准 Ignore/Skip | `coverage:scope`：0 domain problems / 0 audit problems；approved ignore = 0；唯一授权 skip 为 compat warn lane，Python 平台 skip 已登记 policy | **PASS** |
 | E-12 | M8-D-FC delta 正式 Coverage 身份 | 三个源文件在最终 formal run 精确 100%；三平台联合身份已由 E-13 闭合 | **PASS** |
@@ -63,12 +63,14 @@
 
 - M8-E-RDR-01～05 见 [m8-e-finding-ledger.md](./m8-e-finding-ledger.md) §RDR。等待裁决只暂停依赖该裁决的任务。
 
-## §E-09 Changed-code（最终 formal run `5c8a98d9…`）
+## §E-09 Changed-code（最终 formal run `536dbc0a…`）
 
 | 基线 | Statements | Branches | Functions | Lines | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| Incremental `905b5fb9…` | 3,085 / 3,085 | 1,919 / 1,919 | 512 / 512 | 2,362 / 2,362 | CLEAN (exit 0) |
-| Cumulative `01ebeae7…` | 5,474 / 5,474 | 4,065 / 4,065 | 959 / 959 | 4,282 / 4,282 | CLEAN (exit 0) |
+| Incremental `9923c0a…` | 102 / 102 | 58 / 58 | 7 / 7 | 72 / 72 | CLEAN (exit 0) |
+| Cumulative `01ebeae7…` | 5,560 / 5,560 | 4,117 / 4,117 | 966 / 966 | 4,346 / 4,346 | CLEAN (exit 0) |
+
+> 历史说明：e7 final run `5c8a98d9-191e-4973-85a4-f26df8f872a7` 及其旧计数（Product 103 · S 11016/11016 · B 9266/9266 · F 2037/2037 · L 9177/9177；Engineering 76 · S 11083/11083 · B 8510/8510 · F 1567/1567 · L 9431/9431；Incremental `905b5fb9…` 3085/1919/512/2362；Cumulative 5474/4065/959/4282）保留为历史记录，已由最终 e8 run `536dbc0a-8496-4633-8321-340fd14b82d7` 取代。
 
 ## §最终门禁（macOS，2026-12-13）
 

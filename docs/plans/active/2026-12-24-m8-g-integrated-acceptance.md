@@ -1,6 +1,8 @@
 # M8-G — Integrated Acceptance & G8（实施计划）
 
-> **状态（2026-12-24）：AUTHORIZED / IN PROGRESS。** 维护者已签收 M8-F（2026-12-24）并授权开始 M8-G。本计划执行 `docs/architecture/m8-technical-design.md` §G 的最终候选冻结与 G8-01～09 集成验收；不新增产品功能、不执行真实 tag / npm publish / GitHub Release、不启动 M9。
+> **状态（2026-12-24）：IN PROGRESS / READY FOR MAINTAINER REVIEW。** 维护者已签收 M8-F（2026-12-24）并授权开始 M8-G；M8-G 证据已集成，**G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF**，G8 未完全 PASS，M8-G 尚未获维护者最终签收。本计划执行 `docs/architecture/m8-technical-design.md` §G 的最终候选冻结与 G8-01～09 集成验收；不新增产品功能、不执行真实 tag / npm publish / GitHub Release、不启动 M9。
+>
+> **实施进度（2026-12-24）**：Phase 0～2 证据采集完成——最终候选 `3fd5789ef1ff9533862b916408001f3e9aa90c1c`，CI `51511918894` / evidence `51511918993` SUCCESS，15-lane 联合证据集 `cca82be5…` PASS/ELIGIBLE，覆盖率精确 100%（Product 103/103、Engineering 92/92）；Phase 3 文档一致性修复进行中（含已知文档漂移）；Phase 4 维护者审查与 G8-03 最终候选视觉签收待定；真实 tag / Release / publish 仍未授权，E4 全部 NOT RUN。
 
 ## Goal
 

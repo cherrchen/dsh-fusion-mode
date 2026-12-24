@@ -529,3 +529,12 @@ B1-B/C/D/E = **COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS**（B1-D 
 ## M8-D-CG 跨平台覆盖率治理
 
 [治理规格、缺口审计和 CGE 验收记录](m8-d-coverage-governance.md) 提供原始 macOS control 及联合证据的身份和复验入口。Wave 12 行为结论见 [M8-D 实施日志](m8-d-wave2-implementation-log.md)。
+
+## 25. M8-G 证据导航（2026-12-24，当前）
+
+- **状态**：**IN PROGRESS / READY FOR MAINTAINER REVIEW（2026-12-24）**；G8 证据已集成，G8 未完全 PASS；**G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF**；真实 tag / Release / publish 仍未授权，E4 全部 NOT RUN；M9 未授权。
+- **最终候选**：`3fd5789ef1ff9533862b916408001f3e9aa90c1c`（clean）；final-main CI `51511918894` / evidence `51511918993` SUCCESS。
+- **联合证据集**：15-lane 联合证据集 `cca82be5…` **PASS / ELIGIBLE**；覆盖率精确 100%（Product 103/103、Engineering 92/92）。
+- **最终报告 / 账本 / 追踪 / 索引**：[m8-g-final-report.md](./m8-g-final-report.md)；[m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md)；[m8-g-tracking-matrix.md](./m8-g-tracking-matrix.md)；[m8-g-evidence-index.md](./m8-g-evidence-index.md)。
+- **实施计划**：[2026-12-24-m8-g-integrated-acceptance.md](../plans/active/2026-12-24-m8-g-integrated-acceptance.md)。
+- **历史身份**：本文件 §1～§24 的 M8-A～M8-C 身份与测量保持原样，仅作历史导航；不以历史 M8-B 视觉签收（`2656ad2c…`，2026-12-07）替代最终候选 G8-03 签收。

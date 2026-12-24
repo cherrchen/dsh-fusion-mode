@@ -6,16 +6,16 @@
 
 ## 0. 当前验收状态（2026-12-07，最终）
 
-> **最终状态：M8-B3-FR-Closeout / M8-B3 / M8-B = COMPLETED；Final M8-B UI Acceptance = ACCEPTED（维护者最终视觉审查，2026-12-07）；M8B1-D-F01 / M8B2-D-F01 = CLOSED（按批准替代方案）；M8-C Readiness = READY；G8 = NOT RUN、G8-03 = NOT PASSED。** §0 其余条目保留 R2/R3 验收时点的历史记录。
+> **最终状态：M8-B3-FR-Closeout / M8-B3 / M8-B = COMPLETED；Final M8-B UI Acceptance = ACCEPTED（维护者最终视觉审查，2026-12-07）；M8B1-D-F01 / M8B2-D-F01 = CLOSED（按批准替代方案）；M8-C Readiness = READY；M8-G = IN PROGRESS / READY FOR MAINTAINER REVIEW（2026-12-24），G8 证据已集成、未完全 PASS，G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF。** §0 其余条目保留 R2/R3 验收时点的历史记录。
 
 - **R3 治理裁决 = RECORDED / COMPLETED（2026-12-07）**：DEC-B3-10～12 已批准，见 [ADR-0038](../decisions/ADR-0038-native-presentation-and-stop-generation-semantics.md) 与 [B3 active plan §R3](../plans/completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md#m8-b3-r3-实施总账2026-12-07)。Native Stop Primary 的有限源码门禁未通过，采用 **FALLBACK_EXPLICIT_FUSION_STOP**：保留原生 Composer；删除常规 Pause/Resume 用户控件；在合法 `conversation.input.dock` Fusion Status 区域保留唯一、明确标识的 Fusion Global Stop；不要求与 Native Send 严格相邻，不冒充 Native Cancel；**Native Activity Sentinel = NOT SHIPPED**。唯一 Host `/fusion stop` authority、durable-before-cancel、代际撤回、Queue occurrence 保存与真实收敛合同继续有效。Statistics 采用 **FALLBACK_C**（Lead 原生 pills + 单一 Fusion 胶囊 + Overview/Lead/Sidekick 互斥三页 Dialog）；Native Resize 同类 root width transient 行为获接受。**决策接受不等于实现或最终验收通过；R3 同候选技术验证与维护者签收 = PENDING。**
 - **R2 治理裁决 = RECORDED（2026-12-06，部分被 R3 取代）**：DEC-B3-04～09 保留于 ADR-0038 与 B3 R2 节。内部委派 = ACCEPTED AS NATIVE PRESENTATION / folding NOT PROVIDED；原生活动；Lead Stop = Global Stop；Stop 撤回执行代际但保留身份与历史；独立排队发生不得静默删除/重排。R2 的原生 primary action 替代路径与未 shipped sentinel 实验由 DEC-B3-10 的显式 Fusion Stop fallback 取代；历史测量与失败 oracle 保留。
-- **UI-C02 = PARTIALLY ACCEPTED / NOT FULLY CONFORMANT（阶段性）**：Approval 与 Recovery 的 B2 实现已通过维护者阶段性签收（B2-A/B = PASS；DEC-B2-03/04/05 已入库），但最终 UI 验收仍被 M8-B3 义务阻塞。
+- **UI-C02 = ACCEPTED（2026-12-07，Final M8-B UI Acceptance = ACCEPTED）**：Approval 与 Recovery 的 B2 实现已通过维护者阶段性签收（B2-A/B = PASS；DEC-B2-03/04/05 已入库）；最终 M8-B 视觉验收已于 2026-12-07 签收；M8B1-D-F01 / M8B2-D-F01 = CLOSED（按批准替代方案）。历史阶段标签 PARTIALLY ACCEPTED / NOT FULLY CONFORMANT 保留为 R2/R3 时点记录。
 - **UI-C03 = ACCEPTED（2026-12-07）**：Global Plan = PASS WITH APPROVED EVIDENCE BOUNDARY；Statistics = DEC-B3-11 **FALLBACK_C** 已实现并由维护者最终视觉签收；`M8B2-D-F01` = **CLOSED**。
 - B2 的证据与限制见 [m8-b2-verification-report](../reference/m8-b2-verification-report.md)；DEC-B2-01～06 见 [m8-b2-design-decisions](../reference/m8-b2-design-decisions.md)。
 - **UI-C04 = ACCEPTED（2026-12-07）**：旧严格相邻布局义务 = **SUPERSEDED BY DEC-B3-05**；DEC-B3-10 **FALLBACK_EXPLICIT_FUSION_STOP** 已实现并由维护者最终视觉签收；`M8B1-D-F01` = **CLOSED**。Native Cancel 不替代 Global Stop，sentinel 不 shipped。
 - **UI-C05 = ACCEPTED（2026-12-07）**：内部委派 = ACCEPTED AS NATIVE PRESENTATION，folding = NOT PROVIDED；原生活动方向已接受；DEC-B3-12 接受原生 root width transient 行为，不建立第二套宽度权威。既有 Workbench 阶段证据保留，但完整生命周期、多域与最终视觉验收未完成。
-- **G8-03 = NOT PASSED（G8 未运行）；Final M8-B UI Acceptance = ACCEPTED（2026-12-07）**。本文件仍是需求权威，不因为视觉签收而自动把 G8 标记为通过。
+- **G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF（G8 证据已集成，2026-12-24；G8 未完全 PASS）；Final M8-B UI Acceptance = ACCEPTED（2026-12-07，历史 M8-B 阶段签收）**。本文件仍是需求权威；最终候选 G8-03 视觉签收与 G8 总体签收由维护者决定，不因为历史视觉签收而自动把 G8 标记为通过。
 
 ## 1. 复用优先级（强制）
 
