@@ -114,13 +114,13 @@
 - [M8 技术设计](../architecture/m8-technical-design.md) — M8-B～G、G8-01～09 与维护者待决清单。
 - [M8 Native UI Conformance 需求](../requirements/m8-native-ui-conformance.md) / [M8 测试覆盖率与质量需求](../requirements/m8-test-coverage-quality.md) — M8-B 与 M8-E 的验收要求。
 
-## M8-G 文档导航（2026-12-24）
+## M8-G 文档导航（2026-12-24，COMPLETED / MAINTAINER ACCEPTED）
 
-- [m8-g-final-report.md](./m8-g-final-report.md) — M8-G 最终报告：最终候选 `3fd5789ef1ff9533862b916408001f3e9aa90c1c`、CI `51511918894` / evidence `51511918993` SUCCESS、15-lane 联合证据集 `cca82be5…` PASS/ELIGIBLE、覆盖率精确 100%（Product 103/103、Engineering 92/92）、G8-01～09 判定与诚实边界；**IN PROGRESS / READY FOR MAINTAINER REVIEW（2026-12-24；G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF，G8 未完全 PASS）**。
+- [m8-g-final-report.md](./m8-g-final-report.md) — M8-G 最终报告：最终候选 `3fd5789ef1ff9533862b916408001f3e9aa90c1c`、CI `51511918894` / evidence `51511918993` SUCCESS、15-lane 联合证据集 `cca82be5…` PASS/ELIGIBLE、覆盖率精确 100%（Product 103/103、Engineering 92/92）、G8-01～09 判定与诚实边界；**COMPLETED / MAINTAINER ACCEPTED（2026-12-24；G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF；G8 总体 = PASS WITH RECORDED LIMITATIONS；E4 NOT RUN；真实发布与 M9 延期/未授权）**。
 - [m8-g-tracking-matrix.md](./m8-g-tracking-matrix.md) — M8-G 固定追踪矩阵：AC-01～24 / S-01～10 / UI-01～31 / UI-C01～07 / M8-DEBT-01～04 / Coverage Requirements 的逐项判定、Evidence Level（E0～E4）、Runtime Environment、Fresh / Historical 与 M9-only。
 - [m8-g-evidence-index.md](./m8-g-evidence-index.md) — M8-G 统一证据索引：最终候选身份、15-lane 联合证据集、覆盖率/测试/性能/平台/发布/视觉证据与诚实边界。
 - [m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md) — M8-G 验收账本：G8-01～09 与计划验收条目的逐项判定。
-- [M8-G 实施计划](../plans/active/2026-12-24-m8-g-integrated-acceptance.md) — M8-G：Integrated Acceptance & G8（**IN PROGRESS / READY FOR MAINTAINER REVIEW，2026-12-24**；G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF）；最终候选冻结与 G8-01～09 集成验收；真实 tag / Release / publish 仍未授权，E4 NOT RUN。
+- [M8-G 实施计划](../plans/completed/2026-12-24-m8-g-integrated-acceptance.md) — M8-G：Integrated Acceptance & G8（**COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）；G8 总体 = PASS WITH RECORDED LIMITATIONS）；最终候选冻结与 G8-01～09 集成验收；真实 tag / Release / publish 与 M9 仍 DEFERRED / NOT AUTHORIZED，E4 NOT RUN；已归档。
 
 ## M8-B2 文档导航（2026-12-06）
 

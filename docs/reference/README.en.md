@@ -107,13 +107,13 @@ Only established, relatively stable factual reference content belongs here.
 - [M8 technical design](../architecture/m8-technical-design.md) — M8-B–G, G8-01–09, and the maintainer decision list.
 - [M8 Native UI Conformance requirements](../requirements/m8-native-ui-conformance.md) / [M8 test coverage and quality requirements](../requirements/m8-test-coverage-quality.md) — acceptance requirements for M8-B and M8-E.
 
-## M8-G Documentation Navigation (2026-12-24)
+## M8-G Documentation Navigation (2026-12-24, COMPLETED / MAINTAINER ACCEPTED)
 
-- [m8-g-final-report.md](./m8-g-final-report.md) — M8-G final report (Chinese canonical): final candidate `3fd5789ef1ff9533862b916408001f3e9aa90c1c`, CI `51511918894` / evidence `51511918993` SUCCESS, 15-lane joint evidence set `cca82be5…` PASS/ELIGIBLE, exact 100% coverage (Product 103/103, Engineering 92/92), G8-01–09 verdicts and honest boundaries; **IN PROGRESS / READY FOR MAINTAINER REVIEW (2026-12-24; G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF, G8 not fully PASS)**.
+- [m8-g-final-report.md](./m8-g-final-report.md) — M8-G final report (Chinese canonical): final candidate `3fd5789ef1ff9533862b916408001f3e9aa90c1c`, CI `51511918894` / evidence `51511918993` SUCCESS, 15-lane joint evidence set `cca82be5…` PASS/ELIGIBLE, exact 100% coverage (Product 103/103, Engineering 92/92), G8-01–09 verdicts and honest boundaries; **COMPLETED / MAINTAINER ACCEPTED (2026-12-24; G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF; G8 overall = PASS WITH RECORDED LIMITATIONS; E4 NOT RUN; real release and M9 deferred/not authorized)**.
 - [m8-g-tracking-matrix.md](./m8-g-tracking-matrix.md) — M8-G fixed tracking matrix (Chinese canonical): per-item verdicts for AC-01–24 / S-01–10 / UI-01–31 / UI-C01–07 / M8-DEBT-01–04 / Coverage Requirements with Evidence Level (E0–E4), Runtime Environment, Fresh / Historical, and M9-only.
 - [m8-g-evidence-index.md](./m8-g-evidence-index.md) — M8-G unified evidence index (Chinese canonical): final candidate identity, the 15-lane joint evidence set, coverage/test/performance/platform/release/visual evidence, and honest boundaries.
 - [m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md) — M8-G acceptance ledger (Chinese canonical): per-item verdicts for G8-01–09 and the plan acceptance items.
-- [M8-G implementation plan](../plans/active/2026-12-24-m8-g-integrated-acceptance.md) — M8-G: Integrated Acceptance & G8 (**IN PROGRESS / READY FOR MAINTAINER REVIEW, 2026-12-24**; G8-03 = PENDING MAINTAINER FINAL-CANDIDATE VISUAL SIGN-OFF); final candidate freeze and G8-01–09 integrated acceptance; real tag / Release / publish remain unauthorized, E4 NOT RUN.
+- [M8-G implementation plan](../plans/completed/2026-12-24-m8-g-integrated-acceptance.md) — M8-G: Integrated Acceptance & G8 (**COMPLETED / MAINTAINER ACCEPTED (2026-12-24)**; G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF (2026-12-24); G8 overall = PASS WITH RECORDED LIMITATIONS); final candidate freeze and G8-01–09 integrated acceptance; real tag / Release / publish and M9 remain DEFERRED / NOT AUTHORIZED, E4 NOT RUN; archived.
 
 ## M8-B2 Documentation Navigation (2026-12-06)
 

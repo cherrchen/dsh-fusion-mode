@@ -1,8 +1,8 @@
 # M8-G 最终报告（Integrated Acceptance & G8）
 
-> 本文是 M8-G 的收尾报告，**状态：IN PROGRESS / READY FOR MAINTAINER REVIEW（尚未验收）**。验收账本（G8-01～09 判定、完成判据、readiness verdicts）见 [m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md)；证据导航见 [m8-g-evidence-index.md](./m8-g-evidence-index.md)；固定追踪矩阵见 [m8-g-tracking-matrix.md](./m8-g-tracking-matrix.md)；实施计划见 [M8-G 计划](../plans/active/2026-12-24-m8-g-integrated-acceptance.md)。
+> 本文是 M8-G 的收尾报告，**状态：COMPLETED / MAINTAINER ACCEPTED（2026-12-24，带记录限制）**。验收账本（G8-01～09 判定、完成判据、readiness verdicts）见 [m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md)；证据导航见 [m8-g-evidence-index.md](./m8-g-evidence-index.md)；固定追踪矩阵见 [m8-g-tracking-matrix.md](./m8-g-tracking-matrix.md)；实施计划见 [M8-G 计划](../plans/completed/2026-12-24-m8-g-integrated-acceptance.md)。
 >
-> **底线事实**：M8-G 在唯一最终候选 `3fd5789` 上重新采集/核实 G8-01～09 联合证据并修复文档漂移。**M8-G 尚未验收，G8 不是无条件 PASS**——`G8-03 = PENDING MAINTAINER VISUAL SIGN-OFF`，M8-G 最终签收保留给维护者。**没有执行任何真实发布或真实模型行为**：E4 全部 NOT RUN，真实 tag / GitHub Release / npm publish 未授权，M9 未授权。
+> **底线事实**：M8-G 在唯一最终候选 `3fd5789` 上重新采集/核实 G8-01～09 联合证据并修复文档漂移。**维护者已于 2026-12-24 验收**：M8-G = COMPLETED / MAINTAINER ACCEPTED（带记录限制），`G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）`，`G8 总体 = PASS WITH RECORDED LIMITATIONS`（不是无条件 PASS）。**没有执行任何真实发布或真实模型行为**：E4 全部 NOT RUN，真实 tag / GitHub Release / npm publish 未授权且延期，M9 未授权、延期（not in this round）。
 
 ## 1. 摘要
 
@@ -10,7 +10,7 @@
 - 候选 CI run `51511918894` **SUCCESS**（verify×3 ubuntu-latest / macos-latest / ubuntu-22.04、releases、coverage、gate）；evidence run `51511918993` **SUCCESS**（linux-lanes + windows-lanes）。
 - 三平台联合证据（15 lanes：macOS 本地 + Ubuntu 24.04 + Windows 2025 standard user lane-worker）Evidence Set ID `cca82be5330b302272c9996978b9ab21382d4402ca2e4ed5968ee938dd65f8bc`，verdict **PASS / eligibility ELIGIBLE**，十门禁（inputExecution / evidenceIntegrity / sourceIdentity / mappingCompatibility / mergeIntegrity / matrix / platformObligations / changedCode / complete / historical）**ALL PASS**。
 - 本地 sealed run `008751be-c1d0-44e9-ab8c-9ff1cdb69d6c`：275 files / 3881 tests = 3880 passed / 1 skipped / 0 failed；覆盖率 exact 100%×4（Product 103 files、Engineering 92 files）；changed-code Incremental / Cumulative 均 CLEAN；Historical 映射 11 精确、regressions 0 / anomalies 0 / unresolved 0。
-- G8-03 最终候选视觉 lane：109 checks / 0 failed / 0 NOT RUN，24 screenshots，artifact identical，cleanup `VERIFIED_CLEAN`；索引 `evidence/m8-g/visual-review/index.html`；**待维护者视觉签收**。
+- G8-03 最终候选视觉 lane：109 checks / 0 failed / 0 NOT RUN，24 screenshots，artifact identical，cleanup `VERIFIED_CLEAN`；索引 `evidence/m8-g/visual-review/index.html`；**G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）**（维护者审阅 24 张截图索引后签收）。
 - G8-08：唯一 artifact 多层身份冻结；Fresh release rehearsal 15/15 PASS；vendor audit shipped clean（21 advisories、8 exceptions expiry 2027-06-30）；SBOM/NOTICE/workflow checker 通过；**E4 NOT RUN**。
 
 ## 2. 候选身份
@@ -32,13 +32,13 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | G8-01 功能完整性 | **PASS WITH RECORDED LIMITATION** | E1–E3 | macOS + Ubuntu 24.04 + Windows 2025 | Fresh @ `3fd5789` | 含 | AC-11、AC-16 M9-only NOT RUN；真实模型质量面 NOT RUN |
 | G8-02 安全与执行权威 | **PASS WITH RECORDED LIMITATION** | E1–E3 | 三平台 lanes | Fresh @ `3fd5789` | 无 | 已批准等效安全边界与 NOT RUN 项如实记录 |
-| G8-03 Native UI Conformance | **PENDING MAINTAINER VISUAL SIGN-OFF** | E3 | macOS 本地 Chromium（packed Host） | Fresh（artifact `9cca39a…`）；M8-B 2026-12-07 `2656ad2c` 仅 Historical | 无 | 需维护者审阅 24 张截图索引后签收 |
+| G8-03 Native UI Conformance | **PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）** | E3 | macOS 本地 Chromium（packed Host） | Fresh（artifact `9cca39a…`）；M8-B 2026-12-07 `2656ad2c` 仅 Historical | 无 | 维护者 2026-12-24 审阅 24 张截图索引并签收（PASS）；不得复用历史 M8-B 签收 |
 | G8-04 性能与资源稳定性 | **PASS WITH RECORDED LIMITATION** | E1/E3 | macOS 本地 | Fresh `bench:m8`；M8-C 基准 Historical | 无 | 保留诊断 interface 限制，不把诊断 snapshot 当高频路径 |
 | G8-05 平台及执行环境兼容性 | **PASS WITH RECORDED LIMITATION** | E3 | macOS + Ubuntu 24.04 + Windows 2025 | Fresh @ `3fd5789` | 无 | WSL / SSH / multi-root OUT OF SCOPE；平台 skip 全 policy 登记 |
 | G8-06 持久化、迁移与生命周期 | **PASS WITH RECORDED LIMITATION** | E1–E3 | 三平台 lanes + 本地浏览器 | Fresh @ `3fd5789` | 无 | 保留 D-RDR-02/03 边界 |
 | G8-07 覆盖率与测试质量 | **PASS WITH RECORDED LIMITATION** | E1/E3 | macOS sealed run + 三平台 lanes | Fresh @ `3fd5789`；mutation Historical @ `576f602` | 无 | M8-E mutation 未在最终候选重跑 |
 | G8-08 发布包与供应链 | **PASS WITH RECORDED LIMITATION** | E0–E3 | macOS 本地 | Fresh 候选 artifact + Fresh rehearsal 15/15；M8-F Historical | 无 | **E4 全部 NOT RUN**；真实发布未授权 |
-| G8-09 最终证据、CI 与文档一致性 | **PASS WITH RECORDED LIMITATION** | E0 | GitHub Actions + 本地 | Fresh @ `3fd5789` | 无 | 文档收尾晚于候选（docs-only）；G8-03 待签收与 M8-G 未验收 |
+| G8-09 最终证据、CI 与文档一致性 | **PASS WITH RECORDED LIMITATION** | E0 | GitHub Actions + 本地 | Fresh @ `3fd5789` | 无 | 文档收尾晚于候选（docs-only）；G8-03 于 2026-12-24 视觉签收、M8-G 于 2026-12-24 验收（带记录限制） |
 
 ## 4. 关键证据
 
@@ -58,30 +58,40 @@
 
 ## 5. 诚实的限制与边界
 
-1. **E4 全部 NOT RUN**：真实 npmjs.com / github.com mutation、真实 tag / GitHub Release / npm publish 与真实 provenance 均未执行（未授权）；本地 Verdaccio、GitHub API double 与 scripted provider 不冒充 E4。
-2. **M9 未授权**：AC-11、AC-16 为 **M9-only / NOT RUN**；真实模型基准、Provider/预算/阈值校准及 AC-01/02/03/04/10 的真实模型质量面未运行。
-3. **G8-03 待签收**：最终候选视觉证据齐备（109/0/0、24 screenshots、artifact identical、VERIFIED_CLEAN），但 G8-03 = **PENDING MAINTAINER VISUAL SIGN-OFF**；M8-G 尚未验收，G8 不是无条件 PASS。
+1. **E4 全部 NOT RUN**：真实 npmjs.com / github.com mutation、真实 tag / GitHub Release / npm publish 与真实 provenance 均未执行（未授权、延期 / DEFERRED）；本地 Verdaccio、GitHub API double 与 scripted provider 不冒充 E4。
+2. **M9 未授权、延期（DEFERRED）**：AC-11、AC-16 为 **M9-only / NOT RUN**；真实模型基准、Provider/预算/阈值校准及 AC-01/02/03/04/10 的真实模型质量面未运行（not in this round）。
+3. **G8-03 已签收但保留记录限制**：最终候选视觉证据齐备（109/0/0、24 screenshots、artifact identical、VERIFIED_CLEAN），维护者已于 2026-12-24 审阅 24 张截图索引并签收，G8-03 = **PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）**；G8 总体 = **PASS WITH RECORDED LIMITATIONS**（不是无条件 PASS），E4 仍 NOT RUN。
 4. **Historical 证据**：M8-E 质量/变异（54 killed + 1 equivalent + 0 survived @ `576f602`）未在最终候选重跑，标注 **Historical**；M8-B 视觉验收（2026-12-07，artifact `2656ad2c`）仅 **Historical**（其后存在真实 UI/产品变更，不得复用）；M8-C 基准、M8-D 安全/平台/生命周期矩阵与 M8-F 机制证据均按 Historical 引用并配候选 Fresh 证据。
 5. **范围外**：WSL / SSH / multi-root 保持 **OUT OF SCOPE**；D-RDR-02/03 持久化裁决边界保留；8 条审计例外于 2027-06-30 到期，未续期则门禁 fail-closed。
 6. **诊断目录**：`evidence/m8-g/diag-014cc9c/` 为前置提交上的失败诊断，仅历史诊断，不参与候选判定。
 7. **`realBytes` 区分**：release rehearsal 的 `realBytes`（`4d55605f…`）来自 `npm pack`，与候选 pnpm artifact（`9cca39a…`）不同，不得混用。
 8. **文档收尾提交**：M8-G 文档收尾提交晚于候选 `3fd5789`（docs-only，不改变程序/测试/锁文件指纹）。
 
-## 6. Readiness Verdicts
+## 6. 维护者决定记录（Maintainer Decision Record，2026-12-24）
+
+| 决定 | 结果 | 说明 |
+| --- | --- | --- |
+| G8-03 视觉验收 | **PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）** | 维护者审阅 `evidence/m8-g/visual-review/index.html`（24 screenshots；109 checks / 0 failed / 0 NOT RUN；artifact identical `9cca39a…`；cleanup `VERIFIED_CLEAN`），视觉验收通过 |
+| M8-G 最终验收 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-24，带记录限制）** | G8 总体 = PASS WITH RECORDED LIMITATIONS；G8-01/02/04/05/06/07/08/09 保留各自已记录限制 |
+| 真实发布（tag / GitHub Release / npm publish） | **DEFERRED / NOT AUTHORIZED** | 不在本轮；首发 E4 取证与真实发布按发布流程另行授权 |
+| M9（真实模型 / 校准 / M9-only AC） | **DEFERRED / NOT AUTHORIZED** | 不在本轮；AC-11、AC-16 等仍 M9-only NOT RUN |
+| 计划归档 | **已完成** | M8-G 计划归档至 `docs/plans/completed/2026-12-24-m8-g-integrated-acceptance.md` |
+
+## 7. Readiness Verdicts
 
 | 能力 | Verdict | 说明 |
 | --- | --- | --- |
-| 机制就绪（mechanism readiness） | **NOT READY** | 候选机制门禁与三平台证据全绿，但 G8-03 视觉签收与 M8-G 最终验收未完成 |
-| 证据就绪（evidence readiness） | **NOT READY** | G8-03 待签收；E4 NOT RUN；Mutation 为 Historical；M9-only 未运行 |
-| 发布就绪（release readiness） | **NOT READY** | M8-G 未验收、G8-03 待签收；真实发布未授权；E4 NOT RUN |
-| M8-G 退出 | **IN PROGRESS / READY FOR MAINTAINER REVIEW** | 待维护者签收；不声称 M8-G 已验收 |
+| 机制就绪（mechanism readiness） | **ACCEPTED WITH RECORDED LIMITATIONS** | 候选机制门禁与三平台证据全绿；G8-03 已于 2026-12-24 视觉签收，M8-G 已于 2026-12-24 验收；E4 NOT RUN（无生产端真实运行） |
+| 证据就绪（evidence readiness） | **ACCEPTED WITH RECORDED LIMITATIONS** | G8-03 已签收；证据集 `cca82be5…` PASS / ELIGIBLE；E4 NOT RUN；Mutation 为 Historical @ `576f602`；M9-only 未运行 |
+| 发布就绪（release readiness） | **DEFERRED / NOT AUTHORIZED** | M8-G 已验收，但真实发布未授权且延期；E4 NOT RUN；首发需另行授权 |
+| M8-G 退出 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）** | 维护者 2026-12-24 验收（带记录限制）；真实发布与 M9 延期（not in this round） |
 
-## 7. 维护者签收清单
+## 8. 维护者签收清单（已签收）
 
-- [ ] **G8-03 视觉签收**：审阅 `evidence/m8-g/visual-review/index.html`（24 screenshots；109 checks / 0 failed / 0 NOT RUN；artifact identical `9cca39a…`；cleanup VERIFIED_CLEAN），决定 G8-03 PASS 与否。
-- [ ] **M8-G 最终验收**：审阅 [证据索引](./m8-g-evidence-index.md)、[验收账本](./m8-g-acceptance-ledger.md)、本报告与[追踪矩阵](./m8-g-tracking-matrix.md)，决定 M8-G = COMPLETED / MAINTAINER ACCEPTED（或带记录限制接受 / 退回）。
-- [ ] **计划归档**：签收后将 M8-G 计划归档至 `docs/plans/completed/`。
-- [ ] **真实发布授权（另行）**：真实 tag / GitHub Release / npm publish 仍 **NOT AUTHORIZED**；首发 E4 按发布流程另行授权与取证。
-- [ ] **M9 授权（另行）**：M9 真实模型与校准未授权、未启动。
+- [x] **G8-03 视觉签收**：审阅 `evidence/m8-g/visual-review/index.html`（24 screenshots；109 checks / 0 failed / 0 NOT RUN；artifact identical `9cca39a…`；cleanup VERIFIED_CLEAN）——**PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）**。
+- [x] **M8-G 最终验收**：审阅 [证据索引](./m8-g-evidence-index.md)、[验收账本](./m8-g-acceptance-ledger.md)、本报告与[追踪矩阵](./m8-g-tracking-matrix.md)——**COMPLETED / MAINTAINER ACCEPTED（2026-12-24，带记录限制）**。
+- [x] **计划归档**：M8-G 计划已归档至 `docs/plans/completed/`。
+- [ ] **真实发布授权（另行，DEFERRED）**：真实 tag / GitHub Release / npm publish 仍 **NOT AUTHORIZED**；首发 E4 按发布流程另行授权与取证。
+- [ ] **M9 授权（另行，DEFERRED）**：M9 真实模型与校准未授权、未启动（not in this round）。
 
-**当前结论**：M8-G = **IN PROGRESS / READY FOR MAINTAINER REVIEW**；G8-03 = **PENDING MAINTAINER VISUAL SIGN-OFF**；E4 NOT RUN；真实发布与 M9 未授权。
+**当前结论**：M8-G = **COMPLETED / MAINTAINER ACCEPTED（2026-12-24，带记录限制）**；G8-03 = **PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）**；G8 总体 = **PASS WITH RECORDED LIMITATIONS**；E4 NOT RUN；真实发布与 M9 未授权且延期（not in this round）。
