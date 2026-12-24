@@ -570,7 +570,7 @@ describe('scripted provider fixtures', () => {
       { whenContains: 'TASK', tool: { name: 'run_code', args: { code: 'return await tools.collab_handoff({ kind: \'delegate\' })', description: 'probe' } } },
     ]
     const parsed: { whenContains: string; tool: { name: string; args: { code: string; description: string } } }[] = JSON.parse(scriptedProviderJson(steps))
-    expect(parsed[0]!.tool.args.code).toBe('inspect(await (async () => {\nreturn await tools.collab_handoff({ kind: \'delegate\' })\n})())')
+    expect(parsed[0]!.tool.args.code).toBe('inspect(JSON.stringify(await (async () => {\nreturn await tools.collab_handoff({ kind: \'delegate\' })\n})(), null, 2))')
     expect(parsed[0]!.tool.args.description).toBe('probe')
     expect(parsed[0]!.whenContains).toBe('TASK')
   })
@@ -584,7 +584,7 @@ describe('scripted provider fixtures', () => {
     const parsed = JSON.parse(scriptedProviderJson(steps)) as typeof steps
     expect(parsed[0]).toEqual(steps[0])
     expect(parsed[1]).toEqual(steps[1])
-    expect(parsed[2]!.tool.args.code).toBe('inspect(await (async () => {\nconst a = 1\n})())')
+    expect(parsed[2]!.tool.args.code).toBe('inspect(JSON.stringify(await (async () => {\nconst a = 1\n})(), null, 2))')
   })
 
   it('retains step metadata and capture fields around the wrapped call', () => {
@@ -600,6 +600,6 @@ describe('scripted provider fixtures', () => {
     const tool = parsed[0]!.tool as { args: Record<string, unknown> }
     expect(tool.args.description).toBe('d')
     expect(tool.args.extra).toBe('kept')
-    expect(tool.args.code).toBe('inspect(await (async () => {\nreturn { ok: true }\n})())')
+    expect(tool.args.code).toBe('inspect(JSON.stringify(await (async () => {\nreturn { ok: true }\n})(), null, 2))')
   })
 })

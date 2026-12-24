@@ -390,7 +390,7 @@ export function scriptedProviderJson(steps) {
         ...step.tool,
         args: {
           ...step.tool.args,
-          code: 'inspect(await (async () => {\n' + step.tool.args.code + '\n})())',
+          code: 'inspect(JSON.stringify(await (async () => {\n' + step.tool.args.code + '\n})(), null, 2))',
         },
       },
     }

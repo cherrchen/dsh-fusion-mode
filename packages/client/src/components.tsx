@@ -78,7 +78,7 @@ export function fusionChatResourceProvider(sessions: ISessions): ResourceProvide
       if (parsed === undefined) throw new Error('dsh-fusion-mode: invalid Sidekick resource address "' + address + '"')
       if (signal.aborted) return
       const target = resolveFusionSidekickTarget(sessions, parsed)
-      const reference = sessions.retain(target, { source: 'fusionSidekick', signal })
+      const reference = sessions.retain(target, { source: 'fusionSidekick', facets: { conversation: true }, signal })
       try {
         yield { ok: true, value: { address, reference } }
         await waitForAbort(signal)

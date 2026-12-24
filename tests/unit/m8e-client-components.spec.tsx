@@ -213,6 +213,9 @@ describe('M8-E Sidekick resource owner (E-04)', () => {
     expect(first.value).toMatchObject({ ok: true, value: { address: 'dsh-resource://fusionchat/session/sidekick-1?lead=lead-1' } })
     expect(retained).toHaveLength(1)
     expect(retained[0]).toEqual({ parentSessionId: 'lead-1', childSessionId: 'sidekick-1', mode: 'continuable' })
+    expect(sessions.sessions.retain).toHaveBeenCalledWith(retained[0], {
+      source: 'fusionSidekick', facets: { conversation: true }, signal: controller.signal,
+    })
     const pending = iterator.next()
     controller.abort()
     await pending
