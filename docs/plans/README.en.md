@@ -43,10 +43,11 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- [2026-12-22-m8-f-release-engineering.md](./active/2026-12-22-m8-f-release-engineering.md) — M8-F: Release Engineering & Supply Chain implementation plan; companion to the [M8F-RDR decision package](../reference/m8-f-release-decision-package.md); **the M8F-RDR-01–08 maintainer decisions are recorded (2026-12-22)**, the plan is revised per the rulings, and implementation is starting; real tags / Releases / publishing remain unauthorized.
+- [2026-12-24-m8-g-integrated-acceptance.md](./active/2026-12-24-m8-g-integrated-acceptance.md) — M8-G: Integrated Acceptance & G8 implementation plan; **AUTHORIZED / IN PROGRESS (2026-12-24)**; final candidate freeze and G8-01–09 integrated acceptance; real tags / Releases / publishing remain unauthorized.
 
 completed:
 
+- [2026-12-22-m8-f-release-engineering.md](./completed/2026-12-22-m8-f-release-engineering.md) — M8-F: Release Engineering & Supply Chain implementation plan; companion to the [M8F-RDR decision package](../reference/m8-f-release-decision-package.md); **COMPLETED / MAINTAINER ACCEPTED (2026-12-24)**; Phases 1–8 plus independent-review remediation complete, recovery matrix 15/15, E4 NOT RUN, real tags / Releases / publishing remain unauthorized; archived.
 - [2026-12-08-m8-c-runtime-resource-optimization.md](./completed/2026-12-08-m8-c-runtime-resource-optimization.md) — M8-C: Runtime & Resource Optimization (M8-DEBT-01/02 = CLOSED; native subagent lifecycle fix; formal coverage / engineering / packed candidate PASS; M8-C = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS, 2026-12-08; archived).
 - [2026-12-06-m8-b3-native-workbench-handoff-final-ui.md](./completed/2026-12-06-m8-b3-native-workbench-handoff-final-ui.md) — M8-B3: native workbench, trusted internal delegation, seven handoff kinds, mandatory M8B1-D-F01 / M8B2-D-F01 remediation, real Agent Team TeamBoard compatibility, and the final UI / coverage / engineering-gate integration; M8-B3-FR-Closeout = COMPLETED, Final M8-B UI Acceptance = ACCEPTED (2026-12-07), M8B1-D-F01 / M8B2-D-F01 = CLOSED, and the authorized commit/push was executed; archived.
 - [2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md](./completed/2026-12-05-m8-b2-native-approval-recovery-plan-statistics.md) — M8-B2: Native Approval / Recovery / Global Plan / Statistics integration (B2-A–E); M8-B2 = COMPLETED / ACCEPTED WITH EXPLICIT DEFERRED OBLIGATIONS; M8B2-D-F01 OPEN (M8-B3 mandatory remediation); archived.

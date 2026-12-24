@@ -1,6 +1,6 @@
 # M8-F 证据索引（Evidence Index）
 
-> 本文是 M8-F（Release Engineering & Supply Chain）全部证据的唯一导航。验收账本见 [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md)；最终报告见 [m8-f-final-report.md](./m8-f-final-report.md)；决策权威见[决策包](./m8-f-release-decision-package.md)；实施计划见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)。
+> 本文是 M8-F（Release Engineering & Supply Chain）全部证据的唯一导航。验收账本见 [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md)；最终报告见 [m8-f-final-report.md](./m8-f-final-report.md)；决策权威见[决策包](./m8-f-release-decision-package.md)；实施计划见 [已完成计划](../plans/completed/2026-12-22-m8-f-release-engineering.md)（M8-F = **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；已归档）。
 >
 > **证据等级总原则**：E4（npmjs.com / github.com 真实 mutation）在 M8-F **全部 NOT RUN**——真实 tag / Release / publish 授权保留到 M8-G 之后。凡本文标注 PASS 的证据均为 E0～E3；任何条目不得以本地 registry 或 API double 冒充真实生产行为。
 >

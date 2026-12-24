@@ -1,6 +1,6 @@
 # M8-F 验收账本（Acceptance Ledger）
 
-> 本文是 M8-F 验收条目与 SC-01～SC-20 关闭状态的唯一真源。证据导航见 [m8-f-evidence-index.md](./m8-f-evidence-index.md)；最终报告见 [m8-f-final-report.md](./m8-f-final-report.md)；缺口清单权威原文见 [m8-platform-release-audit.md §5](./m8-platform-release-audit.md)。
+> 本文是 M8-F 验收条目与 SC-01～SC-20 关闭状态的唯一真源。证据导航见 [m8-f-evidence-index.md](./m8-f-evidence-index.md)；最终报告见 [m8-f-final-report.md](./m8-f-final-report.md)；缺口清单权威原文见 [m8-platform-release-audit.md §5](./m8-platform-release-audit.md)。**维护者签收（2026-12-24）：COMPLETED / MAINTAINER ACCEPTED；真实 tag / npm publish / GitHub Release 仍 NOT AUTHORIZED，E4 全部 NOT RUN。**
 
 ## 入口与状态
 
@@ -14,8 +14,9 @@
 | final-main CI | `51502997383` SUCCESS（`062965a`，2026-12-24，verify×3 ubuntu-latest/macos-latest/ubuntu-22.04 / releases / coverage lane clean-checkout sealed run + exact-100% completion gate / gate 全绿，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997383 ）；`51273527534` SUCCESS（`ddd5a71`，含 coverage lane sealed run + completion gate PASS）；`51254874115` SUCCESS（`4dc4430`）；`51256790863` SUCCESS（`447a162`） |
 | final-main evidence | `51502997259` SUCCESS（`062965a`，linux-lanes + windows-lanes 全绿，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997259 ）；`51273527562` SUCCESS（`ddd5a71`）— linux + windows lanes 全绿；`51256790948` SUCCESS（`447a162`） |
 | 授权边界 | **真实 tag / npm publish / GitHub Release 全部 NOT RUN / 未授权** |
+| 维护者签收 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；真实首发授权仍保留到 M8-G 之后；E4 全部 NOT RUN |
 | 2026-12-24 补充 | 维护者授权真实 `gh workflow run release.yml --ref main`：run `51499968792`（event `workflow_dispatch`，headSha `148a6ce`）guard 拒绝非 tag ref（`release runs require a tag ref (refs/tags/v*), got refs/heads/main`，exit 1），candidate/verify/publish skipped，零 npm/GitHub mutation；这是负向对照执行，不是 E4 mutation/provenance 证据，真实发布授权边界不变 |
-| 2026-12-24 补充（SC-19） | 本地源码目录安装人体工学已修复：根 `package.json` `prepare` → `scripts/prepare-workspace.mjs` 在本地 `pnpm install` 后执行 `pnpm run build`（`GITHUB_ACTIONS=true` 默认跳过，`DSH_FUSION_PREPARE=1` 强制）；单测 scoped 9 passed；本地最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` EXIT 0（275 files / 3,880 passed / 1 skipped / 0 failed；smoke:compose 32/32；pack:check 127 members；types:packed / smoke:packed passed），`pnpm test:coverage` + `pnpm coverage:gate` EXIT 0（sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`；Product 103/103、Engineering 92/92 四指标精确 100%；object-level anti-regression PASS），静态门禁 compat/docs/workflow/security-audit 全 exit 0；该本地 coverage manifest `git dirty=true`，非 clean 检出；收尾提交 `062965a7eb30835517fbd62b07a29ba7e1bf1aaa` 已于 2026-12-24 推送 origin/main，final-main CI `51502997383` SUCCESS（coverage lane 在 clean checkout 上完成 sealed run + exact-100% completion gate）与 evidence `51502997259` SUCCESS（linux-lanes + windows-lanes），即提交 `062965a` 的 clean 检出验证在 CI 完成；干净检出经真实 `dsh plugin add <abs>/packages/bundle` + `smoke-compose` 32/32 PASS；GHA-skip 路径干净检出不构建 lib 已实测；残余限制：raw git/GitHub 托管源码安装仍不支持（请用 npm 包或 packed tarball）；M8-F 仍 PENDING MAINTAINER ACCEPTANCE |
+| 2026-12-24 补充（SC-19） | 本地源码目录安装人体工学已修复：根 `package.json` `prepare` → `scripts/prepare-workspace.mjs` 在本地 `pnpm install` 后执行 `pnpm run build`（`GITHUB_ACTIONS=true` 默认跳过，`DSH_FUSION_PREPARE=1` 强制）；单测 scoped 9 passed；本地最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` EXIT 0（275 files / 3,880 passed / 1 skipped / 0 failed；smoke:compose 32/32；pack:check 127 members；types:packed / smoke:packed passed），`pnpm test:coverage` + `pnpm coverage:gate` EXIT 0（sealed run `d82db14e-1cbc-461a-a245-7196686b9c36`；Product 103/103、Engineering 92/92 四指标精确 100%；object-level anti-regression PASS），静态门禁 compat/docs/workflow/security-audit 全 exit 0；该本地 coverage manifest `git dirty=true`，非 clean 检出；收尾提交 `062965a7eb30835517fbd62b07a29ba7e1bf1aaa` 已于 2026-12-24 推送 origin/main，final-main CI `51502997383` SUCCESS（coverage lane 在 clean checkout 上完成 sealed run + exact-100% completion gate）与 evidence `51502997259` SUCCESS（linux-lanes + windows-lanes），即提交 `062965a` 的 clean 检出验证在 CI 完成；干净检出经真实 `dsh plugin add <abs>/packages/bundle` + `smoke-compose` 32/32 PASS；GHA-skip 路径干净检出不构建 lib 已实测；残余限制：raw git/GitHub 托管源码安装仍不支持（请用 npm 包或 packed tarball）；当时状态为 PENDING MAINTAINER ACCEPTANCE（后于 2026-12-24 获维护者签收，见上） |
 
 ## SC-01～SC-20 逐项对账
 
@@ -50,10 +51,10 @@
 | --- | --- | --- | --- |
 | 1 | M8F-RDR-01～08 维护者裁决全部入档，计划按裁决修订一致 | **PASS** | `a23241f`；决策包 §11 裁决表；SC-13/19 整改授权确认 |
 | 2 | Phase 1～8 各自独立提交合入，门禁全绿 | **PASS（8/8 + 整改）** | `396eaaf`/`71ecc3a`/`59a76a6`/`5d0282d`/`3f2e4ab`/`13a21ff`+`4dc4430`/`447a162`/`b83c4f4`；整改 `05e93dc`/`ddd5a71`；clean `ddd5a71` sealed/CI/evidence 全绿 |
-| 3 | SC-01～20 属 M8-F 范围项全部 CLOSED 或显式延期；M8-DEBT-04 = CLOSED | **PASS** | 上表；SC-13 结构性关闭、SC-19 本地源码目录关闭（git-hosted 源安装残余限制已记录，无显式延期项）；M8-DEBT-04 = CLOSED / VERIFIED；本地最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` / `pnpm test:coverage` / `pnpm coverage:gate` / 静态门禁全 EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36` exact 100%×4 + anti-regression PASS（dirty，非 clean 检出）；收尾提交 `062965a` 已于 2026-12-24 推送，final-main CI `51502997383` / evidence `51502997259` SUCCESS（CI coverage lane 为 clean checkout 验证）；M8-F 仍 PENDING MAINTAINER ACCEPTANCE，E4 仍 NOT RUN |
+| 3 | SC-01～20 属 M8-F 范围项全部 CLOSED 或显式延期；M8-DEBT-04 = CLOSED | **PASS** | 上表；SC-13 结构性关闭、SC-19 本地源码目录关闭（git-hosted 源安装残余限制已记录，无显式延期项）；M8-DEBT-04 = CLOSED / VERIFIED；本地最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` / `pnpm test:coverage` / `pnpm coverage:gate` / 静态门禁全 EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36` exact 100%×4 + anti-regression PASS（dirty，非 clean 检出）；收尾提交 `062965a` 已于 2026-12-24 推送，final-main CI `51502997383` / evidence `51502997259` SUCCESS（CI coverage lane 为 clean checkout 验证）；M8-F = **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**（维护者签收，见 [m8-f-final-report.md](./m8-f-final-report.md) §6），E4 仍 NOT RUN |
 | 4 | 恢复矩阵 10/10 + 故障注入 + 幂等/no-op 证据归档，证据等级如实标注 | **PASS（超额 15/15）** | `evidence/m8-f/recovery-matrix-final/matrix.json`（source identity 内嵌；S10a-d 四断点 + S05 故障注入） |
 | 5 | artifact 身份链证据闭合；唯一 artifact 合同可被第三方按 receipt 独立复算 | **PASS** | receipt 多层身份 + 资产清单/SBOM/NOTICE 摘要/生成器版本 + 三门 rehearsal + control repack 一致性校验 + 独立复算测试 |
-| 6 | 最终报告含 readiness verdicts；维护者签收 = M8-F 退出；真实发布授权仍保留 | **待签收** | [m8-f-final-report.md](./m8-f-final-report.md) |
+| 6 | 最终报告含 readiness verdicts；维护者签收 = M8-F 退出；真实发布授权仍保留 | **PASS（已签收，2026-12-24）** | 维护者签收 M8-F = **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；[m8-f-final-report.md](./m8-f-final-report.md) §5/§6；真实发布授权仍保留到 M8-G 之后，E4 NOT RUN |
 
 ## Readiness Verdicts（ readiness ≠ 已验证的生产行为）
 
@@ -62,4 +63,5 @@
 | 机制就绪（mechanism readiness） | **READY（整改后）** | 全部机制实现、测试、矩阵验证；修复了真实 GitHub draft 查找、读回顺序、receipt 校验链路；无任何一项经过生产端真实运行 |
 | 运营就绪（operational readiness） | **READY-WITH-PREREQUISITES** | runbook 完整；首发依赖：写入 `## [0.0.0]` 双语 CHANGELOG 段落、确认 `security/audit-exceptions.json` 覆盖且未过期（8 条，expiry `2027-06-30`）、执行 §4 bootstrap 序列与 §5 trusted publisher 配置（2 天时效窗） |
 | 证据就绪（evidence readiness） | **E0-E3 COMPLETE / E4 ABSENT-BY-DESIGN** | E4 全部 NOT RUN；首发时必须按 runbook §9 清单现场取证 |
+| M8-F 退出 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）** | 机制/运营/证据就绪判定如上；真实首发授权仍保留到 M8-G 之后；E4 全部 NOT RUN |
 | 风险残余 | **如实记录** | Verdaccio/double 与生产的语义差、单人仓库无 branch protection（裁决接受）、`v0.0.0` 无 provenance（裁决接受的硬编码例外）、8 条例外 2027-06-30 到期需续期（非 tag dispatch 真实负向对照已于 2026-12-24 执行，run `51499968792`，零 mutation；E4 仍 NOT RUN） |

@@ -6,7 +6,7 @@
 
 </div>
 
-> Status: operating procedure (M8-F, 2026-12-23). This document is the single current source for how `dsh-fusion-mode` is released; the decision background and maintainer rulings live in the [decision package](../reference/m8-f-release-decision-package.md), and the implementation plan is the [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md).
+> Status: operating procedure (M8-F, 2026-12-23). This document is the single current source for how `dsh-fusion-mode` is released; the decision background and maintainer rulings live in the [decision package](../reference/m8-f-release-decision-package.md), and the implementation plan is the [completed plan](../plans/completed/2026-12-22-m8-f-release-engineering.md) (M8-F = COMPLETED / MAINTAINER ACCEPTED, 2026-12-24; archived).
 >
 > **Authorization boundary**: the real first release (`v0.0.0`) stays unauthorized until after M8-G. This document describes implemented machinery; until first-release authorization is granted, no `v*` tag may be pushed, no npm publish may be executed, and no GitHub Release may be created.
 >

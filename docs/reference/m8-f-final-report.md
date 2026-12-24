@@ -1,12 +1,12 @@
 # M8-F 最终报告（Release Engineering & Supply Chain）
 
-> 本文是 M8-F 的收尾报告，提交维护者签收。验收账本（SC-01～20 对账与 readiness verdicts）见 [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md)；证据导航见 [m8-f-evidence-index.md](./m8-f-evidence-index.md)；操作手册见[发布流程](../development/release-process.md)。
+> 本文是 M8-F 的收尾报告，**已获维护者签收：COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**。验收账本（SC-01～20 对账与 readiness verdicts）见 [m8-f-acceptance-ledger.md](./m8-f-acceptance-ledger.md)；证据导航见 [m8-f-evidence-index.md](./m8-f-evidence-index.md)；操作手册见[发布流程](../development/release-process.md)。
 >
 > **底线事实**：M8-F 交付的是机制、证据与运营就绪。**没有执行任何真实发布行为**——无 tag、无 npm publish、无 GitHub Release、无 production mutation。E4 证据全部 NOT RUN，这是设计使然而非缺陷。
 >
 > **整改记录（2026-12-23）**：独立审查发现并已修复：GitHub draft Release 查找端点错误（真实 GitHub 对 `/releases/tags/{tag}` 的 draft 返回 404）、读回顺序晚于公开提交点、receipt 缺少 RDR-06-A #5 要求的资产/SBOM/NOTICE/验证/provenance 期望字段、publish 未校验 receipt、恢复矩阵归档早于最终代码、weekly 审计工作流缺失、workflow policy checker 可绕过、bootstrap 前置缺失、测试与版本绑定及 m4 driver 覆盖分支的计时依赖、win32 skip 未登记。整改提交 `05e93dc`、`ddd5a71`（本批为文档收尾）；无真实发布授权变更。
 >
-> **2026-12-24 补充**：真实非 tag `workflow_dispatch` 负向对照已执行（run `51499968792`，guard 拒绝非 tag ref、零 npm/GitHub mutation；E4 仍 NOT RUN）；SC-19 本地源码目录安装已修复并关闭（根 `prepare` 在本地 install 后 build；`tests/engineering/prepare-workspace.spec.ts` scoped 9 passed，干净检出经真实 `dsh plugin add <abs>/packages/bundle` + `smoke-compose` 32/32 PASS，GHA-skip 路径实测不构建 lib）；raw git / GitHub 托管源码安装仍不支持（残余限制，请用 npm 包或 packed tarball）；本地最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` / `pnpm test:coverage` + `pnpm coverage:gate` / 静态门禁全 EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36` 确认四指标精确 100%×4（Product 103/103、Engineering 92/92）与 anti-regression PASS，新脚本完整覆盖精确 100%；该本地 coverage run 为 dirty working tree（非 clean 检出）；收尾提交 `062965a7eb30835517fbd62b07a29ba7e1bf1aaa` 已于 2026-12-24 推送 origin/main，final-main CI `51502997383` SUCCESS（verify×3 / releases / coverage clean-checkout sealed run + exact-100% completion gate / gate 全绿，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997383 ）与 evidence `51502997259` SUCCESS（linux-lanes + windows-lanes，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997259 ），即 clean-checkout 验证已在 CI 完成；维护者签收仍待完成；E4 仍 NOT RUN。
+> **2026-12-24 补充**：真实非 tag `workflow_dispatch` 负向对照已执行（run `51499968792`，guard 拒绝非 tag ref、零 npm/GitHub mutation；E4 仍 NOT RUN）；SC-19 本地源码目录安装已修复并关闭（根 `prepare` 在本地 install 后 build；`tests/engineering/prepare-workspace.spec.ts` scoped 9 passed，干净检出经真实 `dsh plugin add <abs>/packages/bundle` + `smoke-compose` 32/32 PASS，GHA-skip 路径实测不构建 lib）；raw git / GitHub 托管源码安装仍不支持（残余限制，请用 npm 包或 packed tarball）；本地最终验证（working tree @ `148a6ce` + 未提交改动，`dirty=true`）：`pnpm verify:all` / `pnpm test:coverage` + `pnpm coverage:gate` / 静态门禁全 EXIT 0，sealed run `d82db14e-1cbc-461a-a245-7196686b9c36` 确认四指标精确 100%×4（Product 103/103、Engineering 92/92）与 anti-regression PASS，新脚本完整覆盖精确 100%；该本地 coverage run 为 dirty working tree（非 clean 检出）；收尾提交 `062965a7eb30835517fbd62b07a29ba7e1bf1aaa` 已于 2026-12-24 推送 origin/main，final-main CI `51502997383` SUCCESS（verify×3 / releases / coverage clean-checkout sealed run + exact-100% completion gate / gate 全绿，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997383 ）与 evidence `51502997259` SUCCESS（linux-lanes + windows-lanes，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997259 ），即 clean-checkout 验证已在 CI 完成；维护者已于 2026-12-24 签收 M8-F（COMPLETED / MAINTAINER ACCEPTED）；E4 仍 NOT RUN。
 
 ## 1. 交付总览
 
@@ -61,12 +61,15 @@
 | 机制就绪 | **READY（整改后）** |
 | 运营就绪 | **READY-WITH-PREREQUISITES**（首发前：写入 `## [0.0.0]` CHANGELOG 双语段落、确认 `security/audit-exceptions.json` 未过期、执行 bootstrap 序列、配置 trusted publisher 2 天时效窗） |
 | 证据就绪 | **E0-E3 COMPLETE / E4 ABSENT-BY-DESIGN** |
-| M8-F 退出 | **提请维护者签收**；真实首发授权仍保留到 M8-G 之后 |
+| M8-F 退出 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；真实首发授权仍保留到 M8-G 之后 |
 
-## 6. 维护者签收清单（建议）
+## 6. 维护者签收记录（2026-12-24）
 
-1. 审阅验收账本的 SC-01～20 对账（SC-13 结构性关闭；SC-19 本地源码目录关闭，git-hosted 源安装残余限制已记录）；
-2. 审阅 runbook 的 bootstrap 序列与 trusted publisher 配置指引（含 CHANGELOG 与审计例外前置）；
-3. 审阅 `security/audit-exceptions.json`（8 条，expiry `2027-06-30`）与 weekly audit workflow；
-4. 知悉“非 tag dispatch 负向取证”已于 2026-12-24 真实执行（run `51499968792`，guard 拒绝非 tag ref、candidate/verify/publish skipped、零 mutation；E4 仍 NOT RUN）；
-5. 签收后 M8-F = COMPLETED；首发授权仍在 M8-G 之后另行授予。
+维护者已于 2026-12-24 审阅并签收 M8-F（**COMPLETED / MAINTAINER ACCEPTED**），确认：
+
+1. 验收账本的 SC-01～20 对账（SC-13 结构性关闭；SC-19 本地源码目录关闭，git-hosted 源安装残余限制已记录）；
+2. runbook 的 bootstrap 序列与 trusted publisher 配置指引（含 CHANGELOG 与审计例外前置）；
+3. `security/audit-exceptions.json`（8 条，expiry `2027-06-30`）与 weekly audit workflow；
+4. 非 tag dispatch 负向取证已于 2026-12-24 真实执行（run `51499968792`，guard 拒绝非 tag ref、candidate/verify/publish skipped、零 mutation；E4 仍 NOT RUN）。
+
+**签收结论**：M8-F = **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；真实 tag / npm publish / GitHub Release 仍未授权，首发授权保留到 M8-G 之后另行授予；E4 仍全部 NOT RUN。

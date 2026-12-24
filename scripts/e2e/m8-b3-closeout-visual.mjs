@@ -37,17 +37,17 @@ import { createRunContext, describeCleanupFailure, freeTcpPort } from './browser
 import { installPackedPlugin, installedPluginLocation } from './packed.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
-const APPARATUS = join(REPO, '.work', 'm8-b3', 'fr-closeout', 'visual')
+const APPARATUS = resolve(process.env.M8B3_VISUAL_APPARATUS ?? join(REPO, '.work', 'm8-b3', 'fr-closeout', 'visual'))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
 const PROVIDER = join(REPO, 'tests', 'fixtures', 'scripted-llm', 'plugin.mjs')
 const APPROVAL_PROBE = join(REPO, 'scripts', 'e2e', 'm6-approval-probe.mjs')
-const REVIEW_DIR = join(REPO, 'evidence', 'm8-b3', 'fr-closeout-review')
+const REVIEW_DIR = resolve(process.env.M8B3_VISUAL_REVIEW_DIR ?? join(REPO, 'evidence', 'm8-b3', 'fr-closeout-review'))
 const EXPECTED = Object.freeze({
-  sha256: '2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6',
-  bytes: 543027,
-  members: 122,
+  sha256: process.env.M8B3_VISUAL_EXPECTED_SHA256 ?? '2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6',
+  bytes: Number(process.env.M8B3_VISUAL_EXPECTED_BYTES ?? 543027),
+  members: Number(process.env.M8B3_VISUAL_EXPECTED_MEMBERS ?? 122),
 })
-const PROFILE = 'm8b3-closeout-visual'
+const PROFILE = process.env.M8B3_VISUAL_PROFILE ?? 'm8b3-closeout-visual'
 const PHASES = (process.env.M8B3_VISUAL_PHASES ?? 'A,B,C').split(',').map(part => part.trim().toUpperCase())
 const startedAt = new Date().toISOString()
 const runId = startedAt.replace(/[:.]/gu, '-')

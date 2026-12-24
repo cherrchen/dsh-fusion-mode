@@ -1,6 +1,6 @@
 # M8-F Release Engineering & Supply Chain 决策包（M8F-RDR）
 
-> 状态：**MAINTAINER RULED（2026-12-22）**。维护者已逐项裁决 M8F-RDR-01～08（见 §11 裁决表与各处"维护者裁决"注记），总原则为**"一切简化，简单普通的单人小项目"**：无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权。本文只提交决策选项、事实基础与 Lead 建议。实施计划已按裁决修订（见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)）；真实 tag / GitHub Release / npm publish 仍未授权，E4 行为证据全部 NOT RUN。本文中的本地 registry 与 API double 结果全部是**预实施探针**，不是正式发布证据。
+> 状态：**MAINTAINER RULED（2026-12-22）**。维护者已逐项裁决 M8F-RDR-01～08（见 §11 裁决表与各处"维护者裁决"注记），总原则为**"一切简化，简单普通的单人小项目"**：无 environment 审批、无 digest 评论机制、无任何 GitHub 平台加固设置；推 tag 即显式发布授权。本文只提交决策选项、事实基础与 Lead 建议。实施计划已按裁决修订并归档（见 [已完成计划](../plans/completed/2026-12-22-m8-f-release-engineering.md)；M8-F = **COMPLETED / MAINTAINER ACCEPTED，2026-12-24**）；真实 tag / GitHub Release / npm publish 仍未授权，E4 行为证据全部 NOT RUN。本文中的本地 registry 与 API double 结果全部是**预实施探针**，不是正式发布证据。
 
 ## 1. 决策边界与既定前提
 

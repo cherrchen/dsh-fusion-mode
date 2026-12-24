@@ -6,7 +6,7 @@
 
 </div>
 
-> 状态：执行规范（M8-F，2026-12-23）。本文是"如何发布 `dsh-fusion-mode`"的唯一现行说明；决策背景与维护者裁决见[决策包](../reference/m8-f-release-decision-package.md)，实施计划见 [active plan](../plans/active/2026-12-22-m8-f-release-engineering.md)。
+> 状态：执行规范（M8-F，2026-12-23）。本文是"如何发布 `dsh-fusion-mode`"的唯一现行说明；决策背景与维护者裁决见[决策包](../reference/m8-f-release-decision-package.md)，实施计划见 [已完成计划](../plans/completed/2026-12-22-m8-f-release-engineering.md)（M8-F = COMPLETED / MAINTAINER ACCEPTED，2026-12-24；已归档）。
 >
 > **授权边界**：真实首发（`v0.0.0`）授权保留到 M8-G 之后。本文描述的是已实现的机制；在获得首发授权前，不得推送任何 `v*` tag、不得执行任何 npm publish、不得创建任何 GitHub Release。
 >
