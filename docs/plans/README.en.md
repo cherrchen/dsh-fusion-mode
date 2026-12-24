@@ -43,7 +43,7 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- None (no active or pending plans).
+- [2026-12-24-post-m8-dsh-compat.md](./active/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 compatibility plan (Chinese canonical): legacy-baseline capture, the `0.3.0-rc.4` candidate dev tree, the per-seam ledger and the per-version matrix; authorized by [ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md); IN PROGRESS.
 
 completed:
 

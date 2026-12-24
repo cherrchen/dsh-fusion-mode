@@ -22,7 +22,7 @@ import { en } from '../../packages/client/src/locales.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
   const React = await import('react')
-  const icons = await import('../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/icons/index.tsx')
+  const icons = await import('../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/icons/index.tsx')
   interface MockItem { readonly id: string; readonly label: unknown }
   interface MockMenuProps {
     readonly open: boolean

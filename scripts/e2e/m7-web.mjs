@@ -26,6 +26,7 @@ import { findFusionDatabase, installPackedPlugin, installedPatch, installedPlugi
 
 import { TC_SCENARIOS, targetedScenario, verifyTargeted } from './cmrr-targeted-scenarios.mjs'
 import { readSessions } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -369,7 +370,7 @@ const script = targeted?.script({ marker }) ?? (SCENARIO === 'simple'
               : SCENARIO === 'stats'
                 ? buildStatsScript()
                 : buildScript(marker))
-writeFileSync(scriptPath, JSON.stringify(script, null, 2))
+writeFileSync(scriptPath, scriptedProviderJson(script))
 /** Scenario payload handed to the browser driver. */
 const scenarioTasks = SCENARIO === 'settings'
   ? {

@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { createRunContext } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -110,7 +111,7 @@ const returnProgram = "return await tools.collab_handoff({ kind: 'return_to_batc
 const reworkProgram = "return await tools.collab_handoff({ kind: 'rework', batchId: '{{batchId}}', message: 'E3-REWORK: the new test still fails' })"
 const acceptProgram = "await tools.collab_batch_accept({ batchId: '{{batchId}}', expectedBatchRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'exit', result: 'pass', explanation: 'the delegated batch was verified with real evidence' }], note: 'E3 accepted' })\nreturn await tools.collab_task_complete({ summary: 'E3 delivered' })"
 
-writeFileSync(scriptPath, JSON.stringify([
+writeFileSync(scriptPath, scriptedProviderJson([
   { tool: { name: 'run_code', args: { code: delegateProgram('E3-BATCH-ONE'), description: 'delegate batch one' } } },
   { tool: { name: 'run_code', args: { code: escalateProgram, description: 'escalate to the Lead' } } },
   { whenContains: 'Fusion escalation', capture: { batchId: 'Batch: (\\S+)' }, tool: { name: 'run_code', args: { code: returnProgram, description: 'return the decision' } } },
@@ -123,7 +124,7 @@ writeFileSync(scriptPath, JSON.stringify([
   { tool: { name: 'run_code', args: { code: completeProgram('E3-COMPLETE-TWO: follow-up implemented'), description: 'complete batch two' } } },
   { whenContains: 'Fusion completion', capture: { batchId: 'Batch: (\\S+)' }, tool: { name: 'run_code', args: { code: acceptProgram, description: 'accept batch two' } } },
   { text: 'E3-LEAD: follow-up task delivered.' },
-], null, 2))
+]))
 
 writeFileSync(scenarioPath, JSON.stringify({
   prompts: [

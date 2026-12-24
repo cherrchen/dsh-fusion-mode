@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import { brandAs, type OperationKey } from '../../packages/contracts/src/index.ts'
 import type { TrustedActor } from '../../packages/host/src/coordinator-types.ts'
 import { FUSION_HANDOFF_RECORD, FUSION_PROJECTION_RECORD } from '../../packages/host/src/projection.ts'

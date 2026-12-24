@@ -86,7 +86,7 @@ describe('federated coverage contract', () => {
 
   it('blocks mismatched revisions, dirty sources, tool versions and DSH pins independently', () => {
     const identity = { coverageSourceFingerprint: 'one', transformationContract: { providerVersion: '4.1.12' } }
-    const target = { revision: 'one', program: 'program', identity, dsh: '0.2.2-rc.5' }
+    const target = { revision: 'one', program: 'program', identity, dsh: '0.3.0-rc.4' }
     expect(() => assertSameTarget(target, target)).not.toThrow()
     expect(() => assertSameTarget({ ...target, revision: 'different' }, target)).toThrow(/source revision/)
     expect(() => assertSameTarget({ ...target, program: 'different' }, target)).toThrow(/source or transformation identity/)
@@ -102,7 +102,7 @@ describe('federated coverage contract', () => {
   })
 
   it('rejects corrupted, mislabeled, or foreign layer envelopes before admitting any counts', async () => {
-    const target = { revision: 'local', program: 'program', identity: {}, dsh: '0.2.2-rc.5' }
+    const target = { revision: 'local', program: 'program', identity: {}, dsh: '0.3.0-rc.4' }
     const manifest = {
       schemaVersion: 1,
       layerId: '21a042f2-ce2e-4ca4-8196-4bba3b75e143',

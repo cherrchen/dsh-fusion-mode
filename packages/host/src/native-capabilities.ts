@@ -25,12 +25,13 @@ import type {} from '@deepseek-ai/dsh-tools'
 import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-mode/contracts'
 
 /**
- * Native model-facing tools that spawn or drive subagents in exact DSH rc.5.
+ * Native model-facing tools that spawn or drive subagents in exact DSH rc.4.
  *
  * `subagent` and `subagent_fork` start children, `workflow` fans out
- * subagents from a model-authored script, and the control family messages,
- * interrupts, lists or waits for children. These names are protocol constants
- * of the pinned release; the compatibility gate admits no other release.
+ * subagents from a model-authored script, `list_subagent_models` discovers the
+ * routes children may take, and the control family messages, interrupts, lists
+ * or waits for children. These names are protocol constants of the pinned
+ * release; the compatibility gate admits no other release.
  */
 export const NATIVE_SUBAGENT_TOOLS: readonly string[] = Object.freeze([
   'subagent',
@@ -40,6 +41,7 @@ export const NATIVE_SUBAGENT_TOOLS: readonly string[] = Object.freeze([
   'interrupt_agent',
   'wait_agent',
   'workflow',
+  'list_subagent_models',
 ])
 
 /** The model-facing refusal reason shared by both enforcement layers. */
@@ -52,20 +54,6 @@ const NATIVE_SUBAGENT_DENIAL = 'native subagent delegation is not available to a
  */
 export function isFusionRolePreset(preset: string | undefined): boolean {
   return preset === FUSION_MODE_ID || preset === FUSION_SIDEKICK_MODE_ID
-}
-
-/**
- * Compute the model-surface deny list for one deployment.
- *
- * Only names the deployment actually registers are restricted, so a Fusion
- * preset still mounts in a composition that lacks the native subagent plugins
- * (for example a minimal test profile).
- * @param globalToolNames - names visible in the unscoped global tool view.
- * @returns the native delegation tool names this deployment registers.
- */
-export function nativeSubagentDenyList(globalToolNames: Iterable<string>): string[] {
-  const present = new Set(globalToolNames)
-  return NATIVE_SUBAGENT_TOOLS.filter(name => present.has(name))
 }
 
 /**
@@ -85,16 +73,16 @@ export function nativeSubagentDenial(preset: string | undefined, toolName: strin
  * Remove the native delegation surface from one Agent's tool scope.
  *
  * Call through the Agent's own context so the restriction applies to that
- * Agent only. The returned disposer lifts the restriction; the registry also
- * ties it to the context lifetime.
+ * Agent only. The deny names are supplied unconditionally: the registry
+ * accepts names no deployment registers, so a tool mounted after this call —
+ * or in a composition that never had it — is still refused by name. The
+ * returned disposer lifts the restriction; the registry also ties it to the
+ * context lifetime.
  * @param ctx - the Agent's scoped context.
- * @returns the restriction disposer, or undefined when the deployment registers
- *   no native delegation tool (nothing to remove).
+ * @returns the restriction disposer.
  * @throws {Error} when the tool registry rejects the filter, so the caller can
  *   record a fail-closed diagnostic instead of silently running unrestricted.
  */
-export function restrictNativeSubagentTools(ctx: Context): (() => void) | undefined {
-  const deny = nativeSubagentDenyList(ctx.tools.definitions(undefined).map(definition => definition.name))
-  if (deny.length === 0) return undefined
-  return ctx.tools.restrict({ deny })
+export function restrictNativeSubagentTools(ctx: Context): () => void {
+  return ctx.tools.restrict({ deny: [...NATIVE_SUBAGENT_TOOLS] })
 }

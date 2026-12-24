@@ -15,11 +15,11 @@ describe('Fusion Mode preset composition', () => {
     expect(sidekick?.order).toBeGreaterThan(lead?.order ?? 0)
   })
 
-  it('mounts the PTC executor instead of the native executor in both roles', () => {
+  it('mounts the PTC registry instead of the native registry in both roles', () => {
     for (const definition of fusionPresetDefinitions()) {
       const names = definition.plugins.map(row => row.name)
-      expect(names).toContain('@deepseek-ai/dsh-tool-executor-ptc')
-      expect(names).not.toContain('@deepseek-ai/dsh-tool-executor-native')
+      expect(names).toContain('@deepseek-ai/dsh-tool-registry-ptc')
+      expect(names).not.toContain('@deepseek-ai/dsh-tool-registry-native')
       // Every subpath row resolves inside this package, so the profile's
       // loader can find it from the profile directory.
       const own = definition.plugins.filter(row => row.name.startsWith('dsh-fusion-mode/')).map(row => row.name)

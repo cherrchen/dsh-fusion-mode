@@ -39,7 +39,7 @@ const TRANSFORMATION = {
 
 /** Synthetic coverage target accepted by admission. */
 function target() {
-  return { revision: null, program: 'synthetic', dsh: '0.2.2-rc.5', identity: { transformationContract: TRANSFORMATION } }
+  return { revision: null, program: 'synthetic', dsh: '0.3.0-rc.4', identity: { transformationContract: TRANSFORMATION } }
 }
 
 /** A checkout with two admitted scripts and a driver. */
@@ -609,7 +609,7 @@ describe('engine CLI options', () => {
     const root = checkout()
     execFileSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.test', 'init', '-q'], { cwd: root })
     write(root, 'scripts/alpha.mjs', 'console.log("alpha")\n')
-    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
     write(root, 'scripts/coverage/scope.manifest.json', JSON.stringify({
       manifestVersion: 1, measurement: { provider: 'v8' },
       domains: [{ id: 'engineering', label: 'Engineering', roots: ['scripts'], includes: ['scripts/**/*.mjs'], excludes: [] }],

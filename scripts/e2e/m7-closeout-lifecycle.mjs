@@ -34,6 +34,7 @@ import { SLOW_MARKER_TEXT } from './m6-approval-probe.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { readSessions, toolOccurrence, turnBoundary, waitForSessionEvents } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -247,10 +248,10 @@ const slowCode = [
   '})',
   'return { result }',
 ].join('\n')
-writeFileSync(scriptPath, JSON.stringify([
+writeFileSync(scriptPath, scriptedProviderJson([
   planAndDelegate,
   { whenContains: 'Execute the delegated batch now', tool: { name: 'run_code', args: { code: slowCode, description: 'FC-05 slow tool step' } } },
-], null, 2))
+]))
 writeFileSync(scenarioPath, JSON.stringify({
   taskText: TASK_TEXT,
   taskProbe: 'M6-TASK-ALLOW',

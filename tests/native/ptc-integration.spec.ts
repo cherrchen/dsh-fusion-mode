@@ -11,7 +11,7 @@ import { FusionStore } from '../../packages/host/src/infrastructure/persistence/
 
 /** Build one `run_code` call whose program body is the given TypeScript. */
 function runCode(code: string, description: string, id = 'call-run-code'): ReturnType<typeof toolCallResponse> {
-  return toolCallResponse(id, 'run_code', { code, description })
+  return toolCallResponse(id, 'run_code', { code: 'inspect(await (async () => {\n' + code + '\n})())', description })
 }
 
 /** One tool-result session event's durable record, as the session declares it. */

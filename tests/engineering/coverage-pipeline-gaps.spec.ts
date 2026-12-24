@@ -369,7 +369,7 @@ describe('run manifest helpers and collection identity', () => {
       },
     }
     write(root, 'scripts/coverage/scope.manifest.json', JSON.stringify(manifest))
-    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
     write(root, 'tests/x.spec.ts', 'export const synthetic = true\n')
     const counts = { numTotalTestSuites: 1, numTotalTests: 1, numPassedTests: 1, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, success: true, testResults: [{ name: join(root, 'tests/x.spec.ts'), status: 'passed', assertionResults: [{ title: 'ok', status: 'passed' }] }] }
     await executeRun({
@@ -419,7 +419,7 @@ describe('collect command line', () => {
       },
     }
     write(root, 'scripts/coverage/scope.manifest.json', JSON.stringify(manifest))
-    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
     write(root, 'tests/x.spec.ts', 'export const synthetic = true\n')
     return { root, manifestPath: join(root, 'scripts/coverage/scope.manifest.json') }
   }
@@ -438,7 +438,7 @@ describe('collect command line', () => {
       },
     }
     write(root, 'scripts/coverage/scope.manifest.json', JSON.stringify(manifest))
-    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+    write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
     write(root, 'tests/x.spec.ts', 'export const synthetic = true\n')
     return { root, manifestPath: join(root, 'scripts/coverage/scope.manifest.json') }
   }

@@ -51,6 +51,7 @@ interface ObservationProbe {
   statsFoldQueued: Set<string>
   statsFoldInFlight: Map<string, { readonly generation: number; readonly signature: string }>
   verifiedSidekickHistory(agent: unknown, coordinator: unknown, leadSessionId: string): boolean
+  pendingStartPrompts: Map<string, string>
   onUserMessage(sessionId: string, session: unknown, event: unknown): void
   holdStoppedLead(agent: unknown): void
   admitStoppedUserQueue(agent: unknown, triggerMessageId: string): void
@@ -889,6 +890,225 @@ describe('statistics, storage refusal and pre-step defaults', () => {
       expect(result).toEqual({ kind: 'reject' })
     } finally {
       probe.quarantinedSidekicks.delete('sidekick-pre-step')
+      await harness.dispose()
+    }
+  })
+})
+
+describe('Sidekick initial-input boundary', () => {
+  const RELAY_PREFIX = 'Agent lead sent a message: '
+  const STAGED = 'the exact staged activation prompt'
+  const LEAD = 'lead-relay-guard'
+
+  /** One fake bound Sidekick Session header the observer recognizes. */
+  function sidekickSession(): { header: { agentPreset: string }; ownEvents: () => readonly never[] } {
+    return { header: { agentPreset: 'fusion-sidekick' }, ownEvents: () => [] }
+  }
+
+  /** The durable payload of one rc.4 initial activation relay. */
+  function relayPayload(mutate?: (data: Record<string, unknown>) => void): Record<string, unknown> {
+    const data: Record<string, unknown> = {
+      id: 'relay-message',
+      role: 'user',
+      content: [
+        { type: 'text', text: RELAY_PREFIX },
+        { type: 'text', text: STAGED },
+      ],
+      source: { kind: 'agent-message', form: 'relay', senderSessionId: LEAD },
+    }
+    mutate?.(data)
+    return data
+  }
+
+  it('accepts only the exact pending activation input and quarantines every other user or relay message', async () => {
+    const harness = await mountFusionHarness({ script: [], sidekickPreset: null })
+    const probe = harness.service as unknown as ObservationProbe
+    const original = probe.coordinatorImpl
+    const refused: string[] = []
+    const bindings = new Map<string, { role: string; leadSessionId: string; nativeSessionId: string }>()
+    const stage = (sessionId: string, withPrompt = true): void => {
+      bindings.set(sessionId, { role: 'sidekick', leadSessionId: LEAD, nativeSessionId: sessionId })
+      if (withPrompt) probe.pendingStartPrompts.set(sessionId, STAGED)
+    }
+    const deliver = (sessionId: string, data: unknown): void => {
+      probe.onSessionEvent(sessionId, sidekickSession(), { type: 'user/message', seq: 1, data })
+    }
+    try {
+      probe.coordinatorImpl = {
+        bindingOf: (id: string) => bindings.get(id),
+        evidenceLeadOf: (id: string) => bindings.has(id) ? LEAD : undefined,
+        refuseSidekickInput: (_lead: string, sessionId: string) => {
+          refused.push(sessionId)
+          return { liveActivations: [], scope: 'refused' }
+        },
+      }
+
+      // The exact pending relay is the legal activation input: it is consumed
+      // once and never reaches the refusal path.
+      stage('sidekick-relay-ok')
+      deliver('sidekick-relay-ok', relayPayload())
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-ok')).toBe(false)
+      expect(probe.pendingStartPrompts.has('sidekick-relay-ok')).toBe(false)
+      expect(refused).toEqual([])
+
+      // A relay from any other sender is a direct interaction.
+      stage('sidekick-relay-wrong-sender')
+      deliver('sidekick-relay-wrong-sender', relayPayload(data => {
+        ;(data.source as Record<string, unknown>).senderSessionId = 'lead-impostor'
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-wrong-sender')).toBe(true)
+      expect(refused).toEqual(['sidekick-relay-wrong-sender'])
+
+      // A non-relay agent message (a notice) never passes for the activation.
+      stage('sidekick-relay-notice')
+      deliver('sidekick-relay-notice', relayPayload(data => {
+        data.source = { kind: 'agent-message', form: 'notice', summary: 'a notice', senderSessionId: LEAD }
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-notice')).toBe(true)
+
+      // An agent message without the relay form is refused the same way.
+      stage('sidekick-relay-no-form')
+      deliver('sidekick-relay-no-form', relayPayload(data => {
+        data.source = { kind: 'agent-message', senderSessionId: LEAD }
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-no-form')).toBe(true)
+
+      // Content that is not the exact staged prompt is refused.
+      stage('sidekick-relay-wrong-content')
+      deliver('sidekick-relay-wrong-content', relayPayload(data => {
+        ;(data.content as Record<string, unknown>[])[1]!.text = 'a tampered prompt'
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-wrong-content')).toBe(true)
+
+      // A missing or an extra content block breaks the exact shape.
+      stage('sidekick-relay-missing-block')
+      deliver('sidekick-relay-missing-block', relayPayload(data => {
+        data.content = [{ type: 'text', text: RELAY_PREFIX }]
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-missing-block')).toBe(true)
+      stage('sidekick-relay-extra-block')
+      deliver('sidekick-relay-extra-block', relayPayload(data => {
+        ;(data.content as unknown[]).push({ type: 'text', text: 'extra' })
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-extra-block')).toBe(true)
+
+      // A non-text first block is not the sender prefix.
+      stage('sidekick-relay-bad-prefix')
+      deliver('sidekick-relay-bad-prefix', relayPayload(data => {
+        data.content = [
+          { type: 'reasoning', text: 'not the prefix' },
+          { type: 'text', text: STAGED },
+        ]
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-bad-prefix')).toBe(true)
+
+      // A non-text second block is not the staged prompt.
+      stage('sidekick-relay-bad-prompt')
+      deliver('sidekick-relay-bad-prompt', relayPayload(data => {
+        data.content = [
+          { type: 'text', text: RELAY_PREFIX },
+          { type: 'reasoning', text: STAGED },
+        ]
+      }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-bad-prompt')).toBe(true)
+
+      // A second perfectly formed relay arrives after the start was consumed:
+      // it is never fresh user text and is quarantined like any other input.
+      stage('sidekick-relay-second')
+      deliver('sidekick-relay-second', relayPayload())
+      deliver('sidekick-relay-second', relayPayload(data => { data.id = 'relay-message-2' }))
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-second')).toBe(true)
+      expect(refused).toContain('sidekick-relay-second')
+
+      // A relay-shaped message with no pending start is refused outright.
+      stage('sidekick-relay-no-pending', false)
+      deliver('sidekick-relay-no-pending', relayPayload())
+      expect(probe.quarantinedSidekicks.has('sidekick-relay-no-pending')).toBe(true)
+
+      // A user-sourced message is a direct interaction even when its text
+      // equals the staged prompt: the live runtime only delivers the rc.4
+      // relay, and older persisted deliveries are proven at resume, not here.
+      stage('sidekick-user-legacy')
+      deliver('sidekick-user-legacy', {
+        id: 'legacy-message',
+        role: 'user',
+        content: [{ type: 'text', text: STAGED }],
+        source: { kind: 'user' },
+      })
+      expect(probe.quarantinedSidekicks.has('sidekick-user-legacy')).toBe(true)
+      expect(probe.pendingStartPrompts.has('sidekick-user-legacy')).toBe(true)
+      expect(refused).toContain('sidekick-user-legacy')
+
+      // Any other user text is a direct interaction.
+      stage('sidekick-user-direct')
+      deliver('sidekick-user-direct', {
+        id: 'direct-message',
+        role: 'user',
+        content: [{ type: 'text', text: 'direct user text' }],
+        source: { kind: 'user' },
+      })
+      expect(probe.quarantinedSidekicks.has('sidekick-user-direct')).toBe(true)
+      expect(refused).toContain('sidekick-user-direct')
+    } finally {
+      for (const sessionId of ['sidekick-relay-ok', 'sidekick-relay-wrong-sender', 'sidekick-relay-notice',
+        'sidekick-relay-no-form', 'sidekick-relay-wrong-content', 'sidekick-relay-missing-block',
+        'sidekick-relay-extra-block', 'sidekick-relay-bad-prefix', 'sidekick-relay-bad-prompt',
+        'sidekick-relay-second', 'sidekick-relay-no-pending',
+        'sidekick-user-legacy', 'sidekick-user-direct']) {
+        probe.quarantinedSidekicks.delete(sessionId)
+        probe.pendingStartPrompts.delete(sessionId)
+      }
+      probe.coordinatorImpl = original
+      await harness.dispose()
+    }
+  })
+
+  it('proves a resumed Sidekick history only for the exact initial receipt', async () => {
+    const harness = await mountFusionHarness({ script: [], sidekickPreset: null })
+    const probe = harness.service as unknown as ObservationProbe
+    const agentOf = (events: readonly unknown[]) => ({
+      session: { id: 'sidekick-history', inheritedEventCount: 0, snapshotEvents: () => events },
+    })
+    const channel = (data: unknown) => ({ type: 'user/message', seq: 1, data })
+    const receipt = 'receipt-message-id'
+    const coordinator = { sidekickInitialMessageId: () => receipt }
+    const proven = { id: receipt, role: 'user', content: [{ type: 'text', text: 'initial' }] }
+    try {
+      // A legacy rc.5 Session carries the initial input under a plain user source.
+      expect(probe.verifiedSidekickHistory(agentOf([channel({ ...proven, source: { kind: 'user' } })]), coordinator, LEAD)).toBe(true)
+      // An rc.4 relay is proven only from the bound Lead in relay form.
+      expect(probe.verifiedSidekickHistory(agentOf([channel({
+        ...proven,
+        source: { kind: 'agent-message', form: 'relay', senderSessionId: LEAD },
+      })]), coordinator, LEAD)).toBe(true)
+      // A mismatched receipt id, a foreign sender, a non-relay form and a
+      // missing receipt all fail the proof.
+      expect(probe.verifiedSidekickHistory(agentOf([channel({ ...proven, id: 'other-id', source: { kind: 'user' } })]), coordinator, LEAD)).toBe(false)
+      expect(probe.verifiedSidekickHistory(agentOf([channel({
+        ...proven,
+        source: { kind: 'agent-message', form: 'relay', senderSessionId: 'lead-impostor' },
+      })]), coordinator, LEAD)).toBe(false)
+      expect(probe.verifiedSidekickHistory(agentOf([channel({
+        ...proven,
+        source: { kind: 'agent-message', form: 'notice', summary: 'a notice', senderSessionId: LEAD },
+      })]), coordinator, LEAD)).toBe(false)
+      expect(probe.verifiedSidekickHistory(agentOf([channel({
+        ...proven,
+        source: { kind: 'agent-message', senderSessionId: LEAD },
+      })]), coordinator, LEAD)).toBe(false)
+      expect(probe.verifiedSidekickHistory(agentOf([channel({ ...proven, source: { kind: 'user' } })]), { sidekickInitialMessageId: () => undefined }, LEAD)).toBe(false)
+      // A second channel message or none at all fails the count.
+      expect(probe.verifiedSidekickHistory(agentOf([
+        channel({ ...proven, source: { kind: 'user' } }),
+        channel({ ...proven, id: 'second-id', source: { kind: 'user' } }),
+      ]), coordinator, LEAD)).toBe(false)
+      expect(probe.verifiedSidekickHistory(agentOf([]), coordinator, LEAD)).toBe(false)
+      // A non-channel event kind does not count toward the single message.
+      expect(probe.verifiedSidekickHistory(agentOf([
+        { type: 'turn/start', seq: 0, data: {} },
+        channel({ ...proven, source: { kind: 'agent-message', form: 'relay', senderSessionId: LEAD } }),
+      ]), coordinator, LEAD)).toBe(true)
+    } finally {
       await harness.dispose()
     }
   })

@@ -403,7 +403,7 @@ export function registerFusionSettings(ctx: ClientContext): void {
       inject: () => ({
         ...form.inject(),
         catalog: async (): Promise<FusionModelCatalogLike> => {
-          const result = await scope.remote.session.modelCatalog()
+          const result = await scope.remote.models.catalog()
           if (!result.ok) throw new Error(result.error.code + ': ' + result.error.message)
           return result.value
         },

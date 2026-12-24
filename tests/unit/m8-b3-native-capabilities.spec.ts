@@ -13,15 +13,15 @@ import { describe, expect, it } from 'vitest'
 import {
   isFusionRolePreset,
   NATIVE_SUBAGENT_TOOLS,
-  nativeSubagentDenyList,
   nativeSubagentDenial,
+  restrictNativeSubagentTools,
 } from '../../packages/host/src/native-capabilities.ts'
 
 describe('M8-B3 native subagent capability restriction (E1)', () => {
-  it('names the native rc.5 delegation and control tools once', () => {
+  it('names the native rc.4 delegation and control tools once', () => {
     expect(new Set(NATIVE_SUBAGENT_TOOLS).size).toBe(NATIVE_SUBAGENT_TOOLS.length)
     expect(NATIVE_SUBAGENT_TOOLS).toEqual(
-      expect.arrayContaining(['subagent', 'subagent_fork', 'workflow', 'send_message', 'list_agents', 'interrupt_agent', 'wait_agent']),
+      expect.arrayContaining(['subagent', 'subagent_fork', 'workflow', 'send_message', 'list_agents', 'interrupt_agent', 'wait_agent', 'list_subagent_models']),
     )
   })
 
@@ -32,9 +32,23 @@ describe('M8-B3 native subagent capability restriction (E1)', () => {
     expect(isFusionRolePreset(undefined)).toBe(false)
   })
 
-  it('restricts only the delegation tools the deployment actually registers', () => {
-    expect(nativeSubagentDenyList(['bash', 'subagent', 'send_message', 'run_code'])).toEqual(['subagent', 'send_message'])
-    expect(nativeSubagentDenyList(['bash', 'edit'])).toEqual([])
+  it('supplies the complete deny list and returns the registry disposer', () => {
+    const restrictions: { allow?: readonly string[]; deny?: readonly string[] }[] = []
+    let disposed = 0
+    const ctx = {
+      tools: {
+        restrict: (filter: { allow?: readonly string[]; deny?: readonly string[] }) => {
+          restrictions.push(filter)
+          return () => { disposed += 1 }
+        },
+      },
+    } as never
+    const dispose = restrictNativeSubagentTools(ctx)
+    // The deny is by name and unconditional: names no deployment registers —
+    // including ones mounted after the restriction — are refused the same way.
+    expect(restrictions).toEqual([{ deny: [...NATIVE_SUBAGENT_TOOLS] }])
+    dispose()
+    expect(disposed).toBe(1)
   })
 
   it('denies a native delegation attempt only for a Fusion role', () => {

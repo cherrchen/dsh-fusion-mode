@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import {
   appendFusionHandoff,
   appendFusionProjection,

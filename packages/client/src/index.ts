@@ -30,7 +30,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the native configuration-form service the settings page and the
@@ -38,6 +38,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-session-projection/types'
 import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
 import { FUSION_SIDEBAR_TAB_ID, FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
@@ -119,6 +120,7 @@ export const inject = [
   'remote.commands',
   'remote.session',
   'remote.agentPresets',
+  'remote.models',
   'uiSession',
   'uiConversation',
   'sidebarRight',
@@ -173,7 +175,7 @@ export function apply(ctx: ClientContext): void {
   // source the native Model Selector's directory reads. Both Fusion surfaces
   // render from it; neither keeps a second registry.
   const loadCatalog = async (): Promise<FusionModelCatalogLike> => {
-    const result = await ctx.remote.session.modelCatalog()
+    const result = await ctx.remote.models.catalog()
     if (!result.ok) throw new Error(result.error.code + ': ' + result.error.message)
     return result.value
   }
@@ -211,10 +213,14 @@ export function apply(ctx: ClientContext): void {
           ),
         }),
       }, FusionSidekickTab))
-      scope.slots.inject('fusion.sidekick.conversation', () => scope.slots.register({
-        name: 'fusion.sidekick.conversation',
-        locale: FUSION_NS,
-      }, SidekickConversation))
+      scope.slots.inject('fusion.sidekick.conversation', () => {
+        const openWorkspace: WorkspaceSelectedHandler = (workspaceId, adopt) => scope.uiWorkspace.openWorkspace(workspaceId, adopt)
+        return scope.slots.register({
+          name: 'fusion.sidekick.conversation',
+          locale: FUSION_NS,
+          inject: () => ({ openWorkspace }),
+        }, SidekickConversation)
+      })
       scope.effect(() => installSidekickWorkspace(scope, () => autoOpenSidekickPreference(ctx)), 'dsh-fusion-mode:sidekick-workspace')
     } catch (error) {
       console.error('[dsh-fusion-mode] workspace installation failed: ' + String(error))

@@ -43,7 +43,7 @@ completed/
 
 active：
 
-- 无（当前没有进行中或待开始的计划）。
+- [2026-12-24-post-m8-dsh-compat.md](./active/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 兼容实测计划：旧基线留证、`0.3.0-rc.4` 候选开发树、逐接缝台账与逐版实测矩阵；授权见 [ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md)；IN PROGRESS。
 
 completed：
 

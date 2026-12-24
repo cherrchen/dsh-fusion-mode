@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import {
   registerActivationSection,
   registerRoleProtocol,
@@ -31,7 +31,7 @@ describe('role protocols and activation material', () => {
 
   it('registers the protocol through the native system-prompt registry', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt, {})
+    await mountAgentLoopTestDependencies(ctx, { systemPrompt: {} })
     try {
       const dispose = registerRoleProtocol(ctx, 'lead')
       const assembly = await ctx.systemPrompt.assemble()
@@ -43,17 +43,50 @@ describe('role protocols and activation material', () => {
     }
   })
 
-  it('registers activation material as its own section and rejects duplicates', async () => {
+  it('registers activation material as its own section and rejects duplicates until disposed', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt, {})
+    await mountAgentLoopTestDependencies(ctx, { systemPrompt: {} })
     try {
-      registerActivationSection(ctx, [{ id: 'probe', title: 'Continuation', text: 'CONTINUATION-CANARY', bytes: 18 }])
+      const dispose = registerActivationSection(ctx, [{ id: 'probe', title: 'Continuation', text: 'CONTINUATION-CANARY', bytes: 18 }])
       const assembly = await ctx.systemPrompt.assemble()
       const section = assembly.sections.find(entry => entry.name === FUSION_ACTIVATION_SECTION)
       expect(section?.text).toContain('CONTINUATION-CANARY')
-      expect(() => registerActivationSection(ctx, [{ id: 'again', title: 'Again', text: 'again', bytes: 5 }])).toThrow()
+
+      // One live registration per scoped context; a second one is refused.
+      expect(() => registerActivationSection(ctx, [{ id: 'again', title: 'Again', text: 'again', bytes: 5 }]))
+        .toThrow('duplicate Fusion activation section')
+
+      // Disposing frees the context for a fresh registration.
+      dispose()
+      const reRegister = registerActivationSection(ctx, [{ id: 'again', title: 'Again', text: 'RE-REGISTER-CANARY', bytes: 18 }])
+      // A stale disposer from the previous registration cannot remove the new row.
+      expect(() => dispose()).not.toThrow()
+      const overridden = await ctx.systemPrompt.assemble()
+      const sections = overridden.sections.filter(entry => entry.name === FUSION_ACTIVATION_SECTION)
+      expect(sections).toHaveLength(1)
+      expect(sections[0]!.text).toContain('RE-REGISTER-CANARY')
+      reRegister()
     } finally {
       await ctx.fiber.dispose()
+    }
+  })
+
+  it('admits activation material in independent scoped contexts', async () => {
+    const first = new Context()
+    const second = new Context()
+    await mountAgentLoopTestDependencies(first, { systemPrompt: {} })
+    await mountAgentLoopTestDependencies(second, { systemPrompt: {} })
+    try {
+      const disposeFirst = registerActivationSection(first, [{ id: 'one', title: 'One', text: 'CONTEXT-ONE-CANARY', bytes: 18 }])
+      const disposeSecond = registerActivationSection(second, [{ id: 'two', title: 'Two', text: 'CONTEXT-TWO-CANARY', bytes: 18 }])
+      const [assemblyOne, assemblyTwo] = await Promise.all([first.systemPrompt.assemble(), second.systemPrompt.assemble()])
+      expect(assemblyOne.sections.find(entry => entry.name === FUSION_ACTIVATION_SECTION)?.text).toContain('CONTEXT-ONE-CANARY')
+      expect(assemblyTwo.sections.find(entry => entry.name === FUSION_ACTIVATION_SECTION)?.text).toContain('CONTEXT-TWO-CANARY')
+      disposeFirst()
+      disposeSecond()
+    } finally {
+      await first.fiber.dispose()
+      await second.fiber.dispose()
     }
   })
 })

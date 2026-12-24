@@ -25,6 +25,7 @@ import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildP
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -158,7 +159,7 @@ if (sandboxPaths !== null) {
   writeFileSync(sandboxPaths.outsideAfterMarker, 'M6S-OUTSIDE-AFTER-ORIGINAL\n')
 }
 const SCRIPT_FOR_SCENARIO = { stop: buildStopScript, deny: buildDenyScript, steer: buildSteerScript, pause: buildPauseScript, 'stop-active': buildStopActiveScript, abandon: buildAbandonScript }
-writeFileSync(scriptPath, JSON.stringify(SCENARIO === 'sandbox' ? buildSandboxScript(sandboxPaths) : (SCRIPT_FOR_SCENARIO[SCENARIO] ?? buildScript)(preparedMarker), null, 2))
+writeFileSync(scriptPath, scriptedProviderJson(SCENARIO === 'sandbox' ? buildSandboxScript(sandboxPaths) : (SCRIPT_FOR_SCENARIO[SCENARIO] ?? buildScript)(preparedMarker)))
 writeFileSync(scenarioPath, JSON.stringify({
   taskText: SCENARIO === 'sandbox' ? SANDBOX_TASK_TEXT : TASK_TEXT,
   taskProbe: SCENARIO === 'sandbox' ? 'M6S-SANDBOX-TASK' : 'M6-TASK-ALLOW',

@@ -118,6 +118,9 @@ export function renderActivationSection(sections: readonly ContextSection[]): st
   return parts.join('\n')
 }
 
+/** Live activation-section registrations keyed by their scoped context. */
+const activationSectionDisposers = new WeakMap<Context, () => void>()
+
 /**
  * Register one child Agent's activation material into that Agent's own scope.
  *
@@ -129,9 +132,17 @@ export function renderActivationSection(sections: readonly ContextSection[]): st
  * @returns the registry's disposer.
  */
 export function registerActivationSection(ctx: Context, sections: readonly ContextSection[]): () => void {
-  return ctx.systemPrompt.section({
+  if (activationSectionDisposers.has(ctx)) throw new Error('duplicate Fusion activation section')
+  const dispose = ctx.systemPrompt.section({
     name: FUSION_ACTIVATION_SECTION,
     order: FUSION_ACTIVATION_SECTION_ORDER,
     text: renderActivationSection(sections),
   })
+  activationSectionDisposers.set(ctx, dispose)
+  return () => {
+    if (activationSectionDisposers.get(ctx) === dispose) {
+      activationSectionDisposers.delete(ctx)
+      dispose()
+    }
+  }
 }

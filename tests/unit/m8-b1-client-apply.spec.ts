@@ -92,7 +92,7 @@ function stubContext(): Record<string, unknown> {
     get: (name: string) => name === 'sessions' ? sessions : undefined,
     remote: {
       commands: { execute: async () => ({ ok: true, value: undefined }) },
-      session: { modelCatalog: async () => h.catalog },
+      models: { catalog: async () => h.catalog },
       agentPresets: {
         list: async () => ({ ok: true, value: { presets: [] } }),
         select: async () => ({ ok: true }),

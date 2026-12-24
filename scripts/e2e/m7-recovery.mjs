@@ -25,6 +25,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { buildStopScript, prepareWorkspace, TASK_TEXT } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -193,7 +194,7 @@ const capturePath = join(HOME, 'capture.jsonl')
 const overlayPath = join(HOME, 'overlay.yml')
 const scenarioPath = join(HOME, 'scenario.json')
 const logPath = join(HOME, 'web.log')
-writeFileSync(scriptPath, JSON.stringify(buildStopScript(marker), null, 2))
+writeFileSync(scriptPath, scriptedProviderJson(buildStopScript(marker)))
 writeFileSync(scenarioPath, JSON.stringify({ taskText: TASK_TEXT, markerPath: marker, finalText: '' }, null, 2))
 writeFileSync(overlayPath, [
   '- insert:',

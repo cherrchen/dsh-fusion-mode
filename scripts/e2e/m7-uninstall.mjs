@@ -35,6 +35,7 @@ import { findFusionDatabase, installPackedPlugin, installedPatch, installedPlugi
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { runArchiveLifecycle } from './archive-lifecycle.mjs'
 import { approvalOccurrence, readSessions, waitForSessionEvents } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -225,7 +226,7 @@ const driverPath = join(REPO, 'scripts', 'e2e', 'drive-m6.mjs')
 
 // The Sidekick blocks on the real approval-gated probe; no later script entry
 // exists, so the governed operation can only run through a user decision.
-writeFileSync(scriptPath, JSON.stringify(buildStopScript(marker), null, 2))
+writeFileSync(scriptPath, scriptedProviderJson(buildStopScript(marker)))
 writeFileSync(scenarioPath, JSON.stringify({
   taskText: TASK_TEXT,
   taskProbe: 'M6-TASK-ALLOW',

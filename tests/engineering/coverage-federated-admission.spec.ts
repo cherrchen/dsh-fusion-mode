@@ -74,7 +74,7 @@ function scratchCheckout(): string {
   mkdirSync(root)
   execFileSync('git', ['init', '-q', root], { stdio: 'ignore' })
   write(root, 'scripts/coverage/scope.manifest.json', JSON.stringify(scopeManifest()))
-  write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+  write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
   write(root, 'tests/engineering/coverage-federated-admission.spec.ts', 'export const synthetic = true\n')
   write(root, 'scripts/coverage/run.mjs', [
     "import { mkdirSync, writeFileSync } from 'node:fs'",

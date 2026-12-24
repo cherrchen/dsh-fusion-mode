@@ -10,7 +10,7 @@
 | 验收标准 | [../requirements/dsh-fusion-mode-acceptance.md](../requirements/dsh-fusion-mode-acceptance.md) |
 | 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
-| 技术基线 | DSH `0.2.2-rc.5`（开发 Pin；最低支持版本同为 rc.5）与前期原生接口调研结果 |
+| 技术基线 | DSH `0.3.0-rc.4`（开发 Pin；最低支持版本同为 rc.4）与前期原生接口调研结果 |
 | 文档状态 | M1～M6 实测合同与 M7 Foundation 已验证的客户端技术架构；历史证据见 [路线图](../roadmap/README.md) 与各阶段验证报告。M7 产品设计已确认；Foundation 的 Projection/命令/右栏面板/审批显示/路由已作为实装合同（§11.5），正式 UI 仍属 M7-B～G。 |
 
 ---

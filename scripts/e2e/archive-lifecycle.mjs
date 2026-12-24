@@ -37,6 +37,7 @@ import { TASK_TEXT, buildStopScript, prepareWorkspace } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise(resolveSleep => setTimeout(resolveSleep, ms))
 const PROFILE = 'fusion-m7-archive'
@@ -339,7 +340,7 @@ export async function runArchiveLifecycle(options) {
   rmSync(home, { recursive: true, force: true })
   mkdirSync(home, { recursive: true })
   const marker = prepareWorkspace(home, workspace)
-  writeFileSync(context.scriptPath, JSON.stringify(buildStopScript(marker), null, 2))
+  writeFileSync(context.scriptPath, scriptedProviderJson(buildStopScript(marker)))
   writeFileSync(context.scenarioPath, JSON.stringify({
     title: 'Scripted title',
     taskText: TASK_TEXT,

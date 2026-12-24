@@ -39,8 +39,8 @@ vi.mock('../../packages/client/src/stats.ts', async (importOriginal) => {
 })
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives')>()
-  const disclosure = await import('../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/DisclosureRow.tsx')
-  const icons = await import('../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/icons/index.tsx')
+  const disclosure = await import('../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/DisclosureRow.tsx')
+  const icons = await import('../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/icons/index.tsx')
   return { ...actual, DisclosureRow: disclosure.DisclosureRow, IconApiOutlineRegular: icons.IconApiOutlineRegular, IconGaugeOutlineRegular: icons.IconGaugeOutlineRegular, IconDatabaseOutlineRegular: icons.IconDatabaseOutlineRegular, IconStopFillRegular: icons.IconStopFillRegular, IconUsersOutlineRegular: icons.IconUsersOutlineRegular }
 })
 

@@ -17,6 +17,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ComposerChainProps,
   ConversationViewsProps,
+  WorkspaceSelectedHandler,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
 import type {
@@ -193,14 +194,15 @@ export function FusionSidekickTab({ useResource, useTabInfo, SessionProvider, re
 export type SidekickConversationProps =
   PropsRuntime<'fusion.sidekick.conversation'>
   & PropsRenderFactories
+  & { readonly openWorkspace: WorkspaceSelectedHandler }
 
 /**
  * Render the native Conversation content of the retained Sidekick Session.
  * @param props - composed slot props.
  * @returns the shared content factory occurrence.
  */
-export function SidekickConversation({ renderFactorySlot }: SidekickConversationProps) {
-  return renderFactorySlot('conversation.content', { variant: 'embedded', phase: 'active', hero: false }, {
+export function SidekickConversation({ renderFactorySlot, openWorkspace }: SidekickConversationProps) {
+  return renderFactorySlot('conversation.content', { variant: 'embedded', phase: 'active', hero: false, onWorkspaceSelected: openWorkspace }, {
     slots: { views: FixedChatConversationView },
   })
 }

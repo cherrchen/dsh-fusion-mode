@@ -40,10 +40,10 @@ import { fileURLToPath } from 'node:url'
  * has actually been through the verification lane; the floor is recorded
  * separately so documentation never implies a range.
  */
-export const MINIMUM_COMPATIBLE_DSH_RELEASE = '0.2.2-rc.5'
+export const MINIMUM_COMPATIBLE_DSH_RELEASE = '0.3.0-rc.4'
 
 /** Releases this repository has actually verified, never a range. */
-export const SUPPORTED_DSH_RELEASES = ['0.2.2-rc.5'] as const
+export const SUPPORTED_DSH_RELEASES = ['0.3.0-rc.4'] as const
 
 /** One release this plugin claims to support. */
 export type SupportedDshRelease = typeof SUPPORTED_DSH_RELEASES[number]
@@ -57,6 +57,7 @@ export type SupportedDshRelease = typeof SUPPORTED_DSH_RELEASES[number]
 export const REQUIRED_CORE_PACKAGES = [
   '@deepseek-ai/dsh-agent',
   '@deepseek-ai/dsh-session',
+  '@deepseek-ai/dsh-session-store',
   '@deepseek-ai/dsh-tools',
 ] as const
 
@@ -77,13 +78,13 @@ export const OPTIONAL_CORE_PACKAGES = [
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-commands',
   '@deepseek-ai/dsh-llm',
-  '@deepseek-ai/dsh-session-projection-cache',
+  '@deepseek-ai/dsh-session-data',
   '@deepseek-ai/dsh-session-query',
   '@deepseek-ai/dsh-session-stats',
   '@deepseek-ai/dsh-subagent',
   '@deepseek-ai/dsh-system-prompt',
   '@deepseek-ai/dsh-token-meter',
-  '@deepseek-ai/dsh-tool-executor-ptc',
+  '@deepseek-ai/dsh-tool-registry-ptc',
   '@deepseek-ai/dsh-user-approval',
   '@deepseek-ai/dsh-util-values',
   '@deepseek-ai/dsh-workspace',
@@ -125,13 +126,13 @@ export const HOST_SERVICE_PACKAGES = [
   '@deepseek-ai/dsh-client-ui-sidebar',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-commands',
-  '@deepseek-ai/dsh-session-projection-cache',
+  '@deepseek-ai/dsh-session-data',
   '@deepseek-ai/dsh-session-query',
   '@deepseek-ai/dsh-session-stats',
   '@deepseek-ai/dsh-subagent',
   '@deepseek-ai/dsh-system-prompt',
   '@deepseek-ai/dsh-token-meter',
-  '@deepseek-ai/dsh-tool-executor-ptc',
+  '@deepseek-ai/dsh-tool-registry-ptc',
   '@deepseek-ai/dsh-util-values',
   '@deepseek-ai/dsh-workspace',
 ] as const

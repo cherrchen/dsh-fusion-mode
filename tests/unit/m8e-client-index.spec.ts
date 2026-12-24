@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   presetList: { ok: true, value: { presets: [] } } as unknown,
   presetSelect: { ok: true } as unknown,
   selected: [] as unknown[],
+  openWorkspaceCalls: [] as unknown[][],
 }))
 
 vi.mock('../../packages/client/src/components.tsx', () => ({
@@ -135,7 +136,7 @@ function contextOf() {
           return h.executeResult
         },
       },
-      session: { modelCatalog: async () => h.catalog },
+      models: { catalog: async () => h.catalog },
       agentPresets: {
         list: async () => h.presetList,
         select: async (target: string, id: string) => {
@@ -148,6 +149,7 @@ function contextOf() {
       effect(callback: () => unknown, label?: string): void
       resources: { register(provider: unknown): () => void }
       sidebarRightTabs: { register(definition: Record<string, unknown>): () => void }
+      uiWorkspace: { openWorkspace(workspaceId: unknown, beforeOpen?: unknown, options?: unknown): Promise<void> }
       slots: {
         inject(name: string, callback: () => unknown): () => void
         register(def: Record<string, unknown>, component: unknown): () => void
@@ -168,6 +170,12 @@ function contextOf() {
             if (h.failWorkspace) throw new Error('workspace composition failed')
             h.workspaceTabTypes.push(definition)
             return () => undefined
+          },
+        },
+        uiWorkspace: {
+          openWorkspace: (workspaceId, beforeOpen, options) => {
+            h.openWorkspaceCalls.push([workspaceId, beforeOpen, options])
+            return Promise.resolve()
           },
         },
         slots: {
@@ -197,6 +205,7 @@ async function mount(options: { readonly failWorkspace?: boolean } = {}) {
   h.resourceProviders.length = 0
   h.failWorkspace = options.failWorkspace ?? false
   h.selected.length = 0
+  h.openWorkspaceCalls.length = 0
   const { ctx, state } = contextOf()
   apply(ctx as never)
   return { ctx, state }
@@ -383,6 +392,18 @@ describe('M8-E browser entry wiring (E-04)', () => {
     expect((stats.def.inject as () => { sessions: unknown })().sessions).toBeDefined()
     const composer = registrationOf('conversation.composer')
     expect((composer.def.inject as () => { label: string })().label).toBe(en.readOnlyNotice)
+  })
+
+  it('forwards the workspace id and adoption callback through the injected openWorkspace face', async () => {
+    await mount()
+    for (const injection of h.workspaceInjections) injection.cb()
+    const registration = h.workspaceRegistrations.find(entry => entry.def.name === 'fusion.sidekick.conversation')!
+    const face = (registration.def.inject as () => {
+      openWorkspace: (workspaceId: string, adopt: (sessionId: string) => void) => Promise<void>
+    })()
+    const adopt = (): void => undefined
+    await face.openWorkspace('workspace-1', adopt)
+    expect(h.openWorkspaceCalls).toEqual([['workspace-1', adopt, undefined]])
   })
 
   it('releases the owned stores when the plugin effect is disposed', async () => {

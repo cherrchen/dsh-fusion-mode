@@ -79,7 +79,7 @@ export function coverageTarget(repoRoot) {
 export function assertSameTarget(recorded, actual) {
   requireEvidence(recorded.revision === actual.revision, 'source revision mismatch')
   requireEvidence(recorded.program === actual.program && identityChanges(recorded.identity, actual.identity).length === 0, 'source or transformation identity mismatch')
-  requireEvidence(recorded.dsh === actual.dsh && actual.dsh === '0.2.2-rc.5', 'DSH runtime identity mismatch')
+  requireEvidence(recorded.dsh === actual.dsh && actual.dsh === '0.3.0-rc.4', 'DSH runtime identity mismatch')
 }
 
 function scopeContext(repoRoot) {

@@ -118,7 +118,7 @@ function workspaceTools(root: string, record: WorkRecord): ToolDefinition[] {
 
 /** Build one scripted run_code call whose program body is the given TypeScript. */
 function runCode(code: string, id: string): ReturnType<typeof toolCallResponse> {
-  return toolCallResponse(id, 'run_code', { code, description: 'm5 chain fixture' })
+  return toolCallResponse(id, 'run_code', { code: 'inspect(await (async () => {\n' + code + '\n})())', description: 'm5 chain fixture' })
 }
 
 /** Concatenate every text block of one assembled request. */
@@ -272,7 +272,7 @@ describe('M5 two-batch workspace chain (E2)', () => {
         "const integratedRecord = await tools.collab_query_tool_calls({ refs: [integrationRef] })",
         "if (!String(integratedRecord.records[0].resultJson).includes('ORACLE PASS')) throw new Error('the integrated oracle did not pass')",
         "await tools.collab_global_accept({ planRevision: 1, verdict: 'pass', criteriaResults: [{ criterionId: 'C1', result: 'pass', evidenceRefs: [integrationRef], explanation: 'the independent oracle passes on the integrated tree' }], summary: 'delivered the two-module increment' })",
-        "return await tools.collab_task_complete({ summary: 'delivered the increment after a Lead self-fix and a same-batch rework' })",
+        "return JSON.stringify(await tools.collab_task_complete({ summary: 'delivered the increment after a Lead self-fix and a same-batch rework' }), null, 2)",
       ].join('\n'), 'lead-accept-deliver')
     }) as unknown as ScriptStep
 

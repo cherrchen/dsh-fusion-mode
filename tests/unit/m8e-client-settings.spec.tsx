@@ -411,7 +411,7 @@ describe('M8-E settings registration (E-04)', () => {
         inject: (name: string, callback: () => unknown) => { injections.push({ name, callback }); return () => undefined },
         register: (def: Record<string, unknown>) => { registrations.push({ def }); return () => undefined },
       },
-      remote: { session: { modelCatalog } },
+      remote: { models: { catalog: modelCatalog } },
     }
     registerFusionSettings({
       inject: (deps: readonly string[], callback: (scope: typeof scope) => void) => {

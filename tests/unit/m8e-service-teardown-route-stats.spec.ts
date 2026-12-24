@@ -335,10 +335,10 @@ describe('statistics fold lifecycle', () => {
         get: (name: string) => {
           if (name === 'sessionQuery') return { filterSessions: async () => [{ header: { id: 'live' } }, { header: { id: 'cached' } }, { header: { id: 'unreadable' } }] }
           if (name === 'sessionProjections') return { snapshot: () => ({ values: liveValues }) }
-          if (name === 'sessionProjectionCache') {
+          if (name === 'sessionData') {
             return {
-              cachedSnapshot: (header: { readonly id: string }) => header.id === 'cached'
-                ? { values: { sessionStats: 'not-a-record', tokenUsage: {}, modelSelection: {} } }
+              getStatesFromCache: (header: { readonly id: string }) => header.id === 'cached'
+                ? { states: { sessionStats: 'not-a-record', tokenUsage: {}, modelSelection: {} } }
                 : undefined,
             }
           }
@@ -385,7 +385,7 @@ describe('statistics fold lifecycle', () => {
             if (name === 'sessionQuery') return { filterSessions: async () => [{ header: { id: 'cached-only' } }] }
             // No projection registry is composed: a resident Session must be
             // read through the durable cache fallback instead.
-            if (name === 'sessionProjectionCache') return { cachedSnapshot: () => { snapshotUsed = true; return { values: { sessionStats: { turns: 1 }, tokenUsage: {} } } } }
+            if (name === 'sessionData') return { getStatesFromCache: () => { snapshotUsed = true; return { states: { sessionStats: { turns: 1 }, tokenUsage: {} } } } }
             if (name === 'sessions') return { get: () => ({ id: 'cached-only' }) }
             return undefined
           },

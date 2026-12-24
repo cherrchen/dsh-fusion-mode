@@ -211,7 +211,10 @@ describe('CMRR R05 — a poisoned cold Sidekick history is never resumed (E2)', 
       // The confirmed start-activation receipt is the exact id of the initial
       // user message the subagent runtime committed for the reserved child.
       const childEvents = harness.eventsOf(sidekickSessionId)
-      const initialEvent = childEvents.find(event => event.type === 'user/message' && (event.data as { readonly source?: { readonly kind?: string } }).source?.kind === 'user')
+      // rc.5 delivers the initial input as a plain user message; rc.4 delivers
+      // it as the bound Lead's agent-message relay. Both are the same channel.
+      const initialEvent = childEvents.find(event => event.type === 'user/message'
+        && ['user', 'agent-message'].includes(String((event.data as { readonly source?: { readonly kind?: string } }).source?.kind)))
       expect(initialEvent).toBeDefined()
       const initialMessageId = String((initialEvent!.data as { readonly id: string }).id)
       const coordinator = harness.service.coordinator

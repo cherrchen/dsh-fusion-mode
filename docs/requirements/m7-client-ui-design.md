@@ -7,7 +7,7 @@
 | 属性 | 内容 |
 | --- | --- |
 | 参考工程基线 | `a772ca486fea6b1b34847fe6aeb8b140ef293bed`（M6 文档收尾） |
-| 正式 DSH 支持 | 精确 `0.2.2-rc.5`；开发 Pin 不变 |
+| 正式 DSH 支持 | 精确 `0.3.0-rc.4`（post-M8 迁移提升，ADR-0041） |
 | 插件版本 | `v0.0.0`（未发版） |
 | 需求 | [RDR](./dsh-fusion-mode.md) |
 | 架构 | [ADD](../architecture/dsh-fusion-mode.md) |
