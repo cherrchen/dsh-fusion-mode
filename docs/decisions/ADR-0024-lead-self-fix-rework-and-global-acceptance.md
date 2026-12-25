@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M5 正式开发授权）+ M5 源码与门禁实测 |
 | Scope | 验收失败后的两条修复路径（Lead 自修与同批 rework）、修复补充的记录方式、Continuation 版本更替、collab_global_accept 的独立性、collab_task_complete 收敛，以及最终交付陈述的归属 |
 | 关联 | ADR-0011、ADR-0017、ADR-0018、ADR-0023、ADR-0025；DEC-021、DEC-031、DEC-033、DEC-036；AC-02、AC-09、AC-17 |
-| 需求基线 | [REQ-002、REQ-010、REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-002、REQ-010、REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M5 Global Plan、批次工作流与整体验收实施计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | 路线图 | [M5](../roadmap/README.md) |
 

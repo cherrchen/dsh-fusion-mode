@@ -13,7 +13,7 @@ M1（2026-11-28）在 DSH `0.2.2-rc.5` 上实测了 Fusion Mode、PTC、审批�
 ## 必须保持的事实与不变量
 
 1. **Mode = 原生 agent preset**：通过 `ctx.agentPresets.register()` 注册；Session 头记录 `agentPreset`；客户端 roster 数据驱动。不要再引入“模式开关”或自建 mode 概念。
-2. **client anchor 不可移动**：`dsh-fusion-mode-client` 行必须挂在裸包名上，否则 `lib/client.js` 不会进入浏览器；subpath 行永远不会成为 client row。
+2. **client anchor 不可移动**：`dsh-fusion-preset-client` 行必须挂在裸包名上，否则 `lib/client.js` 不会进入浏览器；subpath 行永远不会成为 client row。
 3. **PTC 只直调 `run_code`**：协作工具是生成 SDK 的程序内绑定；按名直接调用会 `UNKNOWN_TOOL`。不要为测试方便退回独立 Function Calling。
 4. **`concludeTurn()` 不是“中止程序”**：PTC 会转发嵌套成功结果的终止标记，但程序可捕获错误继续跑。因此 handoff 必须两阶段（工具成功 + 外层 root `tools/result` 提交）+ 单调 `agent.ctx.tools.guard`。
 5. **委派子会话默认审批 `never`**：上游 `dsh-subagent` 固定写 `approvalPolicy:'never'`（source `delegation`）。合法恢复方式是在 `agent/created`（串行、首个 prompt 之前）调用公开 `setApprovalPolicy(session,'ask')`；禁止自动批准或转交 Lead。

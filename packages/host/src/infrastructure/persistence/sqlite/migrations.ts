@@ -7,7 +7,7 @@
  * write; a failed migration rolls back and leaves the database at its previous
  * version.
  *
- * @module @dsh-fusion-mode/host/infrastructure/persistence/sqlite/migrations
+ * @module @dsh-fusion-preset/host/infrastructure/persistence/sqlite/migrations
  */
 
 import type { DatabaseSync } from 'node:sqlite'

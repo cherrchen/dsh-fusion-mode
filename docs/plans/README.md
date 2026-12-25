@@ -64,9 +64,9 @@ completed：
 - [2026-11-30-m7-implementation.md](./completed/2026-11-30-m7-implementation.md) — M7 Implementation（M7-B～G）：Implementation Preflight PRE-01～03、正式双角色工作台/历史/生命周期、运行控制与审批/Recovery、Handoff/Plan、模型配置/统计、生产装配与 G7 证据（已完成；M7-G = COMPLETED（2026-11-30 外部验证），G7 = PASS）。
 - [2026-11-30-m7-b-g-candidate.md](./completed/2026-11-30-m7-b-g-candidate.md) — M7 第二轮（M7-B～G）候选实施计划（已由维护者授权并执行，归档）。
 - [2026-11-30-m7-foundation.md](./completed/2026-11-30-m7-foundation.md) — M7 Foundation（含 FND-R 收尾）：PF-09～13、生产审批装配、`types:packed`、原生 Client 接缝、结构化 Projection、真实浏览器 E3 与非嵌套 Sandbox（已完成；Foundation = PASS WITH LIMITATIONS，G7 = NOT RUN）。
-- [2026-11-28-monorepo-and-dsh-baseline.md](./completed/2026-11-28-monorepo-and-dsh-baseline.md) — 项目初始化：四包 pnpm workspace、单一发布包 `dsh-fusion-mode`、DSH `0.2.2-rc.1`/`0.2.2-rc.5` 基线与生命周期冒烟（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
-- [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — 项目更名：包名、仓库地址、patch 行、服务键、环境变量与通道统一为 `dsh-fusion-mode`；重写根 README 与 CHANGELOG（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
-- [2026-11-28-docs-migration.md](./completed/2026-11-28-docs-migration.md) — 将 `dsh-fusion-mode` 四卷文档迁入九分区文档系统、清理脚手架文档并修复失效链接（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-28-monorepo-and-dsh-baseline.md](./completed/2026-11-28-monorepo-and-dsh-baseline.md) — 项目初始化：四包 pnpm workspace、单一发布包 `dsh-fusion-preset`、DSH `0.2.2-rc.1`/`0.2.2-rc.5` 基线与生命周期冒烟（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-28-project-rename.md](./completed/2026-11-28-project-rename.md) — 项目更名：包名、仓库地址、patch 行、服务键、环境变量与通道统一为 `dsh-fusion-preset`；重写根 README 与 CHANGELOG（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
+- [2026-11-28-docs-migration.md](./completed/2026-11-28-docs-migration.md) — 将 `dsh-fusion-preset` 四卷文档迁入九分区文档系统、清理脚手架文档并修复失效链接（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-m1-native-integration.md](./completed/2026-11-28-m1-native-integration.md) — M1：原生接口合同、独立 Fusion Mode（agent preset）、原生 PTC 集成、M1-A～D 验证与 G1 证据（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-m2-domain-state-and-persistence.md](./completed/2026-11-28-m2-domain-state-and-persistence.md) — M2：领域合同、SQLite v2 迁移、Session 隔离与可信 Actor、事务状态/命令队列、Handoff/Effect Journal、幂等与跨进程恢复、G2 验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。
 - [2026-11-28-m3-native-dual-agent-core.md](./completed/2026-11-28-m3-native-dual-agent-core.md) — M3：原生双 Agent 主链与控制权协议，Batch/Sidekick 生命周期、五类 Handoff、同批原生 resume、独立路由、统一 Effect Dispatch、Schema v3 与单写者锁、G3 验收（已完成；里程碑与发布状态见[路线图](../roadmap/README.md)）。

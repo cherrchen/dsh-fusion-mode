@@ -44,7 +44,7 @@
 
 | 证据 | 结果 | 位置 |
 | --- | --- | --- |
-| 候选 CI / evidence | `51511918894` SUCCESS（verify×3 / releases / coverage / gate）；`51511918993` SUCCESS（linux-lanes + windows-lanes） | https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51511918894 、/51511918993 |
+| 候选 CI / evidence | `51511918894` SUCCESS（verify×3 / releases / coverage / gate）；`51511918993` SUCCESS（linux-lanes + windows-lanes） | https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51511918894 、/51511918993 |
 | 联合证据集（G8-05/07） | 15 lanes；Evidence Set ID `cca82be5…`；PASS / ELIGIBLE；十门禁 ALL PASS | `evidence/m8-g/candidate/`（`input-all.json`、`set/`、`evidence-set-inspect.log` / `-build.log` / `-verify.log`）；诊断目录 `evidence/m8-g/diag-014cc9c/` |
 | sealed run | `008751be-c1d0-44e9-ab8c-9ff1cdb69d6c` — 275 files / 3880 passed / 1 skipped / 0 failed；lane 合计 macOS 3880/0/1、Linux 3875/0/6、Windows 3853/0/28 | `evidence/m8-g/candidate/set/` |
 | 覆盖率 | exact 100%×4：Product 103 files（S 11042/11042、B 9282/9282、F 2039/2039、L 9198/9198）；Engineering 92 files（S 13238/13238、B 10070/10070、F 1903/1903、L 11212/11212） | `evidence/m8-g/candidate/set/coverage-final.json`、`coverage-summary.json` |

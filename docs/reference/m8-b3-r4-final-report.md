@@ -248,7 +248,7 @@ formal baseline eligibility = PASS
 ## G. Final Artifact
 
 ```text
-Packed artifact            = .work/m8-b3/r4/final-candidate/dsh-fusion-mode-0.0.0.tgz
+Packed artifact            = .work/m8-b3/r4/final-candidate/dsh-fusion-preset-0.0.0.tgz
 SHA-256                    = 3e2089fe6956b3f8496aaef5728cdebed1142272e1560132d2324b5fb4328c28
 Bytes                      = 537,709
 Tar members                = 121

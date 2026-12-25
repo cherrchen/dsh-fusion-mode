@@ -63,7 +63,7 @@ export function noticeText(licenses, project) {
     '',
   ].join('\n')
   return [
-    'dsh-fusion-mode — DSH heterogeneous dual-agent collaboration plugin',
+    'dsh-fusion-preset — DSH heterogeneous dual-agent collaboration plugin',
     'Project license: MIT (see the LICENSE file for the full text)',
     '',
     'This distribution ships the third-party runtime dependencies listed below.',
@@ -98,7 +98,7 @@ export function syncBundleMetadata(root = REPO_ROOT, log = console.log) {
   const { lock, manifest: bundleManifest } = loadRepositoryFacts(root)
   const { closure } = shippedClosure(lock, bundleManifest)
   writeFileSync(join(bundle, 'NOTICE'), noticeText(closureLicenses(root, closure), {
-    name: 'dsh-fusion-mode',
+    name: 'dsh-fusion-preset',
     version: String(rootManifest.version),
     license: String(rootManifest.license),
     licenseText: readFileSync(join(root, 'LICENSE'), 'utf8'),

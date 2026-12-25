@@ -9,7 +9,7 @@
  * go through the shared configuration form's revision-fenced write, so the
  * native settings document stays the single authority.
  *
- * @module @dsh-fusion-mode/client/settings
+ * @module @dsh-fusion-preset/client/settings
  */
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -28,7 +28,7 @@ import {
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { FUSION_MODE_PACKAGE_NAME, FUSION_SERVICE_ENTRY_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_PACKAGE_NAME, FUSION_SERVICE_ENTRY_ID } from '@dsh-fusion-preset/contracts'
 import { fusionBuildInfo } from './build-info.ts'
 import { catalogSelectionOf, type FusionModelCatalogLike } from './catalog.ts'
 import { FUSION_NS } from './locales.ts'
@@ -395,7 +395,7 @@ export function FusionSettings(props: FusionSettingsProps): ReactNode {
 export function registerFusionSettings(ctx: ClientContext): void {
   ctx.inject(['configForms'], (scope) => {
     const form = new FusionSettingsForm(scope.configForms.get<unknown>(FUSION_SERVICE_ENTRY_ID))
-    scope.effect(() => () => { form.dispose() }, 'dsh-fusion-mode:settings-form')
+    scope.effect(() => () => { form.dispose() }, 'dsh-fusion-preset:settings-form')
     scope.effect(() => scope.slots.inject('plugins.bundle.config', () => scope.slots.register({
       name: 'plugins.bundle.config',
       key: FUSION_MODE_PACKAGE_NAME,
@@ -408,6 +408,6 @@ export function registerFusionSettings(ctx: ClientContext): void {
           return result.value
         },
       }),
-    } as never, FusionSettings as never)), 'dsh-fusion-mode:settings-page')
+    } as never, FusionSettings as never)), 'dsh-fusion-preset:settings-page')
   })
 }

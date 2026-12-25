@@ -4,7 +4,7 @@
  * One guard, one definition: every wire-boundary validator imports it instead
  * of recreating an ad-hoc record check.
  *
- * @module @dsh-fusion-mode/client/guards
+ * @module @dsh-fusion-preset/client/guards
  */
 
 /**

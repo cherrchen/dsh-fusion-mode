@@ -9,7 +9,7 @@
  * module; the trusted caller must persist the returned audit fact and must hold
  * the domain writer authority across reference computation and execution.
  *
- * @module @dsh-fusion-mode/host/infrastructure/artifacts/artifact-cleanup
+ * @module @dsh-fusion-preset/host/infrastructure/artifacts/artifact-cleanup
  */
 
 import { createHash } from 'node:crypto'
@@ -195,6 +195,9 @@ export async function executeOrphanArtifactCleanup(options: {
  * @returns the absolute per-domain artifact root.
  */
 export function artifactRootForDomain(databasePath: string, leadSessionId: string): string {
-  const domain = createHash('sha256').update('dsh-fusion-mode artifact domain\0' + leadSessionId).digest('hex').slice(0, 24)
+  // The original namespace bytes are part of the durable artifact path contract.
+  // Keep them stable across package renames so existing artifacts remain reachable.
+  const namespace = Buffer.from('6473682d667573696f6e2d6d6f646520617274696661637420646f6d61696e00', 'hex')
+  const domain = createHash('sha256').update(namespace).update(leadSessionId).digest('hex').slice(0, 24)
   return join(dirname(databasePath), 'artifacts', 'domain-' + domain)
 }

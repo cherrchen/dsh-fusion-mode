@@ -6,7 +6,7 @@
  * transaction and tests can exercise the rules directly. They never execute a
  * task, delegate a batch or wake a role.
  *
- * @module @dsh-fusion-mode/host/domain/plan
+ * @module @dsh-fusion-preset/host/domain/plan
  */
 
 import {
@@ -19,7 +19,7 @@ import {
   type PlanTaskInput,
   type PlanTaskRecord,
   type PlanTaskStatus,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 
 /** Stable identity pattern shared by plan tasks and criteria. */

@@ -1,9 +1,9 @@
 {
-  "name": "dsh-fusion-mode-workspace",
+  "name": "dsh-fusion-preset-workspace",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "pnpm workspace for dsh-fusion-mode: contracts, host, client, and the single published bundle.",
+  "description": "pnpm workspace for dsh-fusion-preset: contracts, host, client, and the single published bundle.",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=24.22.3"
@@ -12,7 +12,7 @@
     "build": "pnpm run build:meta && pnpm run clean && pnpm -r --workspace-concurrency=1 run build",
     "clean": "node scripts/clean-artifacts.mjs",
     "build:meta": "node scripts/sync-bundle-metadata.mjs",
-    "bundle": "pnpm --filter dsh-fusion-mode run build",
+    "bundle": "pnpm --filter dsh-fusion-preset run build",
     "prepare": "node scripts/prepare-workspace.mjs",
     "typecheck": "pnpm -r run typecheck",
     "lint": "oxlint",

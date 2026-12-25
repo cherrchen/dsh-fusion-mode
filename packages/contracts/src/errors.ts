@@ -5,7 +5,7 @@
  * A model-visible failure must be distinguishable from a crash, and callers
  * branch on the code rather than on message text.
  *
- * @module @dsh-fusion-mode/contracts/errors
+ * @module @dsh-fusion-preset/contracts/errors
  */
 
 /** Every stable failure code of the Fusion Mode surface. */

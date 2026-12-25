@@ -8,7 +8,7 @@ import { coverageOptions } from './scripts/coverage/vitest-coverage-options.mjs'
  * The workspace packages are private build inputs, not installed packages, so
  * the test runner has to resolve them the same way `tsc` does through
  * `tsconfig.base.json` `paths`. Without these aliases a bare
- * `@dsh-fusion-mode/contracts` import inside the source under test would be
+ * `@dsh-fusion-preset/contracts` import inside the source under test would be
  * externalized and its exports would arrive empty.
  */
 const workspace = (path: string): string => fileURLToPath(new URL(path, import.meta.url))
@@ -16,8 +16,8 @@ const workspace = (path: string): string => fileURLToPath(new URL(path, import.m
 export default defineConfig({
   resolve: {
     alias: {
-      '@dsh-fusion-mode/contracts': workspace('./packages/contracts/src/index.ts'),
-      '@dsh-fusion-mode/client': workspace('./packages/client/src/index.ts'),
+      '@dsh-fusion-preset/contracts': workspace('./packages/contracts/src/index.ts'),
+      '@dsh-fusion-preset/client': workspace('./packages/client/src/index.ts'),
       // The published primitives bundle carries its leaf dependencies (clsx,
       // the markdown/highlighting chain) as unbundled bare imports that the
       // real application resolves through its own module loader; they are not

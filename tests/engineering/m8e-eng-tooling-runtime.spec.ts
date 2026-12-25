@@ -73,7 +73,7 @@ interface FakeInstallation {
 }
 
 const temporaryDirectories: string[] = []
-const environmentKeys = ['DSH_CLI', 'DSH_HOME', 'DSH_SMOKE_HOME', 'HOME', 'USERPROFILE', 'DSH_FUSION_MODE_COMPAT', 'FAKE_DSH_PLAN', 'FAKE_DSH_COUNTER', 'DSH_SMOKE_PLUGIN_SOURCE']
+const environmentKeys = ['DSH_CLI', 'DSH_HOME', 'DSH_SMOKE_HOME', 'HOME', 'USERPROFILE', 'DSH_FUSION_PRESET_COMPAT', 'FAKE_DSH_PLAN', 'FAKE_DSH_COUNTER', 'DSH_SMOKE_PLUGIN_SOURCE']
 const savedEnvironment = new Map<string, string | undefined>()
 
 for (const key of environmentKeys) savedEnvironment.set(key, process.env[key])
@@ -122,7 +122,7 @@ function profileManifest(body: Record<string, unknown>): string {
 }
 
 beforeEach(() => {
-  vi.stubEnv('DSH_FUSION_MODE_COMPAT', undefined)
+  vi.stubEnv('DSH_FUSION_PRESET_COMPAT', undefined)
 })
 
 afterEach(() => {
@@ -147,7 +147,7 @@ describe('runtime resolution', () => {
     expect(REPO_ROOT).toBe(join(import.meta.dirname, '../..'))
     expect(BUNDLE_DIR).toBe(join(REPO_ROOT, 'packages', 'bundle'))
     expect(pluginPackageDir()).toBe(BUNDLE_DIR)
-    expect(readBundleManifest().name).toBe('dsh-fusion-mode')
+    expect(readBundleManifest().name).toBe('dsh-fusion-preset')
   })
 
   it('prefers an existing DSH_CLI, refuses a missing one and otherwise resolves the pinned copy', () => {
@@ -181,7 +181,7 @@ describe('runtime resolution', () => {
     process.env.DSH_SMOKE_HOME = '/scratch-root'
     expect(resolveScratchHome('compose-1')).toBe(join('/scratch-root', 'compose-1'))
     delete process.env.DSH_SMOKE_HOME
-    expect(resolveScratchHome('compose-1')).toBe(join(tmpdir(), 'dsh-fusion-mode-smoke', 'compose-1'))
+    expect(resolveScratchHome('compose-1')).toBe(join(tmpdir(), 'dsh-fusion-preset-smoke', 'compose-1'))
   })
 })
 
@@ -457,7 +457,7 @@ describe('plugin profile installation', () => {
 
   it('grants the exact-version exemption up front in warn mode and continues when it fails', async () => {
     const fake = makeFakeInstallation([{ exit: 3 }, { exit: 0 }])
-    process.env.DSH_FUSION_MODE_COMPAT = 'warn'
+    process.env.DSH_FUSION_PRESET_COMPAT = 'warn'
     const logs: string[] = []
     vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => { logs.push(values.map(String).join(' ')) })
     expect(await installPluginProfile('plugin', home(fake.root))).toBe(0)
@@ -472,7 +472,7 @@ describe('plugin profile installation', () => {
       { exit: 0 },
       { exit: 0, files: [{ path: '$HOME/profiles/plugin/package.json', content: profileManifest({ dependencies: { [plugin.name]: plugin.version }, dsh: { profile: { bundles: [plugin.name] } } }) }] },
     ])
-    process.env.DSH_FUSION_MODE_COMPAT = 'warn'
+    process.env.DSH_FUSION_PRESET_COMPAT = 'warn'
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as typeof process.stderr.write)
     expect(await installPluginProfile('plugin', home(fake.root))).toBe(0)
@@ -485,7 +485,7 @@ describe('plugin profile installation', () => {
       { exit: 1, stderr: 'allow-version required\n' },
       { exit: 6 },
     ])
-    process.env.DSH_FUSION_MODE_COMPAT = 'warn'
+    process.env.DSH_FUSION_PRESET_COMPAT = 'warn'
     vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as typeof process.stderr.write)
     expect(await installPluginProfile('plugin', home(grantFailed.root))).toBe(6)
 
@@ -495,7 +495,7 @@ describe('plugin profile installation', () => {
       { exit: 0 },
       { exit: 7 },
     ])
-    process.env.DSH_FUSION_MODE_COMPAT = 'warn'
+    process.env.DSH_FUSION_PRESET_COMPAT = 'warn'
     expect(await installPluginProfile('plugin', home(retryFailed.root))).toBe(7)
   })
 

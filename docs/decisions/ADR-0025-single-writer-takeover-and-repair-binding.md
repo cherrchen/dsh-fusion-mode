@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M5 正式开发授权，PF-05/PF-06 工程修复授权）+ M5 源码与门禁实测 |
 | Scope | PF-05 单写者锁与 takeover 标记的所有权合同；PF-06 修复补充与 Batch、UserTask、Sidekick Session 及 Continuation 版本的绑定，以及基于完整 Payload 的幂等 |
 | 关联 | ADR-0013、ADR-0018、ADR-0019；DEC-039、DEC-045；AC-05、AC-12、AC-17 |
-| 需求基线 | [REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M5 Global Plan、批次工作流与整体验收实施计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | 路线图 | [M5](../roadmap/README.md) |
 

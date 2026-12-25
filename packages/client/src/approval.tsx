@@ -7,14 +7,14 @@
  * the user observed. The UI never treats a click, a database row or a native
  * element as a settled approval.
  *
- * @module @dsh-fusion-mode/client/approval
+ * @module @dsh-fusion-preset/client/approval
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ApprovalCardInput } from '@deepseek-ai/dsh-client-ui-approval/client'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ApprovalView, FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { ApprovalView, FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { useFusionLead } from './projection.ts'

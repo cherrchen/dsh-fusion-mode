@@ -13,7 +13,7 @@
  * The header stays the initial value and the only fallback for a Session whose
  * log carries no selection event.
  *
- * @module @dsh-fusion-mode/host/effective-preset
+ * @module @dsh-fusion-preset/host/effective-preset
  */
 
 /** Durable event the native preset registry appends for one applied selection. */

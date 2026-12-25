@@ -18,7 +18,7 @@
 ## 支持范围
 
 - 仅最新发布版本接受安全修复；预发布阶段（`0.0.x`）不存在回溯维护的旧版本线。
-- 本政策覆盖 `dsh-fusion-mode` 插件自身的代码与发布供应链（tarball 内容、release workflow、artifact 身份链）。
+- 本政策覆盖 `dsh-fusion-preset` 插件自身的代码与发布供应链（tarball 内容、release workflow、artifact 身份链）。
 - **不覆盖**上游 DSH 宿主及其依赖树的漏洞：插件的 peer 依赖由宿主应用提供，其安全问题应向 DSH 上游报告。本仓库的漏洞审计通道（`security/audit-exceptions.json`、三层分级门禁与 `.github/workflows/security-audit.yml` 每周定时审计）会持续跟踪上游 advisories 并在发布门禁中显式裁决，但修复责任在上游。
 
 ## 供应链安全机制

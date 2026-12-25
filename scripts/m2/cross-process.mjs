@@ -74,7 +74,7 @@ function startPhase(mode, env) {
 
 /** Build the workspace contracts package so a bare package import resolves at run time. */
 function buildContracts() {
-  const result = spawnSync('pnpm', ['--filter', '@dsh-fusion-mode/contracts', 'run', 'build'], {
+  const result = spawnSync('pnpm', ['--filter', '@dsh-fusion-preset/contracts', 'run', 'build'], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
     shell: process.platform === 'win32',

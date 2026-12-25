@@ -349,13 +349,13 @@ try {
 
   // ----------------------------------------------------------------- phase B
   const captureBeforeRemoval = readJsonl(capturePath).length
-  const removal = await runDsh(['plugin', '--profile', PROFILE, 'remove', 'dsh-fusion-mode'])
+  const removal = await runDsh(['plugin', '--profile', PROFILE, 'remove', 'dsh-fusion-preset'])
   writeFileSync(join(EVIDENCE, 'phase-b-removed', 'remove.log'), removal.output)
   check(removal.code === 0, 'the installed plugin is removed through the real dsh plugin path', 'exit ' + String(removal.code))
   const installedB = installedPluginLocation(HOME, PROFILE, REPO)
   check(installedB.real === null, 'the plugin directory is gone after removal', String(installedB.directory))
   const profilePackage = JSON.parse(readFileSync(join(HOME, 'profiles', PROFILE, 'package.json'), 'utf8'))
-  check(!(profilePackage.dependencies ?? {})['dsh-fusion-mode'] && !(profilePackage.dsh?.profile?.bundles ?? []).includes('dsh-fusion-mode'), 'the profile no longer depends on or activates the plugin', JSON.stringify(profilePackage))
+  check(!(profilePackage.dependencies ?? {})['dsh-fusion-preset'] && !(profilePackage.dsh?.profile?.bundles ?? []).includes('dsh-fusion-preset'), 'the profile no longer depends on or activates the plugin', JSON.stringify(profilePackage))
   await sleep(2500)
   const hostAAlive = isAlive(hostA.child.pid)
   const captureAfterRemoval = readJsonl(capturePath).length

@@ -25,13 +25,13 @@ M6 交付后 `pnpm build` 在 8GB 物理内存（构建时可用约 0.1～2GB）
 1. **正式放弃全量 DTS Bundling。** `packages/bundle/tsdown.config.ts` 的 host / client 两个 JS face 均设 `dts: false`；删除独立 client-types 声明打包配置。
 2. **声明来源是各 Workspace 自己的 `tsc` 输出。** contracts/host/client 的 `tsconfig.build.json` 继续生成真实 `.d.ts`；这些文件就是发布类型的唯一来源，不手写、不生成空声明、不使用 `any`。
 3. **模块化装配。** 新增 `scripts/assemble-declarations.mjs`：逐文件复制 `.d.ts` 到 `packages/bundle/lib/types/{contracts,host,client}/`，用 TypeScript AST 定位每个 import/export/import-type 的字符串字面量并按精确 offset 替换：
-   - 私有 `@dsh-fusion-mode/*` specifier → 包内相对路径（严格按各 Workspace 的 `exports` 合同映射）；
+   - 私有 `@dsh-fusion-preset/*` specifier → 包内相对路径（严格按各 Workspace 的 `exports` 合同映射）；
    - 源码扩展名 `.ts/.tsx` → `.js`（NodeNext 发布包不允许源码扩展名）；
    - 文档注释中的私有模块路径改为公开包名。
    不创建全项目 TypeScript Program，不引入第二个声明 bundler。
 4. **公开入口用轻量 re-export 声明保持。** `lib/{index,compat,service,mode,role,collab-tools,client}.d.ts` 分别 re-export `lib/types/...` 中对应模块，公开 API、泛型、模块增强与声明依赖关系原样保留。
 5. **小内存串行调度。** 根构建先清理生成目录，再用 `pnpm -r --workspace-concurrency=1 run build` 拓扑串行；`packages/bundle` 的 build 脚本把 clean / host JS / client JS / 声明装配拆成四个顺序子进程，上一阶段退出后才启动下一阶段。`DSH_FUSION_BUILD_HEAP_MB` 保留（默认 1536MB，实测足够），不再以 8192MB 为默认需求。
-6. **发布合同不放松。** 仍是唯一发布包 `dsh-fusion-mode`、不发布内部 Workspace 包；`files` 白名单包含完整 `lib/` 声明目录。`pack:check` 新增：声明文件数量、相对引用闭包、外部类型依赖必须在 peer/dependencies 中声明、禁止私有 Workspace specifier、禁止源码扩展名、禁止绝对路径。新增 `pnpm types:packed`：仓库外独立临时项目安装真实 Tarball 与固定版本 Peer Dependencies（`skipLibCheck` 关闭），编译覆盖全部七个公开入口、代表性 Host/Contracts/Client 类型与 Cordis/DSH 模块增强。
+6. **发布合同不放松。** 仍是唯一发布包 `dsh-fusion-preset`、不发布内部 Workspace 包；`files` 白名单包含完整 `lib/` 声明目录。`pack:check` 新增：声明文件数量、相对引用闭包、外部类型依赖必须在 peer/dependencies 中声明、禁止私有 Workspace specifier、禁止源码扩展名、禁止绝对路径。新增 `pnpm types:packed`：仓库外独立临时项目安装真实 Tarball 与固定版本 Peer Dependencies（`skipLibCheck` 关闭），编译覆盖全部七个公开入口、代表性 Host/Contracts/Client 类型与 Cordis/DSH 模块增强。
 7. **门禁化。** `verify:all`、CI、Release 均加入 `types:packed`。
 
 ## Alternatives Considered

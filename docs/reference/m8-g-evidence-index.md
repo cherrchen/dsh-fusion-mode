@@ -114,8 +114,8 @@ Historical object-level：regressions 0 / unverified 0 / anomalies 0 / unresolve
 
 | Run | 结果 | URL |
 | --- | --- | --- |
-| Candidate CI `51511918894` | **SUCCESS** — verify×3（ubuntu-latest / macos-latest / ubuntu-22.04）、releases、coverage、gate | https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51511918894 |
-| Evidence run `51511918993` | **SUCCESS** — linux-lanes + windows-lanes | https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51511918993 |
+| Candidate CI `51511918894` | **SUCCESS** — verify×3（ubuntu-latest / macos-latest / ubuntu-22.04）、releases、coverage、gate | https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51511918894 |
+| Evidence run `51511918993` | **SUCCESS** — linux-lanes + windows-lanes | https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51511918993 |
 
 ## 8. Historical 证据
 

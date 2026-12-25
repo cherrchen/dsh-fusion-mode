@@ -12,7 +12,7 @@
  * into the script. Failure throws: private storage must fail closed rather
  * than silently remain broadly readable.
  *
- * @module @dsh-fusion-mode/host/infrastructure/persistence/windows-private-acl
+ * @module @dsh-fusion-preset/host/infrastructure/persistence/windows-private-acl
  */
 
 import { execFileSync } from 'node:child_process'

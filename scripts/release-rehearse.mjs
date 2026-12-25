@@ -196,11 +196,11 @@ export function environmentContext(env, artifact) {
   const sbomBytes = readFileSync(env.files.sbom)
   const receiptBytes = readFileSync(env.files.receipt)
   return {
-    packageName: 'dsh-fusion-mode',
+    packageName: 'dsh-fusion-preset',
     version: env.version,
     tag: `v${env.version}`,
     commit: env.commit,
-    repository: 'cherrchen/dsh-fusion-mode',
+    repository: 'cherrchen/dsh-fusion-preset',
     integrity: env.integrity,
     expectProvenance: false,
     assets: [
@@ -257,7 +257,7 @@ export async function startEnvironment(options) {
     commit: options.commit ?? 'rehearsal-commit',
     integrity,
     npmConfig: { registry: `http://127.0.0.1:${String(proxy.port)}/`, userconfig: proxiedNpmrc },
-    githubConfig: { repository: 'cherrchen/dsh-fusion-mode', apiBase: github.base, uploadBase: github.base, token: 'rehearsal-token' },
+    githubConfig: { repository: 'cherrchen/dsh-fusion-preset', apiBase: github.base, uploadBase: github.base, token: 'rehearsal-token' },
     async stop() {
       await proxy.stop()
       await github.stop()
@@ -510,7 +510,7 @@ export function mutationTypes(record) {
 
 /** The publish attempts that actually transited the proxy toward the registry. */
 export function publishAttempts(record) {
-  return record.proxyLog.filter(entry => entry.method === 'PUT' && entry.path.startsWith('/dsh-fusion-mode'))
+  return record.proxyLog.filter(entry => entry.method === 'PUT' && entry.path.startsWith('/dsh-fusion-preset'))
 }
 
 const UPLOADS_IN_ORDER = ['upload-asset', 'upload-asset', 'upload-asset']
@@ -628,7 +628,7 @@ export const MATRIX = [
     id: 'S05-publish-response-lost',
     title: 'the publish lands but its response never arrives: bounded read-back converges inside one run, no duplicate publish',
     async setup(env) {
-      env.rules.push({ method: 'PUT', pathPrefix: '/dsh-fusion-mode', action: 'drop-response' })
+      env.rules.push({ method: 'PUT', pathPrefix: '/dsh-fusion-preset', action: 'drop-response' })
     },
     assert(record) {
       const failures = []

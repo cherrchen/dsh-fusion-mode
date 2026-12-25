@@ -265,7 +265,7 @@ describe('packed artifact identity', () => {
   })
   it('derives identity digests over pax, GNU long-name, prefixed and ordinary members', () => {
     const directory = scratchDirectory()
-    const manifest = Buffer.from('{"name":"dsh-fusion-mode"}\n')
+    const manifest = Buffer.from('{"name":"dsh-fusion-preset"}\n')
     const index = Buffer.from('export {};\n')
     const paxPath = 'package/' + 'deep/'.repeat(30) + 'member.json'
     const longName = 'package/lib/' + 'x'.repeat(120) + '.js'

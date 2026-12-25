@@ -19,7 +19,7 @@
  * never removed automatically, because it cannot be attributed to a later
  * acquisition; the open fails closed and reports the manual recovery path.
  *
- * @module @dsh-fusion-mode/host/infrastructure/persistence/sqlite/database
+ * @module @dsh-fusion-preset/host/infrastructure/persistence/sqlite/database
  */
 
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'

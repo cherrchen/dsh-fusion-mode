@@ -8,7 +8,7 @@
 
 ## Goal
 
-在 `cherrchen/dsh-fusion-mode` 当前 `main`（入口 `eac33f296d95afae4b81c28fde2b6e595fb4b150`，M8-F 签收前收尾提交）上完成 M8-G：
+在 `cherrchen/dsh-fusion-preset` 当前 `main`（入口 `eac33f296d95afae4b81c28fde2b6e595fb4b150`，M8-F 签收前收尾提交）上完成 M8-G：
 
 1. 冻结唯一最终候选（commit + 源码/工程/测试/锁文件身份 + packed artifact 多层身份）。
 2. 在同一最终候选上重新采集或核实 G8-01～09 的可信联合证据，逐项给出 PASS / PASS WITH RECORDED LIMITATIONS / BLOCKED 判定。
@@ -20,7 +20,7 @@
 
 - 合同权威：[M8 技术设计 §G](../../architecture/m8-technical-design.md#g-integrated-verification--g8-0109)。
 - 覆盖率要求：[M8 测试覆盖率与质量工程需求 §3/§7](../../requirements/m8-test-coverage-quality.md)，M8-G 行要求"对最终候选重新采集或核实同一源码身份的可信联合证据，执行 G8-07"。
-- 功能/安全验收：[验收标准 AC-01～24 / S-01～10](../../requirements/dsh-fusion-mode-acceptance.md)。
+- 功能/安全验收：[验收标准 AC-01～24 / S-01～10](../../requirements/dsh-fusion-preset-acceptance.md)。
 - UI 合同与原生一致性：[M7 UI/UX 设计规范](../../requirements/m7-client-ui-design.md)、[M8 Native UI Conformance](../../requirements/m8-native-ui-conformance.md)。
 - 技术债追踪：[CMRR Finding Ledger](../../reference/cmrr-finding-ledger.md) `M8-DEBT-01～04`。
 - M8-A～F 均已获得维护者签收（M8-A/B/C/D/E：COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS；M8-F：COMPLETED / MAINTAINER ACCEPTED，2026-12-24）。
@@ -82,7 +82,7 @@
 
 建立单一 M8-G 追踪矩阵文件，逐行覆盖：
 
-- `AC-01～24`（权威：`docs/requirements/dsh-fusion-mode-acceptance.md`）
+- `AC-01～24`（权威：`docs/requirements/dsh-fusion-preset-acceptance.md`）
 - `S-01～10`（同上）
 - `UI-01～31`（权威：`docs/requirements/m7-client-ui-design.md`）
 - `UI-C01～07`（权威：`docs/requirements/m8-native-ui-conformance.md`）

@@ -41,10 +41,10 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
-import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID, type FusionRoutingConfig, type ModelRoute } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID, type FusionRoutingConfig, type ModelRoute } from '@dsh-fusion-preset/contracts'
 import { MockAdapter, requestText, type ScriptStep } from './mock-adapter.ts'
 import { mountCompat } from '../../support/compat.ts'
-import DshFusionModeService from '../../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../../packages/host/src/service.ts'
 import { collabToolDefinitions } from '../../../packages/host/src/tools.ts'
 
 /** What the fixture escalation probe observed. */
@@ -146,7 +146,7 @@ export interface FusionHarness {
   /** Absolute path of the durable collaboration database. */
   readonly databasePath: string
   /** The host collaboration service. */
-  readonly service: DshFusionModeService
+  readonly service: DshFusionPresetService
   /** Create one Fusion Lead Agent under this composition. */
   createLead(id: string): Promise<Agent>
   /** Create one Fusion Lead and retain its disposer for lifecycle races. */
@@ -210,7 +210,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
 
   await mountCompat(ctx)
-  const serviceFiber = await ctx.plugin(DshFusionModeService, {
+  const serviceFiber = await ctx.plugin(DshFusionPresetService, {
     ...options.sidekickPreset === undefined ? {} : { sidekickPreset: options.sidekickPreset },
     ...options.approvalBridge === undefined ? {} : { approvalBridge: options.approvalBridge },
     ...options.routing === undefined ? {} : { routing: options.routing },
@@ -237,7 +237,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
   // A presetless testkit shares one host-plane tool registry between the Lead
   // and its child, so it registers the role-neutral surface; the durable
   // RoleBinding decides which handoff kinds each Session may emit.
-  for (const definition of collabToolDefinitions(ctx.dshFusionMode, { role: 'both' })) ctx.tools.register(definition)
+  for (const definition of collabToolDefinitions(ctx.dshFusionPreset, { role: 'both' })) ctx.tools.register(definition)
 
   if (options.approvalAnswerer !== undefined) {
     // Stands in for the Web Gateway's answerer, which forwards the request to
@@ -257,7 +257,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
     events,
     workspaceRoot,
     databasePath,
-    service: ctx.dshFusionMode,
+    service: ctx.dshFusionPreset,
     /**
      * Initialize one root Fusion Lead through the production first-claimed-input
      * path. Suites that describe an already initialized Session call this
@@ -265,7 +265,7 @@ export async function mountFusionHarness(options: FusionHarnessOptions): Promise
      * @param agent - root Fusion Lead to initialize.
      */
     async initializeLead(agent: Agent): Promise<void> {
-      ;(ctx.dshFusionMode as unknown as { onLeadInputClaimed(candidate: Agent): void }).onLeadInputClaimed(agent)
+      ;(ctx.dshFusionPreset as unknown as { onLeadInputClaimed(candidate: Agent): void }).onLeadInputClaimed(agent)
       // The production path publishes its projection outside the append/microtask
       // boundary; yield one turn so a suite can read the published projection.
       await new Promise(resolve => setTimeout(resolve, 0))

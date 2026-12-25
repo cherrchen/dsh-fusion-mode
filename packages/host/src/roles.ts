@@ -9,7 +9,7 @@
  * registered through one child Agent's own context and therefore shadows the
  * preset-level text for that Agent only.
  *
- * @module @dsh-fusion-mode/host/roles
+ * @module @dsh-fusion-preset/host/roles
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -21,7 +21,7 @@ import {
   FUSION_ACTIVATION_SECTION_ORDER,
   type ContextSection,
   type FusionRole,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 
 /** Model-facing rules shared by both roles: program-only tool calling. */
 const PTC_RULES = `Every tool below is a program-only binding: call it as \`await tools.<name>({...})\` inside one \`run_code\` program. A name is not separately callable; the transport schema is the only directly callable tool.

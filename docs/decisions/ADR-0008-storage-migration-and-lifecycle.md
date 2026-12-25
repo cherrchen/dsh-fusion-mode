@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者（M2 正式开发授权）+ M2 迁移/故障注入实测 |
 | Scope | 迁移策略、旧证据归属、数据路径、权限、单写者约束、卸载与关闭 |
-| 需求基线 | [REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5.2](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5.2](../architecture/dsh-fusion-preset.md) |
 | 路线图 | [M2](../roadmap/README.md) |
 
 ## Context

@@ -283,9 +283,9 @@ jobs:
             Write-Host "powershell module probe exit: $LASTEXITCODE"
             Set-Location C:\lane-work
             Write-Host '=== clone ==='
-            git clone https://github.com/cherrchen/dsh-fusion-mode.git 2>&1 | Write-Host
+            git clone https://github.com/cherrchen/dsh-fusion-preset.git 2>&1 | Write-Host
             if ($LASTEXITCODE -ne 0) { throw "git clone failed: $LASTEXITCODE" }
-            Set-Location dsh-fusion-mode
+            Set-Location dsh-fusion-preset
             git checkout $env:LANE_REVISION 2>&1 | Write-Host
             if ($LASTEXITCODE -ne 0) { throw "git checkout failed: $LASTEXITCODE" }
             $head = git rev-parse HEAD
@@ -317,8 +317,8 @@ jobs:
               if ($code -ne 0) { $failed += $lane }
             }
             Write-Host '=== staging outputs ==='
-            if (Test-Path 'C:\lane-work\dsh-fusion-mode\evidence') {
-              Copy-Item 'C:\lane-work\dsh-fusion-mode\evidence' 'C:\lane-stage\evidence' -Recurse -Force
+            if (Test-Path 'C:\lane-work\dsh-fusion-preset\evidence') {
+              Copy-Item 'C:\lane-work\dsh-fusion-preset\evidence' 'C:\lane-stage\evidence' -Recurse -Force
             }
             Copy-Item 'C:\lane-work\worker-main.log' 'C:\lane-stage\worker-main.log' -Force -ErrorAction SilentlyContinue
             Write-Host '=== worker done ==='

@@ -10,7 +10,10 @@ export const STATS_MAPPING = {
   base: '21d0272fd6a2beeba0c150e9f38083a86e1f9590',
   universe: '417318a9cc4f9a641e847f9ab125be8d93b4dd2636f7b37ff090eae996bb0dc6',
   originalSource: 'b30acb3af4d9b566c859cd23e8f8e78cd6a6518de6f189306a40728a9046c101',
-  candidateSource: 'c4c147d5d16c73814215d761ff5550ce2735e9d1f9d10563e3984be491cd7136',
+  // Package rename changes the module comment, import specifier and effect label
+  // in stats.ts. Object coordinates and the historical provider fixture remain
+  // unchanged. Formal coverage evidence must still be collected for the new source.
+  candidateSource: 'cc496c52f11a7ee62bd9a3b2cbdc9a6e58478f0886953fffe7b3a61a1c5e9287',
   provider: {
     statements: '42588dd8ec42e28f5f21ceea8a3742763f4089ae9f94d80b019049c6e47a4772',
     branches: '9ca9e7d9f734eff28e6a84c45373fea48c2ed48b447c2f77b976da73bce26890',

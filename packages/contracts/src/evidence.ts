@@ -7,7 +7,7 @@
  * completeness of the retained copy (a successful call may still have been
  * pruned). A model statement is never promoted to evidence.
  *
- * @module @dsh-fusion-mode/contracts/evidence
+ * @module @dsh-fusion-preset/contracts/evidence
  */
 
 import type { EvidenceCategory, EvidenceCompleteness, EvidenceResultStatus, FusionRole } from './domain.ts'

@@ -39,7 +39,7 @@
 | M1～M7 维护者签收 | 已记录 | `docs/reference/cmrr-verification-report.md#104` |
 | AGENTS.md 当前状态 | 已同步（2026-12-03 签收） | `AGENTS.md` |
 | Roadmap 中英文 | 已同步 M7 签收；**M8 七阶段路线由本轮补齐** | `docs/roadmap/README.md` / `.en.md` |
-| Acceptance | 已同步 | `docs/requirements/dsh-fusion-mode-acceptance.md` |
+| Acceptance | 已同步 | `docs/requirements/dsh-fusion-preset-acceptance.md` |
 | Finding Ledger | 已保留原始 25 项与 4 项 M8 延期 | `docs/reference/cmrr-finding-ledger.md` |
 | CMRR 证据索引 | 已同步 | `docs/reference/cmrr-evidence-index.md` |
 | M7 双语 Knowledge Notes | 已同步 | `.agent/note/m7-implementation.md` / `.en.md` |

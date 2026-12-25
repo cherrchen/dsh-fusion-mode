@@ -16,10 +16,10 @@
  * provably unsent and can be failed safely, while a `sent` effect has an
  * unknown outcome and becomes `uncertain`.
  *
- * @module @dsh-fusion-mode/host/infrastructure/persistence/sqlite/recovery
+ * @module @dsh-fusion-preset/host/infrastructure/persistence/sqlite/recovery
  */
 
-import { brandAs, type CollaborationRecord, type ExecutionPhase } from '@dsh-fusion-mode/contracts'
+import { brandAs, type CollaborationRecord, type ExecutionPhase } from '@dsh-fusion-preset/contracts'
 import { deriveEffectKey } from '../../../domain/identity.ts'
 import { recoveryAuthority } from '../../../domain/recovery-facts.ts'
 import type { FusionStore, FusionTransaction } from './fusion-store.ts'

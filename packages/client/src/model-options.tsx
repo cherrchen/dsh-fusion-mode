@@ -16,7 +16,7 @@
  * the projection's configured Sidekick route, never an optimistic local state
  * and never the model an earlier request actually used.
  *
- * @module @dsh-fusion-mode/client/model-options
+ * @module @dsh-fusion-preset/client/model-options
  */
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -27,7 +27,7 @@ import {
   IconChevronRightOutlineRegular, Menu, MenuItemButton, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { FusionProjectionView, ModelRoute } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView, ModelRoute } from '@dsh-fusion-preset/contracts'
 import { catalogModelOf, type FusionModelCatalogLike } from './catalog.ts'
 import type { CommandFeedback } from './control.tsx'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'

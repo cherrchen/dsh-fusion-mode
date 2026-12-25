@@ -502,6 +502,11 @@ describe('Windows private ACL hardening', () => {
 })
 
 describe('artifact domain roots', () => {
+  it('preserves the durable namespace used before the package rename', () => {
+    const root = artifactRootForDomain(join('fusion', 'state.sqlite'), 'example-lead')
+    expect(root.split(/[\\/]/u).pop()).toBe('domain-829c76e32bf9f89f6b0e2433')
+  })
+
   it('derives one stable, non-traversable root per Lead Session', () => {
     const databasePath = join('/var', 'lib', 'fusion', 'state.sqlite')
     const root = artifactRootForDomain(databasePath, 'lead/../../escape')

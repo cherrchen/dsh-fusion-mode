@@ -9,7 +9,7 @@ export const RECENT_HANDOFF_LIMIT = 20
  * snapshots used by tests and the client projection. Native handles (Agents,
  * AbortControllers, promises, approval callbacks) never appear here.
  *
- * @module @dsh-fusion-mode/host/coordinator-types
+ * @module @dsh-fusion-preset/host/coordinator-types
  */
 
 import type {
@@ -64,7 +64,7 @@ import type {
   TaskProgressInput,
   TaskProgressRecord,
   UserTaskId,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import type { ArtifactStore } from './infrastructure/artifacts/artifact-store.ts'
 import type { FusionStore } from './infrastructure/persistence/sqlite/fusion-store.ts'
 
@@ -431,7 +431,7 @@ export interface DomainSnapshot {
   /** Role bindings. */
   readonly bindings: readonly RoleBindingRecord[]
   /** User tasks. */
-  readonly userTasks: readonly import('@dsh-fusion-mode/contracts').UserTaskRecord[]
+  readonly userTasks: readonly import('@dsh-fusion-preset/contracts').UserTaskRecord[]
   /** Batches. */
   readonly batches: readonly BatchRecord[]
   /** Activation intents. */
@@ -445,9 +445,9 @@ export interface DomainSnapshot {
   /** Continuation snapshots. */
   readonly continuations: readonly ContinuationRecord[]
   /** Indexed raw tool evidence. */
-  readonly toolEvidence: readonly import('@dsh-fusion-mode/contracts').ToolEvidenceRecord[]
+  readonly toolEvidence: readonly import('@dsh-fusion-preset/contracts').ToolEvidenceRecord[]
   /** Lead repair supplements. */
-  readonly repairSupplements: readonly import('@dsh-fusion-mode/contracts').RepairSupplementRecord[]
+  readonly repairSupplements: readonly import('@dsh-fusion-preset/contracts').RepairSupplementRecord[]
   /** Global plans. */
   readonly plans: readonly GlobalPlanRecord[]
   /** Plan tasks. */
@@ -463,11 +463,11 @@ export interface DomainSnapshot {
   /** Recorded task-progress transitions. */
   readonly taskProgress: readonly TaskProgressRecord[]
   /** Open recovery cases that still need the user's confirmation. */
-  readonly recoveryCases: readonly import('@dsh-fusion-mode/contracts').RecoveryCaseRecord[]
+  readonly recoveryCases: readonly import('@dsh-fusion-preset/contracts').RecoveryCaseRecord[]
   /** Recorded user corrections of this domain. */
-  readonly steering: readonly import('@dsh-fusion-mode/contracts').SteeringRecord[]
+  readonly steering: readonly import('@dsh-fusion-preset/contracts').SteeringRecord[]
   /** Recorded control commands of this domain. */
-  readonly controlCommands: readonly import('@dsh-fusion-mode/contracts').ControlCommandRecord[]
+  readonly controlCommands: readonly import('@dsh-fusion-preset/contracts').ControlCommandRecord[]
   /** Recorded runtime observations and interventions of this domain. */
   readonly interventions: readonly RuntimeInterventionRecord[]
   /** Audit events. */
@@ -678,7 +678,7 @@ export interface TaskSelectRequest {
   /** Native call identity of this invocation. */
   readonly callId: string
   /** Continue the retained task or create a new task. */
-  readonly input: import('@dsh-fusion-mode/contracts').CollabTaskSelectInput
+  readonly input: import('@dsh-fusion-preset/contracts').CollabTaskSelectInput
 }
 
 /** Task-decision facts reconstructed from the audit journal. */

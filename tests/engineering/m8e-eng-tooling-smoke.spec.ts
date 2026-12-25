@@ -80,17 +80,17 @@ const baselineRows = [
 ].join('\n') + '\n'
 
 const composedRows = [
-  '- id: dsh-fusion-mode-compat',
-  '  name: dsh-fusion-mode/compat',
+  '- id: dsh-fusion-preset-compat',
+  '  name: dsh-fusion-preset/compat',
   '- id: core',
   '  name: dsh-core',
   '- null',
-  '- id: dsh-fusion-mode-service',
-  '  name: dsh-fusion-mode',
-  '- id: dsh-fusion-mode-mode',
-  '  name: dsh-fusion-mode/mode',
-  '- id: dsh-fusion-mode-client',
-  '  name: dsh-fusion-mode/client',
+  '- id: dsh-fusion-preset-service',
+  '  name: dsh-fusion-preset',
+  '- id: dsh-fusion-preset-mode',
+  '  name: dsh-fusion-preset/mode',
+  '- id: dsh-fusion-preset-client',
+  '  name: dsh-fusion-preset/client',
   '- name: no-identity-row',
   '- id: tools',
   '  name: dsh-tools',
@@ -128,8 +128,8 @@ function composeSteps(options: {
 }
 
 const pluginManifest = JSON.stringify({
-  dependencies: { 'dsh-fusion-mode': '0.0.0' },
-  dsh: { profile: { bundles: ['dsh-fusion-mode', 'upstream-bundle'] } },
+  dependencies: { 'dsh-fusion-preset': '0.0.0' },
+  dsh: { profile: { bundles: ['dsh-fusion-preset', 'upstream-bundle'] } },
 }, null, 2) + '\n'
 
 interface ComposeResult {
@@ -174,7 +174,7 @@ async function runCompose(steps: Step[], options: { keep?: boolean; hideBundle?:
 }
 
 beforeEach(() => {
-  vi.stubEnv('DSH_FUSION_MODE_COMPAT', undefined)
+  vi.stubEnv('DSH_FUSION_PRESET_COMPAT', undefined)
 })
 
 afterEach(() => {
@@ -226,13 +226,13 @@ describe('composition smoke', () => {
 
   it('fails the run when an inserted row is wrong, disabled or misordered', async () => {
     const broken = composedRows
-      .replace('  name: dsh-fusion-mode/compat', '  name: another-package')
-      .replace('  name: dsh-fusion-mode/mode', '  name: dsh-fusion-mode/mode\n  disabled: true')
+      .replace('  name: dsh-fusion-preset/compat', '  name: another-package')
+      .replace('  name: dsh-fusion-preset/mode', '  name: dsh-fusion-preset/mode\n  disabled: true')
     const result = await runCompose(composeSteps({ pluginManifest, dumpOverride: { plugin: broken, reenabled: broken } }))
     expect(result.thrown?.message).toBe('smoke:compose failed')
     const output = result.errors.join('\n')
-    expect(output).toContain('✗ dsh-fusion-mode-compat resolves inside dsh-fusion-mode')
-    expect(output).toContain('✗ dsh-fusion-mode-mode is enabled')
+    expect(output).toContain('✗ dsh-fusion-preset-compat resolves inside dsh-fusion-preset')
+    expect(output).toContain('✗ dsh-fusion-preset-mode is enabled')
     expect(output).toContain('failed')
   })
 
@@ -243,7 +243,7 @@ describe('composition smoke', () => {
       { exit: 0 },
       {
         exit: 0,
-        files: [profileFile(JSON.stringify({ dependencies: { 'dsh-fusion-mode': '0.0.0' }, dsh: {} }, null, 2) + '\n')],
+        files: [profileFile(JSON.stringify({ dependencies: { 'dsh-fusion-preset': '0.0.0' }, dsh: {} }, null, 2) + '\n')],
       },
       { exit: 0, stdout: baselineRows },
       { exit: 0, stdout: renamedBaseline },
@@ -266,7 +266,7 @@ describe('composition smoke', () => {
       pluginManifest,
       installExit: 3,
       installStderr: 'robot row not found\n',
-      pluginDumpStderr: 'module not found: dsh-fusion-mode/mode\n',
+      pluginDumpStderr: 'module not found: dsh-fusion-preset/mode\n',
     }))
     expect(result.thrown?.message).toBe('smoke:compose failed')
     const output = result.errors.join('\n')
@@ -297,7 +297,7 @@ async function runPacked(options: {
   explicitTarball?: boolean
 }) {
   const packDir = scratch('m8e-pack-dir-')
-  const tarball = join(packDir, 'dsh-fusion-mode-0.0.0.tgz')
+  const tarball = join(packDir, 'dsh-fusion-preset-0.0.0.tgz')
   writeFileSync(tarball, 'tarball')
   const smokeHome = join(tmpdir(), `dsh-packed-${String(process.pid)}`)
   rmSync(smokeHome, { recursive: true, force: true })

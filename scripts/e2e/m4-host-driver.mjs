@@ -3,7 +3,7 @@
  *
  * This is test infrastructure mounted into the shipped Web profile through a
  * --patch overlay. It uses only public Host services (ctx.sessionController and
- * the plugin's own dshFusionMode service), so the Agent composition, Fusion
+ * the plugin's own dshFusionPreset service), so the Agent composition, Fusion
  * preset mounting, native subagents, PTC executor, approvals and SQLite
  * authority are the shipped ones; only the UI is replaced by a scripted driver.
  * The shipped `dsh headless` app cannot run preset-composed sessions (it
@@ -26,7 +26,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 export const name = 'fusion-m4-host-driver'
-export const inject = ['sessionController', 'dshFusionMode']
+export const inject = ['sessionController', 'dshFusionPreset']
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -37,7 +37,7 @@ function readJson(path) {
 
 /**
  * Derive the twelve-hex scope tag of one Lead Session.
- * Mirrors `scopeTagOf` in @dsh-fusion-mode/contracts (FNV-1a 64-bit).
+ * Mirrors `scopeTagOf` in @dsh-fusion-preset/contracts (FNV-1a 64-bit).
  * @param leadSessionId - Lead Session identity of the domain.
  * @returns twelve lowercase hexadecimal characters.
  */
@@ -180,7 +180,7 @@ async function runChain(ctx, config) {
   }
   await waitIdle(controller, sessionId, 'the first Fusion Lead')
   const refs = await waitForDomainRefs(config.databasePath, sessionId)
-  const service = ctx.get('dshFusionMode')
+  const service = ctx.get('dshFusionPreset')
   const primarySnapshot = service === undefined ? null : service.snapshot(sessionId)
   const second = await controller.create({ cwd: config.workspace, agentPreset: 'fusion' })
   const secondarySessionId = String(second.sessionId)

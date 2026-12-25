@@ -1,5 +1,5 @@
 /**
- * Browser half of the dsh-fusion-mode plugin.
+ * Browser half of the dsh-fusion-preset plugin.
  *
  * The client graph mounts this module from the bare-package-name loader row.
  * The product surface is native-first:
@@ -21,7 +21,7 @@
  * only read channel is the native Session projection face, and every write is
  * the trusted `/fusion` command.
  *
- * @module dsh-fusion-mode/client
+ * @module dsh-fusion-preset/client
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -40,7 +40,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-session-projection/types'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import { FUSION_SIDEBAR_TAB_ID, FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import {
   FusionSidekickTab, HeroPreset, ReadOnlyComposer, SidekickConversation,
@@ -63,7 +63,7 @@ import { installFusionHandoffs } from './handoffs.tsx'
 import { registerFusionSettings } from './settings.tsx'
 import { en, FUSION_NS, zh } from './locales.ts'
 import { workbenchFace } from './workbench.tsx'
-import { FUSION_SERVICE_ENTRY_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_SERVICE_ENTRY_ID } from '@dsh-fusion-preset/contracts'
 
 /**
  * Read the native first-Sidekick auto-open preference.
@@ -87,7 +87,7 @@ function autoOpenSidekickPreference(ctx: ClientContext): boolean {
   }
 }
 
-export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
+export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-preset/contracts'
 export { en, zh, type FusionStrings } from './locales.ts'
 
 /** Locale namespace owned by this plugin. */
@@ -137,7 +137,7 @@ export const inject = [
  * @param ctx - the browser client context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(FUSION_NS, { en, zh }), 'dsh-fusion-mode:locale')
+  ctx.effect(() => ctx.locale.register(FUSION_NS, { en, zh }), 'dsh-fusion-preset:locale')
   const t = ctx.locale.bind(FUSION_NS)
   const sessions = clientSessions(ctx)
   // A cheap, model-free read is the second readiness witness: the native wire
@@ -155,7 +155,7 @@ export function apply(ctx: ClientContext): void {
       }
     },
   })
-  ctx.effect(() => () => { readiness.dispose() }, 'dsh-fusion-mode:readiness')
+  ctx.effect(() => () => { readiness.dispose() }, 'dsh-fusion-preset:readiness')
   /** Execute one trusted command in the current Slot Session. */
   const executor = (sessionId: string) => async (line: string) => {
     // A command is never queued, replayed or retried: without a confirmed
@@ -179,19 +179,19 @@ export function apply(ctx: ClientContext): void {
     if (!result.ok) throw new Error(result.error.code + ': ' + result.error.message)
     return result.value
   }
-  ctx.effect(() => () => { sidekickMenuStore.dispose() }, 'dsh-fusion-mode:sidekick-menu')
-  ctx.effect(() => () => { recoveryObservationStore.dispose() }, 'dsh-fusion-mode:recovery-observations')
+  ctx.effect(() => () => { sidekickMenuStore.dispose() }, 'dsh-fusion-preset:sidekick-menu')
+  ctx.effect(() => () => { recoveryObservationStore.dispose() }, 'dsh-fusion-preset:recovery-observations')
 
   // The native plugin settings page (deployment defaults, UI preference, About)
   // registers only when the settings domain is composed; every other surface
   // keeps working without it.
   registerFusionSettings(ctx)
-  ctx.effect(() => installPendingInteractions(ctx), 'dsh-fusion-mode:pending-displays')
-  ctx.effect(() => installFusionHandoffs(ctx), 'dsh-fusion-mode:handoff-cards')
+  ctx.effect(() => installPendingInteractions(ctx), 'dsh-fusion-preset:pending-displays')
+  ctx.effect(() => installFusionHandoffs(ctx), 'dsh-fusion-preset:handoff-cards')
   ctx.inject(['sidebarRight', 'sidebarRightTabs', 'resources', 'uiWorkspace'], (scope) => {
-    console.info('[dsh-fusion-mode] workspace services ready')
+    console.info('[dsh-fusion-preset] workspace services ready')
     try {
-      scope.effect(() => scope.resources.register(fusionChatResourceProvider(sessions)), 'dsh-fusion-mode:sidekick-resource')
+      scope.effect(() => scope.resources.register(fusionChatResourceProvider(sessions)), 'dsh-fusion-preset:sidekick-resource')
       scope.effect(() => scope.sidebarRightTabs.register({
         id: FUSION_SIDEBAR_TAB_ID,
         kind: FUSION_TAB_KIND,
@@ -199,7 +199,7 @@ export function apply(ctx: ClientContext): void {
         priority: 'builtin',
         canOpen: address => parseFusionSidekickAddress(address) !== undefined,
         title: () => t('sidekickPaneTitle'),
-      }), 'dsh-fusion-mode:sidekick-tab-type')
+      }), 'dsh-fusion-preset:sidekick-tab-type')
       scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
         name: 'sidebar.right.pane.tab',
         key: FUSION_SIDEBAR_TAB_ID,
@@ -221,9 +221,9 @@ export function apply(ctx: ClientContext): void {
           inject: () => ({ openWorkspace }),
         }, SidekickConversation)
       })
-      scope.effect(() => installSidekickWorkspace(scope, () => autoOpenSidekickPreference(ctx)), 'dsh-fusion-mode:sidekick-workspace')
+      scope.effect(() => installSidekickWorkspace(scope, () => autoOpenSidekickPreference(ctx)), 'dsh-fusion-preset:sidekick-workspace')
     } catch (error) {
-      console.error('[dsh-fusion-mode] workspace installation failed: ' + String(error))
+      console.error('[dsh-fusion-preset] workspace installation failed: ' + String(error))
     }
   })
 

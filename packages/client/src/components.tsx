@@ -8,7 +8,7 @@
  * read-only composer takeover, the pane header and the resource ownership check;
  * none of them owns execution authority.
  *
- * @module @dsh-fusion-mode/client/components
+ * @module @dsh-fusion-preset/client/components
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -27,7 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import {
   IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, Menu,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-preset/contracts'
 import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import { resolveFusionSidekickTarget } from './resource.ts'
 import { FusionWorkbenchHeader, type FusionWorkbenchInjected } from './workbench.tsx'
@@ -75,7 +75,7 @@ export function fusionChatResourceProvider(sessions: ISessions): ResourceProvide
     protocol: 'fusionchat',
     async *open(address, { signal }) {
       const parsed = parseFusionSidekickAddress(address)
-      if (parsed === undefined) throw new Error('dsh-fusion-mode: invalid Sidekick resource address "' + address + '"')
+      if (parsed === undefined) throw new Error('dsh-fusion-preset: invalid Sidekick resource address "' + address + '"')
       if (signal.aborted) return
       const target = resolveFusionSidekickTarget(sessions, parsed)
       const reference = sessions.retain(target, { source: 'fusionSidekick', facets: { conversation: true }, signal })

@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M4 正式开发授权，M3 遗留工程修复授权） + M4 源码与门禁实测 |
 | Scope | PF-01 真正的 Uncertain 持久化、PF-02 Resume 内 Stop 窗口、PF-03 迟到 Activation 句柄、PF-04 接管锁协议 |
 | 关联 | ADR-0009、ADR-0012、ADR-0013；DEC-042、DEC-045；AC-05、AC-13 |
-| 需求基线 | [REQ-009、REQ-010、REQ-013、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §6、§7、§8](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-009、REQ-010、REQ-013、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §6、§7、§8](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 

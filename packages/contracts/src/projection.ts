@@ -7,7 +7,7 @@
  * control transaction. It carries no communication pool, continuation prompt,
  * effect journal or raw tool payload.
  *
- * @module @dsh-fusion-mode/contracts/projection
+ * @module @dsh-fusion-preset/contracts/projection
  */
 
 import type { ApprovalView, RecoveryCaseView } from './control.ts'

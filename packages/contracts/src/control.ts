@@ -6,7 +6,7 @@
  * idempotency records, never authorization tokens: the native permission,
  * sandbox and approval layers stay the only authority that may execute a tool.
  *
- * @module @dsh-fusion-mode/contracts/control
+ * @module @dsh-fusion-preset/contracts/control
  */
 
 import type { ApprovalMetadataState, ConvergenceStatus, ExecutionPhase, FusionRole } from './domain.ts'

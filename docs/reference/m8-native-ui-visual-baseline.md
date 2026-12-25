@@ -18,7 +18,7 @@
 | --- | --- |
 | DSH | 精确 `0.2.2-rc.5` |
 | 原生参考 Artifact | rc.5 随包发布的 **web profile 模板**，未安装任何插件 |
-| Fusion 参考 Artifact | `dsh-fusion-mode` Tarball SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`（476,306 B / 114 members），经真实 `dsh plugin add` 装入 |
+| Fusion 参考 Artifact | `dsh-fusion-preset` Tarball SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`（476,306 B / 114 members），经真实 `dsh plugin add` 装入 |
 | 宿主 | 真实 Web Host（`dsh --profile web --no-open`），隔离 `DSH_HOME` |
 | 浏览器 | 真实 Chrome 158.0.8127.91，headless，CDP 驱动，父 Runner 持有的隔离 Profile |
 | Provider | 脚本化 Provider fixture（`tests/fixtures/scripted-llm`），**无任何真实付费请求** |

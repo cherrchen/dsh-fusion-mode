@@ -7,7 +7,7 @@
  * concurrent appends, so keyset paging never repeats or skips a record of the
  * same view.
  *
- * @module @dsh-fusion-mode/contracts/communication
+ * @module @dsh-fusion-preset/contracts/communication
  */
 
 import type { FusionRole } from './domain.ts'

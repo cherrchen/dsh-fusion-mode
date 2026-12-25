@@ -17,12 +17,12 @@
  * does not use these model-facing tools: it goes through the Host's
  * `ctx.subagents` seam, so the prohibition never blocks a lawful handoff.
  *
- * @module @dsh-fusion-mode/host/native-capabilities
+ * @module @dsh-fusion-preset/host/native-capabilities
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-tools'
-import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-preset/contracts'
 
 /**
  * Native model-facing tools that spawn or drive subagents in exact DSH rc.4.

@@ -26,7 +26,7 @@
 | Non-nested Host | **VERIFIED**（`ps`、`sandbox-exec` 可用；`pnpm e2e:m6:sandbox` 46/46） |
 | Separate Physical Machine | **NOT USED**（同一物理宿主上的独立实例） |
 | Maintainer Environment Waiver | **APPROVED**（仅适用于本次 Foundation Closure 独立复验，不替代 M8-D） |
-| Cross-platform GitHub CI | **PASS**（维护者提供：[CI Run 47101821771](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/47101821771) 五个 Job SUCCESS；三个环境均为 83 files / 774 passed / 1 skipped / 0 failed） |
+| Cross-platform GitHub CI | **PASS**（维护者提供：[CI Run 47101821771](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/47101821771) 五个 Job SUCCESS；三个环境均为 83 files / 774 passed / 1 skipped / 0 failed） |
 | DSH / Node / pnpm | 精确 `0.2.2-rc.5` / `v24.18.0` / `11.25.0` |
 | vitest / coverage | `4.1.12` / `@vitest/coverage-v8` `4.1.12` |
 | Chrome | `158.0.8127.91` |

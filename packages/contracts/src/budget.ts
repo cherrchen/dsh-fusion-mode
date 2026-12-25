@@ -7,7 +7,7 @@
  * `EVIDENCE_BUDGET_EXCEEDED`; nothing is silently truncated and then reported as
  * `full`.
  *
- * @module @dsh-fusion-mode/contracts/budget
+ * @module @dsh-fusion-preset/contracts/budget
  */
 
 /** One byte budget of the collaboration surface. */

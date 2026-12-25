@@ -53,11 +53,11 @@ const CRASH_ROOT = process.env.DSH_FUSION_CRASH_EVIDENCE === undefined || proces
   ? join(REPO, '.work', 'm8-b3', 'fr-closeout', 'crash')
   : process.env.DSH_FUSION_CRASH_EVIDENCE
 const PACK = process.env.M8B3_FR_PACK === undefined || process.env.M8B3_FR_PACK === ''
-  ? join(REPO, '.work', 'm8-b3', 'fr-closeout', 'final-candidate', 'pack-a', 'dsh-fusion-mode-0.0.0.tgz')
+  ? join(REPO, '.work', 'm8-b3', 'fr-closeout', 'final-candidate', 'pack-a', 'dsh-fusion-preset-0.0.0.tgz')
   : process.env.M8B3_FR_PACK
 const EXPECTED_PACK_SHA = '2656ad2c0b50a80f33b84dc6c629b839f8aad044dc239462601f955ebea136d6'
 const PROFILE = 'm8b3-fr-closeout-crash'
-const PLUGIN_NAME = 'dsh-fusion-mode'
+const PLUGIN_NAME = 'dsh-fusion-preset'
 
 const startedAt = new Date()
 const runId = startedAt.toISOString().replace(/[:.]/g, '-')
@@ -195,8 +195,8 @@ function runDsh(args, home, timeoutMs = 240_000) {
 
 /** The environment every isolated Host child receives. */
 function childEnv(home) {
-  if (process.env.DSH_FUSION_MODE_COMPAT !== undefined && process.env.DSH_FUSION_MODE_COMPAT !== '') {
-    throw new Error('DSH_FUSION_MODE_COMPAT is set; this lane must run without the upgrade exemption')
+  if (process.env.DSH_FUSION_PRESET_COMPAT !== undefined && process.env.DSH_FUSION_PRESET_COMPAT !== '') {
+    throw new Error('DSH_FUSION_PRESET_COMPAT is set; this lane must run without the upgrade exemption')
   }
   return { ...process.env, DSH_HOME: home }
 }
@@ -945,7 +945,7 @@ function writeOverlay(path, childConfig, home, workspace, databasePath) {
     ['workspace-controller', { documentsDirectory: join(home, 'documents') }],
     ['sandbox-policy', { mode: 'danger-full-access', workspaceRoot: workspace }],
     ['approval', { policy: 'never' }],
-    ['dsh-fusion-mode-service', { databasePath: databasePath, routing: { sidekick: { provider: 'mock', model: 'mock-sidekick', reasoningEffort: 'high' } } }],
+    ['dsh-fusion-preset-service', { databasePath: databasePath, routing: { sidekick: { provider: 'mock', model: 'mock-sidekick', reasoningEffort: 'high' } } }],
   ]
   for (const entry of overrides) {
     lines.push('- id: ' + yamlInline(entry[0]))

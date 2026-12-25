@@ -20,7 +20,7 @@ M3（2026-11-28）在 M2 的持久状态下实现原生双 Agent 主链：Lead �
 6. **同批 resume 必须使用原生 Agent resume。** `ctx.agents.resume({ resumeSessionId })` 恢复原 Session，preset 重新挂载后再以 `followup` 投递 `fusion-decision`；不要复制历史、不要伪造 Sidekick 消息。
 7. **Effect Dispatch 只有一个合同。** prepare（可等待/可取消）→ finalize（同步校验 + intended→sent）→ invoke（同一同步块）→ 回执按域队列与代际核验；finalize 与 invoke 之间禁止 `await`。
 8. **Stop 绝对优先。** 同步 Latch，取消在途原生调用/审批/PTC 程序并冻结业务工具；迟到结算只补审计，不恢复执行资格、不投递、不创建替代 Sidekick。
-9. **路由单一权威。** 只来自 `dsh-fusion-mode-service` 的 `routing.{lead,sidekick}`；mode/collab-tools 行不携带路由；同批复用快照；非法 route 显式失败，不静默切换。
+9. **路由单一权威。** 只来自 `dsh-fusion-preset-service` 的 `routing.{lead,sidekick}`；mode/collab-tools 行不携带路由；同批复用快照；非法 route 显式失败，不静默切换。
 10. **无合法 Handoff 的结束不得伪造成功。** 记录 `activation.ended-without-handoff`、Batch 转 `awaiting-decision`、Binding retained，不投递、不唤醒；自动兜底属 M6。
 11. **Schema v3 与锁是可靠性的底座。** 迁移单调、失败回滚、未知版本拒绝；锁采用原子发布、不可确认即拒绝接管、单写者陈旧接管与 pid+nonce 释放校验。
 12. **恢复保守。** `sent` 无回执只能 uncertain，永不重放；重启不自动继续活跃 Sidekick；SQLite 是业务状态唯一权威，无内存 fallback；Native Session 日志是消息/事件权威。

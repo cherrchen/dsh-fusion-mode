@@ -141,7 +141,7 @@ const overlay = [
   '      fusion-probe:',
   '        sandbox: danger-full-access',
   '        approval: ask',
-  '- id: dsh-fusion-mode-service',
+  '- id: dsh-fusion-preset-service',
   '  config:',
   '    approvalBridge: hold',
   '    databasePath: ' + JSON.stringify(DATABASE),

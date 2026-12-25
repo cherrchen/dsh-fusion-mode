@@ -7,7 +7,7 @@
  * is a pure function of durable records, so the same snapshot always renders the
  * same text and the same hash.
  *
- * @module @dsh-fusion-mode/host/application/context-assembly
+ * @module @dsh-fusion-preset/host/application/context-assembly
  */
 
 import { createHash } from 'node:crypto'
@@ -22,7 +22,7 @@ import {
   type ContinuationRecord,
   type FusionBudget,
   type RepairSupplementRecord,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 
 /** Section identity of the continuation material. */

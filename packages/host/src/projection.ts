@@ -16,7 +16,7 @@
  * replayed record seeds a fold, and the fold refuses a foreign Lead, an older
  * revision, or a same-revision conflict instead of trusting the newest append.
  *
- * @module @dsh-fusion-mode/host/projection
+ * @module @dsh-fusion-preset/host/projection
  */
 
 import { z } from 'zod'
@@ -27,7 +27,7 @@ import {
   parseFusionProjectionView,
   type FusionHandoffEvent,
   type FusionProjectionView,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
 
 // Bind the native writer only after a coherent installation passes the gate.

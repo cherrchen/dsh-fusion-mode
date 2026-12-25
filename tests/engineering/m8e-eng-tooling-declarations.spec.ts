@@ -16,12 +16,12 @@ const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 function baseTree(): VirtualFileSystem {
   const tree = new VirtualFileSystem(REPO_ROOT)
   tree.addFile('packages/bundle/package.json', JSON.stringify({
-    name: 'dsh-fusion-mode',
+    name: 'dsh-fusion-preset',
     dependencies: { yaml: '^2.0.0' },
     peerDependencies: { '@deepseek-ai/dsh': '0.2.2-rc.5' },
   }))
   tree.addFile('packages/contracts/dist/index.d.ts', [
-    "import type { HostThing } from '@dsh-fusion-mode/host'",
+    "import type { HostThing } from '@dsh-fusion-preset/host'",
     "import type { Y } from 'yaml'",
     "import type { Stats } from 'node:fs'",
     "export * from './nested/deep.ts'",
@@ -29,29 +29,29 @@ function baseTree(): VirtualFileSystem {
     "export * from './extra.js'",
     "export * from './sub/module.ts'",
     "export * from './extensionless'",
-    "export * from '@dsh-fusion-mode/contracts'",
-    'import legacy = require("@dsh-fusion-mode/host/compat")',
-    "export type Lazy = import('@dsh-fusion-mode/client').Client",
+    "export * from '@dsh-fusion-preset/contracts'",
+    'import legacy = require("@dsh-fusion-preset/host/compat")',
+    "export type Lazy = import('@dsh-fusion-preset/client').Client",
     'export declare const value: HostThing & Y & Stats',
     'export { legacy }',
   ].join('\n'))
   tree.addFile('packages/contracts/dist/nested/deep.d.ts', [
-    "export * from '@dsh-fusion-mode/host/service'",
-    "export * from '@dsh-fusion-mode/host/mode'",
+    "export * from '@dsh-fusion-preset/host/service'",
+    "export * from '@dsh-fusion-preset/host/mode'",
     'export declare const deep: number',
   ].join('\n'))
-  tree.addFile('packages/contracts/dist/util.d.ts', "export * from '@dsh-fusion-mode/host/role'\nexport declare const util: number")
-  tree.addFile('packages/contracts/dist/extra.d.ts', "export * from '@dsh-fusion-mode/host/collab-tools'\nexport declare const extra: number")
+  tree.addFile('packages/contracts/dist/util.d.ts', "export * from '@dsh-fusion-preset/host/role'\nexport declare const util: number")
+  tree.addFile('packages/contracts/dist/extra.d.ts', "export * from '@dsh-fusion-preset/host/collab-tools'\nexport declare const extra: number")
   tree.addFile('packages/contracts/dist/sub/module.d.ts', [
-    "export type { ContractsThing } from '@dsh-fusion-mode/contracts'",
-    "export * from '@dsh-fusion-mode/host/mode'",
+    "export type { ContractsThing } from '@dsh-fusion-preset/contracts'",
+    "export * from '@dsh-fusion-preset/host/mode'",
     'export declare const mod: number',
   ].join('\n'))
   tree.addFile('packages/contracts/dist/extensionless.d.ts', 'export declare const extensionless: number')
   tree.addFile('packages/contracts/dist/README.md', 'not a declaration')
   // A nested declaration importing the contracts root exercises a '..' rewrite.
   tree.addFile('packages/host/dist/nested/file.d.ts', [
-    "export type { ContractsThing } from '@dsh-fusion-mode/contracts'",
+    "export type { ContractsThing } from '@dsh-fusion-preset/contracts'",
     'export declare const file: number',
   ].join('\n'))
   tree.addFile('packages/host/dist/index.d.ts', "export * from './nested/file.js'\nexport declare const host: number")
@@ -117,7 +117,7 @@ describe('declaration assembly', () => {
     expect(logs[0]).toMatch(/^\[assemble-declarations\] entries=7 declaration files=\d+ maxRSS=\d+MB$/u)
 
     const contracts = emitted(tree, 'packages/bundle/lib/types/contracts/index.d.ts')
-    expect(contracts).not.toContain('@dsh-fusion-mode/')
+    expect(contracts).not.toContain('@dsh-fusion-preset/')
     expect(contracts).toContain("from '../host/index.js'")
     expect(contracts).toContain("from './nested/deep.js'")
     expect(contracts).toContain("from './util.js'")
@@ -142,7 +142,7 @@ describe('declaration assembly', () => {
   it('accepts a manifest that declares only optional dependencies', async () => {
     const tree = baseTree()
     tree.addFile('packages/bundle/package.json', JSON.stringify({
-      name: 'dsh-fusion-mode',
+      name: 'dsh-fusion-preset',
       optionalDependencies: { yaml: '^2.0.0' },
     }))
     const { exitCode, errors } = await runAssembly(tree)
@@ -199,7 +199,7 @@ describe('declaration assembly', () => {
 
   it('refuses an entry whose target declaration was not emitted', async () => {
     const tree = new VirtualFileSystem(REPO_ROOT)
-    tree.addFile('packages/bundle/package.json', JSON.stringify({ name: 'dsh-fusion-mode' }))
+    tree.addFile('packages/bundle/package.json', JSON.stringify({ name: 'dsh-fusion-preset' }))
     tree.addFile('packages/contracts/dist/index.d.ts', 'export declare const contracts: number\n')
     tree.addFile('packages/host/dist/index.d.ts', 'export declare const host: number\n')
     tree.addFile('packages/host/dist/compat.d.ts', 'export declare const compat: number\n')
@@ -222,7 +222,7 @@ describe('declaration assembly', () => {
   it('rejects a crafted declaration that still references private or source paths', async () => {
     const assembled = await runAssembly(baseTree())
     const module = assembled.module as typeof import('../../scripts/assemble-declarations.mjs')
-    expect(() => module.validateDeclaration('probe.d.ts', "export type T = '@dsh-fusion-mode/hidden'"))
+    expect(() => module.validateDeclaration('probe.d.ts', "export type T = '@dsh-fusion-preset/hidden'"))
       .toThrow('probe.d.ts still references a private workspace package')
     expect(() => module.validateDeclaration('probe.d.ts', "export * from './kept.ts'"))
       .toThrow('probe.d.ts keeps a source extension in a published declaration: ./kept.ts')
@@ -243,14 +243,14 @@ describe('declaration assembly', () => {
     const tree = baseTree()
     tree.addFile('packages/client/dist/index.d.ts', [
       'export interface ClientSurface {',
-      "  readonly channel: 'dsh-fusion-mode'",
+      "  readonly channel: 'dsh-fusion-preset'",
       '}',
-      '/** @module dsh-fusion-mode/client */',
+      '/** @module dsh-fusion-preset/client */',
     ].join('\n'))
     const { exitCode } = await runAssembly(tree)
     expect(exitCode).toBeUndefined()
     const client = emitted(tree, 'packages/bundle/lib/types/client/index.d.ts')
-    expect(client).toContain("readonly channel: 'dsh-fusion-mode'")
-    expect(client).toContain('@module dsh-fusion-mode/client')
+    expect(client).toContain("readonly channel: 'dsh-fusion-preset'")
+    expect(client).toContain('@module dsh-fusion-preset/client')
   })
 })

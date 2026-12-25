@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 
 /** One observed native ask the hold may claim. */
 const ASK = { nativeRequestId: 'request-1', toolName: 'bash', callId: 'call-1', seq: 3, nativeTurn: null }
@@ -66,7 +66,7 @@ function hold(options: HoldOptions = {}) {
     reason: 'the user asked for it',
     ...options.request,
   }
-  const holdApproval = (DshFusionModeService.prototype as unknown as Record<string, unknown>).holdApproval as (
+  const holdApproval = (DshFusionPresetService.prototype as unknown as Record<string, unknown>).holdApproval as (
     this: unknown, leadSessionId: string, request: unknown,
   ) => Promise<string>
   return { promise: holdApproval.call(service, 'lead-hold', request), service, published, failures, unavailable, held }

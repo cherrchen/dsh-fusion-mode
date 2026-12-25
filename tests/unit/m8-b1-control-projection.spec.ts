@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { controlCommandDefinitions } from '../../packages/host/src/control-commands.ts'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 
 describe('M8-B1-A control/projection contracts (E1)', () => {
   it('builds a retired-Lead-aware /fusion command and maps host refusal to an error result', async () => {
@@ -44,7 +44,7 @@ describe('M8-B1-A control/projection contracts (E1)', () => {
   })
 
   it('refuses a Sidekick reset honestly when neither a deployment nor native inheritance route exists', async () => {
-    const deploymentRoutingForSession = (DshFusionModeService.prototype as never as Record<string, unknown>).deploymentRoutingForSession as (...args: unknown[]) => Promise<unknown>
+    const deploymentRoutingForSession = (DshFusionPresetService.prototype as never as Record<string, unknown>).deploymentRoutingForSession as (...args: unknown[]) => Promise<unknown>
     const result = await deploymentRoutingForSession.call({
       coordinatorImpl: {},
       routing: {},
@@ -57,7 +57,7 @@ describe('M8-B1-A control/projection contracts (E1)', () => {
   })
 
   it('degrades a live Sidekick application to the next activation when no resident Sidekick exists', () => {
-    const applyRouteToLiveAgent = (DshFusionModeService.prototype as never as Record<string, unknown>).applyRouteToLiveAgent as (...args: unknown[]) => unknown
+    const applyRouteToLiveAgent = (DshFusionPresetService.prototype as never as Record<string, unknown>).applyRouteToLiveAgent as (...args: unknown[]) => unknown
     const result = applyRouteToLiveAgent.call(
       { ctx: { get: () => ({ get: () => undefined }) }, coordinatorImpl: null },
       'lead-no-resident-sidekick-unit',
@@ -67,7 +67,7 @@ describe('M8-B1-A control/projection contracts (E1)', () => {
   })
 
   it('renders preview replay/truncation/empty-sample and confirm failure edge combinations honestly', async () => {
-    const runControlCommand = (DshFusionModeService.prototype as never as Record<string, unknown>).runControlCommand as (...args: unknown[]) => Promise<{ ok: boolean; text: string }>
+    const runControlCommand = (DshFusionPresetService.prototype as never as Record<string, unknown>).runControlCommand as (...args: unknown[]) => Promise<{ ok: boolean; text: string }>
     const digest = 'a'.repeat(64)
     const calls: string[] = []
     const outcomes = [
@@ -106,7 +106,7 @@ describe('M8-B1-A control/projection contracts (E1)', () => {
   })
 
   it('refuses malformed cleanup confirmation input and renders durable failure without trusting partial text', async () => {
-    const runControlCommand = (DshFusionModeService.prototype as never as Record<string, unknown>).runControlCommand as (...args: unknown[]) => Promise<{ ok: boolean; text: string }>
+    const runControlCommand = (DshFusionPresetService.prototype as never as Record<string, unknown>).runControlCommand as (...args: unknown[]) => Promise<{ ok: boolean; text: string }>
     const digest = 'b'.repeat(64)
     let confirmOutcome: unknown = { state: 'failed', failure: undefined, result: undefined }
     const service = {
@@ -135,7 +135,7 @@ describe('M8-B1-A control/projection contracts (E1)', () => {
   })
 
   it('keeps a cold/undefined native Lead selection unknown instead of substituting evidence', () => {
-    const projectedRoute = (DshFusionModeService.prototype as never as Record<string, unknown>).projectedRoute as (...args: unknown[]) => unknown
+    const projectedRoute = (DshFusionPresetService.prototype as never as Record<string, unknown>).projectedRoute as (...args: unknown[]) => unknown
     const result = projectedRoute.call(
       { coordinatorImpl: null },
       'lead',

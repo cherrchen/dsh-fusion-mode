@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { FUSION_MODE_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID } from '@dsh-fusion-preset/contracts'
 import { mountFusionHarness, ask, until, nativeProbeTool } from './support/fusion-harness.ts'
 import { textResponse, toolCallResponse } from './support/mock-adapter.ts'
 

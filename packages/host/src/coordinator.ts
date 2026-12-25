@@ -13,7 +13,7 @@
  * the generation. A crash between commit and receipt therefore leaves a `sent`
  * effect that recovery freezes as uncertain instead of replaying it.
  *
- * @module @dsh-fusion-mode/host/coordinator
+ * @module @dsh-fusion-preset/host/coordinator
  */
 
 import { randomUUID } from 'node:crypto'
@@ -90,7 +90,7 @@ import {
   type RoleBindingRecord,
   type ToolEvidenceRecord,
   type UserTaskId,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { DomainCommandQueue } from './application/command-queue.ts'
 import type {
   AbandonBatchRequest,
@@ -1204,7 +1204,7 @@ export class FusionCoordinator {
   }
 
   /** Fold validated task-decision journal entries without inventing missing facts. */
-  private taskDecisionFromAudit(events: readonly import('@dsh-fusion-mode/contracts').AuditEventRecord[]): TaskDecision {
+  private taskDecisionFromAudit(events: readonly import('@dsh-fusion-preset/contracts').AuditEventRecord[]): TaskDecision {
     let stoppedEpoch: number | null = null
     let admissionId: string | null = null
     let nativeMessageIds: string[] = []
@@ -2701,7 +2701,7 @@ export class FusionCoordinator {
    * @param request - trusted actor, progress payload and native operation identity.
    * @returns the updated task status.
    */
-  taskProgress(request: TaskProgressRequest): import('@dsh-fusion-mode/contracts').TaskProgressOutput {
+  taskProgress(request: TaskProgressRequest): import('@dsh-fusion-preset/contracts').TaskProgressOutput {
     const lead = request.actor.leadSessionId
     const result = this.store.transaction(lead, tx => this.taskProgressTx(tx, request))
     this.refresh(lead)
@@ -3142,7 +3142,7 @@ export class FusionCoordinator {
   }
 
   /** Record one task-progress transition inside a transaction. */
-  private taskProgressTx(tx: FusionTransaction, request: TaskProgressRequest): import('@dsh-fusion-mode/contracts').TaskProgressOutput {
+  private taskProgressTx(tx: FusionTransaction, request: TaskProgressRequest): import('@dsh-fusion-preset/contracts').TaskProgressOutput {
     const { collaboration, binding } = this.validateActor(tx, request.actor)
     const replay = tx.taskProgressByOperationKey(String(request.operationKey))
     if (replay !== undefined) {
@@ -7220,8 +7220,8 @@ export class FusionCoordinator {
   }
 
   /** Build the implicit batch criteria from the assigned task criteria. */
-  private taskCriteriaUnion(tasks: readonly PlanTaskRecord[]): readonly import('@dsh-fusion-mode/contracts').CriterionInput[] {
-    const union = new Map<string, import('@dsh-fusion-mode/contracts').CriterionInput>()
+  private taskCriteriaUnion(tasks: readonly PlanTaskRecord[]): readonly import('@dsh-fusion-preset/contracts').CriterionInput[] {
+    const union = new Map<string, import('@dsh-fusion-preset/contracts').CriterionInput>()
     for (const task of tasks) {
       for (const criterion of task.criteria) {
         const existing = union.get(criterion.criterionId)

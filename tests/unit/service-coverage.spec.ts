@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import DshFusionModeService, { resolveOperationFacts, type OperationEventView } from '../../packages/host/src/service.ts'
+import DshFusionPresetService, { resolveOperationFacts, type OperationEventView } from '../../packages/host/src/service.ts'
 
 /** Resolve the operation facts of one bash call whose command is `command`. */
 function bashFacts(command: string) {
@@ -45,7 +45,7 @@ describe('approval operation fact rendering', () => {
 describe('service failure and redaction edge coverage', () => {
   it('redacts Error and non-Error route resolution failures without hiding the refusal', async () => {
     const credential = 'sk-routeResolutionCanary'
-    const resolveSessionRoute = (DshFusionModeService.prototype as never as Record<string, unknown>).resolveSessionRoute as (...args: unknown[]) => Promise<{ error?: string }>
+    const resolveSessionRoute = (DshFusionPresetService.prototype as never as Record<string, unknown>).resolveSessionRoute as (...args: unknown[]) => Promise<{ error?: string }>
     const serviceOf = (failure: unknown) => ({
       ctx: {
         get: (name: string) => name === 'llm'
@@ -73,8 +73,8 @@ describe('service failure and redaction edge coverage', () => {
         warnings.push(message)
       },
     }
-    const recoveredMethod = (DshFusionModeService.prototype as never as Record<string, unknown>).noteRecoveredOrphanArtifactCleanups as (...args: unknown[]) => void
-    const failureMethod = (DshFusionModeService.prototype as never as Record<string, unknown>).noteOrphanArtifactCleanupRecoveryFailure as (...args: unknown[]) => void
+    const recoveredMethod = (DshFusionPresetService.prototype as never as Record<string, unknown>).noteRecoveredOrphanArtifactCleanups as (...args: unknown[]) => void
+    const failureMethod = (DshFusionPresetService.prototype as never as Record<string, unknown>).noteOrphanArtifactCleanupRecoveryFailure as (...args: unknown[]) => void
     recoveredMethod.call(service, 0)
     expect(infos).toEqual([])
     recoveredMethod.call(service, 2)
@@ -88,13 +88,13 @@ describe('service failure and redaction edge coverage', () => {
     const credential = 'sk-storageFlushCanary'
     const errors: string[] = []
     const warnings: string[] = []
-    const storageLogger = (DshFusionModeService.prototype as never as Record<string, unknown>).storageLogger as (...args: unknown[]) => { error(message: string): void }
+    const storageLogger = (DshFusionPresetService.prototype as never as Record<string, unknown>).storageLogger as (...args: unknown[]) => { error(message: string): void }
     const logger = storageLogger.call({ ctx: { logger: { error: (message: string) => errors.push(message) } } })
     logger.error('database flush failed with ' + credential)
     expect(errors[0]).toContain('[redacted]')
     expect(errors[0]).not.toContain(credential)
 
-    const flushSession = (DshFusionModeService.prototype as never as Record<string, unknown>).flushSession as (...args: unknown[]) => Promise<void>
+    const flushSession = (DshFusionPresetService.prototype as never as Record<string, unknown>).flushSession as (...args: unknown[]) => Promise<void>
     await flushSession.call({
       ctx: {
         get: (name: string) => name === 'sessions' ? { flush: () => Promise.reject(new Error('flush failed with ' + credential)) } : undefined,
@@ -108,7 +108,7 @@ describe('service failure and redaction edge coverage', () => {
   })
 
   it('builds an approval record with an empty summary when the native request carries no reason', async () => {
-    const holdApproval = (DshFusionModeService.prototype as never as Record<string, unknown>).holdApproval as (...args: unknown[]) => Promise<unknown>
+    const holdApproval = (DshFusionPresetService.prototype as never as Record<string, unknown>).holdApproval as (...args: unknown[]) => Promise<unknown>
     const sessionId = 'sidekick-no-reason'
     const captured: { summary?: string }[] = []
     const coordinator = {

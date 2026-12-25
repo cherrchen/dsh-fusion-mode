@@ -168,7 +168,7 @@ sandbox 行于 2026-12-01 在非嵌套环境补跑（`sandbox-exec` 预检 exit 
 
 合计 **380/380**。每个目录的 `checks.json` 记录逐项 label/结果、UI 观测（含 offline gating、history、plan、stats、handoff）、routes、capture 数、tarball 摘要、安装位置与数据库路径；`ui.json` 记录驱动原始观测与截图（`01-client-loaded.png` … `12b-returned-current.png`、`05c-transport-lost.png`）。
 
-Artifact：`dsh-fusion-mode-0.0.0.tgz`，SHA-256 `102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`，364,594 bytes，104 members。2026-11-30 外部验证在最终工作树（新增证据脚本与文档后）重新构建，SHA-256 仍完全一致。
+Artifact：`dsh-fusion-preset-0.0.0.tgz`，SHA-256 `102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`，364,594 bytes，104 members。2026-11-30 外部验证在最终工作树（新增证据脚本与文档后）重新构建，SHA-256 仍完全一致。
 
 ## 4. M6 控制回归（本轮重跑，E3）
 

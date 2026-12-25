@@ -462,7 +462,7 @@ writeFileSync(overlayPath, [
   // patch replaces the row's config wholesale, so the production approval
   // bridge stays explicitly on.
   ...SCENARIO === 'menu' ? [
-    '- id: dsh-fusion-mode-service',
+    '- id: dsh-fusion-preset-service',
     '  config:',
     '    approvalBridge: hold',
     '    defaults:',
@@ -642,7 +642,7 @@ try {
     check(ui.autoOpenStaged === 'false' && ui.settingsDirty?.autoOpen === 'false', 'the auto-open preference is staged off', JSON.stringify({ staged: ui.autoOpenStaged, dirty: ui.settingsDirty?.autoOpen }))
     check(ui.settingsAfterSave?.dirty === 'false' && ui.settingsAfterSave?.saving === 'false', 'the save settles the native settings document', JSON.stringify({ dirty: ui.settingsAfterSave?.dirty, saving: ui.settingsAfterSave?.saving }))
     check(ui.settingsAfterSave?.selects?.leadModel?.value === SETTINGS_MODEL && ui.settingsAfterSave?.autoOpen === 'false', 'the saved defaults are re-read from the Host', JSON.stringify({ leadModel: ui.settingsAfterSave?.selects?.leadModel?.value, autoOpen: ui.settingsAfterSave?.autoOpen }))
-    check(profilePatchAfterSave.includes('dsh-fusion-mode-service')
+    check(profilePatchAfterSave.includes('dsh-fusion-preset-service')
       && /lead:[\s\S]*?model: mock-sidekick/u.test(profilePatchAfterSave)
       && /autoOpenSidekick: false/u.test(profilePatchAfterSave)
       && profilePatchAfterSave.includes('approvalBridge: hold'), 'the profile cordis.patch.yml carries the saved defaults and keeps the approval bridge', profilePatchAfterSave.slice(0, 500))

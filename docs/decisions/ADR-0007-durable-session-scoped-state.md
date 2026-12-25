@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者（M2 正式开发授权）+ M2 源码审计与实测 |
 | Scope | 领域状态权威、作用域隔离、命令串行化、原生运行句柄边界、Fail Closed |
-| 需求基线 | [REQ-003、REQ-010、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §3、§5、§6、§10.2](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-003、REQ-010、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §3、§5、§6、§10.2](../architecture/dsh-fusion-preset.md) |
 | 路线图 | [M2](../roadmap/README.md) |
 
 ## Context

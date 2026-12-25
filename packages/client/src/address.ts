@@ -5,7 +5,7 @@
  * column records. The address names the Lead that owns the Sidekick tab and the
  * exact Sidekick Session to render; it never carries execution authority.
  *
- * @module @dsh-fusion-mode/client/address
+ * @module @dsh-fusion-preset/client/address
  */
 
 /** Resource protocol owned by the Fusion client. */

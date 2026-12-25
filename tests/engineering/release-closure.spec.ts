@@ -65,7 +65,7 @@ function lockFixture(overrides: Record<string, unknown> = {}) {
 
 function bundleManifest(overrides: Record<string, unknown> = {}) {
   return {
-    name: 'dsh-fusion-mode',
+    name: 'dsh-fusion-preset',
     version: '0.0.0',
     dependencies: { '@deepseek-ai/schemastery': '~3.19.0', zod: '4.6.6' },
     peerDependencies: { react: '^18.3.1', '@deepseek-ai/cordis': '~4.1.0' },

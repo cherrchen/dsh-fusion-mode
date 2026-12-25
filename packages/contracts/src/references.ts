@@ -11,7 +11,7 @@
  * legacy M1–M3 identifier whose scope cannot be proven; the host reads it inside
  * the current domain and refuses a miss instead of guessing.
  *
- * @module @dsh-fusion-mode/contracts/references
+ * @module @dsh-fusion-preset/contracts/references
  */
 
 /** Every collaboration record family a model-visible reference may name. */

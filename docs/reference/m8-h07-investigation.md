@@ -26,7 +26,7 @@
 
 ### 1.2 出现频率（只统计 H07 存在后的 CI 历史）
 
-H07 由 `99d0d9f`（2026-12-01 23:01 +0800）引入。用 `gh api repos/cherrchen/dsh-fusion-mode/actions/runs` 与各 run 的 `attempts/<n>/jobs` 逐个核对（`.agent`/维护者可用同法复核）：
+H07 由 `99d0d9f`（2026-12-01 23:01 +0800）引入。用 `gh api repos/cherrchen/dsh-fusion-preset/actions/runs` 与各 run 的 `attempts/<n>/jobs` 逐个核对（`.agent`/维护者可用同法复核）：
 
 | 项 | 值 |
 | --- | ---: |

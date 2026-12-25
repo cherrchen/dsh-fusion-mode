@@ -38,6 +38,6 @@ M1 ADR-0006 的历史验证与 out-of-tree Remote 限制仍成立；其中早期
 ## Related Documents
 
 - [UI/UX 设计规范](../requirements/m7-client-ui-design.md)
-- [RDR](../requirements/dsh-fusion-mode.md)、[ADD](../architecture/dsh-fusion-mode.md)、[验收标准](../requirements/dsh-fusion-mode-acceptance.md)
-- [ADR-0001](./ADR-0001-dsh-fusion-mode-decision-baseline.md)、[ADR-0006](./ADR-0006-client-extension-surface.md)、[ADR-0026](./ADR-0026-user-control-seam-and-approval-holding.md)、[ADR-0027](./ADR-0027-control-convergence-and-steering.md)、[ADR-0033](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md)
-- [Roadmap](../roadmap/README.md)、[追踪矩阵](../reference/dsh-fusion-mode-traceability.md)
+- [RDR](../requirements/dsh-fusion-preset.md)、[ADD](../architecture/dsh-fusion-preset.md)、[验收标准](../requirements/dsh-fusion-preset-acceptance.md)
+- [ADR-0001](./ADR-0001-dsh-fusion-preset-decision-baseline.md)、[ADR-0006](./ADR-0006-client-extension-surface.md)、[ADR-0026](./ADR-0026-user-control-seam-and-approval-holding.md)、[ADR-0027](./ADR-0027-control-convergence-and-steering.md)、[ADR-0033](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md)
+- [Roadmap](../roadmap/README.md)、[追踪矩阵](../reference/dsh-fusion-preset-traceability.md)

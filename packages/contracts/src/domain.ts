@@ -13,7 +13,7 @@
  * - `epoch` — execution eligibility and cancellation generation.
  * - `seq` — monotonic per-domain audit/event sequence.
  *
- * @module @dsh-fusion-mode/contracts/domain
+ * @module @dsh-fusion-preset/contracts/domain
  */
 
 import type {

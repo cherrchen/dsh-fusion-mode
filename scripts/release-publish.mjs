@@ -40,7 +40,7 @@ import { RECEIPT_ASSET_NAME, validateReceipt, verifyReceipt } from './artifact-r
 export const PRODUCTION_REGISTRY = 'https://registry.npmjs.org'
 export const PRODUCTION_API_BASE = 'https://api.github.com'
 export const PRODUCTION_UPLOAD_BASE = 'https://uploads.github.com'
-export const PRODUCTION_REPOSITORY = 'cherrchen/dsh-fusion-mode'
+export const PRODUCTION_REPOSITORY = 'cherrchen/dsh-fusion-preset'
 
 /** Parse the flat `--flag value` argument list of the production CLI. */
 export function parseArgs(argv) {
@@ -84,7 +84,7 @@ export function productionContext(options) {
   const companions = { [receiptEntry.name]: sha256hex(readFileSync(receiptPath)) }
   const assets = expectedAssets(receipt, companions).map(asset => ({ ...asset, path: join(artifactsDir, asset.name) }))
   const context = {
-    packageName: 'dsh-fusion-mode',
+    packageName: 'dsh-fusion-preset',
     version,
     tag: options.tag,
     commit: options.commit,

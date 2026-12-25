@@ -155,7 +155,7 @@ writeFileSync(overlayPath, [
   '- id: approval',
   '  config:',
   '    policy: never',
-  '- id: dsh-fusion-mode-service',
+  '- id: dsh-fusion-preset-service',
   '  config:',
   '    databasePath: ' + DATABASE,
   '    routing:',

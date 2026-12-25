@@ -44,5 +44,5 @@ M6 必须让真实浏览器中的用户能够停止整个协作域、暂停、�
 ## Related Documents
 
 - [M6 实施计划](../plans/completed/2026-11-29-m6-user-control-approval-runtime-fallback.md)
-- [ADD §9 独立审批](../architecture/dsh-fusion-mode.md)
+- [ADD §9 独立审批](../architecture/dsh-fusion-preset.md)
 - [ADR-0027](./ADR-0027-control-convergence-and-steering.md)

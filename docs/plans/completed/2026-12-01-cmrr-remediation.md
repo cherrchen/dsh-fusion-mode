@@ -30,7 +30,7 @@ M7-IRF、M7 Final Closeout 与非嵌套原生 Sandbox 验证。随后两份独�
 - 仓库基线：`352c550958a7085694a236d4e5b413a301f248bf`（`main` 与 `origin/main` 一致，
   工作树干净）。审查基线 `23e5d8a5` 与之相差 8 个文档文件，产品源码、测试与构建输入未变，
   已核实。
-- 工程基线：四包 pnpm Monorepo，单一发布包 `dsh-fusion-mode@0.0.0`，精确 DSH
+- 工程基线：四包 pnpm Monorepo，单一发布包 `dsh-fusion-preset@0.0.0`，精确 DSH
   `0.2.2-rc.5`，Node `>=24.9.0`，SQLite Schema v10，Projection Wire v2。
 - 九份 Astra 原始反例在当前候选上 9/9 复现（复现即观察到错误行为，不是产品正确）。
 - 未提交工作树；本轮不 commit、不 push、不 tag、不 release、不 publish。

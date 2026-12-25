@@ -13,8 +13,8 @@ const workspace = (path: string): string => fileURLToPath(new URL(path, import.m
 export default defineConfig({
   resolve: {
     alias: {
-      '@dsh-fusion-mode/contracts': workspace('./packages/contracts/src/index.ts'),
-      '@dsh-fusion-mode/client': workspace('./packages/client/src/index.ts'),
+      '@dsh-fusion-preset/contracts': workspace('./packages/contracts/src/index.ts'),
+      '@dsh-fusion-preset/client': workspace('./packages/client/src/index.ts'),
     },
   },
   test: {

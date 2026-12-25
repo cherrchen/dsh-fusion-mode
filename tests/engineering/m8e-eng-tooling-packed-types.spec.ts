@@ -179,7 +179,7 @@ describe('packed types helpers', () => {
   it('classifies diagnostics by the package that owns them', async () => {
     const { classifyDiagnostics } = await importHelpers()
     const output = [
-      '/virtual/root/node_modules/dsh-fusion-mode/lib/index.d.ts(1,2): error TS1: own',
+      '/virtual/root/node_modules/dsh-fusion-preset/lib/index.d.ts(1,2): error TS1: own',
       UPSTREAM_LINE,
       'consumer.ts(1,2): error TS1: consumer',
       'control.ts(1,2): error TS1: control',
@@ -245,7 +245,7 @@ describe('packed types gate outcomes', () => {
 
   it('refuses an invalid plugin-free control compilation', async () => {
     const controlLines = [
-      '/virtual/root/node_modules/dsh-fusion-mode/lib/x.d.ts(1,2): error TS1: own',
+      '/virtual/root/node_modules/dsh-fusion-preset/lib/x.d.ts(1,2): error TS1: own',
       'consumer.ts(1,2): error TS1: consumer',
       'src/unattributed.ts(1,2): error TS1: unknown',
     ].join('\n')
@@ -257,9 +257,9 @@ describe('packed types gate outcomes', () => {
 
   it('refuses diagnostics attributable to this package, the consumer or nothing at all', async () => {
     const inPackage = await runGate({
-      responses: [{ status: 0 }, { status: 0 }, { status: 1, stdout: '/virtual/root/node_modules/dsh-fusion-mode/lib/index.d.ts(1,2): error TS1: own\n' }],
+      responses: [{ status: 0 }, { status: 0 }, { status: 1, stdout: '/virtual/root/node_modules/dsh-fusion-preset/lib/index.d.ts(1,2): error TS1: own\n' }],
     })
-    expect(inPackage.errors[0]).toContain('the published declarations do not type-check (1 diagnostics in dsh-fusion-mode):')
+    expect(inPackage.errors[0]).toContain('the published declarations do not type-check (1 diagnostics in dsh-fusion-preset):')
 
     const consumer = await runGate({ responses: [{ status: 0 }, { status: 0 }, { status: 1, stdout: 'consumer.ts(1,2): error TS1: consumer\n' }] })
     expect(consumer.errors[0]).toContain('the consumer program itself is invalid (test bug, not a package bug):')
@@ -289,7 +289,7 @@ describe('packed types gate outcomes', () => {
         { status: 0 },
         { status: 0, stdout: UPSTREAM_LINE + '\n' },
         { status: 1, stdout: UPSTREAM_LINE + '\n' },
-        { status: 1, stdout: UPSTREAM_LINE + '\n/virtual/root/node_modules/dsh-fusion-mode/lib/x.d.ts(1,2): error TS1: own\n' },
+        { status: 1, stdout: UPSTREAM_LINE + '\n/virtual/root/node_modules/dsh-fusion-preset/lib/x.d.ts(1,2): error TS1: own\n' },
       ],
     })
     expect(relaxedFailure.thrown?.message).toBe('EXIT:1')
@@ -317,7 +317,7 @@ describe('packed types gate outcomes', () => {
         { status: 0 },
         { status: 0, stdout: UPSTREAM_LINE + '\n' },
         { status: 1, stderr: UPSTREAM_LINE + '\n' },
-        { status: 1, stderr: '/virtual/root/node_modules/dsh-fusion-mode/lib/x.d.ts(1,2): error TS1: own\n' },
+        { status: 1, stderr: '/virtual/root/node_modules/dsh-fusion-preset/lib/x.d.ts(1,2): error TS1: own\n' },
       ],
     })
     expect(result.thrown?.message).toBe('EXIT:1')
@@ -354,7 +354,7 @@ describe('packed types gate outcomes', () => {
       responses: [{ status: 0 }, { status: 0 }, { status: 0 }],
       manifests: {
         root: {},
-        bundle: { name: 'dsh-fusion-mode', peerDependencies: { '@scope/peer': '^1.2.0 || ^2.0.0' } },
+        bundle: { name: 'dsh-fusion-preset', peerDependencies: { '@scope/peer': '^1.2.0 || ^2.0.0' } },
       },
     })
     expect(result.thrown).toBeNull()
@@ -368,7 +368,7 @@ describe('packed types gate outcomes', () => {
   it('runs with no peer dependencies when the manifest declares none', async () => {
     const result = await runGate({
       responses: [{ status: 0 }, { status: 0 }, { status: 0 }],
-      manifests: { root: {}, bundle: { name: 'dsh-fusion-mode' } },
+      manifests: { root: {}, bundle: { name: 'dsh-fusion-preset' } },
     })
     expect(result.thrown).toBeNull()
     expect(result.logs).toContain('[types:packed] installed tarball + 0 peers + toolchain in an independent project')

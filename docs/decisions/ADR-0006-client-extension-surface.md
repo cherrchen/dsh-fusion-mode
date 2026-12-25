@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者 + M1-D 实测 |
 | Scope | client module 边界、模式选择面、刷新/重连语义、Stop 与审批入口的既有通道 |
-| 需求基线 | [REQ-016](../requirements/dsh-fusion-mode.md)、[AC-21](../requirements/dsh-fusion-mode-acceptance.md) |
-| 架构设计 | [ADD §11](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-016](../requirements/dsh-fusion-preset.md)、[AC-21](../requirements/dsh-fusion-preset-acceptance.md) |
+| 架构设计 | [ADD §11](../architecture/dsh-fusion-preset.md) |
 
 ## Context
 

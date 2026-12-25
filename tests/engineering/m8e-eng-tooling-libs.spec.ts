@@ -338,7 +338,7 @@ describe('bundle metadata copy', () => {
 
   it('rewrites repository-only links to GitHub and leaves shipped links relative', async () => {
     const { rewriteLinks } = await importFresh('../../scripts/sync-bundle-metadata.mjs') as typeof import('../../scripts/sync-bundle-metadata.mjs')
-    const base = 'https://github.com/cherrchen/dsh-fusion-mode'
+    const base = 'https://github.com/cherrchen/dsh-fusion-preset'
     const rewritten = rewriteLinks(linkFixture, `${base}/blob/main`, `${base}/tree/main`)
     expect(rewritten).toContain(`[docs](${base}/blob/main/docs/README.md)`)
     expect(rewritten).toContain(`[agents](${base}/blob/main/AGENTS.md)`)
@@ -350,25 +350,25 @@ describe('bundle metadata copy', () => {
 
   it('derives the GitHub blob/tree urls or refuses non-GitHub manifests', async () => {
     const { repositoryUrls } = await importFresh('../../scripts/sync-bundle-metadata.mjs') as typeof import('../../scripts/sync-bundle-metadata.mjs')
-    expect(repositoryUrls({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' } })).toEqual({
-      blob: 'https://github.com/cherrchen/dsh-fusion-mode/blob/main',
-      tree: 'https://github.com/cherrchen/dsh-fusion-mode/tree/main',
+    expect(repositoryUrls({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-preset.git' } })).toEqual({
+      blob: 'https://github.com/cherrchen/dsh-fusion-preset/blob/main',
+      tree: 'https://github.com/cherrchen/dsh-fusion-preset/tree/main',
     })
-    expect(() => repositoryUrls({ name: 'dsh-fusion-mode' })).toThrow('packages/bundle repository.url must point at GitHub')
+    expect(() => repositoryUrls({ name: 'dsh-fusion-preset' })).toThrow('packages/bundle repository.url must point at GitHub')
     expect(() => repositoryUrls({ repository: { url: 'git+https://gitlab.com/x/y.git' } })).toThrow('must point at GitHub')
   })
 
   it('assembles the deterministic NOTICE document in closure order', async () => {
     const { noticeText, NOTICE_GENERATOR_VERSION } = await importFresh('../../scripts/sync-bundle-metadata.mjs') as typeof import('../../scripts/sync-bundle-metadata.mjs')
     expect(NOTICE_GENERATOR_VERSION).toBe(1)
-    const project = { name: 'dsh-fusion-mode', version: '0.0.0', license: 'MIT', licenseText: 'Project license text\n' }
+    const project = { name: 'dsh-fusion-preset', version: '0.0.0', license: 'MIT', licenseText: 'Project license text\n' }
     const licenses = [
       { name: 'zod', version: '4.6.6', license: 'MIT', licenseFile: 'LICENSE', licenseText: 'MIT License\n\nCopyright zod\n', author: 'Colin' },
       { name: '@deepseek-ai/cosmokit', version: '1.9.0', license: 'Apache-2.0', licenseFile: 'LICENSE', licenseText: 'Apache text\n' },
     ]
     const text = noticeText(licenses, project)
-    expect(text).toContain('dsh-fusion-mode — DSH heterogeneous dual-agent collaboration plugin')
-    expect(text).toContain('dsh-fusion-mode@0.0.0\nLicense: MIT\n\nProject license text')
+    expect(text).toContain('dsh-fusion-preset — DSH heterogeneous dual-agent collaboration plugin')
+    expect(text).toContain('dsh-fusion-preset@0.0.0\nLicense: MIT\n\nProject license text')
     expect(text).toContain('zod@4.6.6\nLicense: MIT\nAuthor: Colin\n\nMIT License\n\nCopyright zod')
     expect(text).toContain('@deepseek-ai/cosmokit@1.9.0\nLicense: Apache-2.0\n\nApache text')
     expect(text.endsWith('\n')).toBe(true)
@@ -380,7 +380,7 @@ describe('bundle metadata copy', () => {
     const root = scratch()
     mkdirSync(join(root, 'packages', 'bundle'), { recursive: true })
     writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.0.0', license: 'MIT' }))
-    writeFileSync(join(root, 'packages', 'bundle', 'package.json'), JSON.stringify({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' } }))
+    writeFileSync(join(root, 'packages', 'bundle', 'package.json'), JSON.stringify({ repository: { url: 'git+https://github.com/cherrchen/dsh-fusion-preset.git' } }))
     for (const name of ['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md']) writeFileSync(join(root, name), linkFixture)
     writeFileSync(join(root, 'LICENSE'), 'MIT license text\n')
     // Only the closure facts are doubled: the real NOTICE assembly runs over
@@ -394,10 +394,10 @@ describe('bundle metadata copy', () => {
     const logs: string[] = []
     const mod = await import('../../scripts/sync-bundle-metadata.mjs?sync=' + String(Math.random())) as typeof import('../../scripts/sync-bundle-metadata.mjs')
     mod.syncBundleMetadata(root, line => logs.push(line))
-    expect(readFileSync(join(root, 'packages', 'bundle', 'README.md'), 'utf8')).toContain('https://github.com/cherrchen/dsh-fusion-mode/blob/main/docs/README.md')
+    expect(readFileSync(join(root, 'packages', 'bundle', 'README.md'), 'utf8')).toContain('https://github.com/cherrchen/dsh-fusion-preset/blob/main/docs/README.md')
     expect(readFileSync(join(root, 'packages', 'bundle', 'LICENSE'), 'utf8')).toBe('MIT license text\n')
     const notice = readFileSync(join(root, 'packages', 'bundle', 'NOTICE'), 'utf8')
-    expect(notice).toContain('dsh-fusion-mode@0.0.0')
+    expect(notice).toContain('dsh-fusion-preset@0.0.0')
     expect(notice).toContain('zod@4.6.6')
     expect(notice).toContain('License: MIT')
     expect(logs).toEqual(['[bundle-meta] README.md', '[bundle-meta] README.en.md', '[bundle-meta] CHANGELOG.md', '[bundle-meta] CHANGELOG.en.md', '[bundle-meta] LICENSE', '[bundle-meta] NOTICE'])

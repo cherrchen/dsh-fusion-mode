@@ -224,7 +224,7 @@ M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视
 - 无新增 Remote endpoint / forwarded event / HTTP 路由 / DOM patch / 上游修改。
 - Sidekick 仍无独立 Composer、无独立模型/运行控制；历史浏览不恢复 Agent、不产生模型请求。
 - Stop 永久 latch、Pause 可逆、Resume 需 `settled`、Recovery 无超时且需观察版本、审批唯一 settlement 路径均未改变。
-- 正式装配仍是唯一发布包 `dsh-fusion-mode`；E3 使用正式 `pnpm pack` Tarball 与生产默认 `approvalBridge: hold`。
+- 正式装配仍是唯一发布包 `dsh-fusion-preset`；E3 使用正式 `pnpm pack` Tarball 与生产默认 `approvalBridge: hold`。
 
 证据与逐项 G7 判定见 [M7 验证报告](../reference/m7-verification-report.md)。
 
@@ -236,7 +236,7 @@ M7-B（双角色视图/生命周期）、M7-C（控制/审批/Recovery 正式视
 
 | 层 | 内容 | 权威/存储 | 生效边界 |
 | :--- | :--- | :--- | :--- |
-| Deployment Defaults | Lead/Sidekick 的 Model + Effort、首次自动展开偏好 | 插件原生配置：loader 行 `dsh-fusion-mode-service` 的 `Config`（volatile 字段），由原生 settings 文档持久化；`plugins.bundle.config` 页面编辑 | 只影响之后新建的 Fusion Lead Session |
+| Deployment Defaults | Lead/Sidekick 的 Model + Effort、首次自动展开偏好 | 插件原生配置：loader 行 `dsh-fusion-preset-service` 的 `Config`（volatile 字段），由原生 settings 文档持久化；`plugins.bundle.config` 页面编辑 | 只影响之后新建的 Fusion Lead Session |
 | Session Configuration | 每个 Lead Session 的两角色配置 | v8 `route_overrides` 双角色行；创建时冻结，`/fusion route` 修改，`/fusion route-reset` 覆盖 | Lead 与当前驻留 Sidekick 各自的下一次合法模型请求；无驻留 Agent 的角色在下一次 activation；同 Batch Resume 用同一快照 |
 | Activation Route | 在途执行代际的路由 | v3 Activation 路由快照 | 在途请求不受后续配置修改影响；只作执行与审计事实 |
 

@@ -5,7 +5,7 @@
 | 计划编号 | PLAN-2026-11-28-M1 |
 | 状态 | 已完成（2026-11-28） |
 | 里程碑 | [M1](../../roadmap/README.md) |
-| 关联需求 | [REQ-019、REQ-020](../../requirements/dsh-fusion-mode.md) 与既有 REQ-007/009/010/011/015/016 |
+| 关联需求 | [REQ-019、REQ-020](../../requirements/dsh-fusion-preset.md) 与既有 REQ-007/009/010/011/015/016 |
 | 关联决策 | [DEC-049～052](../../decisions/README.md)（[ADR-0002～0006](../../decisions/README.md)） |
 | 验证报告 | [m1-verification-report.md](../../reference/m1-verification-report.md) |
 | 证据索引 | [m1-evidence-index.md](../../reference/m1-evidence-index.md) |

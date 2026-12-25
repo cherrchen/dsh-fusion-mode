@@ -1,5 +1,5 @@
 /**
- * Build faces of the single published `dsh-fusion-mode` package:
+ * Build faces of the single published `dsh-fusion-preset` package:
  *
  * - the **host** face (ESM, `platform: 'node'`) with upstream DSH and Cordis
  *   left external, because the host provides exactly one instance of each
@@ -8,7 +8,7 @@
  *   module loader's closure factory — the only artifact shape the Web client
  *   accepts.
  *
- * The workspace packages (`@dsh-fusion-mode/{contracts,host,client}`) are
+ * The workspace packages (`@dsh-fusion-preset/{contracts,host,client}`) are
  * private build inputs and are INLINED into these artifacts. The published
  * tarball therefore has no runtime dependency on them.
  *
@@ -56,7 +56,7 @@ const productionPackages = new Set([
 ])
 
 /** Private workspace packages are build inputs and are always inlined. */
-const WORKSPACE_PACKAGE = /^@dsh-fusion-mode\//
+const WORKSPACE_PACKAGE = /^@dsh-fusion-preset\//
 
 /**
  * Module-table specifiers the browser bundle may import at runtime. React and

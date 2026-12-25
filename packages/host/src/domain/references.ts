@@ -8,7 +8,7 @@
  * scoped read finds it; a miss cannot be proven to be an in-domain miss and is
  * therefore refused rather than silently treated as missing.
  *
- * @module @dsh-fusion-mode/host/domain/references
+ * @module @dsh-fusion-preset/host/domain/references
  */
 
 import {
@@ -17,7 +17,7 @@ import {
   scopeTagOf,
   type FusionRefKind,
   type ParsedFusionRef,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 
 /** The reference scope of one collaboration domain. */

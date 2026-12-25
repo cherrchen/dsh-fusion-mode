@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M4 正式开发授权）+ M4 源码与门禁实测 |
 | Scope | Lead-only 修复补充的验收扩展、真实操作幂等、基准 Continuation 版本绑定、确定性 System Prompt 装配与激活上下文快照 |
 | 关联 | ADR-0017、ADR-0016；DEC-021、DEC-031、DEC-039；AC-09、AC-12、AC-17 |
-| 需求基线 | [REQ-009、REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §4、§8.2、§10.1](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-009、REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §4、§8.2、§10.1](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 
@@ -56,4 +56,4 @@ DEC-039 与 REQ-011 允许 Lead 在验收时亲自修复小缺口，并把修复
 - [ADR-0016：引用授权、预算与大对象 Artifact 存储](./ADR-0016-reference-authorization-budget-and-artifacts.md)
 - [ADR-0011：正式 Handoff 类型与原生 resume](./ADR-0011-formal-handoff-kinds-and-native-resume.md)
 - [M4 实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md)
-- [验收标准 AC-17](../requirements/dsh-fusion-mode-acceptance.md)
+- [验收标准 AC-17](../requirements/dsh-fusion-preset-acceptance.md)

@@ -7,7 +7,7 @@
  * control terms (epoch, state version, effect journal) are deliberately absent:
  * they are diagnostics, not product copy.
  *
- * @module @dsh-fusion-mode/client/locales
+ * @module @dsh-fusion-preset/client/locales
  */
 
 /** Locale namespace owned by this plugin. */

@@ -7,7 +7,7 @@
  * answer every criterion, answers an unknown one, hides a mandatory condition
  * behind not-applicable, or claims a pass the results do not support.
  *
- * @module @dsh-fusion-mode/host/domain/acceptance
+ * @module @dsh-fusion-preset/host/domain/acceptance
  */
 
 import type {
@@ -15,7 +15,7 @@ import type {
   CriterionRecord,
   CriterionResultInput,
   CriterionResultRecord,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 
 /** One evaluated criterion set. */

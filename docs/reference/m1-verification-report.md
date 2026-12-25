@@ -7,11 +7,11 @@
 | 结论 | **G1 通过（含明示限制）**：Fusion Mode 独立注册与选择、PTC 复用、M1-A/B/C 核心合同、M1-D 证据/SQLite/打包通过；审批的浏览器点击面与沙箱强制路径记录为限制/待 M6/M7 或非嵌套环境重跑 |
 | 证据索引 | [m1-evidence-index.md](./m1-evidence-index.md) |
 | 决策记录 | [ADR-0002～0006](../decisions/README.md) |
-| 架构设计 | [dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
+| 架构设计 | [dsh-fusion-preset.md](../architecture/dsh-fusion-preset.md) |
 
 ## 1. 结论摘要
 
-1. **独立 Fusion Mode 成立**：`fusion` 与 `fusion-sidekick` 两个原生 agent preset 由 `dsh-fusion-mode/mode` 行程序化注册；真实 Web Host 的客户端 roster 显示 `Fusion` 并可创建会话；Standard / PTC / Minimal 的 preset 行与组合零改动（合成冒烟 + E3 组合断言）。
+1. **独立 Fusion Mode 成立**：`fusion` 与 `fusion-sidekick` 两个原生 agent preset 由 `dsh-fusion-preset/mode` 行程序化注册；真实 Web Host 的客户端 roster 显示 `Fusion` 并可创建会话；Standard / PTC / Minimal 的 preset 行与组合零改动（合成冒烟 + E3 组合断言）。
 2. **PTC 复用成立**：Fusion 会话的模型请求只暴露 `run_code` 一个直调工具，协作工具以生成 SDK 绑定出现；内部调用走真实 pipeline、Sandbox 准入与审批；外层与内层事件均可持久化关联。
 3. **M1-A**：Sidekick 的委派子会话默认被上游固定 `never`；host 在 `agent/created` 用公开 `setApprovalPolicy(session,'ask')` 恢复真实审批，请求归属 Sidekick 会话。E2 以原生 ApprovalService + 原生 answerer 替身验证 allow/deny/等待期间 Lead 零请求/Stop 取消 pending；E3 验证真实 Web Host 中该路径装配无激活错误。
 4. **M1-B**：`service.stop()` 设置域级 latch，取消 Lead turn、interrupt 全部 Sidekick、abort 在途 PTC 程序与其内部调用、取消 pending 审批；E2 断言无迟到唤醒与替代 Sidekick。
@@ -23,7 +23,7 @@
 
 | 项 | 值 |
 | :--- | :--- |
-| 仓库 | `dsh-fusion-mode`（pnpm workspace：contracts / host / client / bundle） |
+| 仓库 | `dsh-fusion-preset`（pnpm workspace：contracts / host / client / bundle） |
 | DSH 开发 Pin | `0.2.2-rc.5`（`peerDependencies` 仅 `0.2.2-rc.1 || 0.2.2-rc.5`，由 `compat:check` 强制） |
 | Node / pnpm | `24.18.0` / `11.25.0` |
 | 宿主平台 | macOS（arm64）；浏览器：Google Chrome（legacy headless + CDP） |

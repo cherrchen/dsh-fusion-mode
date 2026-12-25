@@ -23,19 +23,19 @@ import { parse } from 'yaml'
 import { createChecker } from './lib/check.mjs'
 import { assertIsolatedHome, BUNDLE_DIR, captureDsh, ensureProfileCopyImport, installPluginProfile, resolveScratchHome, runDsh } from './lib/dsh-runtime.mjs'
 
-const PLUGIN_NAME = 'dsh-fusion-mode'
+const PLUGIN_NAME = 'dsh-fusion-preset'
 const INSERTED = [
   // The compatibility gate comes first: the service host half injects
-  // `dshFusionModeCompat`, so a harness whose DSH release is not on the
+  // `dshFusionPresetCompat`, so a harness whose DSH release is not on the
   // allowlist mounts none of them.
-  'dsh-fusion-mode-compat',
+  'dsh-fusion-preset-compat',
   // The plugin's host-side owner.
-  'dsh-fusion-mode-service',
+  'dsh-fusion-preset-service',
   // The Fusion Mode: two agent presets registered through the native registry.
-  'dsh-fusion-mode-mode',
+  'dsh-fusion-preset-mode',
   // The client-graph anchor: mounted at the bare package name so the web
   // client-module scan reads this package's `dsh.client` declaration.
-  'dsh-fusion-mode-client',
+  'dsh-fusion-preset-client',
 ]
 
 const check = createChecker('compose')

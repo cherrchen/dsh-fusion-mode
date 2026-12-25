@@ -15,7 +15,7 @@
  * field, and a single routing authority keeps the two roles' declared routes
  * from drifting apart.
  *
- * @module @dsh-fusion-mode/host/presets
+ * @module @dsh-fusion-preset/host/presets
  */
 
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
@@ -26,7 +26,7 @@ import {
   FUSION_MODE_ORDER,
   FUSION_MODE_PACKAGE_NAME,
   FUSION_SIDEKICK_MODE_ID,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 
 /** Model-facing persona prefix of the Lead preset. */
 const LEAD_PERSONA = 'You are the Fusion Lead, a coding agent powered by the {{model}} model.'

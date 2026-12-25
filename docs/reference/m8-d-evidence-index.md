@@ -6,7 +6,7 @@
 
 | Item | Identity |
 | --- | --- |
-| Repository | `cherrchen/dsh-fusion-mode` |
+| Repository | `cherrchen/dsh-fusion-preset` |
 | Branch | `main` |
 | Entry HEAD | `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` |
 | DSH | exact `0.2.2-rc.5` |

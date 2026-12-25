@@ -1,17 +1,17 @@
 /**
- * \`dsh-fusion-mode/role\`: the role-protocol row mounted inside each Fusion
+ * \`dsh-fusion-preset/role\`: the role-protocol row mounted inside each Fusion
  * preset.
  *
  * The row registers the role protocol as a system-prompt section in the preset
  * scope, which every Agent of that preset reads. Frozen role text lives in code
  * so both roles and the tests that assert them share one source.
  *
- * @module @dsh-fusion-mode/host/role-row
+ * @module @dsh-fusion-preset/host/role-row
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import type { FusionRole } from '@dsh-fusion-mode/contracts'
+import type { FusionRole } from '@dsh-fusion-preset/contracts'
 import { registerRoleProtocol } from './roles.ts'
 
 /** This row registers a system-prompt section, so it requires that registry. */
@@ -32,7 +32,7 @@ export interface Config {
 export function parseConfig(raw: unknown): Config {
   const role = (raw as { role?: unknown } | undefined)?.role
   if (role !== 'lead' && role !== 'sidekick') {
-    throw new TypeError('dsh-fusion-mode/role: config.role must be "lead" or "sidekick"')
+    throw new TypeError('dsh-fusion-preset/role: config.role must be "lead" or "sidekick"')
   }
   return { role }
 }

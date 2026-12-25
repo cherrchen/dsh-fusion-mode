@@ -35,7 +35,7 @@
 
 ## 3. 当前状态调查（E0）
 
-M2 交付的 `FusionCoordinator` / `DshFusionModeService` 已具备可信 Actor、事务 Handoff、Effect Journal 与保守恢复，但存在 M3 必须处理的缺口：
+M2 交付的 `FusionCoordinator` / `DshFusionPresetService` 已具备可信 Actor、事务 Handoff、Effect Journal 与保守恢复，但存在 M3 必须处理的缺口：
 
 | 编号 | 位置 | 问题 | M3 处置 |
 | :--- | :--- | :--- | :--- |

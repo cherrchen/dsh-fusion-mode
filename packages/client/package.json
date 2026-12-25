@@ -1,9 +1,9 @@
 {
-  "name": "@dsh-fusion-mode/client",
+  "name": "@dsh-fusion-preset/client",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Browser half of dsh-fusion-mode: the client module and UI extension seam.",
+  "description": "Browser half of dsh-fusion-preset: the client module and UI extension seam.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -21,7 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@dsh-fusion-mode/contracts": "workspace:*"
+    "@dsh-fusion-preset/contracts": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.0"

@@ -227,7 +227,7 @@ B 候选冻结为未提交的 HEAD `d98fdbf304b1ea7738f12d4dd3fa2d199e55ddea` �
 
 Node 调整后的首次远端验证确认 SQLite 失败已消失，并发现默认浅克隆无法读取联合覆盖测试所需的 Incremental、Cumulative 历史基线。CI 验证和候选升级 job 现在拉取完整 Git 历史；正式三平台原件继续使用原冻结身份。
 
-复跑在 `m8-d/ci-validation` 提交 `1c5ce86728fa7ede603f5480406e5146528bd687` 完成，program 与 Stage B 一致。Ubuntu latest、Ubuntu 22.04、macOS latest 验证 job 以及 releases、总 gate 全部成功。Windows 由 Stage B 原生证据覆盖，当前 CI 矩阵未启用可选的 Windows job。该验证提交未合并到 `main`。[GitHub Actions 复跑](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/48942246127)
+复跑在 `m8-d/ci-validation` 提交 `1c5ce86728fa7ede603f5480406e5146528bd687` 完成，program 与 Stage B 一致。Ubuntu latest、Ubuntu 22.04、macOS latest 验证 job 以及 releases、总 gate 全部成功。Windows 由 Stage B 原生证据覆盖，当前 CI 矩阵未启用可选的 Windows job。该验证提交未合并到 `main`。[GitHub Actions 复跑](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/48942246127)
 
 ### 最终候选 macOS 采集（联合前状态，2026-12-12）
 

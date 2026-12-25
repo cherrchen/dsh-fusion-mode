@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M4 正式开发授权）+ M4 源码与门禁实测 |
 | Scope | Communication Pool 的 Search/Query、稳定引用、keyset 分页、UTF-8 预算、域隔离与写入幂等 |
 | 关联 | ADR-0007、ADR-0016；DEC-012、DEC-013、DEC-014、DEC-043；AC-04 |
-| 需求基线 | [REQ-006、REQ-007、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §4、§8.1、§10.1](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-006、REQ-007、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §4、§8.1、§10.1](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 
@@ -54,4 +54,4 @@ M4-A 的目标因此是在不改变「池只追加、允许语义重复」的前
 - [ADR-0016：引用授权、预算与大对象 Artifact 存储](./ADR-0016-reference-authorization-budget-and-artifacts.md)
 - [ADR-0017：Continuation 联合提交、版本生命周期与 Fresh/Continue 解析](./ADR-0017-continuation-joint-submission-and-resolution.md)
 - [M3 协作状态与 Schema 参考](../reference/m3-state-schema.md)
-- [验收标准 AC-04](../requirements/dsh-fusion-mode-acceptance.md)
+- [验收标准 AC-04](../requirements/dsh-fusion-preset-acceptance.md)

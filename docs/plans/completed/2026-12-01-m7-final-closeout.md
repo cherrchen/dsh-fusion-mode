@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 计划编号 | PLAN-2026-12-01-M7-FC |
 | 状态 | **已完成**（2026-12-01；FC-01～07 实施与证据完成；唯一外部验证项 = 非嵌套 macOS 原生 Sandbox，已于 2026-12-01 在同一最终候选上关闭（46/46），见 [M7 验证报告 §15.9](../../reference/m7-verification-report.md)；2026-12-01 已按维护者授权提交并推送（未 tag/Release/publish），逐项核查见验证报告 §15.10） |
-| 依据 | 维护者对 M7-IRF 的远端增量审查结论与 M7 Final Closeout 授权；[M7 验证报告](../../reference/m7-verification-report.md)；[M7 证据索引](../../reference/m7-evidence-index.md)；[UI/UX 设计规范](../../requirements/m7-client-ui-design.md)；[验收标准](../../requirements/dsh-fusion-mode-acceptance.md)；[ADR-0034](../../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](../../decisions/ADR-0035-m7-foundation-client-architecture.md) |
+| 依据 | 维护者对 M7-IRF 的远端增量审查结论与 M7 Final Closeout 授权；[M7 验证报告](../../reference/m7-verification-report.md)；[M7 证据索引](../../reference/m7-evidence-index.md)；[UI/UX 设计规范](../../requirements/m7-client-ui-design.md)；[验收标准](../../requirements/dsh-fusion-preset-acceptance.md)；[ADR-0034](../../decisions/ADR-0034-m7-native-first-client-ui.md)、[ADR-0035](../../decisions/ADR-0035-m7-foundation-client-architecture.md) |
 | 基线 | `main` / `3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa`（维护者最后远端审查 HEAD）；工作树干净，无 stash；上一轮最终候选 Tarball `46291253f16ae71d5386b59289367fa4cd413a7f4635dad42274b671fa31017c`（430,898 B / 111 members） |
 | 授权 | 仅 M7 已确认剩余缺陷、安全闭合、必要验收与 E2E 资源治理；不新增 Milestone、不重启 Foundation、不重新设计 M7；不 commit/push/tag/Release/npm publish；不进入 M8/M9 |
 | 既有合同 | v0.0.0；DSH 精确 `0.2.2-rc.5`；SQLite Schema v10；Projection Wire v2；四包 pnpm Monorepo；单一发布 Bundle；全局配置权威 = Native Plugin Config（`plugins.bundle.config`）；Session 配置 = 持久化独立快照；Client 读 = Native Session Projection；Client 写 = 可信原生命令；生产默认 `approvalBridge: hold`；M6-R 低内存模块化声明装配 |

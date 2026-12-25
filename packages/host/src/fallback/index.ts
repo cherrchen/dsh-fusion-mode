@@ -13,10 +13,10 @@
  * repeats. Thresholds are configuration, not tuned production values: real-model
  * calibration remains OQ-025/M9.
  *
- * @module @dsh-fusion-mode/host/fallback
+ * @module @dsh-fusion-preset/host/fallback
  */
 
-import type { RuntimeFaultClass } from '@dsh-fusion-mode/contracts'
+import type { RuntimeFaultClass } from '@dsh-fusion-preset/contracts'
 import { hashPayload } from '../domain/identity.ts'
 
 /** Runtime fallback configuration of one service row. */
@@ -72,18 +72,18 @@ export function evictOldestScopes(
  */
 export function parseFallbackConfig(raw: unknown): FallbackConfig {
   if (raw === undefined || raw === null) return DEFAULT_FALLBACK_CONFIG
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-mode-service: config.fallback must be a mapping')
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-preset-service: config.fallback must be a mapping')
   const record = raw as Record<string, unknown>
   const integer = (key: 'equivalentFailureThreshold' | 'observationWindow' | 'handoffOscillationThreshold', min: number, max: number): number => {
     const value = record[key]
     if (value === undefined) return DEFAULT_FALLBACK_CONFIG[key]
     if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
-      throw new TypeError('dsh-fusion-mode-service: config.fallback.' + key + ' must be an integer in [' + String(min) + ', ' + String(max) + ']')
+      throw new TypeError('dsh-fusion-preset-service: config.fallback.' + key + ' must be an integer in [' + String(min) + ', ' + String(max) + ']')
     }
     return value
   }
   const nudge = record.nudgeEnabled
-  if (nudge !== undefined && typeof nudge !== 'boolean') throw new TypeError('dsh-fusion-mode-service: config.fallback.nudgeEnabled must be a boolean')
+  if (nudge !== undefined && typeof nudge !== 'boolean') throw new TypeError('dsh-fusion-preset-service: config.fallback.nudgeEnabled must be a boolean')
   return {
     equivalentFailureThreshold: integer('equivalentFailureThreshold', 1, 20),
     observationWindow: integer('observationWindow', 2, 100),

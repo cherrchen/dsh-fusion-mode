@@ -19,7 +19,7 @@
 
 | 项 | 实际值 |
 | --- | --- |
-| Repository | `cherrchen/dsh-fusion-mode` |
+| Repository | `cherrchen/dsh-fusion-preset` |
 | Branch | `main` |
 | Entry HEAD | `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` |
 | `origin/main` | `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` |
@@ -34,7 +34,7 @@
 | M8-C formal sealed run | `1043009e-9e70-4b22-a570-d4a013100e12` |
 | Accepted Coverage Baseline file SHA-256 | `38f2d170244e4d28acfce6caef2bbf5f01e8fb09df17fd68646ae68febb48459`（核实一致） |
 | M8-C packed candidate documented | SHA-256 `844e6bef634d75033d470384b3861e345d9d6decb0889bb04278eb7f520ed901`，548,338 B / 122 members |
-| Root tarball currently present | `dsh-fusion-mode-0.0.0.tgz` = 534,275 B / SHA-256 `f1675d7c15fd3435a9903ec0fa57bb4a3acaa4a4a0cb968a4f0013871677c8e5`；**不是** M8-C 最终候选，不能作为本轮证据使用 |
+| Root tarball currently present | `dsh-fusion-preset-0.0.0.tgz` = 534,275 B / SHA-256 `f1675d7c15fd3435a9903ec0fa57bb4a3acaa4a4a0cb968a4f0013871677c8e5`；**不是** M8-C 最终候选，不能作为本轮证据使用 |
 | Incremental base | `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` |
 | Cumulative base | `01ebeae7924aa33a8c16e87595fe7bbb72c41403` |
 

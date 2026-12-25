@@ -33,10 +33,10 @@ import {
 import { fusionSidekickAddress, parseFusionSidekickAddress } from '../../packages/client/src/address.ts'
 
 /** Browser storage key the workbench persists layout preferences under. */
-const PREFERENCES_KEY = 'dsh-fusion-mode.preferences.v1'
+const PREFERENCES_KEY = 'dsh-fusion-preset.preferences.v1'
 
 /** Browser storage key of the retired per-Lead visibility map. */
-const LEGACY_VISIBILITY_KEY = 'dsh-fusion-mode.sidekick-visible.v1'
+const LEGACY_VISIBILITY_KEY = 'dsh-fusion-preset.sidekick-visible.v1'
 
 /** One deterministic observable with a test push handle. */
 interface FakeObservable<T> {

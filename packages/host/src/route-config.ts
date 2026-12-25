@@ -12,12 +12,12 @@
  * is never applied to an existing Session, whose own frozen configuration stays
  * authoritative.
  *
- * @module dsh-fusion-mode/route-config
+ * @module dsh-fusion-preset/route-config
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import type { ModelRoute } from '@dsh-fusion-mode/contracts'
+import type { ModelRoute } from '@dsh-fusion-preset/contracts'
 
 /** One role's deployment default selection as the loader config carries it. */
 export interface DeploymentRouteConfig {

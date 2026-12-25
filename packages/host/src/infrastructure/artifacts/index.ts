@@ -6,7 +6,7 @@
  * {@link ArtifactStore} instance owns one private root directory, typically one
  * collaboration domain's `artifacts/` directory.
  *
- * @module @dsh-fusion-mode/host/infrastructure/artifacts
+ * @module @dsh-fusion-preset/host/infrastructure/artifacts
  */
 
 export { ArtifactIntegrityError, ArtifactStore } from './artifact-store.ts'

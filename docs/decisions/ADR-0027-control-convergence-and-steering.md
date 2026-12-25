@@ -47,4 +47,4 @@ M2 的 Stop 只写不可恢复的 Latch 并冻结 owner/epoch；M3 的取消是�
 - [ADR-0038 — Native Presentation and Stop Execution-generation Semantics](./ADR-0038-native-presentation-and-stop-generation-semantics.md)（部分取代本 ADR 的两处旧 Stop 语义）
 - [ADR-0026](./ADR-0026-user-control-seam-and-approval-holding.md)
 - [M6 状态参考](../reference/m6-state-schema.md)
-- [ADD §7.3](../architecture/dsh-fusion-mode.md)
+- [ADD §7.3](../architecture/dsh-fusion-preset.md)

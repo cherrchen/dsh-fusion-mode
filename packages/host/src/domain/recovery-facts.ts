@@ -6,10 +6,10 @@
  * IDs the user was shown and confirmed. Anything not enumerated is never
  * acknowledged — a historical case without explicit facts authorizes none.
  *
- * @module @dsh-fusion-mode/host/domain/recovery-facts
+ * @module @dsh-fusion-preset/host/domain/recovery-facts
  */
 
-import type { RecoveryCaseRecord } from '@dsh-fusion-mode/contracts'
+import type { RecoveryCaseRecord } from '@dsh-fusion-preset/contracts'
 import type { FusionTransaction } from '../infrastructure/persistence/sqlite/fusion-store.ts'
 
 /** The explicit unresolved identities one recovery case names. */

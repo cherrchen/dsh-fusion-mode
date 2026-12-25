@@ -63,7 +63,7 @@ export function receiptFor(tarball, details = {}) {
     expectProvenance: version !== '0.0.0',
     exemption: version === '0.0.0' ? 'v0.0.0-manual-bootstrap' : null,
     workflowPath: details.workflowPath ?? '.github/workflows/release.yml',
-    repository: details.repository ?? 'cherrchen/dsh-fusion-mode',
+    repository: details.repository ?? 'cherrchen/dsh-fusion-preset',
   }
   const assets = [
     { name: basename(tarball), role: 'tarball', primary: true, releaseAsset: true, sha256: identity.compressedSha256 },

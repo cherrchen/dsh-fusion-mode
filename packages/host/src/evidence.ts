@@ -14,7 +14,7 @@
  * M1 fixes the pairing rules and proves the events carry arguments, results,
  * errors and stable identities.
  *
- * @module @dsh-fusion-mode/host/evidence
+ * @module @dsh-fusion-preset/host/evidence
  */
 
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'

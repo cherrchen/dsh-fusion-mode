@@ -1,16 +1,16 @@
 # 验收标准（AC-01～24、S-01～10）
 
-> 项目名称：`dsh-fusion-mode`（DSH 异构双 Agent 协作插件）
+> 项目名称：`dsh-fusion-preset`（DSH 异构双 Agent 协作插件）
 
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | ACC-DSH-FUSION-MODE |
 | 更新日期 | 2026-12-01 |
 | 文档状态 | 目标验收标准。FND-RF 已关闭 PF-14～18/V-01/V-02，恢复 FND-01～10 原始语义（见 M7 Foundation 验证报告 §12）；M7 Implementation（M7-B～G）已交付正式客户端并取得 G7-01～11 证据，G7-12 的非嵌套 OS Sandbox 强制已由 2026-11-30 外部验证补齐（46/46，见 [M7 验证报告](../reference/m7-verification-report.md) §9）；M7 Final Closeout 最终候选已由 2026-12-01 非嵌套 macOS 外部验证在同一 Tarball 上复验（Sandbox 46/46、`verify:all` exit 0，见 §15.9）。M1 已完成并实测 AC-19～24、S-09～10（见 [M1 验证报告](../reference/m1-verification-report.md)）；M2 提供 S-01/S-04/S-06 的状态层证据与 AC-05/AC-12 的持久化基础（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 提供 AC-01/03/05/08/13 与 S-01/S-04/S-06 的主链证据（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 提供 AC-04/06/08/12/14/17 的证据映射（见 [M4 验证报告](../reference/m4-verification-report.md)）；M5 提供 AC-02/03/09/12（只读投影）/17（正式验收与返工工作流）/S-07（无用户编辑入口、刷新零副作用）的机制与证据映射（见 [M5 验证报告](../reference/m5-verification-report.md)）；M6 提供 AC-07/S-02（Stop 与纠正收敛）、AC-10/AC-16/S-08（Runtime 兜底）、AC-13（同批修订与废弃替代）、S-03（独立审批安全）与 S-06（保守恢复）的机制与证据映射（见 [M6 验证报告](../reference/m6-verification-report.md)）。AC/S 的最终发布判定仍在各自里程碑 |
-| 需求基线 | [dsh-fusion-mode.md](./dsh-fusion-mode.md) |
-| 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [dsh-fusion-preset.md](./dsh-fusion-preset.md) |
+| 架构设计 | [../architecture/dsh-fusion-preset.md](../architecture/dsh-fusion-preset.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
-| 追踪矩阵 | [../reference/dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md) |
+| 追踪矩阵 | [../reference/dsh-fusion-preset-traceability.md](../reference/dsh-fusion-preset-traceability.md) |
 
 本文档定义功能验收标准（AC-01～24）与安全验收硬门槛（S-01～10），与需求基线、架构设计和实施路线图配合使用。执行完成不等于验收通过；未验证或延期项一律不得标记为通过。AC-19～24 与 S-09～10 由 M1 引入并在 M1 退出验收中实测，其余条目按里程碑实现后验证。
 

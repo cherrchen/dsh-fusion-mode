@@ -55,7 +55,7 @@
 - `chain-result.json`：Plan/Batch/Task/Acceptance/Repair/Continuation 摘要与 Session id；`capture.jsonl` 记录 9 个真实模型请求与全部请求文本。
 - `git-status.txt`：真实工作树 3 个新模块；oracle 证据在 `tool_evidence` 中同时包含 `ORACLE FAIL` 与 `ORACLE PASS`。
 - 数据库断言：`task_progress` ≥5 行、`plan_revisions` 1 行且含全部任务、`repair_supplements` 1 行且 `operation_key`/`payload_hash` 非空。
-- 组合断言：`preset-standard`/`preset-ptc`/`preset-minimal`/`dsh-fusion-mode-mode`/`dsh-fusion-mode-client` 行仍在。
+- 组合断言：`preset-standard`/`preset-ptc`/`preset-minimal`/`dsh-fusion-preset-mode`/`dsh-fusion-preset-client` 行仍在。
 
 ### 3.3 E3 `pnpm e2e:m5`（65/65）
 

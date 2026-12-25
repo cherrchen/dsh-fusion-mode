@@ -89,7 +89,7 @@ pnpm e2e:m1 && pnpm e2e:m2 && pnpm e2e:m3 && pnpm e2e:m3:headless && pnpm e2e:m3
 1. **M1/M2 的 `delegate` 输入**：不再接受任意 `continuation` 正文；改为 `strategy: "fresh" | "continue"`（continue 需合法 `continuationRef`）。原因：M1 临时接口不构成正式产品合同（Prompt §9.3）。保留的不变量：PTC 内交接、两阶段边界、幂等、无重复 Agent。替代断言：`handoff.spec` 断言 fresh 不携带 continuation、continue 需既有 valid continuation；`m3-chain` 覆盖 recovery/rework 语义。
 2. **Completion 投递**：M2 在 Sidekick 未交接时由 Host 伪造 completion；M3 改为异常结束记录且不唤醒（Prompt §10.3）。替代断言：`m3-safety`「does not fabricate a completion…」。
 3. **SettlementOutcome**：`deliver-completion` 更名为 `deliver-report` 并携带报告文本；跨进程脚本同步更新。语义更强：报告只投递显式 Handoff message（+ 标注的 closing output），不再用 Activation 最终输出覆盖。
-4. **模式行配置**：`dsh-fusion-mode-mode` 不再接受路由；路由唯一权威移到 `dsh-fusion-mode-service` 的 `routing`。M1 E3 脚本与 overlay 同步更新，并新增「delegation objective 到达 Sidekick」断言替代旧 continuation-canary 断言。
+4. **模式行配置**：`dsh-fusion-preset-mode` 不再接受路由；路由唯一权威移到 `dsh-fusion-preset-service` 的 `routing`。M1 E3 脚本与 overlay 同步更新，并新增「delegation objective 到达 Sidekick」断言替代旧 continuation-canary 断言。
 
 ## 9. 已知限制（不阻断 G3）
 

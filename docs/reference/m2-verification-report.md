@@ -24,7 +24,7 @@
 
 | 项 | 值 |
 | :--- | :--- |
-| 仓库 | `dsh-fusion-mode`（pnpm workspace：contracts / host / client / bundle） |
+| 仓库 | `dsh-fusion-preset`（pnpm workspace：contracts / host / client / bundle） |
 | DSH 开发 Pin | `0.2.2-rc.5`（`peerDependencies` 仅精确 `0.2.2-rc.1 \|\| 0.2.2-rc.5`，由 `compat:check` 强制） |
 | Node / pnpm | `24.18.0` / `11.25.0` |
 | 宿主平台 | macOS（arm64）；浏览器：Google Chrome headless + CDP |

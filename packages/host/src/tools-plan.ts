@@ -7,7 +7,7 @@
  * only control handoff. Every command derives its idempotency identity from the
  * trusted native call, never from model arguments.
  *
- * @module @dsh-fusion-mode/host/tools-plan
+ * @module @dsh-fusion-preset/host/tools-plan
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -29,9 +29,9 @@ import {
   type PlanSetInput,
   type CollabTaskSelectInput,
   type TaskProgressInput,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { deriveOperationKey, hashPayload } from './domain/identity.ts'
-import type DshFusionModeService from './service.ts'
+import type DshFusionPresetService from './service.ts'
 import {
   asToolJson,
   repairSubmissionOf,
@@ -66,7 +66,7 @@ const CRITERION_RESULT_INPUT = {
 } as const
 
 /** The single Lead task-selection tool admitted after a retained Stop. */
-function taskSelectTool(service: DshFusionModeService): ToolDefinition {
+function taskSelectTool(service: DshFusionPresetService): ToolDefinition {
   return defineTool({
     name: COLLAB_TASK_SELECT_TOOL,
     description: 'After Global Stop and a new user message, choose whether to continue the retained UserTask and Plan or start a new task. This is the only action allowed in the task-decision request; it never starts execution.',
@@ -95,7 +95,7 @@ function taskSelectTool(service: DshFusionModeService): ToolDefinition {
 }
 
 /** The read-only plan tool. */
-function planGetTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function planGetTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_PLAN_GET_TOOL,
     description: 'Read the Global Plan of the current user task and the immutable delegation snapshot of one batch. Reading is passive and never wakes the other role.',
@@ -122,7 +122,7 @@ function planGetTool(service: DshFusionModeService, declaredRole: FusionRole): T
 }
 
 /** The Lead-only plan create/revise tool. */
-function planSetTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function planSetTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_PLAN_SET_TOOL,
     description: 'Create or revise the Global Plan of the current user task: goal, confirmed constraints, task split with dependencies, and versioned exit criteria. It never starts a Sidekick or executes a task.',
@@ -191,7 +191,7 @@ function planSetTool(service: DshFusionModeService, declaredRole: FusionRole): T
 }
 
 /** The Lead-only batch definition tool. */
-function batchDefineTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function batchDefineTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_BATCH_DEFINE_TOOL,
     description: 'Define or revise one batch from the current plan: its tasks, objective, constraints and exit criteria. The delegation snapshot is frozen but no Sidekick starts; delegate the batch with collab_handoff afterwards.',
@@ -244,7 +244,7 @@ function batchDefineTool(service: DshFusionModeService, declaredRole: FusionRole
 }
 
 /** The shared task-progress tool. */
-function taskProgressTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function taskProgressTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_TASK_PROGRESS_TOOL,
     description: 'Report legal progress on one plan task. It is business state only: it never wakes the other role, never transfers control and never accepts work. A Sidekick may only report tasks of its own batch; accepted comes from the Lead acceptance path.',
@@ -291,7 +291,7 @@ function taskProgressTool(service: DshFusionModeService, declaredRole: FusionRol
 }
 
 /** The Lead-only formal batch acceptance tool. */
-function batchAcceptTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function batchAcceptTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_BATCH_ACCEPT_TOOL,
     description: 'Record the formal acceptance conclusion of a batch that is awaiting review. Answer every exit criterion of the batch snapshot with real evidence. A pass ends that Sidekick logical identity; a fail is recorded and keeps the batch resumable.',
@@ -345,7 +345,7 @@ function batchAcceptTool(service: DshFusionModeService, declaredRole: FusionRole
 }
 
 /** The Lead-only independent task acceptance tool. */
-function taskAcceptTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function taskAcceptTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_TASK_ACCEPT_TOOL,
     description: 'Record the formal acceptance of one Lead-owned implemented task, outside the global conclusion. Use it to accept a Lead task early — for example while Sidekick dependencies are still running — instead of nesting it in collab_global_accept. Answer every criterion of the task content with your own raw evidence; a pass binds the exact content generation you judged.',
@@ -406,7 +406,7 @@ const TASK_ACCEPTANCE_INPUT = {
 } as const
 
 /** The Lead-only global acceptance tool. */
-function globalAcceptTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function globalAcceptTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_GLOBAL_ACCEPT_TOOL,
     description: 'Record the formal whole-task acceptance conclusion after every necessary batch is accepted. It verifies the plan revision, the task states and the criteria results; a batch-level pass never implies a global pass. Tasks the Lead implemented itself are accepted here through taskAcceptances, with their own criteria and evidence.',
@@ -468,7 +468,7 @@ function globalAcceptTool(service: DshFusionModeService, declaredRole: FusionRol
  * @param lead - whether this row exposes the Lead-only commands.
  * @returns the registry-ready definitions, in registration order.
  */
-export function planAndAcceptanceTools(service: DshFusionModeService, declaredRole: FusionRole, lead: boolean): ToolDefinition[] {
+export function planAndAcceptanceTools(service: DshFusionPresetService, declaredRole: FusionRole, lead: boolean): ToolDefinition[] {
   const definitions: ToolDefinition[] = [planGetTool(service, declaredRole), taskProgressTool(service, declaredRole)]
   if (lead) {
     definitions.push(

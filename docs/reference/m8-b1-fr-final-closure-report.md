@@ -139,7 +139,7 @@ M8-B2 Authorization             = NOT AUTHORIZED
 #### 2.4.3 CRG-05 交接脚本修正
 
 - Defect A：`pnpm coverage:check -- --json` → `pnpm coverage:check --json`（pnpm 11.25.0 会原样转发 `--`，旧调用 exit 2）。
-- Defect B：最终 artifact 改由 `pnpm pack --out <evidence>/dsh-fusion-mode-0.0.0.pnpm-pack.tgz` 生成（`packages/bundle`），不再使用 `npm pack`；实际 SHA-256 由脚本运行时计算并写入 summary，不预填预期值。
+- Defect B：最终 artifact 改由 `pnpm pack --out <evidence>/dsh-fusion-preset-0.0.0.pnpm-pack.tgz` 生成（`packages/bundle`），不再使用 `npm pack`；实际 SHA-256 由脚本运行时计算并写入 summary，不预填预期值。
 - 环境探针：agent shell 的 `$$` 可能是虚拟大 PID（macOS `ps` 报 “process id too large”），因此改用 `/bin/ps -p 1` 与 `/bin/ps -p "$PPID"` 记录宿主进程可见性；最终 run 记录 PID 1 / omp PPID，未出现 `PS_UNAVAILABLE`。
 - 最终 run 的所有门禁退出码由 `step` 正确传播；`coverage:check` 失败会使 `FAILED=1`，脚本拒绝输出整体 PASS。
 

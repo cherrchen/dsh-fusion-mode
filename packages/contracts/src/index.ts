@@ -1,5 +1,5 @@
 /**
- * Shared contracts for the `dsh-fusion-mode` workspace.
+ * Shared contracts for the `dsh-fusion-preset` workspace.
  *
  * This package is deliberately dependency-free: it carries only the package
  * name, the Connection channel shared by the host and client halves, the
@@ -8,7 +8,7 @@
  * the public service shape. Node, React, and DSH SDK imports are forbidden here
  * so both faces can depend on it without pulling a runtime into the wrong side.
  *
- * @module @dsh-fusion-mode/contracts
+ * @module @dsh-fusion-preset/contracts
  */
 
 export * from './ids.ts'
@@ -35,7 +35,7 @@ import type { CollaborationControlView } from './control.ts'
 import type { ExecutionPhase, FusionRole } from './domain.ts'
 
 /** The single user-facing package name; the client graph anchors on it. */
-export const FUSION_MODE_PACKAGE_NAME = 'dsh-fusion-mode'
+export const FUSION_MODE_PACKAGE_NAME = 'dsh-fusion-preset'
 
 /**
  * Loader entry id of the plugin's host service row, and therefore the native
@@ -45,10 +45,10 @@ export const FUSION_MODE_PACKAGE_NAME = 'dsh-fusion-mode'
  * reads the same namespace from ctx.configForms. Changing one without the other
  * silently detaches the settings page from its host row.
  */
-export const FUSION_SERVICE_ENTRY_ID = 'dsh-fusion-mode-service'
+export const FUSION_SERVICE_ENTRY_ID = 'dsh-fusion-preset-service'
 
 /** The Connection channel between the client half and the host service. */
-export const CHANNEL = '/dsh-fusion-mode'
+export const CHANNEL = '/dsh-fusion-preset'
 
 /**
  * The native agent-preset identity of the Fusion Mode the user selects.

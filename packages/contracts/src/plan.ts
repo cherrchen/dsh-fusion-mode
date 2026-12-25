@@ -10,7 +10,7 @@
  * delegation snapshot; a Sidekick starts only when the Lead delegates that
  * batch through a handoff.
  *
- * @module @dsh-fusion-mode/contracts/plan
+ * @module @dsh-fusion-preset/contracts/plan
  */
 
 import type {

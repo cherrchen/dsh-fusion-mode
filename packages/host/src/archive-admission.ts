@@ -7,7 +7,7 @@
  * that the native Agent/subagent families do not own, so the plugin declares
  * its own family and reports the Sidekick identities that would keep running.
  *
- * @module dsh-fusion-mode/archive-admission
+ * @module dsh-fusion-preset/archive-admission
  */
 
 // The kind map is declared by the package's type subpath, so the augmentation

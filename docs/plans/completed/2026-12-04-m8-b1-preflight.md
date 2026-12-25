@@ -94,7 +94,7 @@ PRE-05 (独立运行基线，供 B1-B 合同) ───────┘
 - 新增 `docs/plans/completed/2026-12-04-m8-b1-preflight.md`（本计划，最终归档）。
 - 新增主报告 `docs/reference/m8-b1-preflight-report.md`。
 - 视独立职责新增 `docs/reference/m8-b1-preflight-license-matrix.md`、`docs/reference/m8-b1-preflight-dependency-closure.md`。
-- 更新 `docs/reference/README.md` / `README.en.md`、`docs/plans/README.md` / `README.en.md`、`docs/roadmap/README.md` / `README.en.md`、`docs/architecture/m8-technical-design.md`、`docs/reference/dsh-fusion-mode-traceability.md`、`.agent/note/m8-foundation.md`（及相关英文）。
+- 更新 `docs/reference/README.md` / `README.en.md`、`docs/plans/README.md` / `README.en.md`、`docs/roadmap/README.md` / `README.en.md`、`docs/architecture/m8-technical-design.md`、`docs/reference/dsh-fusion-preset-traceability.md`、`.agent/note/m8-foundation.md`（及相关英文）。
 - 不重写 ADR-0036；如验证导致架构变化，仅提出补充 ADR 建议。
 
 ## Completion Criteria
@@ -417,7 +417,7 @@ AUTH round 已证明：完整 Composer 接管的代价是 ≈10.2–10.9k 行自
 
 Mapping A **必然改变**以下冻结合同，需维护者新裁决/ADR 补充，不得由本轮自行批准：
 
-1. **配置权威方向**：`Session Routing 以 Fusion Host 与 route_overrides 为权威`、`route authority is the dsh-fusion-mode-service row only`、`native Session route stays authoritative` 的旧表述（ADR-0036 §2.5、M8 Technical Design §B.2、UI-C04、AGENTS 不变量 39/40）。
+1. **配置权威方向**：`Session Routing 以 Fusion Host 与 route_overrides 为权威`、`route authority is the dsh-fusion-preset-service row only`、`native Session route stays authoritative` 的旧表述（ADR-0036 §2.5、M8 Technical Design §B.2、UI-C04、AGENTS 不变量 39/40）。
 2. **原生全局默认隔离**：`Fusion 模型选择不得通过 agentDefaultModel.saveSelection 意外写入原生全局默认`（ADR-0036、UI-C04、AGENTS 不变量 39）；GD-A 无合法实现，只能 GD-B。
 3. **创建时冻结/Reset**：Lead 配置由创建时冻结改为原生会话内动态权威；`/fusion route-reset lead` 与两层 Lead 菜单不再成立（M7-IRF、G7-03、UI-03/15/26/29）。
 4. **Batch 路由冻结**：`per-role routes ... never switched mid-batch` 对 Lead 不再成立；需明确「冻结的是 Sidekick 激活快照与历史证据，不是 Lead 当前配置」。

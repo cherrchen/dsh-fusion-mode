@@ -16,7 +16,7 @@
 
 ## 门禁对测试的影响
 
-`dsh-fusion-mode-compat` 行在 `packages/bundle/cordis.patch.yml` 中排第一；`dsh-fusion-mode-service` 行 `inject: ['dshFusionModeCompat']`。cordis 不启动 injected service 缺失的行——所以判定失败时服务行不存在，组合退化为“未安装本插件”。在测试里 mount 被门禁的行之前，必须先 `await mountCompat(ctx)`（`tests/support/compat.ts`），否则会得到 `ctx.get('…')` 为 `undefined` 的误导性报错——那是门禁在工作，不是 bug。
+`dsh-fusion-preset-compat` 行在 `packages/bundle/cordis.patch.yml` 中排第一；`dsh-fusion-preset-service` 行 `inject: ['dshFusionPresetCompat']`。cordis 不启动 injected service 缺失的行——所以判定失败时服务行不存在，组合退化为“未安装本插件”。在测试里 mount 被门禁的行之前，必须先 `await mountCompat(ctx)`（`tests/support/compat.ts`），否则会得到 `ctx.get('…')` 为 `undefined` 的误导性报错——那是门禁在工作，不是 bug。
 
 ## 适配层规则
 
@@ -27,13 +27,13 @@
 
 ## 升级车道
 
-`upgrade.yml` 按周在候选版本上跑完整矩阵，环境变量 `DSH_FUSION_MODE_COMPAT=warn`：
+`upgrade.yml` 按周在候选版本上跑完整矩阵，环境变量 `DSH_FUSION_PRESET_COMPAT=warn`：
 
 - **唯一合法调用者是升级车道**。生产部署、用户文档、让红灯变绿的捷径——都不是。
 - warn 只放宽 `unsupported`；`mixed` / `incomplete` 依旧 fail-closed。
 - 绿灯是“该候选可以被支持”的证据，不是授权。提升 = 人工改 `SUPPORTED_DSH_RELEASES` + `peerDependencies` + 评审提交。
 
-本地复现：`node scripts/upgrade-dsh.mjs <版本>`（改 pin）→ `pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0` → `DSH_FUSION_MODE_COMPAT=warn pnpm verify:all` → `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml` 恢复。**注意**：恢复命令把那三个文件整体回滚到 HEAD——在跑升级探测之前先 commit 或 stash 未提交的 manifest 改动。
+本地复现：`node scripts/upgrade-dsh.mjs <版本>`（改 pin）→ `pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0` → `DSH_FUSION_PRESET_COMPAT=warn pnpm verify:all` → `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml` 恢复。**注意**：恢复命令把那三个文件整体回滚到 HEAD——在跑升级探测之前先 commit 或 stash 未提交的 manifest 改动。
 
 ## 容易踩的安静坑
 
@@ -41,4 +41,4 @@
 - **`pnpm test` 依赖 `pnpm build`**：`tests/client-bundle.spec.ts` 断言的是 `packages/bundle/lib/client.js` 制品字节；构建产物不进 git，干净检出必须先 build。
 - **cordis 版本跟着 dsh 走**：`upgrade-dsh.mjs` 会把 cordis 开发 pin 同步重指到候选 `dsh` 声明的范围下限——树里留两份 cordis 会让模块局部 Symbol 对不上，工具调度静默失效。
 - **monorepo 的“插件根”**：安装态是 `packages/bundle`；源码测试态会向上找到 pnpm workspace 根，避免把根 `devDependencies` 当成宿主副本而误报 `mixed`。
-- **client 锚点行必须挂裸包名**：`dsh-fusion-mode-client` 的 `name` 是 `dsh-fusion-mode`（不是子路径），上游 client 图只从裸包名行读 `dsh.client`。
+- **client 锚点行必须挂裸包名**：`dsh-fusion-preset-client` 的 `name` 是 `dsh-fusion-preset`（不是子路径），上游 client 图只从裸包名行读 `dsh.client`。

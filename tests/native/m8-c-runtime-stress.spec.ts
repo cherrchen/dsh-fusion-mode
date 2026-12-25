@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 import { ask, mountFusionHarness, until } from './support/fusion-harness.ts'
 import { textResponse } from './support/mock-adapter.ts'
 
@@ -32,7 +32,7 @@ interface RuntimeInternals {
 }
 
 /** Read the service's process-local ownership maps. */
-function internalsOf(service: DshFusionModeService): RuntimeInternals {
+function internalsOf(service: DshFusionPresetService): RuntimeInternals {
   return service as unknown as RuntimeInternals
 }
 
@@ -126,8 +126,8 @@ describe('M8-C runtime resource stress (E2)', () => {
       expect(internals.statsAggregates.size).toBe(0)
       expect(internals.lastProjection.size).toBe(0)
 
-      await harness.ctx.plugin(DshFusionModeService, { databasePath: harness.databasePath })
-      const installed = internalsOf(harness.ctx.dshFusionMode)
+      await harness.ctx.plugin(DshFusionPresetService, { databasePath: harness.databasePath })
+      const installed = internalsOf(harness.ctx.dshFusionPreset)
       expect(installed.nativeDelegationRestriction.size).toBe(1)
       expect(installed.guarded.size).toBeLessThanOrEqual(1)
       // The ordinary Session was never restricted in either instance.

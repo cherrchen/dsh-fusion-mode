@@ -6,13 +6,13 @@
  * replicated: the data remain the Fusion Host's Global Plan projection and no
  * native Todo storage, mutation or business lifecycle is used.
  *
- * @module @dsh-fusion-mode/client/plan
+ * @module @dsh-fusion-preset/client/plan
  */
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { FusionPlanTaskView, FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionPlanTaskView, FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useFusionLead } from './projection.ts'
 

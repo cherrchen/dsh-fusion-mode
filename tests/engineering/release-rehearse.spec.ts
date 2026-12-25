@@ -50,7 +50,7 @@ function scratch() {
 const SHA = 'a'.repeat(64)
 
 function fakeArtifact(dir: string) {
-  const manifest = JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.0' }, null, 2) + '\n'
+  const manifest = JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.0' }, null, 2) + '\n'
   const entries = [
     { name: 'package/package.json', typeflag: '0', data: Buffer.from(manifest, 'utf8') },
     { name: 'package/lib/x.js', typeflag: '0', data: Buffer.from('export {}\n', 'utf8') },
@@ -58,9 +58,9 @@ function fakeArtifact(dir: string) {
   // Build the tar with the module's own writer so the round trip is exact.
   const tar = writeTarEntries(entries.map(entry => ({ ...entry, rewritten: true })))
   const bytes = gzipSync(tar)
-  const path = join(dir, 'dsh-fusion-mode-0.0.0.tgz')
+  const path = join(dir, 'dsh-fusion-preset-0.0.0.tgz')
   writeFileSync(path, bytes)
-  return { path, fileName: 'dsh-fusion-mode-0.0.0.tgz', bytes, sha256: digestOf(bytes) }
+  return { path, fileName: 'dsh-fusion-preset-0.0.0.tgz', bytes, sha256: digestOf(bytes) }
 }
 
 describe('digestOf', () => {
@@ -153,7 +153,7 @@ describe('repackWithVersion and variantBytes', () => {
     const dir = scratch()
     const artifact = fakeArtifact(dir)
     const repacked = repackWithVersion(artifact, '0.0.1', join(dir, 'out'))
-    expect(repacked.fileName).toBe('dsh-fusion-mode-0.0.1.tgz')
+    expect(repacked.fileName).toBe('dsh-fusion-preset-0.0.1.tgz')
     expect(existsSync(repacked.path)).toBe(true)
     const entries = readTarEntries(gunzipSync(repacked.bytes))
     const manifest = JSON.parse(entries[0].data.toString())
@@ -184,7 +184,7 @@ describe('packArtifact', () => {
     const dir = scratch()
     const artifact = packArtifact(process.cwd().replace(/\/tests.*$/, ''), dir)
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'packages/bundle/package.json'), 'utf8'))
-    expect(artifact.fileName).toBe(`dsh-fusion-mode-${String(manifest.version)}.tgz`)
+    expect(artifact.fileName).toBe(`dsh-fusion-preset-${String(manifest.version)}.tgz`)
     expect(artifact.bytes.length).toBeGreaterThan(100000)
     expect(artifact.sha256).toBe(digestOf(artifact.bytes))
   }, 30000)
@@ -226,8 +226,8 @@ describe('machinery helpers', () => {
   it('publishAttempts filters exactly the publish puts', () => {
     const record = {
       proxyLog: [
-        { method: 'GET', path: '/dsh-fusion-mode' },
-        { method: 'PUT', path: '/dsh-fusion-mode' },
+        { method: 'GET', path: '/dsh-fusion-preset' },
+        { method: 'PUT', path: '/dsh-fusion-preset' },
         { method: 'PUT', path: '/other' },
       ],
     }
@@ -269,12 +269,12 @@ describe('appendMutationEvent and childConfig', () => {
     }
     writeFileSync(env.files.sbom, 's')
     writeFileSync(env.files.receipt, 'r')
-    const artifact = { fileName: 'dsh-fusion-mode-0.0.1.tgz', path: '/a.tgz', sha256: SHA, bytes: Buffer.alloc(0) }
+    const artifact = { fileName: 'dsh-fusion-preset-0.0.1.tgz', path: '/a.tgz', sha256: SHA, bytes: Buffer.alloc(0) }
     const config = childConfig(env as never, artifact as never, join(dir, 'm.jsonl'), join(dir, 'c.json'))
     expect(config.npmConfig).toEqual(env.npmConfig)
     expect(config.context.version).toBe('0.0.1')
     expect(config.context.assets).toHaveLength(3)
-    expect(config.context.assets[0]).toMatchObject({ name: 'dsh-fusion-mode-0.0.1.tgz', primary: true })
+    expect(config.context.assets[0]).toMatchObject({ name: 'dsh-fusion-preset-0.0.1.tgz', primary: true })
     expect(() => JSON.stringify(config)).not.toThrow()
   })
 })
@@ -290,13 +290,13 @@ describe('environmentContext', () => {
     }
     writeFileSync(env.files.sbom, 'sbom-bytes')
     writeFileSync(env.files.receipt, 'receipt-bytes')
-    const artifact = { fileName: 'dsh-fusion-mode-0.0.1.tgz', path: '/a.tgz', sha256: SHA }
+    const artifact = { fileName: 'dsh-fusion-preset-0.0.1.tgz', path: '/a.tgz', sha256: SHA }
     const context = environmentContext(env as never, artifact as never)
-    expect(context.packageName).toBe('dsh-fusion-mode')
+    expect(context.packageName).toBe('dsh-fusion-preset')
     expect(context.tag).toBe('v0.0.1')
     expect(context.expectProvenance).toBe(false)
     expect(context.assets.map((asset: { name: string }) => asset.name)).toEqual([
-      'dsh-fusion-mode-0.0.1.tgz',
+      'dsh-fusion-preset-0.0.1.tgz',
       'sbom.cyclonedx.json',
       'release-candidate.json',
     ])
@@ -324,14 +324,14 @@ function perfectRecord(overrides: Record<string, unknown> = {}) {
     outcome: 'released',
     mutations: [
       { mutation: 'create-draft' },
-      { mutation: 'upload-asset', asset: 'dsh-fusion-mode-0.0.1.tgz' },
+      { mutation: 'upload-asset', asset: 'dsh-fusion-preset-0.0.1.tgz' },
       { mutation: 'upload-asset', asset: 'sbom.cyclonedx.json' },
       { mutation: 'upload-asset', asset: 'release-candidate.json' },
       { mutation: 'publish-npm' },
       { mutation: 'publish-release' },
     ],
     finalState: { npm: 'exact', github: 'published' },
-    proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+    proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 }],
     rerun: { outcome: 'noop', mutationCount: 0 },
     trace: [],
     reasons: [],
@@ -356,7 +356,7 @@ describe('scenario assertions in both polarities', () => {
     const good = perfectRecord({
       mutations: [
         { mutation: 'create-draft' },
-        { mutation: 'upload-asset', asset: 'dsh-fusion-mode-0.0.1.tgz' },
+        { mutation: 'upload-asset', asset: 'dsh-fusion-preset-0.0.1.tgz' },
         { mutation: 'upload-asset', asset: 'sbom.cyclonedx.json' },
         { mutation: 'upload-asset', asset: 'release-candidate.json' },
         { mutation: 'publish-release' },
@@ -367,7 +367,7 @@ describe('scenario assertions in both polarities', () => {
     expect(assert(perfectRecord() as never).some(failure => failure.includes('publish-npm'))).toBe(true)
     const wrongSequence = perfectRecord({ mutations: [{ mutation: 'publish-release' }], proxyLog: [] })
     expect(assert(wrongSequence as never).length).toBeGreaterThan(0)
-    const transited = perfectRecord({ mutations: [], proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode' }] })
+    const transited = perfectRecord({ mutations: [], proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset' }] })
     expect(assert(transited as never).some(failure => failure.includes('transit'))).toBe(true)
   })
 
@@ -408,8 +408,8 @@ describe('scenario assertions in both polarities', () => {
     const good = perfectRecord({
       mutations: perfectRecord().mutations.filter(entry => entry.mutation !== 'publish-npm'),
       proxyLog: [
-        { method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 },
-        { method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 409 },
+        { method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 },
+        { method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 409 },
       ],
       trace: [{ error: 'npm publish failed' }],
       attempts: [{ mutation: 'publish-npm', status: 'threw', error: 'npm publish failed' }],
@@ -417,18 +417,18 @@ describe('scenario assertions in both polarities', () => {
     expect(assert(good as never)).toEqual([])
     const unrecordedAttempt = perfectRecord({
       mutations: perfectRecord().mutations.filter(entry => entry.mutation !== 'publish-npm'),
-      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 }],
       trace: [{ error: 'npm publish failed' }],
       attempts: [],
     })
     expect(assert(unrecordedAttempt as never).some(failure => failure.includes('attempted-mutation'))).toBe(true)
-    const notLanded = perfectRecord({ mutations: [], proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 500 }], trace: [{ error: 'x' }] })
+    const notLanded = perfectRecord({ mutations: [], proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 500 }], trace: [{ error: 'x' }] })
     expect(assert(notLanded as never).length).toBeGreaterThan(0)
     const noDedup = perfectRecord({
       mutations: [],
       proxyLog: [
-        { method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 },
-        { method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 },
+        { method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 },
+        { method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 },
       ],
       trace: [{ error: 'x' }],
     })
@@ -445,7 +445,7 @@ describe('scenario assertions in both polarities', () => {
     const { assert } = scenarioById('S06-partial-draft-completion')
     const good = perfectRecord({
       mutations: [
-        { mutation: 'upload-asset', asset: 'dsh-fusion-mode-0.0.1.tgz' },
+        { mutation: 'upload-asset', asset: 'dsh-fusion-preset-0.0.1.tgz' },
         { mutation: 'upload-asset', asset: 'release-candidate.json' },
         { mutation: 'publish-npm' },
         { mutation: 'publish-release' },
@@ -475,8 +475,8 @@ describe('scenario assertions in both polarities', () => {
     const { assert } = scenarioById('S08-starter-asset-recovery')
     const good = perfectRecord({
       mutations: [
-        { mutation: 'delete-starter-asset', asset: 'dsh-fusion-mode-0.0.1.tgz' },
-        { mutation: 'upload-asset', asset: 'dsh-fusion-mode-0.0.1.tgz' },
+        { mutation: 'delete-starter-asset', asset: 'dsh-fusion-preset-0.0.1.tgz' },
+        { mutation: 'upload-asset', asset: 'dsh-fusion-preset-0.0.1.tgz' },
         { mutation: 'upload-asset', asset: 'sbom.cyclonedx.json' },
         { mutation: 'upload-asset', asset: 'release-candidate.json' },
         { mutation: 'publish-npm' },
@@ -521,7 +521,7 @@ describe('scenario assertions in both polarities', () => {
         killedRun: { committedMutations: chain },
         mutations: [{ mutation: 'publish-release' }],
         finalState: { npm: 'exact', github: 'published' },
-        proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+        proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 }],
       }
       expect(assert(good as never)).toEqual([])
       const noBreakpoint = { ...good, killedRun: { committedMutations: [] } }
@@ -530,7 +530,7 @@ describe('scenario assertions in both polarities', () => {
       if (breakpoint === 'create-draft') {
         expect(assert(draftTwice as never).some(failure => failure.includes('never recreated'))).toBe(true)
       }
-      const twoPuts = { ...good, proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode' }, { method: 'PUT', path: '/dsh-fusion-mode' }] }
+      const twoPuts = { ...good, proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset' }, { method: 'PUT', path: '/dsh-fusion-preset' }] }
       expect(assert(twoPuts as never).some(failure => failure.includes('never published twice'))).toBe(true)
       const manual = { ...good, outcome: 'manual' }
       expect(assert(manual as never)[0]).toContain('not released')
@@ -546,7 +546,7 @@ describe('scenario assertions in both polarities', () => {
       killedRun: { committedMutations: ['mutation create-draft x', 'mutation publish-release'] },
       mutations: [],
       finalState: { npm: 'exact', github: 'published' },
-      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 }],
     }
     expect(assert(good as never)).toEqual([])
     const missingBreakpoint = { ...good, killedRun: { committedMutations: ['mutation create-draft x'] } }
@@ -570,7 +570,7 @@ describe('scenario assertions in both polarities', () => {
       killedRun: { committedMutations: ['mutation publish-npm -> published'] },
       mutations: [{ mutation: 'publish-npm' }],
       finalState: { npm: 'exact', github: 'published' },
-      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode' }],
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset' }],
     }
     expect(assert(republished as never).some(failure => failure.includes('republished'))).toBe(true)
     const noRelease = {
@@ -578,7 +578,7 @@ describe('scenario assertions in both polarities', () => {
       killedRun: { committedMutations: ['mutation publish-npm -> published'] },
       mutations: [],
       finalState: { npm: 'exact', github: 'published' },
-      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode' }],
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset' }],
     }
     expect(assert(noRelease as never).some(failure => failure.includes('never published the release'))).toBe(true)
   })
@@ -837,7 +837,7 @@ describe.skipIf(!posix)('real environment integration (posix-only: npm CLI spawn
   it('childMain runs the whole pipeline in-process through the serialized config', async () => {
     const { env, artifact, dir } = await liveEnvironment()
     try {
-      seedRegistryVersion(env as never, { path: join(dir, 'dsh-fusion-mode-0.0.0.tgz'), bytes: readFileSync(join(dir, 'dsh-fusion-mode-0.0.0.tgz')) } as never)
+      seedRegistryVersion(env as never, { path: join(dir, 'dsh-fusion-preset-0.0.0.tgz'), bytes: readFileSync(join(dir, 'dsh-fusion-preset-0.0.0.tgz')) } as never)
       const mutationLogPath = join(dir, 'mutations.jsonl')
       const configPath = join(dir, 'child-config.json')
       const config = childConfig(env as never, artifact as never, mutationLogPath, configPath)
@@ -859,8 +859,8 @@ describe.skipIf(!posix)('real environment integration (posix-only: npm CLI spawn
     expect(matrix.verdict).toBe('PASS')
     expect(matrix.scenarios).toHaveLength(1)
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'packages/bundle/package.json'), 'utf8'))
-    expect(matrix.artifact.realBytes.fileName).toBe(`dsh-fusion-mode-${String(manifest.version)}.tgz`)
-    expect(matrix.artifact.rehearsalBytes.fileName).toBe('dsh-fusion-mode-9.9.9.tgz')
+    expect(matrix.artifact.realBytes.fileName).toBe(`dsh-fusion-preset-${String(manifest.version)}.tgz`)
+    expect(matrix.artifact.rehearsalBytes.fileName).toBe('dsh-fusion-preset-9.9.9.tgz')
     expect(matrix.artifact.realBytes.sha256).not.toBe(matrix.artifact.rehearsalBytes.sha256)
     expect(matrix.source.platform).toBe(process.platform)
     expect(Object.keys(matrix.source.files)).toContain('scripts/release-orchestrator.mjs')
@@ -1066,7 +1066,7 @@ describe('remaining branch exactness', () => {
       outcome: 'released',
       mutations: [{ mutation: 'create-draft' }, { mutation: 'publish-release' }],
       finalState: { npm: 'exact', github: 'published' },
-      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-mode', upstreamStatus: 201 }],
+      proxyLog: [{ method: 'PUT', path: '/dsh-fusion-preset', upstreamStatus: 201 }],
     }
     expect(s05.assert(s05Record as never).some((failure: string) => failure.includes('thrown publish'))).toBe(true)
     const s11 = scenarioById('S11-bootstrap-clean-stop')

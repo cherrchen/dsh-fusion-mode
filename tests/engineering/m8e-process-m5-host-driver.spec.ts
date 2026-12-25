@@ -157,7 +157,7 @@ function accepted(overrides: Record<string, unknown> = {}): Record<string, unkno
 }
 
 type ChainServices = {
-  dshFusionMode: Record<string, unknown>
+  dshFusionPreset: Record<string, unknown>
   sessionController: Record<string, unknown>
   loader?: Record<string, unknown>
 }
@@ -170,7 +170,7 @@ function services(snapshotImpl: () => unknown, waitReason = 'idle'): ChainServic
       prompt: async () => undefined,
       wait: async () => ({ reason: waitReason }),
     },
-    dshFusionMode: { snapshot: snapshotImpl },
+    dshFusionPreset: { snapshot: snapshotImpl },
   }
 }
 
@@ -328,27 +328,27 @@ describe('M5 real-Host driver', () => {
 
   it('fails closed when the Host has no sessionController service', async () => {
     const dir = tempDir()
-    driveChain(dir, { loader: { await: async () => undefined }, dshFusionMode: { snapshot: () => accepted() } })
+    driveChain(dir, { loader: { await: async () => undefined }, dshFusionPreset: { snapshot: () => accepted() } })
     await until(() => exitCodes.length > 0)
     expect(exitCodes).toEqual([1])
     expect(readResult(join(dir, 'result.json')).error).toContain('sessionController')
   })
 
-  it('fails closed when the Host has no dshFusionMode service', async () => {
+  it('fails closed when the Host has no dshFusionPreset service', async () => {
     const dir = tempDir()
     const { sessionController } = services(() => accepted())
     driveChain(dir, { loader: { await: async () => undefined }, sessionController })
     await until(() => exitCodes.length > 0)
     expect(exitCodes).toEqual([1])
-    expect(readResult(join(dir, 'result.json')).error).toContain('dshFusionMode')
+    expect(readResult(join(dir, 'result.json')).error).toContain('dshFusionPreset')
   })
 
   it('reports a non-Error rejection without losing the failure', async () => {
     const dir = tempDir()
-    const { sessionController, dshFusionMode } = services(() => accepted())
+    const { sessionController, dshFusionPreset } = services(() => accepted())
     const result = join(dir, 'result.json')
     const failing = { ...sessionController, prompt: () => Promise.reject('plain failure') }
-    driver.apply(context({ sessionController: failing, dshFusionMode }), {
+    driver.apply(context({ sessionController: failing, dshFusionPreset }), {
       workspace: dir,
       scenario: scenario(dir, [{ text: 'step', await: {} }]),
       result,
@@ -381,7 +381,7 @@ describe('M5 real-Host driver', () => {
     expect(readResult(result)).toEqual({ sessionId: 'browser-session', preset: 'fusion', snapshot: expect.any(Object) })
   })
 
-  it('fails a snapshot run when the Host has no dshFusionMode service', async () => {
+  it('fails a snapshot run when the Host has no dshFusionPreset service', async () => {
     const dir = tempDir()
     const sessionIdFile = join(dir, 'session-id')
     writeFileSync(sessionIdFile, 'browser-session')
@@ -394,12 +394,12 @@ describe('M5 real-Host driver', () => {
     })
     await until(() => exitCodes.length > 0)
     expect(exitCodes).toEqual([1])
-    expect(readResult(join(dir, 'result.json')).error).toContain('dshFusionMode')
+    expect(readResult(join(dir, 'result.json')).error).toContain('dshFusionPreset')
   })
 
   it('publishes the public mount contract', () => {
     expect(driver.name).toBe('fusion-m5-host-driver')
-    expect(driver.inject).toEqual(['sessionController', 'dshFusionMode'])
+    expect(driver.inject).toEqual(['sessionController', 'dshFusionPreset'])
     expect(typeof driver.apply).toBe('function')
   })
 })

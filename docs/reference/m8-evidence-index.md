@@ -374,7 +374,7 @@ B1-A（Native Lead Authority & Persistence）已获维护者签收：**COMPLETED
 | 项 | 路径 | 说明 |
 | --- | --- | --- |
 | 权威真实 packed Host run | `evidence/m8-b1-a-real-host/2026-12-05T04-13-01-411Z/` | **82 checks / 0 failures**；正确 baseline HEAD `01ebeae…`；真实 Chromium/CDP、页面 reload、真实 Host restart、probe remove、browser/host `VERIFIED_CLEAN`；`run.json` / `capture.jsonl` / 三阶段 checks / 截图 / `apparatus/` |
-| 生产候选 tarball | `.work/m8-b1-a/real-host/pack/dsh-fusion-mode-0.0.0.tgz` | SHA-256 `45a69d104d9961bbbeb299c37c3113c10e252b19b8562d110097cf35301e7618`；476,624 B / 114 members；由 B1-A 生产 worktree build 生成，不是 Mapping A 临时 Dist Patch |
+| 生产候选 tarball | `.work/m8-b1-a/real-host/pack/dsh-fusion-preset-0.0.0.tgz` | SHA-256 `45a69d104d9961bbbeb299c37c3113c10e252b19b8562d110097cf35301e7618`；476,624 B / 114 members；由 B1-A 生产 worktree build 生成，不是 Mapping A 临时 Dist Patch |
 | 负面/诊断 run | `evidence/m8-b1-a-real-host/2026-12-05T04-03-44-467Z/` 与 `2026-12-05T04-07-49-349Z/` | 前者保留并发负载导致 endpoint 不可 attach 的失败证据；后者行为 82/0 但 runner 曾记录错误 repoHead。两者均未删除；最终结论只以 `04-13-01` 为准 |
 | Coverage sealed run | `coverage/run-manifest.json`、`coverage/report-identity.json`、`coverage/merged/` | run `2b3ad488-9900-4297-a714-70e538c55504`；85 files / 793 tests / 792 passed / 1 skipped；changed-code 四项精确 100%；historical regression gate PASS；未改 Accepted Baseline/Bootstrap Exception |
 | 复验装置 | `.work/m8-b1-a/real-host/` | `run.mjs` + `drive.mjs` + `probe-bundle/`；最终 runner 动态记录真实 git provenance；证据目录内 `apparatus/` 有本次副本 |

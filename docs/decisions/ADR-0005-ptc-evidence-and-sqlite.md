@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者 + M1-D 实测 |
 | Scope | 证据来源、配对规则、SQLite 可用性、迁移与私有目录 |
-| 需求基线 | [REQ-014/REQ-015](../requirements/dsh-fusion-mode.md)、[AC-20](../requirements/dsh-fusion-mode-acceptance.md) |
-| 架构设计 | [ADD §8.1、§12.2](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-014/REQ-015](../requirements/dsh-fusion-preset.md)、[AC-20](../requirements/dsh-fusion-preset-acceptance.md) |
+| 架构设计 | [ADD §8.1、§12.2](../architecture/dsh-fusion-preset.md) |
 
 ## Context
 
@@ -26,7 +26,7 @@ M1 在 pin 上确认：
    - 记录包含 `rootCallId`（与外层调用关联）、工具名、参数、状态、渲染内容、失败文本与事件序；
    - start 无 settle 时保持 `pending`，重启/重放由同一事件流重建一致结果。
 2. **持久化**：`EvidenceSqliteStore` 使用 `node:sqlite`，schema 版本单调递增（当前 v1），未知新版本 fail-closed；目录 0700、文件 0600、`BEGIN IMMEDIATE` 事务、WAL；M2 用正式领域 schema 替换占位表，但迁移机制与存储合同不变。
-3. 证据映射写入 host 服务（`ctx.dshFusionMode.evidenceRecords(sessionId)`），供 M4 的 Tool Evidence Index 直接扩展。
+3. 证据映射写入 host 服务（`ctx.dshFusionPreset.evidenceRecords(sessionId)`），供 M4 的 Tool Evidence Index 直接扩展。
 4. 不把 JSONL 双写当权威，不引入 ORM/MQ；不依赖未安装的 `dsh-storage-sqlite`。
 
 ## Alternatives Considered

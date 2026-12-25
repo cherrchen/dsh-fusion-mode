@@ -9,7 +9,7 @@
  *   file and can hold a stream open (so the parent can prove a model request was
  *   in flight and unfinished when it SIGKILLs the Host);
  * - a scenario driver that uses only public Host services
- *   (`ctx.sessionController`, `ctx.get('dshFusionMode')`) to create or resume
+ *   (`ctx.sessionController`, `ctx.get('dshFusionPreset')`) to create or resume
  *   the real Fusion Lead Session, send trusted native prompts, and write the
  *   pre-kill / pre-send / post-send facts into the run directory.
  *
@@ -38,7 +38,7 @@ import { decodeSessionFrames } from './session-log.mjs'
 export const name = 'fusion-m8-b3-closeout-crash-child'
 
 /** The Host services this driver row needs: the LLM registry, the native Session controller and the Fusion service. */
-export const inject = ['llm', 'sessionController', 'dshFusionMode']
+export const inject = ['llm', 'sessionController', 'dshFusionPreset']
 
 /** Marker texts of the live (no-crash) ordering scenarios; the parent asserts the same strings. */
 export const LIVE_MARKERS = {
@@ -453,7 +453,7 @@ async function runHold(ctx, config) {
   const capture = readCapture(config.capturePath)
   const durable = readDurable(config.databasePath)
   const state = await controller.state({ sessionId }, new AbortController().signal)
-  const service = ctx.get('dshFusionMode')
+  const service = ctx.get('dshFusionPreset')
   const snapshot = service === undefined ? null : service.snapshot(sessionId)
   const sessionLog = readSessionFacts(config.home, sessionId)
   writeJson(join(config.phaseDir, 'phase1-ready.json'), {
@@ -478,7 +478,7 @@ async function runHold(ctx, config) {
 async function runRestart(ctx, config) {
   const controller = ctx.get('sessionController')
   if (controller === undefined) throw new Error('the Host has no sessionController service')
-  const service = ctx.get('dshFusionMode')
+  const service = ctx.get('dshFusionPreset')
   const sessionId = String(config.sessionId)
   const captureBefore = readCapture(config.capturePath)
   const durableBefore = readDurable(config.databasePath)
@@ -663,7 +663,7 @@ async function liveLead(ctx, config) {
  * completed or replayed after the new trusted send.
  */
 async function runS02Live(ctx, config) {
-  const service = ctx.get('dshFusionMode')
+  const service = ctx.get('dshFusionPreset')
   if (service === undefined) throw new Error('the Host has no Fusion service')
   const m = LIVE_MARKERS.S02
   const lead = await liveLead(ctx, config)
@@ -748,7 +748,7 @@ async function runS02Live(ctx, config) {
  * (late completion reaches the model boundary) or is already closed.
  */
 async function runS03Live(ctx, config) {
-  const service = ctx.get('dshFusionMode')
+  const service = ctx.get('dshFusionPreset')
   if (service === undefined) throw new Error('the Host has no Fusion service')
   const m = LIVE_MARKERS.S03
   const lead = await liveLead(ctx, config)
@@ -886,7 +886,7 @@ const LOCK_HOLDER_SOURCE = [
  * request, no admission row) and a later trusted send must legally re-enter.
  */
 async function runS04LockLive(ctx, config) {
-  const service = ctx.get('dshFusionMode')
+  const service = ctx.get('dshFusionPreset')
   if (service === undefined) throw new Error('the Host has no Fusion service')
   const m = LIVE_MARKERS.S04
   const lead = await liveLead(ctx, config)

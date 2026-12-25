@@ -6,7 +6,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import * as Mode from '../../packages/host/src/mode.ts'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import { mountCompat } from '../support/compat.ts'
-import DshFusionModeService, { parseConfig as parseServiceConfig } from '../../packages/host/src/service.ts'
+import DshFusionPresetService, { parseConfig as parseServiceConfig } from '../../packages/host/src/service.ts'
 
 /** A structural stand-in for the preset registry: registration is what is under test. */
 class FakePresetRegistry extends Service {
@@ -31,7 +31,7 @@ async function mountMode(rawConfig: unknown): Promise<{ ctx: Context; registry: 
   try {
     await ctx.plugin(FakePresetRegistry)
     await mountCompat(ctx)
-    await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath: join(dir, 'state.sqlite') })
+    await ctx.plugin(DshFusionPresetService, { sidekickPreset: null, databasePath: join(dir, 'state.sqlite') })
     await Mode.apply(ctx, rawConfig)
   } catch (error) {
     await ctx.fiber.dispose().catch(() => undefined)

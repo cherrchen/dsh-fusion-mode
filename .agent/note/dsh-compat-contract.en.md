@@ -16,7 +16,7 @@ The allowlist covers exactly `0.3.0-rc.1` through `0.3.0-rc.5`. Development uses
 
 ## How the gate affects tests
 
-`dsh-fusion-mode-compat` is the first row in `packages/bundle/cordis.patch.yml`; the `dsh-fusion-mode-service` row carries `inject: ['dshFusionModeCompat']`. Cordis will not start a row whose injected service is missing — so on a refused verdict the service row does not exist and the composition degrades to "plugin not installed". In a spec, `await mountCompat(ctx)` (`tests/support/compat.ts`) must run before mounting a gated row, otherwise you get the misleading `ctx.get('…') is undefined` — that is the gate working, not a bug.
+`dsh-fusion-preset-compat` is the first row in `packages/bundle/cordis.patch.yml`; the `dsh-fusion-preset-service` row carries `inject: ['dshFusionPresetCompat']`. Cordis will not start a row whose injected service is missing — so on a refused verdict the service row does not exist and the composition degrades to "plugin not installed". In a spec, `await mountCompat(ctx)` (`tests/support/compat.ts`) must run before mounting a gated row, otherwise you get the misleading `ctx.get('…') is undefined` — that is the gate working, not a bug.
 
 ## Adapter-layer rules
 
@@ -27,13 +27,13 @@ The allowlist covers exactly `0.3.0-rc.1` through `0.3.0-rc.5`. Development uses
 
 ## The upgrade lane
 
-`upgrade.yml` runs the full matrix weekly on a candidate release under `DSH_FUSION_MODE_COMPAT=warn`:
+`upgrade.yml` runs the full matrix weekly on a candidate release under `DSH_FUSION_PRESET_COMPAT=warn`:
 
 - **The upgrade lane is its only legitimate caller.** Production deployments, user-facing docs, and making a red check go away are not.
 - `warn` relaxes `unsupported` only; `mixed` and `incomplete` remain fail-closed.
 - A green run is evidence a candidate *could* be supported, never the authorization. Promotion means a human edits `SUPPORTED_DSH_RELEASES` + `peerDependencies` and lands it as a reviewed change.
 
-Local reproduction: `node scripts/upgrade-dsh.mjs <version>` (repin) → `pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0` → `DSH_FUSION_MODE_COMPAT=warn pnpm verify:all` → restore with `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml`. **Careful**: the restore command reverts those three files to HEAD entirely — commit or stash any uncommitted manifest changes before running an upgrade probe.
+Local reproduction: `node scripts/upgrade-dsh.mjs <version>` (repin) → `pnpm install --no-frozen-lockfile --config.minimumReleaseAge=0` → `DSH_FUSION_PRESET_COMPAT=warn pnpm verify:all` → restore with `git checkout -- package.json pnpm-workspace.yaml pnpm-lock.yaml`. **Careful**: the restore command reverts those three files to HEAD entirely — commit or stash any uncommitted manifest changes before running an upgrade probe.
 
 ## Quiet pitfalls
 
@@ -41,4 +41,4 @@ Local reproduction: `node scripts/upgrade-dsh.mjs <version>` (repin) → `pnpm i
 - **`pnpm test` depends on `pnpm build`**: `tests/client-bundle.spec.ts` asserts the built `packages/bundle/lib/client.js` bytes; build output is not in git, so a clean checkout must build first.
 - **Cordis follows the dsh pin**: `upgrade-dsh.mjs` repoints the cordis dev pin to the exact floor the candidate `dsh` declares — two cordis copies in one tree break module-local Symbol identity and silently break tool scheduling.
 - **The plugin root in the monorepo**: in an installation it is `packages/bundle`; from source tests the resolver walks up to the pnpm workspace root so the root `devDependencies` are not mistaken for a host copy and reported as `mixed`.
-- **The client anchor row mounts the bare package name**: `dsh-fusion-mode-client`'s `name` is `dsh-fusion-mode` (not a subpath) — the upstream client graph reads `dsh.client` only from bare-name rows.
+- **The client anchor row mounts the bare package name**: `dsh-fusion-preset-client`'s `name` is `dsh-fusion-preset` (not a subpath) — the upstream client graph reads `dsh.client` only from bare-name rows.

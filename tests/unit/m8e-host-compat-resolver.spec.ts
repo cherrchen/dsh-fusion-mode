@@ -95,7 +95,7 @@ describe('plugin root resolution', () => {
     const root = tree()
     mkdirSync(join(root, 'packages', 'bundle'), { recursive: true })
     writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n', 'utf8')
-    writeJson(join(root, 'packages', 'bundle', 'package.json'), { name: 'dsh-fusion-mode' })
+    writeJson(join(root, 'packages', 'bundle', 'package.json'), { name: 'dsh-fusion-preset' })
     const moduleDir = join(root, 'packages', 'host', 'src', 'compat')
     mkdirSync(moduleDir, { recursive: true })
     expect(pluginRootAt(requireMap({}), moduleDir)).toBe(root)
@@ -106,8 +106,8 @@ describe('plugin root resolution', () => {
     writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: []\n', 'utf8')
     const moduleDir = join(root, 'src')
     mkdirSync(moduleDir, { recursive: true })
-    const installed = join(root, 'vendor', 'dsh-fusion-mode')
-    expect(pluginRootAt(requireMap({ 'dsh-fusion-mode/package.json': join(installed, 'package.json') }), moduleDir)).toBe(installed)
+    const installed = join(root, 'vendor', 'dsh-fusion-preset')
+    expect(pluginRootAt(requireMap({ 'dsh-fusion-preset/package.json': join(installed, 'package.json') }), moduleDir)).toBe(installed)
   })
 
   it('keeps walking when the workspace bundle belongs to another package or is malformed', () => {
@@ -117,7 +117,7 @@ describe('plugin root resolution', () => {
       writeFileSync(join(root, 'pnpm-workspace.yaml'), '', 'utf8')
       writeFileSync(join(root, 'packages', 'bundle', 'package.json'), manifest, 'utf8')
       const installed = join(root, 'installed')
-      expect(pluginRootAt(requireMap({ 'dsh-fusion-mode/package.json': join(installed, 'package.json') }), join(root, 'nested'))).toBe(installed)
+      expect(pluginRootAt(requireMap({ 'dsh-fusion-preset/package.json': join(installed, 'package.json') }), join(root, 'nested'))).toBe(installed)
     }
   })
 
@@ -125,7 +125,7 @@ describe('plugin root resolution', () => {
     const root = tree()
     const moduleDir = join(root, 'checkout', 'src')
     mkdirSync(moduleDir, { recursive: true })
-    writeJson(join(root, 'checkout', 'package.json'), { name: 'dsh-fusion-mode' })
+    writeJson(join(root, 'checkout', 'package.json'), { name: 'dsh-fusion-preset' })
     expect(pluginRootAt(requireMap({}), moduleDir)).toBe(join(root, 'checkout'))
   })
 
@@ -134,7 +134,7 @@ describe('plugin root resolution', () => {
     const moduleDir = join(root, 'inner')
     mkdirSync(moduleDir, { recursive: true })
     writeFileSync(join(moduleDir, 'package.json'), '{broken', 'utf8')
-    writeJson(join(root, 'package.json'), { name: 'dsh-fusion-mode' })
+    writeJson(join(root, 'package.json'), { name: 'dsh-fusion-preset' })
     expect(pluginRootAt(requireMap({}), moduleDir)).toBe(root)
   })
 

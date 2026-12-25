@@ -441,18 +441,18 @@ function bundleFixture(statement: unknown, predicateType = 'https://slsa.dev/pro
 
 function slsaStatement(overrides: Record<string, unknown> = {}) {
   return {
-    subject: [{ name: 'pkg:npm/dsh-fusion-mode@0.0.1', digest: { sha512: 'ab12' } }],
+    subject: [{ name: 'pkg:npm/dsh-fusion-preset@0.0.1', digest: { sha512: 'ab12' } }],
     predicate: {
       buildDefinition: {
         externalParameters: {
           workflow: {
-            repository: 'https://github.com/cherrchen/dsh-fusion-mode',
+            repository: 'https://github.com/cherrchen/dsh-fusion-preset',
             path: '.github/workflows/release.yml',
             ref: 'refs/tags/v0.0.1',
           },
         },
         resolvedDependencies: [
-          { uri: 'git+https://github.com/cherrchen/dsh-fusion-mode@refs/tags/v0.0.1', digest: { gitCommit: 'commitsha' } },
+          { uri: 'git+https://github.com/cherrchen/dsh-fusion-preset@refs/tags/v0.0.1', digest: { gitCommit: 'commitsha' } },
         ],
       },
     },
@@ -465,7 +465,7 @@ describe('extractProvenanceBundle', () => {
     const facts = extractProvenanceBundle(bundleFixture(slsaStatement()))
     expect(facts).toEqual({
       subjectSha512: 'ab12',
-      workflowRepository: 'https://github.com/cherrchen/dsh-fusion-mode',
+      workflowRepository: 'https://github.com/cherrchen/dsh-fusion-preset',
       workflowPath: '.github/workflows/release.yml',
       workflowRef: 'refs/tags/v0.0.1',
       gitCommit: 'commitsha',

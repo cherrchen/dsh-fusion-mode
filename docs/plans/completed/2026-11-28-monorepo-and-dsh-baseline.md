@@ -7,7 +7,7 @@
 ## 目标
 
 1. 把单包脚手架迁移为 ADD §13 确定的 pnpm workspace 小型 Monorepo：`contracts`、`host`、`client`、`bundle`。
-2. 对外仍只发布一个包 `dsh-fusion-mode`；`packages/bundle` 是唯一发布与安装入口。
+2. 对外仍只发布一个包 `dsh-fusion-preset`；`packages/bundle` 是唯一发布与安装入口。
 3. 将最低目标兼容版本设为 DSH `0.2.2-rc.1`（含），开发 Pin 设为 `0.2.2-rc.5`，并同步依赖、peer、门禁、lockfile、CI 与升级脚本。
 4. 保留兼容门禁、原生装配与组合/打包冒烟；补足安装、加载、禁用、卸载验证。
 5. 同步 README、ADD、Roadmap、兼容性合同、AGENTS、CHANGELOG 与版本矩阵。
@@ -19,10 +19,10 @@ package.json                     # private workspace root：脚本、engines、d
 pnpm-workspace.yaml              # packages/*
 tsconfig.base.json               # 共享 strict 配置与 workspace paths
 packages/
-  contracts/    @dsh-fusion-mode/contracts   零依赖：CHANNEL、包名、服务形状
-  host/         @dsh-fusion-mode/host        兼容门禁、宿主服务、DSH 适配 seam
-  client/       @dsh-fusion-mode/client      浏览器模块与 UI seam
-  bundle/       dsh-fusion-mode              唯一发布包：装配入口、patch、tsdown 产物
+  contracts/    @dsh-fusion-preset/contracts   零依赖：CHANNEL、包名、服务形状
+  host/         @dsh-fusion-preset/host        兼容门禁、宿主服务、DSH 适配 seam
+  client/       @dsh-fusion-preset/client      浏览器模块与 UI seam
+  bundle/       dsh-fusion-preset              唯一发布包：装配入口、patch、tsdown 产物
 tests/                                      兼容性、patch、client、workspace 边界
 scripts/                                    构建、兼容检查、打包、组合/生命周期冒烟
 ```
@@ -87,7 +87,7 @@ scripts/                                    构建、兼容检查、打包、组
 
 - [x] `packages/contracts`、`host`、`client`、`bundle` 依赖方向正确，无循环依赖（`tests/workspace.spec.ts` 12 项断言）。
 - [x] Host、Client、Contracts 可分别执行 typecheck 与 build。
-- [x] 仅生成一个用户安装包 `dsh-fusion-mode`；tarball 不含私有 workspace 包依赖。
+- [x] 仅生成一个用户安装包 `dsh-fusion-preset`；tarball 不含私有 workspace 包依赖。
 - [x] 根 dev pin、bundle peers、allowlist、lockfile、CI 矩阵一致。
 - [x] `compat:check`、`lint`、`typecheck`、`build`、`test`、`smoke`、`pack:check`、`smoke:packed`、`docs:check` 通过。
 - [x] 目标 DSH `0.2.2-rc.5` 下实际打包产物可安装、加载、禁用、卸载。

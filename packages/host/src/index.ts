@@ -13,11 +13,11 @@
  * The barrel itself stays side-effect free so tests can import the whole
  * public surface from a single specifier.
  *
- * @module dsh-fusion-mode
+ * @module dsh-fusion-preset
  */
 
-export { DshCompatUnsupportedError, DshFusionModeCompatService, assertSupportedInstallation } from './compat.ts'
-export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-mode/contracts'
+export { DshCompatUnsupportedError, DshFusionPresetCompatService, assertSupportedInstallation } from './compat.ts'
+export { CHANNEL, FUSION_MODE_ID, FUSION_MODE_PACKAGE_NAME } from '@dsh-fusion-preset/contracts'
 export {
   classifyInstallation,
   compatEnforcement,
@@ -101,7 +101,7 @@ export { dispatchNativeEffect, KnownEffectFailure } from './application/effect-e
 export type { DispatchOutcome, EffectDispatch, EffectPublication, NativeReceipt } from './application/effect-executor.ts'
 export { ActivationHandleRegistry } from './infrastructure/dsh/activation/handle-registry.ts'
 export type { ActivationHandle } from './infrastructure/dsh/activation/handle-registry.ts'
-export { default as DshFusionModeService, sessionIdOf } from './service.ts'
+export { default as DshFusionPresetService, sessionIdOf } from './service.ts'
 export { FUSION_PROJECTION_KEY, FUSION_PROJECTION_RECORD, appendFusionProjection, fusionProjectionDefinition, parseProjectionView, registerFusionProjection } from './projection.ts'
 export type { FusionStorageStatus, FusionStopResult, PendingApproval } from './service.ts'
 export { resolveDshHome, resolveFusionDatabasePath, profileScopeOf } from './storage-path.ts'

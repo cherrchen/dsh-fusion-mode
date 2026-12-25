@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 文档编号 | REF-M4-STATE |
 | 更新日期 | 2026-11-29 |
-| 数据库 | `<DSH_HOME>/fusion-mode/<profile-scope>/state.sqlite`（或 `dsh-fusion-mode-service` 的 `databasePath`） |
+| 数据库 | `<DSH_HOME>/fusion-mode/<profile-scope>/state.sqlite`（或 `dsh-fusion-preset-service` 的 `databasePath`） |
 | 迁移实现 | `packages/host/src/infrastructure/persistence/sqlite/migrations.ts` |
 | 访问入口 | `FusionStore` / `FusionTransaction`（除启动恢复与受信原生回执定位外全部按 Lead Session 作用域） |
 | 当前版本 | `FUSION_SCHEMA_VERSION = 4` |

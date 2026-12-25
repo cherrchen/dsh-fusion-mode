@@ -421,12 +421,12 @@ describe('M8-E settings registration (E-04)', () => {
       },
     } as never)
     expect(dependencies).toEqual(['configForms'])
-    expect(scope.configForms.get).toHaveBeenCalledWith('dsh-fusion-mode-service')
+    expect(scope.configForms.get).toHaveBeenCalledWith('dsh-fusion-preset-service')
     const pageInjection = injections.find(injection => injection.name === 'plugins.bundle.config')
     expect(pageInjection).toBeDefined()
     pageInjection!.callback()
     const def = registrations.find(entry => entry.def.name === 'plugins.bundle.config')!.def
-    expect(def.key).toBe('dsh-fusion-mode')
+    expect(def.key).toBe('dsh-fusion-preset')
     expect(def.locale).toBe('fusion')
     const face = (def.inject as () => {
       hooks: { fusionSettings: { getSnapshot(): FusionSettingsState } }

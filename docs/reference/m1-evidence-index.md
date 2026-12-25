@@ -89,8 +89,8 @@
 [PASS] the composed profile still carries preset-standard
 [PASS] the composed profile still carries preset-ptc
 [PASS] the composed profile still carries preset-minimal
-[PASS] the composed profile still carries dsh-fusion-mode-mode
-[PASS] the composed profile still carries dsh-fusion-mode-client
+[PASS] the composed profile still carries dsh-fusion-preset-mode
+[PASS] the composed profile still carries dsh-fusion-preset-client
 ```
 
 捕获的请求序列（`evidence/m1/e3-web/capture.jsonl`，每行一条真实组装请求）：

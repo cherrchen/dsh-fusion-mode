@@ -26,12 +26,12 @@
  * Session id alone: a replaced binding is a different native generation whose
  * projection face the old store can never drive.
  *
- * @module @dsh-fusion-mode/client/controller
+ * @module @dsh-fusion-preset/client/controller
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SessionPendingInteractionBase } from '@deepseek-ai/dsh-client-ui-session/client'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SidebarRightOpenTab } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -57,10 +57,10 @@ export interface FusionPreferences {
 }
 
 /** Browser storage key of the persisted layout preferences. */
-const PREFERENCES_KEY = 'dsh-fusion-mode.preferences.v1'
+const PREFERENCES_KEY = 'dsh-fusion-preset.preferences.v1'
 
 /** Browser storage key of the legacy per-Lead visibility map (read for migration). */
-const LEGACY_VISIBILITY_KEY = 'dsh-fusion-mode.sidekick-visible.v1'
+const LEGACY_VISIBILITY_KEY = 'dsh-fusion-preset.sidekick-visible.v1'
 
 /**
  * Read the persisted layout preferences.
@@ -492,7 +492,7 @@ const MAX_OPEN_RETRIES = 20
  * @returns never; the action union is closed.
  */
 export function assertNeverAction(action: never): never {
-  throw new Error('dsh-fusion-mode: unhandled workspace action: ' + JSON.stringify(action))
+  throw new Error('dsh-fusion-preset: unhandled workspace action: ' + JSON.stringify(action))
 }
 
 /**
@@ -678,7 +678,7 @@ export function installSidekickWorkspace(ctx: ClientContext, autoOpen: () => boo
       // error stays visible without flooding the console.
       if (!warned.has(lead)) {
         warned.add(lead)
-        console.warn('[dsh-fusion-mode] Sidekick pane open failed for ' + lead + ': ' + String(error))
+        console.warn('[dsh-fusion-preset] Sidekick pane open failed for ' + lead + ': ' + String(error))
       }
       scheduleRetry(lead)
     }

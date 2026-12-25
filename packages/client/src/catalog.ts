@@ -5,7 +5,7 @@
  * names only the fields those two surfaces render, so neither invents a model,
  * a provider or a reasoning effort.
  *
- * @module @dsh-fusion-mode/client/catalog
+ * @module @dsh-fusion-preset/client/catalog
  */
 
 /** One reasoning effort a model advertises. */

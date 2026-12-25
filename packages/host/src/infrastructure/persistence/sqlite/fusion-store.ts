@@ -9,7 +9,7 @@
  * All SQL of the collaboration domain lives in this module. Business code
  * receives typed records, never statements or row objects.
  *
- * @module @dsh-fusion-mode/host/infrastructure/persistence/sqlite/fusion-store
+ * @module @dsh-fusion-preset/host/infrastructure/persistence/sqlite/fusion-store
  */
 
 import type { SQLInputValue } from 'node:sqlite'
@@ -68,8 +68,8 @@ import type {
   ToolEvidenceRecord,
   UserTaskId,
   UserTaskRecord,
-} from '@dsh-fusion-mode/contracts'
-import { brandAs } from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
+import { brandAs } from '@dsh-fusion-preset/contracts'
 import type { FusionDatabase } from './database.ts'
 
 /** A JSON-serializable value or null, as passed to SQLite. */

@@ -15,7 +15,7 @@ rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh
 
 ### PR 评审修复（接缝 1、9）
 
-`@deepseek-ai/dsh-session-store` 是安装时可选、Fusion 启动时必需的 peer。导入包根入口和 `/service` 不加载该包。缺包时兼容门禁报告 `incomplete`，即使设置 `warn` 也拒绝启动。版本检查通过后，门禁异步加载并验证 `appendPluginRecord`，成功后才注册 `dshFusionModeCompat`。已安装包的求值错误原样抛出，缺少写入函数则明确报错。直接调用 `apply` 或 `applyCompatReport` 需等待其完成；投影和交接写入仍为同步操作。入口隔离回归见 `tests/compat.spec.ts`，下面的三平台联合结果不覆盖此修复。
+`@deepseek-ai/dsh-session-store` 是安装时可选、Fusion 启动时必需的 peer。导入包根入口和 `/service` 不加载该包。缺包时兼容门禁报告 `incomplete`，即使设置 `warn` 也拒绝启动。版本检查通过后，门禁异步加载并验证 `appendPluginRecord`，成功后才注册 `dshFusionPresetCompat`。已安装包的求值错误原样抛出，缺少写入函数则明确报错。直接调用 `apply` 或 `applyCompatReport` 需等待其完成；投影和交接写入仍为同步操作。入口隔离回归见 `tests/compat.spec.ts`，下面的三平台联合结果不覆盖此修复。
 
 ### PR 评审修复（接缝 7）
 
@@ -23,8 +23,8 @@ Sidekick 工作区在 `ctx.inject` 中声明 `uiWorkspace`，供嵌入会话的�
 
 ### 验证结果（2026-12-25）
 
-- 测量提交 `515cc4f3366b459f0dddc4c86e29d4bc6cf4a244`，五版每版 70/70 个直接 DSH 包版本一致。[逐版 CI](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51798819114) 两个 Ubuntu 环境各五版全部通过，macOS 另有本地验证。PR 后续文档提交的状态以 [PR #1 检查](https://github.com/cherrchen/dsh-fusion-mode/pull/1/checks) 为准。
-- rc.4 同提交 macOS 本地与 [Linux / Windows 标准用户采集](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51798814244) 各运行 Vitest、M7 Stop、M6 Sandbox、M2 跨进程、M3 锁。每平台 275 文件、3,894 项，macOS 3,893 通过 / 1 跳过，Linux 3,888 / 6，Windows 3,866 / 28，均零失败。macOS sealed run `39e5e1d9-4778-4feb-8714-e69f13dfdc0e` 四门通过，独立 `coverage:gate` PASS。
+- 测量提交 `515cc4f3366b459f0dddc4c86e29d4bc6cf4a244`，五版每版 70/70 个直接 DSH 包版本一致。[逐版 CI](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51798819114) 两个 Ubuntu 环境各五版全部通过，macOS 另有本地验证。PR 后续文档提交的状态以 [PR #1 检查](https://github.com/cherrchen/dsh-fusion-preset/pull/1/checks) 为准。
+- rc.4 同提交 macOS 本地与 [Linux / Windows 标准用户采集](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51798814244) 各运行 Vitest、M7 Stop、M6 Sandbox、M2 跨进程、M3 锁。每平台 275 文件、3,894 项，macOS 3,893 通过 / 1 跳过，Linux 3,888 / 6，Windows 3,866 / 28，均零失败。macOS sealed run `39e5e1d9-4778-4feb-8714-e69f13dfdc0e` 四门通过，独立 `coverage:gate` PASS。
 - `formal-evidence.mjs` 的 inspect / build / verify（`--policy m8-e`）通过。15 条输入，10 门全 PASS，PASS / ELIGIBLE。联合证据集 `2e01849068af181981cd5e68ea7c20a9e06c65acbaeb044b2bfa55c460bbe2f4`，打包成员清单 SHA-256 `97e58e6ca7a6cd40089275ed438e1d514eb438bf61253d99d1638b7532798388`。Product 103/103、Engineering 92/92 文件四指标精确 100%，历史与变更代码通过，沿用策略基点 `905b5fb` / `01ebeae`，未修改 Accepted Baseline。
 - 新增四版及 rc.4 均通过上述旧 Sidekick 探针。rc.5 专项另通过真实进程崩溃恢复 11 项、打包 Host + Chromium Queue 22/22、Stop 63 项、沙箱审批 46 项、卸载和归档恢复 159/159（另 1 项不适用）。首次发送可能替换空白 Session；原生委派消息默认折叠，展开后核对真实文本。rc.4 的正式浏览器验证同样通过 Stop 63 项和沙箱审批 46 项。
 - 边界：三平台联合结果仅属于 rc.4。其余版本未逐一运行 Windows、完整崩溃窗口及归档矩阵。旧库暂停恢复与新库崩溃恢复为独立实验，不据此承诺任意旧库中断点升级。所有模型请求均走测试替身，未发布。
@@ -89,10 +89,10 @@ Sidekick 工作区在 `ctx.inject` 中声明 `uiWorkspace`，供嵌入会话的�
 - `legacy-resume.log` — rc.5 冻结历史 **Lead** Session（`legacy-compat`，无 Sidekick 激活）在 rc.4 上 resume 探针：**PASS 1/1**——持久化 `source.kind='user'` 初始输入被采纳、不重放、不合成 relay。**仅覆盖 Lead 会话**，未触达 `verifiedSidekickHistory` 的 Sidekick 持久历史路径（live runtime 只接受 `agent-message` relay 的守卫由 `m7-sidekick-input-isolation` 等套件覆盖）。
 - `vitest-rc4-batch3*.log` / `vitest-rc4-batch4*.log` / `vitest-rc4-batch5-routing.log` — `scriptedProviderJson` 包装、e2e fixture 序列化、upstream API 搬迁、`roles.ts` 同名 section 守卫、`service.ts` 发布前 provider 检查（`ctx.get('llm')`，缺注入属性访问会抛 `cannot get property "llm" without inject`）与 routing 双路径用例的定向验证。
 - `m4-headless-2.log`（118/118）、`m5-headless-2.log`（54/54）、`m6-approval-2.log`（38/38）— 真实 Host e2e，**warn 候选车道**（提升前 allowlist 仍为 rc.5）：M4-headless / M5-headless 经**源码目录** `dsh plugin add packages/bundle` 驱动真实 Host（headless 两层链）；M6-web 经 **packed tarball** 驱动真实 Host + Chromium（Web 审批全链）。
-- `strict-verify-all.log` — **严格复跑（决定性证据）**：`.work/post-m8-strict/dsh-fusion-mode` 干净副本（git clone HEAD + 未提交改动 overlay + 3 个新文档，无未跟踪 spec、无生成树），`LC_ALL=C`、`unset DSH_FUSION_MODE_COMPAT` 下 `pnpm install --frozen-lockfile` → `pnpm compat:check`（allowlist/peer/dev pin/installed tree 一致，`0.3.0-rc.4`）→ `pnpm verify:all`（lint、typecheck、build、**275 文件 / 3891 passed / 1 skipped**、compose 32/32、pack、types:packed、packed smoke 32/32）→ `pnpm docs:check`（0 errors）全链 **PASS**。
+- `strict-verify-all.log` — **严格复跑（决定性证据）**：`.work/post-m8-strict/dsh-fusion-preset` 干净副本（git clone HEAD + 未提交改动 overlay + 3 个新文档，无未跟踪 spec、无生成树），`LC_ALL=C`、`unset DSH_FUSION_PRESET_COMPAT` 下 `pnpm install --frozen-lockfile` → `pnpm compat:check`（allowlist/peer/dev pin/installed tree 一致，`0.3.0-rc.4`）→ `pnpm verify:all`（lint、typecheck、build、**275 文件 / 3891 passed / 1 skipped**、compose 32/32、pack、types:packed、packed smoke 32/32）→ `pnpm docs:check`（0 errors）全链 **PASS**。
 
 ## 5. 首轮边界
 
 - 不继承 M8-G 覆盖率/测试结论；`0.3.0-rc.4` 已凭本轮独立实测证据提升，`rc.1`～`rc.3`/`rc.5` 仍需各自逐版实测才可进入 allowlist。
 - 不双维护 `0.2.2-rc.5`；不改业务/安全合同；无 M9 / EAR / release / upstream edits / paid requests。
-- `SUPPORTED_DSH_RELEASES` 已按 verified-only 原则提升为 `['0.3.0-rc.4']`（本任务授权）；`DSH_FUSION_MODE_COMPAT=warn` 仅用于候选探测期诊断，正式车道无常驻 warn。
+- `SUPPORTED_DSH_RELEASES` 已按 verified-only 原则提升为 `['0.3.0-rc.4']`（本任务授权）；`DSH_FUSION_PRESET_COMPAT=warn` 仅用于候选探测期诊断，正式车道无常驻 warn。

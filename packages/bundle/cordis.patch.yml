@@ -1,8 +1,8 @@
-# dsh-fusion-mode bundle: mount the compatibility gate, the plugin's host half,
+# dsh-fusion-preset bundle: mount the compatibility gate, the plugin's host half,
 # the Fusion Mode registration, and the bare-name client-graph anchor.
 #
 # This plugin widens nothing on its own. Every row that consumes a host
-# service injects `dshFusionModeCompat`, so a harness whose DSH release is
+# service injects `dshFusionPresetCompat`, so a harness whose DSH release is
 # not on this plugin's allowlist degrades to "plugin not installed" instead of
 # running against an unverified shape.
 #
@@ -17,10 +17,10 @@
 # carrier row is what gets `lib/client.js` served to the browser.
 - insert:
     # The compatibility gate comes first, and every widened-authority row
-    # below injects `dshFusionModeCompat`. If the installed DSH release is
+    # below injects `dshFusionPresetCompat`. If the installed DSH release is
     # not on this plugin's allowlist, this row throws and none of them start.
-    - id: dsh-fusion-mode-compat
-      name: 'dsh-fusion-mode/compat'
+    - id: dsh-fusion-preset-compat
+      name: 'dsh-fusion-preset/compat'
     # The plugin's host half: the collaboration service and the native seams
     # it installs (prebinding, handoff termination, Sidekick approval).
     #
@@ -30,16 +30,16 @@
     # transaction. A deployment may still opt into `native` explicitly, in
     # which case the shipped native answerers settle the Sidekick request and
     # the Fusion approval surface stays empty.
-    - id: dsh-fusion-mode-service
-      name: 'dsh-fusion-mode/service'
+    - id: dsh-fusion-preset-service
+      name: 'dsh-fusion-preset/service'
       config:
         approvalBridge: hold
     # The Fusion Mode itself: two agent presets registered through the native
     # preset registry. The Sidekick route is deployment configuration; omit it
     # to let a Sidekick inherit the Lead's route.
-    - id: dsh-fusion-mode-mode
-      name: 'dsh-fusion-mode/mode'
+    - id: dsh-fusion-preset-mode
+      name: 'dsh-fusion-preset/mode'
     # The client-graph anchor: mounted at the bare package name so the web
     # client-module scan reads this package's `dsh.client` declaration.
-    - id: dsh-fusion-mode-client
-      name: 'dsh-fusion-mode'
+    - id: dsh-fusion-preset-client
+      name: 'dsh-fusion-preset'

@@ -17,7 +17,7 @@ tracked 树中，但路径与内容可在工作区核实。产品合同与判定
 
 | 证据 | 路径 |
 | --- | --- |
-| 最终 Tarball 和指纹 | `evidence/cmrr-cc/dsh-fusion-mode-0.0.0.tgz`、`evidence/cmrr-cc/final-candidate-identity.json` |
+| 最终 Tarball 和指纹 | `evidence/cmrr-cc/dsh-fusion-preset-0.0.0.tgz`、`evidence/cmrr-cc/final-candidate-identity.json` |
 | 工程、兼容 | `evidence/cmrr-cc/final-verify-all.log`、`evidence/cmrr-cc/final-compat.log` |
 | 原 Closure 反例及 v10 副本复核 | `evidence/cmrr-closure-0451b4ea/oracles/`、`evidence/cmrr-cc/original-v10-current.log`、`evidence/cmrr-cc/baseline-checksums.txt` |
 | 最终 Packed 和原生 Sandbox | `evidence/cmrr-cc/final-packed-*.log`、`evidence/cmrr-cc/final-packed.39nTqO/candidate/evidence/`（原生计数、SQLite/Session 状态、`checks.json`、`browser-run.json`） |
@@ -92,7 +92,7 @@ tracked 树中，但路径与内容可在工作区核实。产品合同与判定
 | 旧版真实 PTC 与候选混合计划脚本 | `v11-native-seed.log`、`v11-native-candidate.log`、`tc-mixed-native.log`，独立夹具位于隔离源码镜像下 |
 | 已推送候选的浏览器原始对照 | 上一节最终候选目录的 `m6/e2e-web-pause/`、`m7/e2e-web/`、`m6-s/sandbox-e2e/`，同一旧 tarball 的 `checks.json`、截图、`ui.json` 或请求捕获，摘录见 `historical-e3-audit.json` |
 | 当前环境证明与工程门禁 | `sandbox-preflight.log`、`process-preflight.log`、`baseline-process-identity.log`、`verify-all.log`、`gate-status.csv` 及各独立门禁日志 |
-| 候选和外部交接 | `candidate-identity.json`、`dsh-fusion-mode-0.0.0.tgz`、`candidate.patch`、`rebuild-sha256.txt`、`external-validation.zip`，专项执行见[外部验证任务](./cmrr-external-validation-prompt.md#cmrr-cc-tc-最终候选非嵌套验证) |
+| 候选和外部交接 | `candidate-identity.json`、`dsh-fusion-preset-0.0.0.tgz`、`candidate.patch`、`rebuild-sha256.txt`、`external-validation.zip`，专项执行见[外部验证任务](./cmrr-external-validation-prompt.md#cmrr-cc-tc-最终候选非嵌套验证) |
 | 已推送基线 CI | `remote-ci.json`，对应 GitHub Actions Run `46912458595` |
 
 2026-12-03 非嵌套专项原始报告为 `evidence/cmrr-cc-tc/external-validation-report.md`，原始门禁在 `environment/gates/`，运行汇总在 `runner-summary.json`。首次真实 Pause/Resume 的原始 Session、UI 与 SQLite 在 `tc-pause.attempt1/`。后续候选及独立核查集中在 `resume-followup/`，其中 `attempt1-session-audit.json` 是用共享多帧解码器读取的 Pause 命令和投影摘要。两个候选的验证边界见[外部复核](./cmrr-verification-report.md#101-外部复核与-resume-后续候选)。
@@ -101,4 +101,4 @@ tracked 树中，但路径与内容可在工作区核实。产品合同与判定
 
 最后的 TC-E3-02 正式复验见 `evidence/cmrr-cc-tc/resume-followup/approval-oracle-report.md`、`approval-oracle-summary.json` 和 `tc-incomplete-approval/`。原 24/25 在 `tc-incomplete-approval.original-24of25/`，浏览器门和最终实测指纹在 `environment/approval-oracle/`。独立对账四个 Runner、包身份、原生审批与清理的摘要在 `final-acceptance-verified.json`。归档后的工作树清单在 `final-candidate-identity.json`。[最终外部验证](./cmrr-verification-report.md#103-最终外部闭合与签收状态)
 
-签收提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f` 的远端 CI 为 **SUCCESS**。此前的 `46912458595` 属于基线 `eec0d5e…`。[GitHub Actions #47045113620](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/47045113620) · [维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)
+签收提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f` 的远端 CI 为 **SUCCESS**。此前的 `46912458595` 属于基线 `eec0d5e…`。[GitHub Actions #47045113620](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/47045113620) · [维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收)

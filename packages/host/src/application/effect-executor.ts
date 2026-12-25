@@ -13,7 +13,7 @@
  * - accepted: a native receipt was observed and recorded;
  * - attempted but unsettled: the caller records `uncertain`, never a retry.
  *
- * @module @dsh-fusion-mode/host/application/effect-executor
+ * @module @dsh-fusion-preset/host/application/effect-executor
  */
 
 /** One native receipt identity and, when the seam exposes one, the resource disposer bound to it. */

@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { ModelRoute } from '@dsh-fusion-mode/contracts'
+import type { ModelRoute } from '@dsh-fusion-preset/contracts'
 import { ask, mountFusionHarness, until } from './support/fusion-harness.ts'
 import { textResponse } from './support/mock-adapter.ts'
 

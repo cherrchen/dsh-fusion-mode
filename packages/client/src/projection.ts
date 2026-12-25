@@ -8,11 +8,11 @@
  * authority: this module is a read-only cache, and every command still goes
  * through the trusted command path.
  *
- * @module @dsh-fusion-mode/client/projection
+ * @module @dsh-fusion-preset/client/projection
  */
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { parseFusionProjectionView, type FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import { parseFusionProjectionView, type FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
@@ -150,7 +150,7 @@ export function leadStoreOf(sessions: ISessions, leadSessionId: string): FusionL
   binding.ctx.effect(() => () => {
     store.dispose()
     stores.delete(binding)
-  }, 'dsh-fusion-mode:projection-store')
+  }, 'dsh-fusion-preset:projection-store')
   return store
 }
 

@@ -10,7 +10,7 @@
  *
  * A counter that is absent stays absent: unknown is never rendered as zero.
  *
- * @module @dsh-fusion-mode/contracts/stats
+ * @module @dsh-fusion-preset/contracts/stats
  */
 
 /** Native token counters the product presents. */

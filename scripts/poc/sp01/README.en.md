@@ -25,7 +25,7 @@ The PoC does not modify `packages/`, `package.json`, `pnpm-lock.yaml`, the SQLit
 - Exact DSH `0.2.2-rc.5` (the `node_modules/@deepseek-ai/dsh` installation).
 - Node `>= 24.9.0` (measured `v24.18.0` in this round).
 - Google Chrome at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` (the M7 Managed Browser / RunContext / Lease harness).
-- Reference Fusion tarball: the M8-A reference `/tmp/m8a-pack/dsh-fusion-mode-0.0.0.tgz` (SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`) by default. `SP01_FUSION_TARBALL` selects another tarball; when neither exists the runner packs the current `packages/bundle/lib` (run `pnpm build:artifacts` first) and records the artifact source.
+- Reference Fusion tarball: the M8-A reference `/tmp/m8a-pack/dsh-fusion-preset-0.0.0.tgz` (SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`) by default. `SP01_FUSION_TARBALL` selects another tarball; when neither exists the runner packs the current `packages/bundle/lib` (run `pnpm build:artifacts` first) and records the artifact source.
 
 ## Run
 

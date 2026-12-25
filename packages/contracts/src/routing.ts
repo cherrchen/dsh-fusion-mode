@@ -7,7 +7,7 @@
  * another provider. The snapshot recorded at delegation is what a same-batch
  * resume runs under, so routing never changes in the middle of a batch.
  *
- * @module @dsh-fusion-mode/contracts/routing
+ * @module @dsh-fusion-preset/contracts/routing
  */
 
 import type { ModelRoute } from './domain.ts'

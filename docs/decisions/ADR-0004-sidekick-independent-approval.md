@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者 + M1-A 原生链路实测 |
 | Scope | Sidekick 审批归属、策略恢复、客户端决策面、Stop 与迟到审批 |
-| 需求基线 | [REQ-016](../requirements/dsh-fusion-mode.md)、[AC-19](../requirements/dsh-fusion-mode-acceptance.md) |
-| 架构设计 | [ADD §9](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-016](../requirements/dsh-fusion-preset.md)、[AC-19](../requirements/dsh-fusion-preset-acceptance.md) |
+| 架构设计 | [ADD §9](../architecture/dsh-fusion-preset.md) |
 
 ## Context
 

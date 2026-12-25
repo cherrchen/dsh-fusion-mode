@@ -7,7 +7,7 @@
  * by default, and the runtime assembles the body into a successor Sidekick's
  * system prompt on `continue`.
  *
- * @module @dsh-fusion-mode/contracts/continuation
+ * @module @dsh-fusion-preset/contracts/continuation
  */
 
 import type { EvidenceCompleteness } from './evidence.ts'

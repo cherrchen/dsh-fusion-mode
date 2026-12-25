@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 import { FUSION_MODE_ID } from '../../packages/contracts/src/index.ts'
 import { mountCompat } from '../support/compat.ts'
 import { mountFusionHarness } from '../native/support/fusion-harness.ts'
@@ -54,13 +54,13 @@ async function mountUnavailable(): Promise<UnavailableMount> {
       return () => disposed.push(definition.name)
     },
   } as never)
-  await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath: join(blocker, 'state.sqlite') })
+  await ctx.plugin(DshFusionPresetService, { sidekickPreset: null, databasePath: join(blocker, 'state.sqlite') })
   return { ctx, registered, disposed }
 }
 
 /** Invoke one real private method with a crafted receiver. */
 function invoke(thisArg: unknown, name: string, ...args: unknown[]): unknown {
-  const method = (DshFusionModeService.prototype as unknown as Record<string, unknown>)[name] as (
+  const method = (DshFusionPresetService.prototype as unknown as Record<string, unknown>)[name] as (
     this: unknown, ...rest: unknown[]
   ) => unknown
   return method.call(thisArg, ...args)
@@ -70,7 +70,7 @@ describe('unavailable durable state', () => {
   it('answers every control entry fail-closed and registers the user command exactly once', async () => {
     const mount = await mountUnavailable()
     try {
-      const service = mount.ctx.dshFusionMode
+      const service = mount.ctx.dshFusionPreset
       expect(service.storageStatus.available).toBe(false)
       // The command effect ran against the composed registry and its disposer
       // is owned by the plugin fiber.
@@ -143,9 +143,9 @@ describe('unavailable durable state', () => {
     }
     const ctx = new Context()
     await mountCompat(ctx)
-    await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath })
+    await ctx.plugin(DshFusionPresetService, { sidekickPreset: null, databasePath })
     try {
-      const service = ctx.dshFusionMode
+      const service = ctx.dshFusionPreset
       expect(service.storageStatus.available).toBe(false)
       expect(service.storageStatus.reason).toContain('SyntaxError')
       expect(service.coordinator).toBeNull()
@@ -168,7 +168,7 @@ describe('unavailable durable state', () => {
     const service = {
       failures,
       ctx: { logger: { warn: (message: string) => warnings.push(message) } },
-      note: DshFusionModeService.prototype['note'],
+      note: DshFusionPresetService.prototype['note'],
     }
     for (let index = 0; index < 55; index += 1) invoke(service, 'note', 'diagnostic-' + String(index))
     expect(failures).toHaveLength(50)

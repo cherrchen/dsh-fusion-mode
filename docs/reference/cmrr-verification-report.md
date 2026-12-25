@@ -262,7 +262,7 @@ Parent Runner 持有 Browser、RunContext 和 Lease。Profile 参数按 argv 边
 | G7-11 | 新鲜 closeout 54/54、uninstall/archive 159/159、packed smoke；rc.5 独立删除能力仍 1 N/A |
 | G7-12 | 工程门禁、精确兼容、受影响 E2P、真实实例与清理对账；OS 强制必须以同产物非嵌套运行判断 |
 
-没有执行 E4、正式跨平台 Sandbox、真实模型阈值校准或旧矩阵重跑。Closure Review 当时观测到固定基线远端汇总为 failure、macOS job 为 cancelled；提交前复核时，基线的 [CI run 46674840511](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/46674840511) 已显示完成且全部 job 成功。两个时间点都不是新候选的 CI，也未修改 CI 矩阵。
+没有执行 E4、正式跨平台 Sandbox、真实模型阈值校准或旧矩阵重跑。Closure Review 当时观测到固定基线远端汇总为 failure、macOS job 为 cancelled；提交前复核时，基线的 [CI run 46674840511](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/46674840511) 已显示完成且全部 job 成功。两个时间点都不是新候选的 CI，也未修改 CI 矩阵。
 
 ### H. 候选身份
 
@@ -347,7 +347,7 @@ Parent Runner 持有 Browser、RunContext 和 Lease。Profile 参数按 argv 边
 | 正式 Tarball | `d53d899c7b77ca1085145626d5987a0a2d3781c9727a7ff78ef4467f47430a72`，475,656 B / 114 members，DSH exact `0.2.2-rc.5`。再次构建并打包字节一致 |
 | Schema / Wire / Handoff | v12 / v2 / v1。沿用现有迁移数字和发布结构 |
 
-远端 Run `46912458595` 对应 `eec0d5e`。Workflow 已完成，macOS、ubuntu-latest、ubuntu-22.04、releases 和 gate 均为 success。当前未提交候选的门禁见上表。[GitHub Actions](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/46912458595)
+远端 Run `46912458595` 对应 `eec0d5e`。Workflow 已完成，macOS、ubuntu-latest、ubuntu-22.04、releases 和 gate 均为 success。当前未提交候选的门禁见上表。[GitHub Actions](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/46912458595)
 
 ### F. 工作树与签收条件
 
@@ -397,7 +397,7 @@ TC-E3-01 首轮发出了 Pause。SQLite 确认审批撤销、原生结束及 set
 
 ### 10.4 维护者最终签收
 
-维护者于 **2026-12-03** 签收 `cherrchen/dsh-fusion-mode` 的提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f`。该提交的 CI 已完成，结论为 **SUCCESS**。[签收提交](https://github.com/cherrchen/dsh-fusion-mode/commit/4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f) · [GitHub Actions #47045113620](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/47045113620)
+维护者于 **2026-12-03** 签收 `cherrchen/dsh-fusion-preset` 的提交 `4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f`。该提交的 CI 已完成，结论为 **SUCCESS**。[签收提交](https://github.com/cherrchen/dsh-fusion-preset/commit/4a3098b7df3235e8ebdeb4a192681ebdbd7ad57f) · [GitHub Actions #47045113620](https://github.com/cherrchen/dsh-fusion-preset/actions/runs/47045113620)
 
 | 签收基线 | 记录 |
 | --- | --- |

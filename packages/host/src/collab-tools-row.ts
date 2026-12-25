@@ -1,5 +1,5 @@
 /**
- * \`dsh-fusion-mode/collab-tools\`: register the collaboration tools inside one
+ * \`dsh-fusion-preset/collab-tools\`: register the collaboration tools inside one
  * Fusion preset.
  *
  * Because the preset also mounts the native PTC executor, the tools reach the
@@ -7,16 +7,16 @@
  * host service, so a composition where the service is refused (unsupported DSH
  * release) never mounts the tools. Model routing is not part of this row.
  *
- * @module @dsh-fusion-mode/host/collab-tools-row
+ * @module @dsh-fusion-preset/host/collab-tools-row
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-tools'
-import type { FusionRole } from '@dsh-fusion-mode/contracts'
+import type { FusionRole } from '@dsh-fusion-preset/contracts'
 import { collabToolDefinitions } from './tools.ts'
 
 /** This row registers tools and binds them to the host collaboration service. */
-export const inject = ['tools', 'dshFusionMode']
+export const inject = ['tools', 'dshFusionPreset']
 
 /** Plugin config of the collaboration-tools row. */
 export interface Config {
@@ -33,7 +33,7 @@ export interface Config {
 export function parseConfig(raw: unknown): Config {
   const role = (raw as { role?: unknown } | undefined)?.role
   if (role !== 'lead' && role !== 'sidekick') {
-    throw new TypeError('dsh-fusion-mode/collab-tools: config.role must be "lead" or "sidekick"')
+    throw new TypeError('dsh-fusion-preset/collab-tools: config.role must be "lead" or "sidekick"')
   }
   return { role }
 }
@@ -45,6 +45,6 @@ export function parseConfig(raw: unknown): Config {
  */
 export function apply(ctx: Context, rawConfig?: unknown): void {
   const config = parseConfig(rawConfig)
-  const definitions = collabToolDefinitions(ctx.dshFusionMode, config)
+  const definitions = collabToolDefinitions(ctx.dshFusionPreset, config)
   ctx.effect(() => definitions.map(definition => ctx.tools.register(definition)), 'fusion-mode.tools')
 }

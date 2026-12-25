@@ -7,7 +7,7 @@
  * and batch revision that introduced them, so an acceptance conclusion never
  * silently migrates to a later set of conditions.
  *
- * @module @dsh-fusion-mode/contracts/criteria
+ * @module @dsh-fusion-preset/contracts/criteria
  */
 
 /** One criterion as stored in a plan, task or batch snapshot. */

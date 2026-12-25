@@ -35,7 +35,7 @@ const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Conte
 const ROUNDS = Number(process.env.FC07_ROUNDS ?? '3')
 const SAMPLE_INTERVAL_MS = Number(process.env.FC07_SAMPLE_INTERVAL_MS ?? '500')
 // The M1/M3 client-module marker drift was fixed on 2026-12-01: both runners now
-// assert the current `[dsh-fusion-mode] workspace services ready` line, so no
+// assert the current `[dsh-fusion-preset] workspace services ready` line, so no
 // check is tolerated as known-stale and every failure is unexpected.
 const KNOWN_STALE_CHECKS = new Map()
 const STALE_REASON = ''

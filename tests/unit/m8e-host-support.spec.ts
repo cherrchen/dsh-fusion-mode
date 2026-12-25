@@ -50,7 +50,7 @@ describe('preset row configuration', () => {
     const registered: string[] = []
     let effectLabel: string | undefined
     const ctx = {
-      dshFusionMode: {},
+      dshFusionPreset: {},
       effect: (create: () => unknown, label: string) => { effectLabel = label; create() },
       tools: { register: (definition: { name: string }) => { registered.push(definition.name) } },
     }

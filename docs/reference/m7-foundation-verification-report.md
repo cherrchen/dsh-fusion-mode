@@ -397,8 +397,8 @@ DSH Support                  = exact 0.2.2-rc.5
 
 ### 12.8 正式 packed E3 与 Sandbox
 
-- 正式 Tarball：`dsh-fusion-mode-0.0.0.tgz`，SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members。
-- 安装：`dsh plugin --profile <profile> add <tarball>`；安装目录在临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-mode`，真实路径不在仓库内。
+- 正式 Tarball：`dsh-fusion-preset-0.0.0.tgz`，SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members。
+- 安装：`dsh plugin --profile <profile> add <tarball>`；安装目录在临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-preset`，真实路径不在仓库内。
 - 生产默认：安装包 `cordis.patch.yml` 的 service row 为 `approvalBridge: hold`，没有测试 `databasePath`/routing overlay；真实 Sidekick 审批进入 Fusion 面板并精确执行一次。
 - E3 场景：allow 43/43、simple 22/22、lead-approval 24/24、nonfusion-approval 27/27、deny 41/41、stop 43/43、dual 45/45、recovery 20/20。allow 的真实对话流渲染 `delegate`/`complete` 两张独立 Handoff 卡片，刷新后仍为 2 张、无重复；dual 含真实 transport 断线重连。
 - Sandbox：非嵌套 macOS `pnpm e2e:m6:sandbox` 46/46；工作区内写成功、未授权工作区外写真实拒绝、allow-once 精确一次、deny 无副作用、Stop/旧审批不授权；没有用 `danger-full-access` 代替强制测试。

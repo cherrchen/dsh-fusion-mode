@@ -6,7 +6,7 @@
  * with a bare `user` source, so the source kind alone is not authentication:
  * only the stamped request identity proves a genuine user send occurrence.
  *
- * @module @dsh-fusion-mode/host/domain/queue-occurrence
+ * @module @dsh-fusion-preset/host/domain/queue-occurrence
  */
 
 /**

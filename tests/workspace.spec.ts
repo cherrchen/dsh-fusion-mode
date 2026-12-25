@@ -25,7 +25,7 @@ interface Manifest {
 }
 
 const PACKAGES_DIR = join(REPO_ROOT, 'packages')
-const WORKSPACE_PREFIX = '@dsh-fusion-mode/'
+const WORKSPACE_PREFIX = '@dsh-fusion-preset/'
 
 const manifests = new Map<string, Manifest>()
 for (const entry of readdirSync(PACKAGES_DIR, { withFileTypes: true })) {
@@ -48,7 +48,7 @@ describe('the workspace shape', () => {
   it('publishes exactly one package, under the user-facing name', () => {
     const published = [...manifests.entries()].filter(([, manifest]) => manifest.private !== true)
     expect(published.map(([directory]) => directory)).toEqual(['bundle'])
-    expect(published[0]?.[1].name).toBe('dsh-fusion-mode')
+    expect(published[0]?.[1].name).toBe('dsh-fusion-preset')
   })
 
   it('keeps every workspace package at the same version', () => {
@@ -71,11 +71,11 @@ describe('dependency direction', () => {
   })
 
   it('lets host depend only on contracts', () => {
-    expect(workspaceDependencies(manifests.get('host') as Manifest)).toEqual(['@dsh-fusion-mode/contracts'])
+    expect(workspaceDependencies(manifests.get('host') as Manifest)).toEqual(['@dsh-fusion-preset/contracts'])
   })
 
   it('lets client depend only on contracts', () => {
-    expect(workspaceDependencies(manifests.get('client') as Manifest)).toEqual(['@dsh-fusion-mode/contracts'])
+    expect(workspaceDependencies(manifests.get('client') as Manifest)).toEqual(['@dsh-fusion-preset/contracts'])
   })
 
   it('lets the bundle assemble host, client, and contracts as build-only inputs', () => {
@@ -87,9 +87,9 @@ describe('dependency direction', () => {
     // tsdown inlines.
     expect(Object.keys(bundle.dependencies ?? {}).sort()).toEqual(['@deepseek-ai/schemastery', 'zod'])
     expect(workspaceDependencies(bundle).sort()).toEqual([
-      '@dsh-fusion-mode/client',
-      '@dsh-fusion-mode/contracts',
-      '@dsh-fusion-mode/host',
+      '@dsh-fusion-preset/client',
+      '@dsh-fusion-preset/contracts',
+      '@dsh-fusion-preset/host',
     ])
   })
 
@@ -135,13 +135,13 @@ describe('source-side boundaries', () => {
   it('keeps the client half free of Node, host, and database imports', () => {
     const source = sourceText('client')
     expect(source).not.toMatch(/from ['"]node:/u)
-    expect(source).not.toMatch(/@dsh-fusion-mode\/host/u)
+    expect(source).not.toMatch(/@dsh-fusion-preset\/host/u)
     expect(source).not.toMatch(/sqlite/iu)
   })
 
   it('keeps the host half free of React and client imports', () => {
     const source = sourceText('host')
     expect(source).not.toMatch(/['"]react/u)
-    expect(source).not.toMatch(/@dsh-fusion-mode\/client/u)
+    expect(source).not.toMatch(/@dsh-fusion-preset\/client/u)
   })
 })

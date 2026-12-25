@@ -1,6 +1,6 @@
 <div align="center">
 
-# dsh-fusion-mode
+# dsh-fusion-preset
 
 中文 | [English](./README.en.md)
 
@@ -8,7 +8,7 @@
 
 ## 项目简介
 
-`dsh-fusion-mode` 是一个 out-of-tree 的 **DeepSeek Harness（DSH）插件**，目标是在单个用户可见的会话（Lead Session）内，让 **Lead**（高认知能力模型）与 **Sidekick**（效率导向模型）以异构方式协作：在保证可核验交付质量的前提下，降低高成本推理与上下文膨胀。
+`dsh-fusion-preset` 是一个 out-of-tree 的 **DeepSeek Harness（DSH）插件**，目标是在单个用户可见的会话（Lead Session）内，让 **Lead**（高认知能力模型）与 **Sidekick**（效率导向模型）以异构方式协作：在保证可核验交付质量的前提下，降低高成本推理与上下文膨胀。
 
 核心设计原则：
 
@@ -21,11 +21,11 @@
 
 ## 当前边界
 
-- **工程结构**：小型 pnpm workspace，分为 `packages/contracts`、`packages/host`、`packages/client` 与 `packages/bundle`；对外只发布一个包 `dsh-fusion-mode`（`packages/bundle`）。
+- **工程结构**：小型 pnpm workspace，分为 `packages/contracts`、`packages/host`、`packages/client` 与 `packages/bundle`；对外只发布一个包 `dsh-fusion-preset`（`packages/bundle`）。
 - **DSH 基线**：支持 DSH `0.3.0-rc.1` 至 `0.3.0-rc.5` 五个精确版本，开发使用 rc.4。`0.2.2` 全线已退出支持。详见[版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md)与[Post-M8 兼容台账](./docs/reference/post-m8-dsh-compat.md)。
 - **历史证据**：此前基于 `0.2.3-alpha.2` 的 P0 调研与 Spike 结论保留为历史技术证据，不代表当前基线上的验证结果，也不改变本仓库的 DSH 支持清单。
 - **M1～M6 已验证状态**：独立 Fusion preset、仅原生 PTC 的工具面、Sidekick 审批（原生 `ask`）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止已实测；M2 增加私有 SQLite 领域权威、迁移、作用域事务、可信 Actor、Handoff/Effect Journal、幂等、fail-closed 与跨进程恢复；M3 增加持久 Lead 生命周期、按 Batch 的 Sidekick 与多 Activation、五类 Handoff、带持久快照的独立路由、统一 Effect Dispatch、Schema v3 与加固的单写者锁；M4 增加 Schema v4 的 `tool_evidence` 权威、读取前校验的作用域引用、单一 UTF-8 字节预算、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、Artifact 存储、PF-01～04 修复与双角色原生 Compaction；M5 增加插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。证据：[M6 验证报告](./docs/reference/m6-verification-report.md)、[M5 验证报告](./docs/reference/m5-verification-report.md)、[M4 验证报告](./docs/reference/m4-verification-report.md)、[M3 验证报告](./docs/reference/m3-verification-report.md)、[M2 验证报告](./docs/reference/m2-verification-report.md)。
-- **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整清单见[需求基线](./docs/requirements/dsh-fusion-mode.md)。
+- **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整清单见[需求基线](./docs/requirements/dsh-fusion-preset.md)。
 
 ## 环境要求
 
@@ -37,8 +37,8 @@
 ## 快速开始
 
 ```sh
-git clone https://github.com/cherrchen/dsh-fusion-mode.git
-cd dsh-fusion-mode
+git clone https://github.com/cherrchen/dsh-fusion-preset.git
+cd dsh-fusion-preset
 export CI=true
 pnpm install
 pnpm verify:all
@@ -50,12 +50,14 @@ pnpm verify:all
 
 ## 安装与验证组合
 
+包名现为 `dsh-fusion-preset`。已有安装应先备份数据、停止 Host 并移除旧包，再安装新包。插件服务名改为 `dshFusionPreset` 和 `dshFusionPresetCompat`，依赖这些服务的集成需同步更新。默认数据库位置和已有工件的路径派生规则保持不变。
+
 本地 `pnpm install` 已通过根 `prepare` 构建 workspace，无需额外手动构建，即可把**发布包目录**（不是仓库根）装进 DSH：
 
 ```sh
 pnpm install
 dsh plugin --profile web add /path/to/repo/packages/bundle
-dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
+dsh --profile web --dump-config | grep -A4 'dsh-fusion-preset'
 ```
 
 修改源码后，请重新执行 `pnpm build`（或 `pnpm run prepare`），再重新执行 `dsh plugin add`。
@@ -63,18 +65,18 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 预期输出：
 
 ```text
-# == dsh-fusion-mode
-- id: dsh-fusion-mode-compat
-  name: 'dsh-fusion-mode/compat'
-- id: dsh-fusion-mode-service
-  name: 'dsh-fusion-mode/service'
-- id: dsh-fusion-mode-client
-  name: 'dsh-fusion-mode'
+# == dsh-fusion-preset
+- id: dsh-fusion-preset-compat
+  name: 'dsh-fusion-preset/compat'
+- id: dsh-fusion-preset-service
+  name: 'dsh-fusion-preset/service'
+- id: dsh-fusion-preset-client
+  name: 'dsh-fusion-preset'
 ```
 
-四行各司其职：`-compat` 是启动门禁（宿主版本不在 allowlist 或被判定为混装时，后续行不启动）；`-service` 是宿主服务半部（持久化协作域、Effect Journal 与原生接线，inject `dshFusionModeCompat`）；`-mode` 注册 `fusion` / `fusion-sidekick` 两个原生 agent preset；`-client` 挂在**裸包名**上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
+四行各司其职：`-compat` 是启动门禁（宿主版本不在 allowlist 或被判定为混装时，后续行不启动）；`-service` 是宿主服务半部（持久化协作域、Effect Journal 与原生接线，inject `dshFusionPresetCompat`）；`-mode` 注册 `fusion` / `fusion-sidekick` 两个原生 agent preset；`-client` 挂在**裸包名**上，是 web 客户端图读取 `dsh.client` 声明的唯一锚点。
 
-组合冒烟还会验证：从 profile 的 `dsh.profile.bundles` 移除本包后不再出现插件行（禁用），`dsh plugin remove dsh-fusion-mode` 后依赖、bundle 注册与插件行全部消失（卸载）。
+组合冒烟还会验证：从 profile 的 `dsh.profile.bundles` 移除本包后不再出现插件行（禁用），`dsh plugin remove dsh-fusion-preset` 后依赖、bundle 注册与插件行全部消失（卸载）。
 
 > [!TIP]
 > `dsh` 不在 PATH 里时（例如用源码仓库跑 DSH），把命令里的 `dsh` 换成 `pnpm dsh`。
@@ -94,14 +96,14 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 
 | 项目 | 值 |
 | --- | --- |
-| npm 包名 | `dsh-fusion-mode` |
+| npm 包名 | `dsh-fusion-preset` |
 | 发布目录 | [`packages/bundle`](./packages/bundle) |
 | bundle patch | [`packages/bundle/cordis.patch.yml`](./packages/bundle/cordis.patch.yml) |
-| patch 行 id | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-mode` / `dsh-fusion-mode-client` |
-| 兼容性门禁服务 | `dshFusionModeCompat` |
-| 宿主服务 | `dshFusionMode` |
-| 升级车道开关 | `DSH_FUSION_MODE_COMPAT=warn`（仅升级车道使用） |
-| Connection 通道 | `/dsh-fusion-mode` |
+| patch 行 id | `dsh-fusion-preset-compat` / `dsh-fusion-preset-service` / `dsh-fusion-preset-mode` / `dsh-fusion-preset-client` |
+| 兼容性门禁服务 | `dshFusionPresetCompat` |
+| 宿主服务 | `dshFusionPreset` |
+| 升级车道开关 | `DSH_FUSION_PRESET_COMPAT=warn`（仅升级车道使用） |
+| Connection 通道 | `/dsh-fusion-preset` |
 
 ## 工程结构
 
@@ -144,9 +146,9 @@ pnpm verify:all         # 上面除 compat:check 与 e2e 证据层外的完整�
 单独验证某个包：
 
 ```sh
-pnpm --filter @dsh-fusion-mode/contracts run typecheck
-pnpm --filter @dsh-fusion-mode/host run build
-pnpm --filter dsh-fusion-mode run build
+pnpm --filter @dsh-fusion-preset/contracts run typecheck
+pnpm --filter @dsh-fusion-preset/host run build
+pnpm --filter dsh-fusion-preset run build
 ```
 
 ## 文档
@@ -154,9 +156,9 @@ pnpm --filter dsh-fusion-mode run build
 - [版本变更记录（CHANGELOG）](./CHANGELOG.md)
 - [项目文档总览](./docs/README.md)
 - [路线图与进度总账](./docs/roadmap/README.md) — M1～M9、G1～G9、当前阶段
-- [需求基线](./docs/requirements/dsh-fusion-mode.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
-- [验收标准](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01～18、S-01～08
-- [系统架构与接口设计](./docs/architecture/dsh-fusion-mode.md)
+- [需求基线](./docs/requirements/dsh-fusion-preset.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
+- [验收标准](./docs/requirements/dsh-fusion-preset-acceptance.md) — AC-01～18、S-01～08
+- [系统架构与接口设计](./docs/architecture/dsh-fusion-preset.md)
 - [决策记录（ADR）](./docs/decisions/README.md)
 - [M2 验证报告](./docs/reference/m2-verification-report.md) — 领域状态与事务持久化的 G2 验收、跨进程恢复与限制
 - [M2 状态与 Schema 参考](./docs/reference/m2-state-schema.md) — SQLite v2 Schema、身份/授权、状态机与恢复矩阵
@@ -167,7 +169,7 @@ pnpm --filter dsh-fusion-mode run build
 - [M4 状态与 Schema 参考](./docs/reference/m4-state-schema.md) — SQLite v4 Schema、作用域引用、证据完整性、Continuation 版本关系与激活上下文快照
 - [M4 证据索引](./docs/reference/m4-evidence-index.md) — 可复现命令、run-id 与断言摘要
 - [DSH 版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) — 已验证版本、证据与限制
-- [追踪矩阵](./docs/reference/dsh-fusion-mode-traceability.md)
+- [追踪矩阵](./docs/reference/dsh-fusion-preset-traceability.md)
 - [实施与验证工作流](./docs/development/implementation-workflow.md)
 
 Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。

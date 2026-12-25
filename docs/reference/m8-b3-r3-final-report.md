@@ -61,7 +61,7 @@ Native Resize                  = ACCEPTED TRANSIENT ROOT-WIDTH CONTRACT
 
 | 项目 | 已核对值 |
 | :--- | :--- |
-| 路径 | `.work/m8-b3/r3/final-candidate/dsh-fusion-mode-0.0.0.tgz` |
+| 路径 | `.work/m8-b3/r3/final-candidate/dsh-fusion-preset-0.0.0.tgz` |
 | SHA-256 | `f1675d7c15fd3435a9903ec0fa57bb4a3acaa4a4a0cb968a4f0013871677c8e5` |
 | 大小 | **534,275 bytes** |
 | members | **120** |

@@ -157,7 +157,7 @@ writeFileSync(overlayPath, `# Scripted provider for the M3 real-Host verificatio
 - id: approval
   config:
     policy: never
-- id: dsh-fusion-mode-service
+- id: dsh-fusion-preset-service
   config:
     databasePath: ${DATABASE}
     routing:
@@ -289,7 +289,7 @@ try {
 
 // Client extension and refresh behavior.
 const consoleLog = existsSync(join(EVIDENCE, 'console.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'console.json'), 'utf8')) : { lines: [] }
-check(consoleLog.lines.some(line => line.includes('[dsh-fusion-mode] workspace services ready')), "the plugin's client module executes in the browser graph")
+check(consoleLog.lines.some(line => line.includes('[dsh-fusion-preset] workspace services ready')), "the plugin's client module executes in the browser graph")
 for (const shot of ['01-client-loaded.png', '02-fusion-mode-selected.png', '03-batch-one.png', '04-batch-two.png', '05-after-refresh.png']) {
   check(existsSync(join(EVIDENCE, shot)), `browser screenshot ${shot} captured`)
 }
@@ -299,7 +299,7 @@ const sessionsAfterRefresh = readSessions(HOME).length
 check(sessionsAfterRefresh === sessions.length, 'a page refresh creates no Agent or Session', `${sessions.length} -> ${sessionsAfterRefresh}`)
 
 const dump = await runDsh(['--patch', overlayPath, '--profile', PROFILE, '--dump-config'])
-for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-mode-mode', 'dsh-fusion-mode-client']) {
+for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-preset-mode', 'dsh-fusion-preset-client']) {
   check(dump.output.includes(`id: ${preset}`), `the composed profile still carries ${preset}`)
 }
 

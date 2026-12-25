@@ -62,9 +62,9 @@ function writeTarball(file: string, entries: TarEntry[]): string {
   return file
 }
 
-function candidate(directory: string, version = '0.0.0', extra: TarEntry[] = [], body = 'content', fileName = 'dsh-fusion-mode-0.0.0.tgz'): string {
+function candidate(directory: string, version = '0.0.0', extra: TarEntry[] = [], body = 'content', fileName = 'dsh-fusion-preset-0.0.0.tgz'): string {
   return writeTarball(join(directory, fileName), [
-    { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version }) },
+    { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version }) },
     { name: 'package/lib/index.js', body },
     { name: 'package/lib/client.js', body },
     ...extra,
@@ -104,7 +104,7 @@ describe('receipt generation', () => {
     const receipt = receiptFor(tarball)
     expect(receipt.schemaVersion).toBe(1)
     expect(receipt.generator).toBe('artifact-receipt.mjs')
-    expect(receipt.artifact.fileName).toBe('dsh-fusion-mode-0.0.0.tgz')
+    expect(receipt.artifact.fileName).toBe('dsh-fusion-preset-0.0.0.tgz')
     expect(receipt.artifact.compressedSha256).toMatch(/^[0-9a-f]{64}$/u)
     expect(receipt.artifact.compressedSha512).toMatch(/^[0-9a-f]{128}$/u)
     expect(receipt.artifact.integrity).toMatch(/^sha512-/u)
@@ -119,7 +119,7 @@ describe('receipt generation', () => {
     const dir = scratch()
     const tarball = candidate(dir)
     const same = writeTarball(join(scratch(), 'control.tgz'), [
-      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.0' }) },
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.0' }) },
       { name: 'package/lib/index.js', body: 'content' },
       { name: 'package/lib/client.js', body: 'content' },
     ])
@@ -326,7 +326,7 @@ describe('cli behaviour', () => {
     expect(code).toBe(0)
     const written = JSON.parse(readFileSync(out, 'utf8'))
     expect(written.source.tag).toBe('v0.0.0')
-    expect(stream.logs[0]).toContain('[artifact-receipt] wrote receipt for dsh-fusion-mode-0.0.0.tgz')
+    expect(stream.logs[0]).toContain('[artifact-receipt] wrote receipt for dsh-fusion-preset-0.0.0.tgz')
     expect(stream.logs[0]).toContain('compressedSha256=')
     expect(stream.logs[0]).toContain('integrity=sha512-')
   })
@@ -435,8 +435,8 @@ describe('direct invocation error conversion', () => {
 describe('release asset inventory, verification summary and provenance expectation', () => {
   function fullFixture() {
     const dir = scratch()
-    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
-      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+    const tarball = writeTarball(join(dir, 'dsh-fusion-preset-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.1' }) },
       { name: 'package/lib/index.js', body: 'content' },
       { name: 'package/lib/client.js', body: 'content' },
       { name: 'package/NOTICE', body: 'notice text\n' },
@@ -466,7 +466,7 @@ describe('release asset inventory, verification summary and provenance expectati
     const sbomDigest = createHash('sha256').update(readFileSync(fixture.sbom)).digest('hex')
     const noticeDigest = createHash('sha256').update(readFileSync(fixture.notice)).digest('hex')
     expect(receipt.assets).toEqual([
-      { name: 'dsh-fusion-mode-0.0.1.tgz', role: 'tarball', primary: true, releaseAsset: true, sha256: receipt.artifact.compressedSha256 },
+      { name: 'dsh-fusion-preset-0.0.1.tgz', role: 'tarball', primary: true, releaseAsset: true, sha256: receipt.artifact.compressedSha256 },
       { name: 'sbom.cyclonedx.json', role: 'sbom', primary: false, releaseAsset: true, sha256: sbomDigest, generator: { name: 'generate-sbom.mjs', version: '1' } },
       { name: 'NOTICE', role: 'notice', primary: false, releaseAsset: false, sha256: noticeDigest, generator: { name: 'sync-bundle-metadata.mjs', version: '1' } },
       { name: 'custom-receipt.json', role: 'receipt', primary: false, releaseAsset: true, selfReferential: true },
@@ -492,7 +492,7 @@ describe('release asset inventory, verification summary and provenance expectati
       expectProvenance: false,
       exemption: 'v0.0.0-manual-bootstrap',
       workflowPath: '.github/workflows/release.yml',
-      repository: 'cherrchen/dsh-fusion-mode',
+      repository: 'cherrchen/dsh-fusion-preset',
     })
     expect(receipt.assets.map(asset => asset.role)).toEqual(['tarball', 'receipt'])
     expect(receipt.assets[1]?.name).toBe('release-candidate.json')
@@ -521,8 +521,8 @@ describe('release asset inventory, verification summary and provenance expectati
 describe('validation of the new receipt sections', () => {
   function baseReceipt() {
     const dir = scratch()
-    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
-      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+    const tarball = writeTarball(join(dir, 'dsh-fusion-preset-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.1' }) },
       { name: 'package/lib/index.js', body: 'content' },
       { name: 'package/lib/client.js', body: 'content' },
     ])
@@ -624,8 +624,8 @@ describe('validation of the new receipt sections', () => {
 describe('verification of assets, notice and control repack edges', () => {
   function fixture() {
     const dir = scratch()
-    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
-      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+    const tarball = writeTarball(join(dir, 'dsh-fusion-preset-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.1' }) },
       { name: 'package/lib/index.js', body: 'content' },
       { name: 'package/lib/client.js', body: 'content' },
       { name: 'package/NOTICE', body: 'notice text\n' },
@@ -644,7 +644,7 @@ describe('verification of assets, notice and control repack edges', () => {
     tamperedAsset.assets[0]!.name = 'other.tgz'
     expect(verifyReceipt(tamperedAsset, tarball, { sbom }).mismatches.some(line => line.startsWith('assets.tarball'))).toBe(true)
     const noNoticeTarball = writeTarball(join(dir, 'no-notice.tgz'), [
-      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.1' }) },
     ])
     const missing = verifyReceipt(receipt, noNoticeTarball, { sbom })
     expect(missing.mismatches).toContain('assets.notice: the tarball carries no package/NOTICE member')
@@ -688,8 +688,8 @@ describe('CLI flags for the extended receipt', () => {
 
   it('writes a complete receipt and verifies it with its SBOM companion', () => {
     const dir = scratch()
-    const tarball = writeTarball(join(dir, 'dsh-fusion-mode-0.0.1.tgz'), [
-      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.1' }) },
+    const tarball = writeTarball(join(dir, 'dsh-fusion-preset-0.0.1.tgz'), [
+      { name: 'package/package.json', body: JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.1' }) },
       { name: 'package/lib/index.js', body: 'content' },
       { name: 'package/lib/client.js', body: 'content' },
       { name: 'package/NOTICE', body: 'notice text\n' },
@@ -705,7 +705,7 @@ describe('CLI flags for the extended receipt', () => {
     const code = receiptMain([
       'write', '--tarball', tarball, '--out', out, '--tag', 'v0.0.1', '--commit', 'a'.repeat(40),
       '--sbom', sbom, '--notice', notice, '--gates', 'pack:check', '--security-audit-report', audit,
-      '--workflow-path', '.github/workflows/release.yml', '--repository', 'cherrchen/dsh-fusion-mode',
+      '--workflow-path', '.github/workflows/release.yml', '--repository', 'cherrchen/dsh-fusion-preset',
     ], writeStream)
     expect(code).toBe(0)
     const written = JSON.parse(readFileSync(out, 'utf8'))

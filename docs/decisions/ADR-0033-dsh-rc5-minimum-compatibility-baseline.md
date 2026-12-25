@@ -18,7 +18,7 @@
 - 开发 Pin 与 lockfile 保持 `0.2.2-rc.5`
 - `0.2.2-rc.1`～`0.2.2-rc.4` 退出正式支持，但相关 ADR、计划、验证报告与历史证据不删除、不改写
 
-这不是 `version >= 0.2.2-rc.5` 的范围承诺。未来版本仍必须先经 Upgrade Lane 或等价验证取得证据，再由人工决策加入 allowlist。`DSH_FUSION_MODE_COMPAT=warn` 仍只用于升级验证车道；mixed 与 incomplete 安装继续 fail-closed。
+这不是 `version >= 0.2.2-rc.5` 的范围承诺。未来版本仍必须先经 Upgrade Lane 或等价验证取得证据，再由人工决策加入 allowlist。`DSH_FUSION_PRESET_COMPAT=warn` 仍只用于升级验证车道；mixed 与 incomplete 安装继续 fail-closed。
 
 ## 后果
 

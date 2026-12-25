@@ -165,7 +165,7 @@ writeFileSync(overlayPath, [
   '- id: approval',
   '  config:',
   '    policy: never',
-  '- id: dsh-fusion-mode-service',
+  '- id: dsh-fusion-preset-service',
   '  config:',
   '    databasePath: ' + DATABASE,
   '    routing:',
@@ -249,7 +249,7 @@ for (const record of chainChecks({ result, capture, databasePath: DATABASE, work
 
 // --------------------------------------------------------- client and refresh
 const consoleLog = existsSync(join(EVIDENCE, 'console.json')) ? JSON.parse(readFileSync(join(EVIDENCE, 'console.json'), 'utf8')) : { lines: [] }
-check(consoleLog.lines.some((line) => line.includes('[dsh-fusion-mode] workspace services ready')), "the plugin's client module executes in the browser graph")
+check(consoleLog.lines.some((line) => line.includes('[dsh-fusion-preset] workspace services ready')), "the plugin's client module executes in the browser graph")
 const body = existsSync(join(EVIDENCE, 'body.txt')) ? readFileSync(join(EVIDENCE, 'body.txt'), 'utf8') : ''
 check(body.includes(FINAL_TEXT), 'the real client renders the Lead final delivery statement', '')
 for (const shot of ['01-client-loaded.png', '02-fusion-mode-selected.png', '03-two-batch-chain.png', '05-after-refresh.png']) {
@@ -263,7 +263,7 @@ const planMentions = body.includes('M5-TASK-ONE')
 check(planMentions, 'the browser conversation shows the user task text', '')
 
 const dump = await runDsh(['--patch', overlayPath, '--profile', PROFILE, '--dump-config'])
-for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-mode-mode', 'dsh-fusion-mode-client']) {
+for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-preset-mode', 'dsh-fusion-preset-client']) {
   check(dump.output.includes('id: ' + preset), 'the composed profile still carries ' + preset)
 }
 

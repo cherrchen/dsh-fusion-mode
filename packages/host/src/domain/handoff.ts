@@ -1,13 +1,13 @@
 /**
  * Handoff, batch and lifecycle rules of one collaboration domain.
  *
- * The pure transition tables live in `@dsh-fusion-mode/contracts`; this module
+ * The pure transition tables live in `@dsh-fusion-preset/contracts`; this module
  * turns a refusal into the stable `FusionModeError` the tools and the client
  * surface. A handoff intent is durable before the source Agent may act on it,
  * and it only becomes committed once the enclosing PTC program reached its
  * safety boundary.
  *
- * @module @dsh-fusion-mode/host/domain/handoff
+ * @module @dsh-fusion-preset/host/domain/handoff
  */
 
 import {
@@ -25,7 +25,7 @@ import {
   type RoleBindingRecord,
   type RoleLifecycle,
   type UserTaskRecord,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 
 /** Batch statuses in which a Sidekick may start or resume work for the batch. */

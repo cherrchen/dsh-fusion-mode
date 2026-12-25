@@ -1,15 +1,15 @@
 # 需求、决策与里程碑追踪矩阵
 
-> 项目名称：`dsh-fusion-mode`
+> 项目名称：`dsh-fusion-preset`
 
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | TRC-DSH-FUSION-MODE |
 | 更新日期 | 2026-12-03（M8-A 最终签收后更新） |
 | 文档状态 | 追踪基线（随需求、决策与里程碑变更同步） |
-| 需求基线 | [dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
-| 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
-| 验收标准 | [dsh-fusion-mode-acceptance.md](../requirements/dsh-fusion-mode-acceptance.md) |
+| 需求基线 | [dsh-fusion-preset.md](../requirements/dsh-fusion-preset.md) |
+| 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md) |
+| 验收标准 | [dsh-fusion-preset-acceptance.md](../requirements/dsh-fusion-preset-acceptance.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 
 本文档提供端到端的追踪视图，用于快速核对每项需求（REQ）、设计决策（DEC）、开放问题（OQ）在当前工程架构与实施里程碑（M1～M9）中的落地位置与当前状态。
@@ -20,9 +20,9 @@
 
 > **M5 进度说明（2026-11-29）**：REQ-002/003/004/010/012/015/018 的插件自有 Global Plan（版本化 Criteria 与不可变修订快照）、Batch Definition 与不可变委派快照、Task Progress、正式 Batch Acceptance、Lead 自修复、同 Batch Rework、Global Acceptance 与只读投影已由 M5 落地，Schema 升级到 v5；PF-05/PF-06 前置修复同时关闭。证据见 [M5 验证报告](./m5-verification-report.md)、[M5 证据索引](./m5-evidence-index.md) 与 [M5 状态参考](./m5-state-schema.md)；M6 补齐 Steering/兜底/审批恢复，M7 交付正式 UI，M8 发布级安全验收，M9 完成真实模型评估。
 
-- 需求、业务规则、开放问题与技术假设的正文见[需求基线](../requirements/dsh-fusion-mode.md)。
-- 决策（DEC）正文与效力状态见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
-- 验收标准（AC / S）见[验收标准](../requirements/dsh-fusion-mode-acceptance.md)。
+- 需求、业务规则、开放问题与技术假设的正文见[需求基线](../requirements/dsh-fusion-preset.md)。
+- 决策（DEC）正文与效力状态见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md)。
+- 验收标准（AC / S）见[验收标准](../requirements/dsh-fusion-preset-acceptance.md)。
 - 里程碑与阶段门槛见[路线图](../roadmap/README.md)。
 
 ---
@@ -153,7 +153,7 @@
 | **OQ-017** | 批次验收失败返工策略（已确认恢复原 Sidekick） | 已关闭 | M3/M5 验收 |
 | **OQ-018** | 新独立 Turn 续接策略（已确认默认 Fresh，支持显式 Continue） | 已关闭 | M4 验收 |
 | **OQ-019** | 最终交付说明输出方（已确认由 Lead 输出） | 已关闭 | M5/M9 验收 |
-| **OQ-020** | npm 包名 `dsh-fusion-mode` 可用（registry 404，无同名包）；负责人与阶段授权见 DEP-005 | **已关闭** | M1 立项入口确认 |
+| **OQ-020** | npm 包名 `dsh-fusion-preset` 可用（registry 404，无同名包）；负责人与阶段授权见 DEP-005 | **已关闭** | M1 立项入口确认 |
 | **OQ-021** | 整体验收失败后的重开范围与工作区快照关联 | 待讨论 | M5 评审 |
 | **OQ-022** | 用户中断废弃 Batch 后的生命周期处理（已确认新建 Sidekick） | 已关闭 | M6 验收 |
 | **OQ-023** | 失效续接处理与返工重生成（已确认回退 Fresh 与重生成） | 已关闭 | M4 验收 |
@@ -202,7 +202,7 @@ OQ 移动：OQ-006、OQ-007、OQ-010 由待验证/待讨论转为部分验证（
 
 ## M7 产品设计追踪（目标，非实施证据）
 
-详细 UI-01～31 以 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 为准；决策为 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) / DEC-053，具体断言以 [验收标准 §7](../requirements/dsh-fusion-mode-acceptance.md) 为准。UI-31 继承安全合同。PF-09～13 与 FND-RF 的 PF-14～18 均已在 M7 Foundation/FND-RF 中复现、修复并取得证据。M7 Implementation 已交付正式 UI 与 G7 证据；逐项实现状态、G7 判定与剩余限制见 [M7 验证报告](./m7-verification-report.md)。
+详细 UI-01～31 以 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 为准；决策为 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) / DEC-053，具体断言以 [验收标准 §7](../requirements/dsh-fusion-preset-acceptance.md) 为准。UI-31 继承安全合同。PF-09～13 与 FND-RF 的 PF-14～18 均已在 M7 Foundation/FND-RF 中复现、修复并取得证据。M7 Implementation 已交付正式 UI 与 G7 证据；逐项实现状态、G7 判定与剩余限制见 [M7 验证报告](./m7-verification-report.md)。
 
 | UI | 关联需求 | 验收门槛 |
 | --- | --- | --- |

@@ -33,7 +33,7 @@ M7-B～G 曾把部署级 Lead/Sidekick 默认路由写在 `fusion_settings` 的 
 
 | 数据 | 权威 | 说明 |
 | :--- | :--- | :--- |
-| 部署默认（Lead/Sidekick Model + Effort、UI 偏好） | 插件原生配置（loader 行 `dsh-fusion-mode-service` 的 `Config`，volatile 字段） | 由原生 settings 写路径持久化到 Profile；Host 从运行中的 volatile 配置引用读取，不再有第二份持久化 |
+| 部署默认（Lead/Sidekick Model + Effort、UI 偏好） | 插件原生配置（loader 行 `dsh-fusion-preset-service` 的 `Config`，volatile 字段） | 由原生 settings 写路径持久化到 Profile；Host 从运行中的 volatile 配置引用读取，不再有第二份持久化 |
 | 每个 Lead Session 的两角色配置快照 | v8 `route_overrides`（每域每角色一行） | Lead Session 首次被 Host 观察时冻结；`/fusion route` 显式修改；`/fusion route-reset` 用当前部署默认覆盖 |
 | Activation 实际采用的路由 | v3 Activation 路由快照 | 执行与审计事实；不能被后续配置修改重写 |
 

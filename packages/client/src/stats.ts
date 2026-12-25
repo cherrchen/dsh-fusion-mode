@@ -23,13 +23,13 @@
  * hit ratio and generation rate are recomputed from raw counters over matching
  * coverage, never summed from per-role rates.
  *
- * @module @dsh-fusion-mode/client/stats
+ * @module @dsh-fusion-preset/client/stats
  */
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { normalizeTokenUsage, type FusionProjectionView, type FusionStatsAggregate, type FusionStatsTotals, type NormalizedTokenTotals } from '@dsh-fusion-mode/contracts'
+import { normalizeTokenUsage, type FusionProjectionView, type FusionStatsAggregate, type FusionStatsTotals, type NormalizedTokenTotals } from '@dsh-fusion-preset/contracts'
 import { isPlainRecord } from './guards.ts'
 
 /** One role's raw counters, each undefined when the native data is missing. */
@@ -873,7 +873,7 @@ export function statsStoreOf(sessions: ISessions, leadSessionId: string): Fusion
   binding.ctx.effect(() => () => {
     store.dispose()
     stores.delete(binding)
-  }, 'dsh-fusion-mode:stats-store')
+  }, 'dsh-fusion-preset:stats-store')
   return store
 }
 

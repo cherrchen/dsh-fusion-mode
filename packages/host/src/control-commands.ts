@@ -12,7 +12,7 @@
  * of the same user action reaches the domain as a distinct command; the domain
  * journal still makes an accidental duplicate (`Command ID` replay) idempotent.
  *
- * @module @dsh-fusion-mode/host/control-commands
+ * @module @dsh-fusion-preset/host/control-commands
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'

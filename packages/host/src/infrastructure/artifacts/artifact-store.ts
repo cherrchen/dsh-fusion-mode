@@ -13,14 +13,14 @@
  * must stay stable across platforms. Reads never repair or delete an object:
  * a hash mismatch is reported as corruption.
  *
- * @module @dsh-fusion-mode/host/infrastructure/artifacts/artifact-store
+ * @module @dsh-fusion-preset/host/infrastructure/artifacts/artifact-store
  */
 
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, unlinkSync } from 'node:fs'
 import { chmod, link, lstat, mkdir, open, readdir, readFile, unlink } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { ArtifactState } from '@dsh-fusion-mode/contracts'
+import type { ArtifactState } from '@dsh-fusion-preset/contracts'
 import { hardenWindowsPrivatePaths } from '../persistence/windows-private-acl.ts'
 
 /** Directory of the content-addressed tree under the store root. */

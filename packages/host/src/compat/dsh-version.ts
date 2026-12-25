@@ -18,7 +18,7 @@
  * couples to. They must be declared in `peerDependencies` at exactly these
  * versions — `pnpm compat:check` enforces that.
  *
- * @module dsh-fusion-mode/compat/dsh-version
+ * @module dsh-fusion-preset/compat/dsh-version
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -144,7 +144,7 @@ export const CORE_PACKAGES = [...REQUIRED_CORE_PACKAGES, ...OPTIONAL_CORE_PACKAG
 export type CompatEnforcement = 'enforce' | 'warn'
 
 /** The environment variable that relaxes the gate. */
-export const COMPAT_ENFORCEMENT_ENV = 'DSH_FUSION_MODE_COMPAT'
+export const COMPAT_ENFORCEMENT_ENV = 'DSH_FUSION_PRESET_COMPAT'
 
 /** One inspected package and the version actually resolved for it. */
 export interface InspectedPackage {
@@ -251,7 +251,7 @@ export function pluginRootAt(require: NodeRequire, moduleDir: string): string | 
       if (existsSync(bundleManifest)) {
         try {
           const name = (JSON.parse(readFileSync(bundleManifest, 'utf8')) as { name?: unknown }).name
-          if (name === 'dsh-fusion-mode') return dir
+          if (name === 'dsh-fusion-preset') return dir
         } catch {
           // A malformed workspace manifest is not an install root; keep looking.
         }
@@ -263,7 +263,7 @@ export function pluginRootAt(require: NodeRequire, moduleDir: string): string | 
   }
 
   try {
-    return dirname(require.resolve('dsh-fusion-mode/package.json'))
+    return dirname(require.resolve('dsh-fusion-preset/package.json'))
   } catch {
     dir = moduleDir
     while (true) {
@@ -271,7 +271,7 @@ export function pluginRootAt(require: NodeRequire, moduleDir: string): string | 
       if (existsSync(manifestPath)) {
         try {
           const name = (JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: unknown }).name
-          if (name === 'dsh-fusion-mode') return dir
+          if (name === 'dsh-fusion-preset') return dir
         } catch {
           // Keep walking; a broken manifest is not a usable root.
         }
@@ -379,7 +379,7 @@ export function classifyInstallation(readVersion: VersionReader = readInstalledV
   const missing = packages.filter(entry => entry.required && entry.version === undefined)
   if (missing.length > 0) {
     return report('incomplete', undefined, packages, [
-      'dsh-fusion-mode: required DSH packages are not installed.',
+      'dsh-fusion-preset: required DSH packages are not installed.',
       '',
       ...missing.map(entry => `  missing: ${entry.name}`),
     ])
@@ -402,11 +402,11 @@ export function judgeReleaseSet(releases: readonly string[], packages: readonly 
   if (release === undefined) {
     // Unreachable while REQUIRED_CORE_PACKAGES is non-empty: the missing check
     // above already returned. Kept so the type narrows without a cast.
-    return report('incomplete', undefined, packages, ['dsh-fusion-mode: no DSH package could be inspected.'])
+    return report('incomplete', undefined, packages, ['dsh-fusion-preset: no DSH package could be inspected.'])
   }
   if (extra.length > 0) {
     return report('mixed', undefined, packages, [
-      'dsh-fusion-mode: this installation mixes several DSH releases.',
+      'dsh-fusion-preset: this installation mixes several DSH releases.',
       '',
       'The core packages this plugin couples to must agree on one upstream release;',
       'a mixed installation means the plugin would work against two incompatible',
@@ -417,7 +417,7 @@ export function judgeReleaseSet(releases: readonly string[], packages: readonly 
   }
   if (!(SUPPORTED_DSH_RELEASES as readonly string[]).includes(release)) {
     return report('unsupported', release, packages, [
-      `dsh-fusion-mode: DSH ${release} is not a supported release.`,
+      `dsh-fusion-preset: DSH ${release} is not a supported release.`,
       '',
       'This plugin rides on pre-stable upstream internals that make no semver',
       'promise, so it refuses to run on a release it has never been verified',
@@ -427,7 +427,7 @@ export function judgeReleaseSet(releases: readonly string[], packages: readonly 
       `  installed: ${release}`,
     ])
   }
-  return report('supported', release, packages, [`dsh-fusion-mode: DSH ${release} is a supported release.`])
+  return report('supported', release, packages, [`dsh-fusion-preset: DSH ${release} is a supported release.`])
 }
 
 /**

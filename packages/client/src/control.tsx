@@ -5,14 +5,14 @@
  * native-composed surfaces. This strip retains only the remaining collaboration
  * status and Sidekick workspace controls; it never settles business state.
  *
- * @module @dsh-fusion-mode/client/control
+ * @module @dsh-fusion-preset/client/control
  */
 
 import { useSyncExternalStore, type ReactNode } from 'react'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { Button, IconStopFillRegular, IconUsersOutlineRegular, Tag, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import { FUSION_TAB_KIND, parseFusionSidekickAddress } from './address.ts'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { historySelectionOf, returnToCurrentSidekick, setSidekickVisible, subscribeHistorySelection, historySelectionVersion, readPreferences, writePreferences } from './controller.ts'

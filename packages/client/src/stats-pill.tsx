@@ -6,7 +6,7 @@
  * remain untouched; exact rc.5 cannot remove only the Fusion Lead's native
  * Activity/Usage entries.
  *
- * @module @dsh-fusion-mode/client/stats-pill
+ * @module @dsh-fusion-preset/client/stats-pill
  */
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -14,7 +14,7 @@ import { createPortal } from 'react-dom'
 import { IconDatabaseOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import { useFusionLead } from './projection.ts'
 import { cacheHitRatioOf, generationRateOf, useFusionStats, type FusionRoleFigures, type FusionStatsSnapshot } from './stats.ts'
 

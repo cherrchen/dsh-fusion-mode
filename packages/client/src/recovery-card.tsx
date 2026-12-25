@@ -5,13 +5,13 @@
  * card only presents the authoritative case and submits the exact observed
  * case/state-version pair through the trusted Host command path.
  *
- * @module @dsh-fusion-mode/client/recovery-card
+ * @module @dsh-fusion-preset/client/recovery-card
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { useFusionReadiness, type FusionReadiness } from './connection.ts'
 import { useFusionLead } from './projection.ts'

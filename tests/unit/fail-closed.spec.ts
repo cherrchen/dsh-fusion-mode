@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { brandAs } from '../../packages/contracts/src/index.ts'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 import { mountCompat } from '../support/compat.ts'
 
 const dirs: string[] = []
@@ -20,7 +20,7 @@ async function mountUnavailable(): Promise<Context> {
   writeFileSync(blocker, 'not a directory')
   const ctx = new Context()
   await mountCompat(ctx)
-  await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath: join(blocker, 'state.sqlite') })
+  await ctx.plugin(DshFusionPresetService, { sidekickPreset: null, databasePath: join(blocker, 'state.sqlite') })
   return ctx
 }
 
@@ -28,7 +28,7 @@ describe('production fail-closed assembly (E1)', () => {
   it('reports unavailable storage and refuses collaboration commands', async () => {
     const ctx = await mountUnavailable()
     try {
-      const service = ctx.dshFusionMode
+      const service = ctx.dshFusionPreset
       expect(service.storageStatus.available).toBe(false)
       expect(service.storageStatus.reason).not.toBeNull()
       expect(service.coordinator).toBeNull()

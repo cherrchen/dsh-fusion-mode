@@ -6,7 +6,7 @@
  * completes the batch. Identities in these inputs are references the host
  * validates against its own durable state — they are never authorization.
  *
- * @module @dsh-fusion-mode/contracts/handoff
+ * @module @dsh-fusion-preset/contracts/handoff
  */
 
 import type { ContinuationSubmission } from './continuation.ts'

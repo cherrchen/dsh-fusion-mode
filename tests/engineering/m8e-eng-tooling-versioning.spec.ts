@@ -62,10 +62,10 @@ function versionTree(bundleVersion = '0.1.0'): VirtualFileSystem {
   const tree = new VirtualFileSystem(REPO_ROOT)
   const manifest = (name: string, version: string) => JSON.stringify({ name, version, private: true }, null, 2) + '\n'
   tree.addFile('package.json', manifest('workspace', bundleVersion))
-  tree.addFile('packages/bundle/package.json', manifest('dsh-fusion-mode', bundleVersion))
-  tree.addFile('packages/contracts/package.json', manifest('@dsh-fusion-mode/contracts', bundleVersion))
-  tree.addFile('packages/host/package.json', manifest('@dsh-fusion-mode/host', bundleVersion))
-  tree.addFile('packages/client/package.json', manifest('@dsh-fusion-mode/client', bundleVersion))
+  tree.addFile('packages/bundle/package.json', manifest('dsh-fusion-preset', bundleVersion))
+  tree.addFile('packages/contracts/package.json', manifest('@dsh-fusion-preset/contracts', bundleVersion))
+  tree.addFile('packages/host/package.json', manifest('@dsh-fusion-preset/host', bundleVersion))
+  tree.addFile('packages/client/package.json', manifest('@dsh-fusion-preset/client', bundleVersion))
   return tree
 }
 
@@ -167,7 +167,7 @@ describe('version bump', () => {
 
   it('reports a manifest that lost its version field', async () => {
     const tree = versionTree()
-    tree.addFile('packages/client/package.json', JSON.stringify({ name: '@dsh-fusion-mode/client' }) + '\n')
+    tree.addFile('packages/client/package.json', JSON.stringify({ name: '@dsh-fusion-preset/client' }) + '\n')
     const result = await runBump(tree, ['patch'])
     expect(result.errors[0]).toBe('Could not find the "version" field in packages/client/package.json')
   })
@@ -251,7 +251,7 @@ interface ReleaseCommit {
 
 function releaseTree(repository: unknown): VirtualFileSystem {
   const tree = new VirtualFileSystem(REPO_ROOT)
-  tree.addFile('packages/bundle/package.json', JSON.stringify({ name: 'dsh-fusion-mode', repository }) + '\n')
+  tree.addFile('packages/bundle/package.json', JSON.stringify({ name: 'dsh-fusion-preset', repository }) + '\n')
   return tree
 }
 
@@ -298,7 +298,7 @@ async function runReleaseNotes(
 }
 
 describe('release notes', () => {
-  const repository = { url: 'git+https://github.com/cherrchen/dsh-fusion-mode.git' }
+  const repository = { url: 'git+https://github.com/cherrchen/dsh-fusion-preset.git' }
 
   it('renders every conventional section for the first release', async () => {
     const commits: ReleaseCommit[] = [
@@ -314,7 +314,7 @@ describe('release notes', () => {
     expect(result.errors).toEqual([])
     expect(result.stdout).toContain('## v0.1.0')
     expect(result.stdout).toContain('### Features')
-    expect(result.stdout).toContain('- **client**: add the workbench pane ([`aaaaaaa`](https://github.com/cherrchen/dsh-fusion-mode/commit/' + 'a'.repeat(40) + '))')
+    expect(result.stdout).toContain('- **client**: add the workbench pane ([`aaaaaaa`](https://github.com/cherrchen/dsh-fusion-preset/commit/' + 'a'.repeat(40) + '))')
     expect(result.stdout).toContain('### Bug Fixes')
     expect(result.stdout).toContain('### Improvements')
     expect(result.stdout).toContain('- ⚠️ **Breaking:** **store**: split the reader')
@@ -322,7 +322,7 @@ describe('release notes', () => {
     expect(result.stdout).toContain('### Other Changes')
     expect(result.stdout).toContain('- drop the leftover ([')
     expect(result.stdout).toContain('- Merge the release branch ([')
-    expect(result.stdout).toContain('**Full Changelog**: https://github.com/cherrchen/dsh-fusion-mode/compare/v0.0.9...v0.1.0')
+    expect(result.stdout).toContain('**Full Changelog**: https://github.com/cherrchen/dsh-fusion-preset/compare/v0.0.9...v0.1.0')
     expect(result.calls).toContainEqual(['git', 'log', '--pretty=%H%x00%s', 'v0.0.9..v0.1.0'])
   })
 
@@ -402,7 +402,7 @@ interface CompatFixture {
 
 function compatBundle(overrides: Record<string, unknown> = {}) {
   return {
-    name: 'dsh-fusion-mode',
+    name: 'dsh-fusion-preset',
     private: false,
     peerDependencies: { '@deepseek-ai/dsh': '0.2.2-rc.5', '@deepseek-ai/dsh-core': '0.2.2-rc.5', yaml: '^2.0.0' },
     dependencies: { yaml: '^2.0.0' },
@@ -489,7 +489,7 @@ describe('compatibility gate', () => {
   it('rejects package-shape violations', async () => {
     const result = await runCompat({
       contract: CONTRACT.replace("MINIMUM_COMPATIBLE_DSH_RELEASE = '0.2.2-rc.5'", "MINIMUM_COMPATIBLE_DSH_RELEASE = '0.2.1'"),
-      bundle: compatBundle({ private: true, dependencies: { '@dsh-fusion-mode/host': 'workspace:*' } }),
+      bundle: compatBundle({ private: true, dependencies: { '@dsh-fusion-preset/host': 'workspace:*' } }),
       root: compatRoot({ private: false }),
     })
     expect(result.thrown?.message).toBe('EXIT:1')
@@ -497,7 +497,7 @@ describe('compatibility gate', () => {
     expect(output).toContain('MINIMUM_COMPATIBLE_DSH_RELEASE is 0.2.1 but the first allowlisted release is 0.2.2-rc.5')
     expect(output).toContain('the published bundle (packages/bundle/package.json) must not be private')
     expect(output).toContain('the workspace root (package.json) must be private')
-    expect(output).toContain('@dsh-fusion-mode/host is a private workspace package and must not be a runtime dependency of the published bundle')
+    expect(output).toContain('@dsh-fusion-preset/host is a private workspace package and must not be a runtime dependency of the published bundle')
   })
 
   it('rejects peer drift and a missing required core peer', async () => {
@@ -570,7 +570,7 @@ describe('compatibility gate', () => {
 
   it('treats absent dependency blocks as empty ones', async () => {
     const result = await runCompat({
-      bundle: { name: 'dsh-fusion-mode', private: false, peerDependencies: { '@deepseek-ai/dsh': '0.2.2-rc.5', '@deepseek-ai/dsh-core': '0.2.2-rc.5' } },
+      bundle: { name: 'dsh-fusion-preset', private: false, peerDependencies: { '@deepseek-ai/dsh': '0.2.2-rc.5', '@deepseek-ai/dsh-core': '0.2.2-rc.5' } },
       root: { private: true },
       installed: {},
     })
@@ -581,7 +581,7 @@ describe('compatibility gate', () => {
 
   it('treats an absent peer block as an empty peer set', async () => {
     const result = await runCompat({
-      bundle: { name: 'dsh-fusion-mode', private: false },
+      bundle: { name: 'dsh-fusion-preset', private: false },
       root: compatRoot(),
     })
     const output = result.errors.join('\n')

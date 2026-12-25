@@ -20,7 +20,7 @@
  *
  * Environment:
  *   SP01_FUSION_TARBALL  explicit Fusion tarball (defaults to the M8-A reference
- *                        /tmp/m8a-pack/dsh-fusion-mode-0.0.0.tgz when present,
+ *                        /tmp/m8a-pack/dsh-fusion-preset-0.0.0.tgz when present,
  *                        otherwise the current built bundle is packed).
  *   SP01_EVIDENCE_ROOT   evidence root (default evidence/m8-a/sp01).
  *
@@ -47,7 +47,7 @@ const POC_DIR = join(REPO, 'scripts', 'poc', 'sp01', 'poc-bundle')
 const PROFILE = 'web'
 const DSH_VERSION = '0.2.2-rc.5'
 const REFERENCE_SHA = '9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e'
-const REFERENCE_TARBALL = '/tmp/m8a-pack/dsh-fusion-mode-0.0.0.tgz'
+const REFERENCE_TARBALL = '/tmp/m8a-pack/dsh-fusion-preset-0.0.0.tgz'
 const EVIDENCE_ROOT = process.env.SP01_EVIDENCE_ROOT ?? join(REPO, 'evidence', 'm8-a', 'sp01')
 
 const startedAt = new Date().toISOString()
@@ -216,7 +216,7 @@ async function withPhase(browsers, name, defaultPreset, body) {
     const profileManifest = JSON.parse(readFileSync(join(home, 'profiles', PROFILE, 'package.json'), 'utf8'))
     writeFileSync(join(EVIDENCE, name + '-profile-package.json'), JSON.stringify(profileManifest, null, 2) + '\n')
     const bundles = profileManifest.dsh && profileManifest.dsh.profile && profileManifest.dsh.profile.bundles
-    check(name + '.profile-bundles', Array.isArray(bundles) && bundles.includes('dsh-fusion-mode') && bundles.includes('dsh-fusion-sp01-poc'),
+    check(name + '.profile-bundles', Array.isArray(bundles) && bundles.includes('dsh-fusion-preset') && bundles.includes('dsh-fusion-sp01-poc'),
       JSON.stringify(bundles))
     const capture = join(home, 'capture.jsonl')
     const host = await startHost(browsers, home, name, writeOverlay(home, name, defaultPreset))

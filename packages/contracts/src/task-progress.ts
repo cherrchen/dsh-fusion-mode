@@ -6,7 +6,7 @@
  * are reachable from a model; `accepted` is produced exclusively by a formal
  * acceptance transaction, and `cancelled`/`superseded` by a plan revision.
  *
- * @module @dsh-fusion-mode/contracts/task-progress
+ * @module @dsh-fusion-preset/contracts/task-progress
  */
 
 /** Statuses a model may set through `collab_task_progress`. */

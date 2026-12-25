@@ -6,7 +6,7 @@
  * cursor of a different query, and a corrupted cursor are all refused, so a
  * model cannot use one to enumerate a view it did not request.
  *
- * @module @dsh-fusion-mode/host/domain/cursor
+ * @module @dsh-fusion-preset/host/domain/cursor
  */
 
 import { createHash } from 'node:crypto'

@@ -9,7 +9,7 @@ import * as driver from '../../scripts/e2e/m4-host-driver.mjs'
 /**
  * The M4 real-Host driver is a plugin module: the Host mounts it through
  * `apply(ctx, config)`. These cases mount it with the exact public services it
- * declares (`sessionController`, `dshFusionMode`, `loader`) and a REAL SQLite
+ * declares (`sessionController`, `dshFusionPreset`, `loader`) and a REAL SQLite
  * evidence database that the driver reads through its own read-only connection,
  * so the wait/satisfaction and scoped-reference logic is observed against
  * persisted rows. Only the native `process.exit` hand-off is captured, because
@@ -192,7 +192,7 @@ describe('M4 real-Host driver', () => {
         sessions: [{ sessionId: 'session-1', agentPreset: 'fusion' }, { sessionId: 'session-2' }],
         onCreate: args => { created.push(args) },
       }),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       mode: 'chain',
       workspace: dir,
@@ -243,7 +243,7 @@ describe('M4 real-Host driver', () => {
 
     driver.apply(context({
       sessionController: controller({ sessions: [{ sessionId: 'session-staged' }, { sessionId: 'session-staged-2' }] }),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       workspace: dir,
       databasePath: path,
@@ -273,7 +273,7 @@ describe('M4 real-Host driver', () => {
     driver.apply(context({
       loader: { await: async () => undefined },
       sessionController: controller({ sessions: [{ sessionId: lead, agentPreset: 'fusion' }, { sessionId: 'session-refs-2' }] }),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       workspace: dir,
       databasePath: path,
@@ -300,7 +300,7 @@ describe('M4 real-Host driver', () => {
     const exits = spyExit()
     driver.apply(context({
       sessionController: controller({ sessions: [{ sessionId: 'session-catch' }, { sessionId: 'session-catch-2' }] }),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       workspace: dir,
       databasePath: path,
@@ -313,7 +313,7 @@ describe('M4 real-Host driver', () => {
     database.close()
   })
 
-  it('reports a reserved projection when the Host has no dshFusionMode service', async () => {
+  it('reports a reserved projection when the Host has no dshFusionPreset service', async () => {
     const dir = tempDir()
     const { path, database } = evidenceDatabase(dir)
     insertReferences(database, 'session-null')
@@ -355,7 +355,7 @@ describe('M4 real-Host driver', () => {
     driver.apply(context({
       loader: { await: async () => undefined },
       sessionController: controller({ sessions: [{ sessionId: 'session-projection' }, { sessionId: 'session-projection-2' }] }),
-      dshFusionMode: service,
+      dshFusionPreset: service,
     }), {
       workspace: dir,
       databasePath: path,
@@ -388,7 +388,7 @@ describe('M4 real-Host driver', () => {
     driver.apply(context({
       loader: { await: async () => undefined },
       sessionController: controller({ sessions: [{ sessionId: 'session-undefined' }, { sessionId: 'session-undefined-2' }] }),
-      dshFusionMode: service,
+      dshFusionPreset: service,
     }), {
       workspace: dir,
       databasePath: path,
@@ -424,7 +424,7 @@ describe('M4 real-Host driver', () => {
     const exits = spyExit()
     driver.apply(context({
       sessionController: controller({ promptError: 'plain failure' }),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       workspace: dir,
       databasePath: join(dir, 'missing.sqlite'),
@@ -443,7 +443,7 @@ describe('M4 real-Host driver', () => {
     const clock = controlClock()
     driver.apply(context({
       sessionController: controller(),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       workspace: dir,
       databasePath: join(dir, 'missing.sqlite'),
@@ -463,7 +463,7 @@ describe('M4 real-Host driver', () => {
     const exits = spyExit()
     driver.apply(context({
       sessionController: controller({ waitReason: 'busy' }),
-      dshFusionMode: { snapshot: () => snapshot() },
+      dshFusionPreset: { snapshot: () => snapshot() },
     }), {
       workspace: dir,
       databasePath: join(dir, 'missing.sqlite'),
@@ -605,7 +605,7 @@ describe('M4 real-Host driver', () => {
 
   it('publishes the public mount contract', () => {
     expect(driver.name).toBe('fusion-m4-host-driver')
-    expect(driver.inject).toEqual(['sessionController', 'dshFusionMode'])
+    expect(driver.inject).toEqual(['sessionController', 'dshFusionPreset'])
     expect(typeof driver.apply).toBe('function')
   })
 })

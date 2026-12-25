@@ -381,7 +381,7 @@ try {
   writeFileSync(join(EVIDENCE, 'phase-a-active', 'state.json'), JSON.stringify(state.active, null, 2) + '\n')
 
   // ------------------------------------- phase B: live plugin removal
-  const removal = await runDsh(['plugin', '--profile', PROFILE, 'remove', 'dsh-fusion-mode'])
+  const removal = await runDsh(['plugin', '--profile', PROFILE, 'remove', 'dsh-fusion-preset'])
   writeFileSync(join(EVIDENCE, 'phase-b-removed', 'remove.log'), removal.output)
   check(removal.code === 0, 'the installed plugin is removed through the real dsh plugin path', 'exit ' + String(removal.code))
   check(installedPluginLocation(HOME, PROFILE, REPO).real === null, 'the plugin directory is gone after removal', 'installed plugin')

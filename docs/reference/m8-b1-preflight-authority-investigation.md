@@ -3,7 +3,7 @@
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 工作包 | M8-B1-PRE 补充（AUTH round）；不新增 Milestone，不进入 B1-A～E |
-| 仓库 / 基线 | `dsh-fusion-mode` / `main`；HEAD `d95eeeb7cafad116b347c3b7c18b31c626252df6`（工作树仅含未提交的 B1-PRE 文档） |
+| 仓库 / 基线 | `dsh-fusion-preset` / `main`；HEAD `d95eeeb7cafad116b347c3b7c18b31c626252df6`（工作树仅含未提交的 B1-PRE 文档） |
 | DSH 基线 | 精确 `0.2.2-rc.5`（334 个 `@deepseek-ai/dsh*` 包；上游 tag `dsh-v0.2.2-rc.5` = commit `9c2670d3bce5275e0d1610272958121af87787bb`） |
 | 日期 | 2026-12-04 |
 | 状态 | **补充调查完成**；结论见 §1。三项架构裁决（ARCH-01/02/03）仍由维护者决定，本轮不改写 ADR-0036，不 commit/push/tag/release |

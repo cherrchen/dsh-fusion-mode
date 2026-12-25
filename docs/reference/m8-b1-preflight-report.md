@@ -94,7 +94,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 仓库/分支 | `dsh-fusion-mode` / `main`；HEAD `d95eeeb7cafad116b347c3b7c18b31c626252df6` |
+| 仓库/分支 | `dsh-fusion-preset` / `main`；HEAD `d95eeeb7cafad116b347c3b7c18b31c626252df6` |
 | DSH | 精确 `0.2.2-rc.5`（`node_modules/@deepseek-ai/*`；上游 tag `dsh-v0.2.2-rc.5`） |
 | Node / pnpm | `v24.18.0` / `11.25.0` |
 | Host | 真实 DSH Web Host（`--profile web --no-open`，隔离 `DSH_HOME`） |
@@ -345,7 +345,7 @@
 
 ### 10.1 目录结构与公共 API
 
-- **不新增 package**：派生代码全部放 `packages/client/src/composer/`；`packages/bundle` 已把 `@dsh-fusion-mode/client` 内联进 `lib/client.js`。
+- **不新增 package**：派生代码全部放 `packages/client/src/composer/`；`packages/bundle` 已把 `@dsh-fusion-preset/client` 内联进 `lib/client.js`。
 - **不新增公共 API**：不从 `packages/client/src/index.ts` 再导出 composer 内部；bundle 的七个公开 entry 不变。
 - **上游路径镜像**：`composer/native/` 镜像上游包 `src/` 根（`client/...` 保持相同相对路径），复制文件的相对 import 零改写；`native/` 只放 verbatim/adapted 副本，Fusion 逻辑只放 `adapters/`、`components/` 与 `FusionLeadComposer.tsx`。
 - `UPSTREAM.md` 与机器清单放在 `packages/client/`（`src` 之外），避免 `packages/*/src` 下出现未声明的非源码内容而触发 scope 硬问题；`.module.css` 随上游文件保留在 `native/` 内。

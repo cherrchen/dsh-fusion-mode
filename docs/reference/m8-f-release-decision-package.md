@@ -7,7 +7,7 @@
 1. **不得重开** DEC-M8F-01：首发继续以 DSH `0.2.2-rc.5` exact peer pin 为基线；`0.3.0-rc.x` 兼容迁移不在 M8-F/G。
 2. **不得重开** DEC-M8F-02：`ci.yml` / `evidence.yml` concurrency 已作为 M8-F-PRE 完成，PRE commit `7d540d283f2de07a4791132564fecbb51939c9ec` 已推送。
 3. M8-F 只交付机制、证据与 operational readiness；**真实首发授权仍保留到 M8-G 之后**。
-4. 2026-12-22 复查：`npm view dsh-fusion-mode` 返回 E404，npm 上尚不存在该包；因此“首个 publish 如何 bootstrap trusted publishing”是真实约束，不是理论问题。
+4. 2026-12-22 复查：`npm view dsh-fusion-preset` 返回 E404，npm 上尚不存在该包；因此“首个 publish 如何 bootstrap trusted publishing”是真实约束，不是理论问题。
 5. 2026-12-22 复查 GitHub 仓库状态：public repo；`environments=[]`；immutable releases `enabled=false`；rulesets `[]`；`main` 无 branch protection。仓库内无 CODEOWNERS、dependabot.yml、SECURITY.md。
 6. 继承 M8-E 成本结构：所有新增/修改 Engineering 脚本必须维持四指标精确 100%；workflow 逻辑必须尽量下沉到可测 `scripts/*.mjs`；不得以降低覆盖率、changed-code 或 historical 门禁迁就进度。
 
@@ -32,7 +32,7 @@
 以下事实来自 npm 官方文档（[Trusted publishing](https://docs.npmjs.com/trusted-publishers/)、[Staged publishing](https://docs.npmjs.com/staged-publishing/)）与本地 npm CLI 11.19.1 help 输出：
 
 1. trusted publishing 绑定 package settings 中的 package、GitHub owner/repo、workflow filename、可选 environment。workflow filename 只写文件名（如 `release.yml`），不写路径；workflow_call 场景校验的是**调用方 workflow**。
-2. `dsh-fusion-mode` 尚未存在，因而现在无法在 npm 上完成真实 trusted publisher 配置；未发现可替代的 “pending publisher” 预配置能力。
+2. `dsh-fusion-preset` 尚未存在，因而现在无法在 npm 上完成真实 trusted publisher 配置；未发现可替代的 “pending publisher” 预配置能力。
 3. 新建 trusted publisher configuration 必须在 **2 天内**完成首次成功 publish，否则过期且不能编辑，只能删除重建。
 4. 2026-09-03 后创建的配置默认允许 `npm stage publish`；direct `npm publish` 需要显式允许。post-hoc `npm dist-tag` 权限与 direct publish 权限独立。
 5. npm 文档说明 trusted publishing 自动产生 provenance（公共仓库 + 公共包 + GitHub Actions 等条件满足时），无需显式 `--provenance`；显式传入也不会改变“必须读回验证”的要求。
@@ -105,7 +105,7 @@
 
 | Option | 首个版本 / 策略 | Benefits | Costs/risks |
 | --- | --- | --- | --- |
-| RDR-02-A `0.1.0-alpha.0`（Lead recommendation） | tag `v0.1.0-alpha.0`；npm `--tag alpha`；GitHub prerelease=true、`make_latest=false`；后续 alpha.N 递增，M8-G 签收和 ecosystem validation 后再发 `0.1.0` stable/latest | 如实表达 pre-1.0 与首轮公开验证状态；`alpha.0` 可清楚标记一次性 manual bootstrap，`alpha.1` 成为首个 fully automated trusted/provenanced release；不污染 `latest` | 用户必须显式安装 `dsh-fusion-mode@alpha`；manual bootstrap 版本无 provenance 是公开记录的限制 |
+| RDR-02-A `0.1.0-alpha.0`（Lead recommendation） | tag `v0.1.0-alpha.0`；npm `--tag alpha`；GitHub prerelease=true、`make_latest=false`；后续 alpha.N 递增，M8-G 签收和 ecosystem validation 后再发 `0.1.0` stable/latest | 如实表达 pre-1.0 与首轮公开验证状态；`alpha.0` 可清楚标记一次性 manual bootstrap，`alpha.1` 成为首个 fully automated trusted/provenanced release；不污染 `latest` | 用户必须显式安装 `dsh-fusion-preset@alpha`；manual bootstrap 版本无 provenance 是公开记录的限制 |
 | RDR-02-B `0.1.0` 直接 stable | 直接写 latest | 简单、用户默认安装 | 过度宣称 readiness；首个发布同时承担 bootstrap、trusted publishing live validation 与 stable 信号，风险集中 |
 | RDR-02-C `0.0.1-alpha.0` | 更低版本起点 | 保守 | `0.1.0` 更符合 M1～M8 功能集成语义；并未实质降低风险 |
 | RDR-02-D `1.0.0-alpha.0` | 以 1.x alpha 起步 | 预留稳定 1.0 | 在上游 DSH 仍 rc、平台/真实模型限制未闭合时暗示过强的 API 稳定预期 |
@@ -150,7 +150,7 @@
 1. maintainer 推送 `v0.0.0` tag → workflow 跑 verify + candidate（唯一 tarball、全部 gates、receipt）。
 2. orchestrator 在 preflight 只读分类时识别出 package 不存在 = 首次发布 bootstrap 条件——由于 trusted publisher 在 package 存在前不可能配置，OIDC publish 在逻辑上不可执行，orchestrator 以结构化 `MANUAL_BOOTSTRAP_REQUIRED` outcome **干净停止**（而非刻意发起一次注定失败的 publish）；此停止不得造成任何公开 npm mutation。若 draft GitHub release 已创建，它保持 draft/private，可被后续 recovery 采用。
 3. maintainer 从该 run 下载 candidate artifact+receipt，核对 digest 后在本地用交互 npm 凭据对**同一个 tarball 文件**执行 manual publish（绝对路径、`--access public`；默认 latest dist-tag），不得 repack；发布后立即读回 integrity/digest 并记录。
-4. package 存在后，maintainer 创建 trusted publisher：owner/repo=`cherrchen/dsh-fusion-mode`、workflow filename=`release.yml`、**不绑 environment**（无 environment 存在）、允许 direct `npm publish`，不授予 post-hoc `npm dist-tag`。该配置应在首个 automated publish 前 2 天内创建，避免过期。
+4. package 存在后，maintainer 创建 trusted publisher：owner/repo=`cherrchen/dsh-fusion-preset`、workflow filename=`release.yml`、**不绑 environment**（无 environment 存在）、允许 direct `npm publish`，不授予 post-hoc `npm dist-tag`。该配置应在首个 automated publish 前 2 天内创建，避免过期。
 5. 通过 recovery workflow（在目标 tag ref 上 dispatch）完成 `v0.0.0` GitHub Release；recovery 读回 npm exact match 后不再 publish。
 6. `v0.0.1` 起为 fully automated trusted/provenanced release：推 tag 即一路自动完成 npm+Release+对账。可选加固（npm 官方强推荐、一次性点击、不影响流程）：`0.0.1` 成功后 maintainer 可在 npm package settings 开启 “Require two-factor authentication and disallow tokens”。
 7. recovery dispatch 必须以目标 tag 为 workflow ref，防止在 main 上选择任意 input tag 造成 ref 与版本不一致。

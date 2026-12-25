@@ -2,7 +2,7 @@
 
 > 状态：M2 当前实现（2026-11-28，DSH Pin `0.2.2-rc.5`）
 >
-> 本文是 [ADR-0007](../decisions/ADR-0007-durable-session-scoped-state.md)、[ADR-0008](../decisions/ADR-0008-storage-migration-and-lifecycle.md)、[ADR-0009](../decisions/ADR-0009-handoff-effect-journal-and-recovery.md) 与 [ADD](../architecture/dsh-fusion-mode.md) 的实现参考：记录 M2 实际落地的数据路径、表结构、身份合同、状态机、事务边界与恢复行为。计划或后续里程碑内容以路线图为准，不在此重复。
+> 本文是 [ADR-0007](../decisions/ADR-0007-durable-session-scoped-state.md)、[ADR-0008](../decisions/ADR-0008-storage-migration-and-lifecycle.md)、[ADR-0009](../decisions/ADR-0009-handoff-effect-journal-and-recovery.md) 与 [ADD](../architecture/dsh-fusion-preset.md) 的实现参考：记录 M2 实际落地的数据路径、表结构、身份合同、状态机、事务边界与恢复行为。计划或后续里程碑内容以路线图为准，不在此重复。
 
 ## 1. 存储与生命周期
 

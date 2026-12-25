@@ -43,7 +43,7 @@ function assetContext(dir: string, overrides: Record<string, unknown> = {}) {
   const sbom = Buffer.from('{"sbom":true}\n')
   const receipt = Buffer.from('{"receipt":true}\n')
   const paths = {
-    tgz: join(dir, 'dsh-fusion-mode-0.0.1.tgz'),
+    tgz: join(dir, 'dsh-fusion-preset-0.0.1.tgz'),
     sbom: join(dir, 'sbom.cyclonedx.json'),
     rc: join(dir, 'release-candidate.json'),
   }
@@ -51,15 +51,15 @@ function assetContext(dir: string, overrides: Record<string, unknown> = {}) {
   writeFileSync(paths.sbom, sbom)
   writeFileSync(paths.rc, receipt)
   const context = {
-    packageName: 'dsh-fusion-mode',
+    packageName: 'dsh-fusion-preset',
     version: '0.0.1',
     tag: 'v0.0.1',
     commit: 'commitsha',
-    repository: 'cherrchen/dsh-fusion-mode',
+    repository: 'cherrchen/dsh-fusion-preset',
     workflowPath: '.github/workflows/release.yml',
     integrity: sha512base64(tarball),
     assets: [
-      { name: 'dsh-fusion-mode-0.0.1.tgz', path: paths.tgz, sha256: sha256hex(tarball), primary: true },
+      { name: 'dsh-fusion-preset-0.0.1.tgz', path: paths.tgz, sha256: sha256hex(tarball), primary: true },
       { name: 'sbom.cyclonedx.json', path: paths.sbom, sha256: sha256hex(sbom), primary: false },
       { name: 'release-candidate.json', path: paths.rc, sha256: sha256hex(receipt), primary: false },
     ],
@@ -86,7 +86,7 @@ function npmWorld(initial: { packageExists: boolean; bytes?: Buffer; provenance?
       return {
         status: 'present',
         integrity: sha512base64(world.published),
-        tarballUrl: 'https://registry.test/dsh-fusion-mode/-/dsh-fusion-mode-0.0.1.tgz',
+        tarballUrl: 'https://registry.test/dsh-fusion-preset/-/dsh-fusion-preset-0.0.1.tgz',
         provenance: world.provenance,
         // The fake writes latest on every publish exactly like a real
         // registry; scenarios override it to rehearse the divergence oracle.
@@ -342,7 +342,7 @@ function validProvenance(context: { integrity: string; repository: string; tag: 
 
 describe('assessProvenance', () => {
   const integrity = 'sha512-' + Buffer.alloc(64, 7).toString('base64')
-  const context = { version: '0.0.1', repository: 'cherrchen/dsh-fusion-mode', tag: 'v0.0.1', integrity, commit: 'commitsha', workflowPath: '.github/workflows/release.yml' }
+  const context = { version: '0.0.1', repository: 'cherrchen/dsh-fusion-preset', tag: 'v0.0.1', integrity, commit: 'commitsha', workflowPath: '.github/workflows/release.yml' }
 
   it('exempts the bootstrap version unconditionally', () => {
     expect(assessProvenance(undefined, { ...context, version: '0.0.0' })).toEqual([])
@@ -527,7 +527,7 @@ describe('orchestrate end-to-end', () => {
     const github = gitHubWorld({
       id: 'rel-1',
       draft: true,
-      assets: [{ id: 'stale', name: 'dsh-fusion-mode-0.0.1.tgz', state: 'starter', digest: undefined }],
+      assets: [{ id: 'stale', name: 'dsh-fusion-preset-0.0.1.tgz', state: 'starter', digest: undefined }],
     })
     const result = await harness(context, npm, github)
     expect(result.outcome).toBe('released')
@@ -575,7 +575,7 @@ describe('orchestrate end-to-end', () => {
     const github = gitHubWorld({
       id: 'rel-1',
       draft: true,
-      assets: [{ id: 'x', name: 'dsh-fusion-mode-0.0.1.tgz', state: 'uploaded', digest: 'sha256:' + '0'.repeat(64) }],
+      assets: [{ id: 'x', name: 'dsh-fusion-preset-0.0.1.tgz', state: 'uploaded', digest: 'sha256:' + '0'.repeat(64) }],
     })
     const result = await harness(context, npm, github)
     expect(result.outcome).toBe('conflict')
@@ -615,7 +615,7 @@ describe('orchestrate end-to-end', () => {
     github.uploadAsset = async () => { throw new Error('upload dropped') }
     const result = await harness(context, npm, github)
     expect(result.outcome).toBe('manual')
-    expect(result.attempts.some((entry: { mutation: string; status: string; asset?: string }) => entry.mutation === 'upload-asset' && entry.status === 'threw' && entry.asset === 'dsh-fusion-mode-0.0.1.tgz')).toBe(true)
+    expect(result.attempts.some((entry: { mutation: string; status: string; asset?: string }) => entry.mutation === 'upload-asset' && entry.status === 'threw' && entry.asset === 'dsh-fusion-preset-0.0.1.tgz')).toBe(true)
   })
 
   it('turns mutation failures into manual outcomes instead of throwing', async () => {

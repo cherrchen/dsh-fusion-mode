@@ -9,7 +9,7 @@
  * would let a permission problem masquerade as a missing file, or let a revoked
  * material be re-injected through a fallback.
  *
- * @module @dsh-fusion-mode/host/domain/continuation
+ * @module @dsh-fusion-preset/host/domain/continuation
  */
 
 import {
@@ -17,7 +17,7 @@ import {
   type ContinuationFallbackReason,
   type ContinuationRecord,
   type FusionActivationStrategy,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 import { authorizeRef, classifyMiss, type ReferenceScope } from './references.ts'
 

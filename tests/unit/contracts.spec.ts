@@ -25,7 +25,7 @@ describe('contract vocabulary', () => {
     expect(FUSION_SIDEKICK_MODE_ID).toBe('fusion-sidekick')
     for (const shipped of ['standard', 'ptc', 'minimal']) expect(FUSION_MODE_ID).not.toBe(shipped)
     expect(FUSION_MODE_ORDER).toBeGreaterThan(3)
-    expect(FUSION_MODE_PACKAGE_NAME).toBe('dsh-fusion-mode')
+    expect(FUSION_MODE_PACKAGE_NAME).toBe('dsh-fusion-preset')
   })
 
   it('names the collaboration tools with one stable prefix and no duplicates', () => {

@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者 + M1 原生接口实测 |
 | Scope | PTC 复用边界、工具可见性、Handoff 终止语义、取消传播 |
-| 需求基线 | [REQ-020](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §7.2、§10.1、§12.2](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-020](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §7.2、§10.1、§12.2](../architecture/dsh-fusion-preset.md) |
 
 ## Context
 

@@ -181,7 +181,7 @@ G8-04 仅记录 M8-C 建立的候选证据；整体 G8 仍未运行。
 
 | 项 | 值 |
 | --- | --- |
-| File | `dsh-fusion-mode-0.0.0.tgz` |
+| File | `dsh-fusion-preset-0.0.0.tgz` |
 | SHA-256 | `844e6bef634d75033d470384b3861e345d9d6decb0889bb04278eb7f520ed901` |
 | Size | 548,338 B |
 | Members | 122 |
@@ -243,7 +243,7 @@ Machine-readable identity（gitignored，不随仓库提交）：`evidence/m8-c/
 | Implementation commit | `e43e5f149aac1b0ee1edbfc440e87b8b2856880d` |
 | Parent | `71f9fedc9017c35ed2cc2c586b3081278ea78504` |
 | Subject | `perf(fusion): complete M8-C runtime and resource optimization` |
-| Commit URL | `https://github.com/cherrchen/dsh-fusion-mode/commit/e43e5f149aac1b0ee1edbfc440e87b8b2856880d` |
+| Commit URL | `https://github.com/cherrchen/dsh-fusion-preset/commit/e43e5f149aac1b0ee1edbfc440e87b8b2856880d` |
 | Push | `71f9fed..e43e5f1 main -> main`（origin/main 实际 HEAD 已核实为 `e43e5f1…`） |
 | CI（implementation commit） | **FAILURE**：三个 verify job 均在 `pnpm docs:check` 失败；根因是文档 Markdown 链接指向 gitignored `evidence/m8-c/`（本地存在、fresh checkout 不存在）。已修复为代码路径文本，并随 docs closeout commit 推送。 |
 | Docs closeout commit | 记录本文件的最终验收/CI 状态；见最终推送后的远端历史 |

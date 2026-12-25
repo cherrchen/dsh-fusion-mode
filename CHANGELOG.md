@@ -18,7 +18,7 @@
 
 - pnpm workspace 工程结构：`packages/contracts`、`packages/host`、`packages/client` 与唯一发布包 `packages/bundle`；各包可独立 typecheck/build，`tests/workspace.spec.ts` 固定依赖方向与无环约束。
 - `docs/reference/dsh-compatibility-matrix.md`：记录 DSH `0.2.2-rc.1` / `0.2.2-rc.5` 的实际验证结果、证据范围与未验证项。
-- 项目定名 `dsh-fusion-mode`：DSH 异构双 Agent 协作插件（Lead + Sidekick）的 out-of-tree 插件工程。包含 bundle 三行（`dsh-fusion-mode-compat` 启动门禁、`dsh-fusion-mode-service` 宿主服务行、`dsh-fusion-mode-client` 裸包名 client 图锚点）、host/client 分半构建、DSH 兼容性代码契约（精确版本 allowlist、混装/缺包/不支持三态判定、`warn` 升级车道）、组合冒烟与打包门禁、CI / release / upgrade / diag 工作流、lefthook 本地钩子，以及双语 README / CHANGELOG。
+- 项目定名 `dsh-fusion-preset`：DSH 异构双 Agent 协作插件（Lead + Sidekick）的 out-of-tree 插件工程。包含 bundle 三行（`dsh-fusion-preset-compat` 启动门禁、`dsh-fusion-preset-service` 宿主服务行、`dsh-fusion-preset-client` 裸包名 client 图锚点）、host/client 分半构建、DSH 兼容性代码契约（精确版本 allowlist、混装/缺包/不支持三态判定、`warn` 升级车道）、组合冒烟与打包门禁、CI / release / upgrade / diag 工作流、lefthook 本地钩子，以及双语 README / CHANGELOG。
 - 文档基线：需求、架构、验收、决策与追踪矩阵迁入 `docs/` 九分区，路线图记录 M1～M9 里程碑与 AC / S 验收门槛。
 
 ### Changed

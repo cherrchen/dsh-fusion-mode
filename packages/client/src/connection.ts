@@ -30,7 +30,7 @@
  * nothing queues, retries or replays a command. The Host stays the only authority
  * for every decision; this module only decides whether the client may offer one.
  *
- * @module @dsh-fusion-mode/client/connection
+ * @module @dsh-fusion-preset/client/connection
  */
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'

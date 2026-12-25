@@ -11,7 +11,7 @@
  * The card is not a system message, never wakes a model and is rebuilt from the
  * Session log on refresh.
  *
- * @module @dsh-fusion-mode/client/handoffs
+ * @module @dsh-fusion-preset/client/handoffs
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -20,7 +20,7 @@ import type { ConversationNodeDefinitionInput } from '@deepseek-ai/dsh-client-ui
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { DisclosureRow, IconApiOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState } from 'react'
-import type { FusionHandoffEvent } from '@dsh-fusion-mode/contracts'
+import type { FusionHandoffEvent } from '@dsh-fusion-preset/contracts'
 import { FUSION_NS, type FusionStrings } from './locales.ts'
 
 /** Chat node kind owned by this plugin. */

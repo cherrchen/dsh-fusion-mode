@@ -9,7 +9,7 @@
  * `~/.dsh`): an explicit deployment path wins, otherwise the profile directory
  * the loader mounted this plugin in selects a per-profile subdirectory.
  *
- * @module @dsh-fusion-mode/host/storage-path
+ * @module @dsh-fusion-preset/host/storage-path
  */
 
 import { homedir } from 'node:os'

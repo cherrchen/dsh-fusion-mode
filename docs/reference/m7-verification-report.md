@@ -6,7 +6,7 @@
 | 状态 | **M7 Implementation = COMPLETED；G7 Implementation Verdict = PASS；M7 Maintainer Acceptance = ACCEPTED（2026-12-03）**。[维护者最终签收](./cmrr-verification-report.md#104-维护者最终签收) |
 | 基线 | M7-B～G 基线 `47c2c2d512e422a39bac6fa8749891512228e204`；M7-IRF 审查基线 `82e499659b069a7965796a40089ec2025564255a`（`main`）；两轮均在同一工作树推进，未 reset/stash |
 | 授权 | 维护者已授权 M7 第二轮：Implementation Preflight（PRE-01～03）+ M7-B～G；随后授权 M7-IRF 增量修复（不进入 M8/M9） |
-| 依据 | [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md)、[G7 验收细化](../requirements/dsh-fusion-mode-acceptance.md) |
+| 依据 | [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../architecture/m7-client-technical-design.md)、[能力矩阵](./m7-native-client-capability-matrix.md)、[G7 验收细化](../requirements/dsh-fusion-preset-acceptance.md) |
 | 前置 | FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY WITH PRECONDITION |
 | 版本 / DSH | `v0.0.0`（未发版）；精确 `0.2.2-rc.5`（最低 = 开发 Pin = 实装） |
 | 本轮未执行 | tag / Release / npm publish；M8/M9；上游修改；真实 Provider E4；跨平台 Sandbox。commit / push 由维护者于 2026-12-01 单独授权并执行（见 §14.7） |
@@ -195,10 +195,10 @@ Batch A 完成并验收（历史）
 | 项目 | 实测 |
 | :--- | :--- |
 | 构建 | `pnpm pack`（正式发布构建产物） |
-| Artifact | `dsh-fusion-mode-0.0.0.tgz` |
+| Artifact | `dsh-fusion-preset-0.0.0.tgz` |
 | SHA-256 | `102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`（allow 场景实测） |
 | 大小 / 成员 | 364,594 bytes / 104 members |
-| 安装 | `dsh plugin --profile <profile> add <tarball>`；安装在仓库外临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-mode`（realpath 已断言 outside repo） |
+| 安装 | `dsh plugin --profile <profile> add <tarball>`；安装在仓库外临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-preset`（realpath 已断言 outside repo） |
 | 生产默认 | 安装包 `cordis.patch.yml` 的 service row = `approvalBridge: hold`；无测试 `databasePath` overlay |
 | 环境 | 真实 Web Host（tokenized URL）+ 真实 Chromium（CDP）+ Scripted Provider + 真实原生审批/文件 marker |
 | 结果 | allow 62/62、simple 23/23、lifecycle 58/58、deny 53/53、stop 54/54、dual 57/57、lead-approval 25/25、nonfusion-approval 28/28、recovery 20/20 —— **合计 380/380** |
@@ -264,7 +264,7 @@ M7 Implementation 当轮的唯一环境阻塞（外层嵌套导致 `sandbox-exec
 | DSH | `pnpm compat:check` exit 0；allowlist、peerDependencies、开发 Pin、实装树均为精确 `0.2.2-rc.5` |
 | 原生 Sandbox 预检 | `/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write*)' /bin/sh -c 'echo sandbox-ok'` → `sandbox-ok`，exit 0 |
 | 正式构建 | `env pnpm_config_verify_deps_before_run=false pnpm build` exit 0（JS 捆绑 + 模块化 `tsc` 声明装配） |
-| 正式 Tarball | `dsh-fusion-mode-0.0.0.tgz`；SHA-256 `102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`；364,594 bytes；104 members（与候选字节完全一致） |
+| 正式 Tarball | `dsh-fusion-preset-0.0.0.tgz`；SHA-256 `102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`；364,594 bytes；104 members（与候选字节完全一致） |
 | 安装装配 | 正式 Tarball 经真实 `dsh plugin add` 装入仓库外隔离 `DSH_HOME`；安装包 `cordis.patch.yml` 的 service row 为 `approvalBridge: hold`，无测试 `databasePath` overlay |
 | 脚本/文档门禁 | `node --check scripts/e2e/m7-uninstall.mjs` 通过；`pnpm lint` exit 0；`pnpm docs:check` 0 errors / 0 warnings；`git diff --check` exit 0 |
 
@@ -303,7 +303,7 @@ M7 Implementation 当轮的唯一环境阻塞（外层嵌套导致 `sandbox-exec
 | 阶段 | 实测 |
 | :--- | :--- |
 | A. 安装并保持待决 | `approval_…` 状态 `pending`；Lead + Sidekick 各 1 个 Session；Sidekick binding `live`、activation `started`、batch `active`；marker 不存在；capture=3 |
-| B. 运行中移除插件 | `dsh plugin --profile … remove dsh-fusion-mode` exit 0；profile 依赖与 bundles 不再含插件；运行中 Host 存活；capture 3→3；审批行未被静默改写（仍 `pending`）；marker 不存在；Host SIGTERM exit 0；无残留进程 |
+| B. 运行中移除插件 | `dsh plugin --profile … remove dsh-fusion-preset` exit 0；profile 依赖与 bundles 不再含插件；运行中 Host 存活；capture 3→3；审批行未被静默改写（仍 `pending`）；marker 不存在；Host SIGTERM exit 0；无残留进程 |
 | C. 无插件重启 | Host 正常启动；原生客户端正常加载；`data-fusion-panel`/approval/action/handoff 均为 0；capture 3→3；旧审批仍为 `pending` 且无决定路径；marker 不存在；Host exit 0；无残留进程 |
 | D. 重装并重启 | 启动 Recovery 将旧审批置 `uncertain`；新建 `recovery-…` Case（`awaiting-user`、`startup-recovery`、`convergence=uncertain`）；旧决议被拒绝；`recoveryVisible=true`；capture 3→3；marker 不存在；无仍可决议的孤儿审批；Host exit 0；无残留进程 |
 
@@ -361,7 +361,7 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 | UI-20 | 已交付 | `control.tsx` Recovery 面板（用户观察版本、无超时） | E3 recovery 20/20 | 借用原生 Question 视觉语言 |
 | UI-21 | 已交付 | `components.tsx` Hero chip（过滤内部 preset） | E3 每次运行 Hero 选择；simple 检查 | Settings roster 仍列内部 preset（已批准限制） |
 | UI-22 | 已交付 | `controller.ts` 历史选择 + `returnToCurrentSidekick` | E3 lifecycle | — |
-| UI-23 | 已交付 | 本机存储 `dsh-fusion-mode.preferences.v1`（按 Lead） | E3 刷新/隐藏恢复；E1 纯逻辑 | Fusion-owned 适配（无原生布局持久化接口） |
+| UI-23 | 已交付 | 本机存储 `dsh-fusion-preset.preferences.v1`（按 Lead） | E3 刷新/隐藏恢复；E1 纯逻辑 | Fusion-owned 适配（无原生布局持久化接口） |
 | UI-24 | 已交付 | Send 为原生；Stop 独立控件；输入只发 Lead | E3 allow/stop | — |
 | UI-25 | 已交付 | 未提供跨 Mode 切换；Hero 只在 blank Session | E3 Hero/simple | 原生行为继承 |
 | UI-26 | 已交付（部分） | 模型默认/重置在模型菜单；界面偏好（首次自动展开）；关于信息未单列 | E2 配置；E1 偏好 | 原生插件设置分区未接入（rc.5 公开类型面不可解析） |
@@ -506,7 +506,7 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 ## 1. 任务范围
 
-你是 `cherrchen/dsh-fusion-mode` 的专项验收 Agent。M7-B～G 的实际产品开发已由另一个 Agent 完成。
+你是 `cherrchen/dsh-fusion-preset` 的专项验收 Agent。M7-B～G 的实际产品开发已由另一个 Agent 完成。
 
 当前仅因外层 DSH 文件沙箱（workspace-write）限制，以下专项仍未完成：
 
@@ -517,16 +517,16 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 ## 2. 待验证代码状态
 
-- 仓库：`https://github.com/cherrchen/dsh-fusion-mode`
+- 仓库：`https://github.com/cherrchen/dsh-fusion-preset`
 - Base SHA：`47c2c2d512e422a39bac6fa8749891512228e204`（`main`）
 - 当前 HEAD：与 Base 相同（主开发 Agent 未 commit/push/tag/release，按授权要求）
 - 工作树：30 个 tracked modified + 18 个 untracked 新文件（清单见 `docs/reference/m7-verification-report.md` §12 与 `git status --short`）；`evidence/` 被 gitignore
 - 交接方式：维护者批准的完整工作树复制或完整补丁（含全部 untracked 文件）；不得自行 commit/push 以方便转移；不得 reset 或丢弃未提交成果
 - 核验方式：`git status --short`、`git diff --stat`、以及 §2 的 Tarball 重构建一致性
-- 正式 Tarball：`dsh-fusion-mode-0.0.0.tgz`
+- 正式 Tarball：`dsh-fusion-preset-0.0.0.tgz`
   - SHA-256：`102ac206b7547bbe196ead1e466e8706d5aeb017356d6e127a3c007c1f556e7d`
   - 大小/成员：364,594 bytes / 104 members
-  - 构建：`env pnpm_config_verify_deps_before_run=false pnpm build`，随后 `pnpm --filter dsh-fusion-mode pack --pack-destination <dir>`（`scripts/check-pack.mjs` 的 `packTarball()` 等价）
+  - 构建：`env pnpm_config_verify_deps_before_run=false pnpm build`，随后 `pnpm --filter dsh-fusion-preset pack --pack-destination <dir>`（`scripts/check-pack.mjs` 的 `packTarball()` 等价）
   - 若重构建导致归档字节不同：核对源码、构建产物、`package.json` files/exports、Manifest 与装配一致性，记录新的 SHA-256；不能仅凭版本号相同就认定是同一候选成果
 
 ## 3. 必读
@@ -535,7 +535,7 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
 
 - `docs/reference/m7-verification-report.md`（本轮实现、G7 矩阵、限制）
 - `docs/reference/m7-evidence-index.md`（可复现命令与证据目录）
-- `docs/requirements/dsh-fusion-mode-acceptance.md` §7（G7-01～12 正式语义，不得改写）
+- `docs/requirements/dsh-fusion-preset-acceptance.md` §7（G7-01～12 正式语义，不得改写）
 - `docs/reference/m6-verification-report.md` 与 `docs/reference/m6-evidence-index.md`（历史 Sandbox 证据与复用边界）
 - `docs/reference/m7-state-schema.md`（Schema v10 / wire v2 扩展）
 
@@ -562,7 +562,7 @@ M7 Milestone                = READY FOR FINAL MAINTAINER REVIEW
    - 判定：与 M6-S/FND-RF 的历史 46/46 语义一致；证据目录 `evidence/m6-s/sandbox-e2e/`
    - 必须观察：真实 OS 强制日志、恰好一次写入的独立 marker oracle；不得用 `danger-full-access` 冒充 `workspace-write`
 2. （建议）禁用/卸载期间活动 Sidekick 生命周期专项
-   - 在隔离 profile 中用正式 Tarball 启动真实 Web Host，委派并保持一个活动/待审批 Sidekick；执行 `dsh plugin remove dsh-fusion-mode`（或等价禁用）并重启 Host
+   - 在隔离 profile 中用正式 Tarball 启动真实 Web Host，委派并保持一个活动/待审批 Sidekick；执行 `dsh plugin remove dsh-fusion-preset`（或等价禁用）并重启 Host
    - 期望：无不可控执行、无遗留可决议孤儿审批、无后台进程/订阅泄漏；Host 重启后的 Recovery 行为如实呈现（未知效果保持 uncertain）
    - 证据：安装/卸载日志、数据库状态（`node:sqlite` 只读查看 `role_bindings`/`activations`/`batches`/恢复表）、Host 日志
 3. 若第 1 步失败：先判断是环境失败、测试基础设施失败还是生产代码缺陷；记录实际原因与最小复现；不降低断言、不修改权限策略掩盖问题、不擅自大规模修复。真实生产缺陷报告维护者决定。
@@ -650,7 +650,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 | Tarball SHA-256 | `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00` |
 | Size / Members | 439,745 bytes / 111 members（上一轮 430,898 B / 111 members；变化仅来自 Host/Client/Contracts 生产代码与声明，无新增 packed 测试基础设施） |
 | 与 E3 证据一致性 | 全部 E3 `checks.json` 记录该 SHA；`verify:all` 重建后重新 `pnpm pack` 得到**同一 SHA** |
-| 安装位置 | 每个 E3 场景安装到仓库外隔离 `DSH_HOME` 的 profile `node_modules/dsh-fusion-mode`，无 workspace symlink，生产默认 `approvalBridge: hold` 来自安装包 `cordis.patch.yml` |
+| 安装位置 | 每个 E3 场景安装到仓库外隔离 `DSH_HOME` 的 profile `node_modules/dsh-fusion-preset`，无 workspace symlink，生产默认 `approvalBridge: hold` 来自安装包 `cordis.patch.yml` |
 
 **E1/E2（全量 vitest，`verify:all` 内）**：**64 files / 453 passed / 1 skipped**（上一轮 60 files / 405 passed / 1 skipped；唯一 skip 为既有 compat skip）。新增测试文件 4 个：`m7-closeout-routing`（8）、`m7-closeout-stats`（2）、`m7-unload-safety`（2）、`e2e-browser-lifecycle`（15）；既有文件新增 21 项（connection +8、stats +11、projection-fold +2）。三个缺陷工作包均做了反向对照：撤回修复后新测试按预期失败（FC-01/02：15 failed/34 passed；FC-03：15 failed；FC-05：2 failed），恢复后全绿。
 
@@ -705,7 +705,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 
 1. **非嵌套 macOS 原生 OS Sandbox 强制（已于 2026-12-01 外部验证关闭）**：M7 Final Closeout 实施会话运行在外层 DSH `workspace-write` 文件沙箱内（嵌套），最小复现为 `sandbox-exec -p '(version 1)(allow default)' /bin/true` → `sandbox_apply: Operation not permitted`（exit 71），因此当轮无法自行取得 `pnpm e2e:m6:sandbox` 证据。2026-12-01 已在非嵌套 macOS 15.8 arm64 的**同一最终候选**上补齐：Sandbox 46/46（`workspace-write` / `enforcement=full`、两次真实拒绝、一次 allow-once、后续越界仍拒绝）、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0、Artifact 重建 byte-identical；详见 §15.9。
 2. **测量口径**：本机外层沙箱拒绝 `/bin/ps`、`top`、`sandbox-exec`；进程归属用 `pgrep -fl <唯一 profile>`、进程组用 `pgrep -g`、内存用 `footprint -p` 逐进程求和。footprint 汇总包含共享内存重复计量，**不是精确物理 RSS**；本报告不据此宣称精确内存下降比例，只报告同口径的前后对比与残留差异。
-3. **M1/M3 既有 stale 断言（提交前已修正）**：`m1-web`/`m3-web` 各 1 条断言期望 `[dsh-fusion-mode] client module loaded`，而产品自提交 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`；证据收集阶段如实标注为 32P/1F、51P/1F，2026-12-01 提交前有限核查证明其仅为过时日志文本后，按维护者授权最小修正 oracle 并执行真实回归：M1 33/33、M3 52/52 全绿（见 §15.10）。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改）。
+3. **M1/M3 既有 stale 断言（提交前已修正）**：`m1-web`/`m3-web` 各 1 条断言期望 `[dsh-fusion-preset] client module loaded`，而产品自提交 `eec9770` 起输出 `[dsh-fusion-preset] workspace services ready`；证据收集阶段如实标注为 32P/1F、51P/1F，2026-12-01 提交前有限核查证明其仅为过时日志文本后，按维护者授权最小修正 oracle 并执行真实回归：M1 33/33、M3 52/52 全绿（见 §15.10）。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改）。
 4. **FC-05 的 durable Pause 失败分支**：无法在真实 Host 外部注入（rc.5 归档先写、stop 不回滚），由 E2 确定性注入覆盖（同时覆盖返回 failure 与抛异常两种形态）；E3 覆盖成功路径与活动态热卸载真实行为。
 5. **真实 Provider（E4）、Windows/Linux/SSH/WSL、M8/M9**：未授权或未执行，不纳入本轮判定；E2E 生命周期/资源治理仅本机 macOS 验证。
 6. **环境**：macOS 15.8 arm64（Darwin 24.6.0）、Node v24.18.0、pnpm 11.25.0、DSH 精确 `0.2.2-rc.5`、Google Chrome 158.0.8127.88；用户本机 Chrome 全程未被触碰。
@@ -730,11 +730,11 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 ```markdown
 # M7 Final Closeout — Non-nested External Validation
 
-你是 `cherrchen/dsh-fusion-mode` 的专项验证 Agent。本轮只验证主开发 Agent 已完成的最终 M7 Closeout 候选，不新增功能或 Milestone。
+你是 `cherrchen/dsh-fusion-preset` 的专项验证 Agent。本轮只验证主开发 Agent 已完成的最终 M7 Closeout 候选，不新增功能或 Milestone。
 
 **候选身份**
 
-- Repository: https://github.com/cherrchen/dsh-fusion-mode
+- Repository: https://github.com/cherrchen/dsh-fusion-preset
 - Base SHA: 3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa（origin/main）
 - HEAD / Branch: 3bd3d9ce1d1c9bfb72ed55e8360ebdbefcfd88aa / main（候选为**未提交工作树**，不是远端 HEAD）
 - Candidate fingerprint:
@@ -746,7 +746,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 
 **必读**
 
-完整阅读 `AGENTS.md`；阅读 `docs/reference/m7-verification-report.md` §15（M7 Final Closeout）、`docs/reference/m7-evidence-index.md`、`docs/reference/m7-e2e-browser-resource-management.md` 与原始 G7 验收合同（`docs/requirements/dsh-fusion-mode-acceptance.md` §7）。
+完整阅读 `AGENTS.md`；阅读 `docs/reference/m7-verification-report.md` §15（M7 Final Closeout）、`docs/reference/m7-evidence-index.md`、`docs/reference/m7-e2e-browser-resource-management.md` 与原始 G7 验收合同（`docs/requirements/dsh-fusion-preset-acceptance.md` §7）。
 
 **剩余验证（唯一阻塞项）**
 
@@ -814,7 +814,7 @@ Windows/Linux 进程管理差异：实现只使用 POSIX 进程组（`detached` 
 | 3. Lease Reaper 进程身份验证 | PASS：`proveLeaseOwnership` 校验 lease schema/pid/port/临时根/owner marker Run ID/主进程命令行/进程组领导/DevToolsActivePort 端口一致性；owner 存活或过新 Lease 跳过；不可证明的 Lease 只报告不终止；仅当主进程已退、组为空且 Profile 已消失时做 metadata-only 清理；T08/T12 覆盖未授权监听与不可证明进程的不误杀 |
 | 4. 活动态热卸载顺序 | PASS：`fusion-mode.held-approvals` effect 在构造函数最后注册，Cordis 逆向 dispose ⇒ 先于 `fusion-mode.database`（`handles.clear()` + SQLite close）；E2 detached-signal 反向对照与 E3（`approval/decided=cancelled`、turn 结束、无新请求/Session）共同证明审批撤销、Agent 取消、Guard 释放与关库顺序安全 |
 | 5. 归档持久化失败后 Host 重启 | PASS：重启后无原生 Agent 存活，`sidekick-active`/`waiting-approval`/`interrupting` 一律恢复为 `uncertain`（`restarted-with-active-sidekick`、epoch 递增、owner 撤回），需要 live Sidekick 的 Batch 取消，activation/approval/effect 冻结为 uncertain，启动路径不调用 `agents.start/resume`；E3 重装重启证据：recovery case awaiting-user、convergence uncertain、无 replay、无替代 Sidekick |
-| 6. M1/M3 历史 stale 断言 | 证明仅为过时日志文本（产品自 `eec9770` 起输出 `[dsh-fusion-mode] workspace services ready`，断言写于 `8f5b502`）；按维护者授权最小修正测试 oracle，真实回归 `m1-web` **33/33**、`m3-web` **52/52** 全绿。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改） |
+| 6. M1/M3 历史 stale 断言 | 证明仅为过时日志文本（产品自 `eec9770` 起输出 `[dsh-fusion-preset] workspace services ready`，断言写于 `8f5b502`）；按维护者授权最小修正测试 oracle，真实回归 `m1-web` **33/33**、`m3-web` **52/52** 全绿。M4/M5 runner 仍保留同一过时文本（其历史 E3 不在本轮授权范围，未修改） |
 | 7. 新增文件与候选身份 | PASS：本轮新增 16 个文件、修改 41 个（合计 57 个文件，+7,919/−560）：6 个 E2E 脚本、4 个 fixture、3 个 native 测试、1 个 unit 测试、E2E 资源管理文档与归档计划全部纳入提交；Artifact 仍为 `54542d06…`（439,745 B / 111 members），提交前后两次 `pnpm pack` 一致 |
 
 **提交前测试基础设施修正（有限范围）**：压测发现真实 Chrome 启动早期退出时，`verifyDevToolsOwnership` 可能把“进程已退出（未回收僵尸进程无命令行）”误报为“端点归属失败”，导致 T03 在并行负载下偶发失败。修正为：归属验证失败时先有界等待子进程退出（已退出则报 `Chrome exited …`），并在写入 Lease 前要求端点仍在应答（`fetchVersion`），避免返回已退出的浏览器；T03 断言改为匹配退出诊断。修正只涉及测试基础设施（`scripts/e2e/browser.mjs` 与测试 oracle），不改变产品 Artifact。

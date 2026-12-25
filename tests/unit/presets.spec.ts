@@ -22,8 +22,8 @@ describe('Fusion Mode preset composition', () => {
       expect(names).not.toContain('@deepseek-ai/dsh-tool-registry-native')
       // Every subpath row resolves inside this package, so the profile's
       // loader can find it from the profile directory.
-      const own = definition.plugins.filter(row => row.name.startsWith('dsh-fusion-mode/')).map(row => row.name)
-      expect(own).toEqual(['dsh-fusion-mode/role', 'dsh-fusion-mode/collab-tools'])
+      const own = definition.plugins.filter(row => row.name.startsWith('dsh-fusion-preset/')).map(row => row.name)
+      expect(own).toEqual(['dsh-fusion-preset/role', 'dsh-fusion-preset/collab-tools'])
     }
   })
 

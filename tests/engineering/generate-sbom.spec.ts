@@ -40,7 +40,7 @@ function logger() {
 
 function facts(overrides: Record<string, unknown> = {}) {
   return {
-    manifest: { name: 'dsh-fusion-mode', version: '0.0.0', description: 'test plugin' },
+    manifest: { name: 'dsh-fusion-preset', version: '0.0.0', description: 'test plugin' },
     direct: [{ name: 'zod', specifier: '4.6.6', version: '4.6.6' }],
     closure: [
       { name: '@deepseek-ai/schemastery', version: '3.19.0', integrity: 'sha512-' + Buffer.alloc(64, 2).toString('base64') },
@@ -53,7 +53,7 @@ function facts(overrides: Record<string, unknown> = {}) {
     peers: [{ name: 'react', specifier: '^18.3.1' }],
     identity: { compressedSha256: 'a'.repeat(64), compressedSha512: 'b'.repeat(128) },
     edges: new Map([['@deepseek-ai/schemastery', ['zod']]]),
-    artifactFile: 'dsh-fusion-mode-0.0.0.tgz',
+    artifactFile: 'dsh-fusion-preset-0.0.0.tgz',
     ...overrides,
   }
 }
@@ -88,8 +88,8 @@ describe('document assembly', () => {
     const peers = document.components.filter(component => component.scope === 'excluded')
     expect(runtime.map(component => component.name)).toEqual(['@deepseek-ai/schemastery', 'zod'])
     expect(peers).toHaveLength(1)
-    expect(peers[0]?.properties).toContainEqual({ name: 'dsh-fusion-mode:closure', value: 'peer' })
-    expect(runtime[0]?.properties).toContainEqual({ name: 'dsh-fusion-mode:closure', value: 'runtime' })
+    expect(peers[0]?.properties).toContainEqual({ name: 'dsh-fusion-preset:closure', value: 'peer' })
+    expect(runtime[0]?.properties).toContainEqual({ name: 'dsh-fusion-preset:closure', value: 'runtime' })
     expect(runtime[0]?.hashes?.[0]?.alg).toBe('SHA-512')
     expect(runtime[0]?.authors).toEqual([{ name: 'Shigma' }])
     expect(runtime[1]?.authors).toBeUndefined()
@@ -98,9 +98,9 @@ describe('document assembly', () => {
       { alg: 'SHA-256', content: 'a'.repeat(64) },
       { alg: 'SHA-512', content: 'b'.repeat(128) },
     ])
-    expect(root.properties).toContainEqual({ name: 'dsh-fusion-mode:artifact-file', value: 'dsh-fusion-mode-0.0.0.tgz' })
+    expect(root.properties).toContainEqual({ name: 'dsh-fusion-preset:artifact-file', value: 'dsh-fusion-preset-0.0.0.tgz' })
     expect(document.dependencies).toEqual([
-      { ref: 'pkg:npm/dsh-fusion-mode@0.0.0', dependsOn: ['pkg:npm/zod@4.6.6'] },
+      { ref: 'pkg:npm/dsh-fusion-preset@0.0.0', dependsOn: ['pkg:npm/zod@4.6.6'] },
       { ref: 'pkg:npm/%40deepseek-ai/schemastery@3.19.0', dependsOn: ['pkg:npm/zod@4.6.6'] },
     ])
     expect(await validateSbom(document)).toEqual([])

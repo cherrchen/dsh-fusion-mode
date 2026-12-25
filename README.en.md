@@ -1,6 +1,6 @@
 <div align="center">
 
-# dsh-fusion-mode
+# dsh-fusion-preset
 
 [中文](./README.md) | English
 
@@ -8,7 +8,7 @@
 
 ## Overview
 
-`dsh-fusion-mode` is an out-of-tree **DeepSeek Harness (DSH) plugin** that aims to let a **Lead** (high-capability model) and a **Sidekick** (efficiency-oriented model) collaborate heterogeneously inside one user-visible session (the Lead Session): reducing expensive reasoning and context bloat while keeping delivery verifiable.
+`dsh-fusion-preset` is an out-of-tree **DeepSeek Harness (DSH) plugin** that aims to let a **Lead** (high-capability model) and a **Sidekick** (efficiency-oriented model) collaborate heterogeneously inside one user-visible session (the Lead Session): reducing expensive reasoning and context bloat while keeping delivery verifiable.
 
 Core design principles:
 
@@ -21,11 +21,11 @@ Core design principles:
 
 ## Current Boundaries
 
-- **Engineering layout**: a small pnpm workspace split into `packages/contracts`, `packages/host`, `packages/client`, and `packages/bundle`; exactly one package is published, `dsh-fusion-mode` (`packages/bundle`).
+- **Engineering layout**: a small pnpm workspace split into `packages/contracts`, `packages/host`, `packages/client`, and `packages/bundle`; exactly one package is published, `dsh-fusion-preset` (`packages/bundle`).
 - **DSH baseline**: Fusion supports the five DSH releases from `0.3.0-rc.1` through `0.3.0-rc.5`. Development uses rc.4. Support for the `0.2.2` line has ended. See the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md) and the [Post-M8 compatibility ledger](./docs/reference/post-m8-dsh-compat.md).
 - **Historical evidence**: the earlier P0 research and spikes against `0.2.3-alpha.2` remain historical technical evidence. They do not describe verification on the current baseline and do not change this repository's DSH support list.
 - **M1–M6 verified state**: the independent Fusion preset, native PTC-only tool surface, Sidekick approval via native `ask`, overall Stop, activation prebinding, and two-phase handoff termination are verified; M2 added the private SQLite domain authority, migration, scoped transactions, trusted actors, handoff/effect journal, idempotency, fail-closed behavior, and cross-process recovery; M3 added the durable Lead lifecycle, per-batch Sidekick with multiple Activations, five handoff kinds, independent routing with persisted snapshots, unified effect dispatch, schema v3, and the hardened single-writer lock; M4 added schema v4 with the `tool_evidence` authority, scope-bound references checked before any read, the single UTF-8 byte budget, Continuation joint submission and Fresh/Continue resolution, the Lead repair supplement and activation context snapshot, artifact storage, the PF-01–04 fixes, and verified dual-role native Compaction; M5 added the plugin-owned Global Plan, versioned criteria with immutable revision snapshots, formal batch definitions with immutable delegation snapshots, task progress that never wakes the Lead, formal batch acceptance over criteria results and real raw tool evidence, Lead self-repair with a repair supplement and same-batch rework, global acceptance independent of batch passes, the bounded lightweight path for simple tasks, schema v5, and the PF-05/PF-06 fixes. Evidence: [M6 verification report](./docs/reference/m6-verification-report.md), [M5 verification report](./docs/reference/m5-verification-report.md), [M4 verification report](./docs/reference/m4-verification-report.md), [M3 verification report](./docs/reference/m3-verification-report.md), and [M2 verification report](./docs/reference/m2-verification-report.md).
-- **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-mode.md).
+- **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-preset.md).
 
 ## Requirements
 
@@ -37,8 +37,8 @@ Core design principles:
 ## Quick Start
 
 ```sh
-git clone https://github.com/cherrchen/dsh-fusion-mode.git
-cd dsh-fusion-mode
+git clone https://github.com/cherrchen/dsh-fusion-preset.git
+cd dsh-fusion-preset
 export CI=true
 pnpm install
 pnpm verify:all
@@ -50,12 +50,14 @@ A local `pnpm install` runs the root `prepare` lifecycle script (`node scripts/p
 
 ## Install and Verify the Composition
 
+The package is now named `dsh-fusion-preset`. For an existing installation, back up the data, stop the Host, and remove the old package before installing the new one. Integrations using the plugin services must update to `dshFusionPreset` and `dshFusionPresetCompat`. The default database location and existing artifact path derivation remain unchanged.
+
 A local `pnpm install` has already built the workspace through the root `prepare`, so the **published package directory** (not the repository root) can be installed into DSH without a separate manual build:
 
 ```sh
 pnpm install
 dsh plugin --profile web add /path/to/repo/packages/bundle
-dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
+dsh --profile web --dump-config | grep -A4 'dsh-fusion-preset'
 ```
 
 After editing source, rerun `pnpm build` (or `pnpm run prepare`) before running `dsh plugin add` again.
@@ -63,18 +65,18 @@ After editing source, rerun `pnpm build` (or `pnpm run prepare`) before running 
 Expected output:
 
 ```text
-# == dsh-fusion-mode
-- id: dsh-fusion-mode-compat
-  name: 'dsh-fusion-mode/compat'
-- id: dsh-fusion-mode-service
-  name: 'dsh-fusion-mode/service'
-- id: dsh-fusion-mode-client
-  name: 'dsh-fusion-mode'
+# == dsh-fusion-preset
+- id: dsh-fusion-preset-compat
+  name: 'dsh-fusion-preset/compat'
+- id: dsh-fusion-preset-service
+  name: 'dsh-fusion-preset/service'
+- id: dsh-fusion-preset-client
+  name: 'dsh-fusion-preset'
 ```
 
-Each row has one job: `-compat` is the startup gate (if the host release is not on the allowlist, or the installation is judged mixed, the following rows do not start); `-service` is the host half (durable collaboration domain, effect journal, and native seams; it injects `dshFusionModeCompat`); `-mode` registers the `fusion` / `fusion-sidekick` native agent presets; `-client` mounts at the **bare package name**, the only anchor from which the web client-module scan reads this package's `dsh.client` declaration.
+Each row has one job: `-compat` is the startup gate (if the host release is not on the allowlist, or the installation is judged mixed, the following rows do not start); `-service` is the host half (durable collaboration domain, effect journal, and native seams; it injects `dshFusionPresetCompat`); `-mode` registers the `fusion` / `fusion-sidekick` native agent presets; `-client` mounts at the **bare package name**, the only anchor from which the web client-module scan reads this package's `dsh.client` declaration.
 
-The composition smoke also verifies lifecycle: removing this package from the profile's `dsh.profile.bundles` makes all plugin rows disappear (disable), and `dsh plugin remove dsh-fusion-mode` removes the dependency, the bundle registration, and every plugin row (uninstall).
+The composition smoke also verifies lifecycle: removing this package from the profile's `dsh.profile.bundles` makes all plugin rows disappear (disable), and `dsh plugin remove dsh-fusion-preset` removes the dependency, the bundle registration, and every plugin row (uninstall).
 
 > [!TIP]
 > When `dsh` is not on PATH (for example, running DSH from a source checkout), replace `dsh` with `pnpm dsh`.
@@ -94,14 +96,14 @@ The host and the plugin must be upgraded together — the entire `0.2.2` line is
 
 | Item | Value |
 | --- | --- |
-| npm package | `dsh-fusion-mode` |
+| npm package | `dsh-fusion-preset` |
 | publish directory | [`packages/bundle`](./packages/bundle) |
 | bundle patch | [`packages/bundle/cordis.patch.yml`](./packages/bundle/cordis.patch.yml) |
-| patch row ids | `dsh-fusion-mode-compat` / `dsh-fusion-mode-service` / `dsh-fusion-mode-mode` / `dsh-fusion-mode-client` |
-| compatibility gate service | `dshFusionModeCompat` |
-| host service | `dshFusionMode` |
-| upgrade-lane switch | `DSH_FUSION_MODE_COMPAT=warn` (upgrade lane only) |
-| Connection channel | `/dsh-fusion-mode` |
+| patch row ids | `dsh-fusion-preset-compat` / `dsh-fusion-preset-service` / `dsh-fusion-preset-mode` / `dsh-fusion-preset-client` |
+| compatibility gate service | `dshFusionPresetCompat` |
+| host service | `dshFusionPreset` |
+| upgrade-lane switch | `DSH_FUSION_PRESET_COMPAT=warn` (upgrade lane only) |
+| Connection channel | `/dsh-fusion-preset` |
 
 ## Project Layout
 
@@ -144,9 +146,9 @@ pnpm verify:all         # the full chain above minus compat:check and the e2e ev
 Verify one package on its own:
 
 ```sh
-pnpm --filter @dsh-fusion-mode/contracts run typecheck
-pnpm --filter @dsh-fusion-mode/host run build
-pnpm --filter dsh-fusion-mode run build
+pnpm --filter @dsh-fusion-preset/contracts run typecheck
+pnpm --filter @dsh-fusion-preset/host run build
+pnpm --filter dsh-fusion-preset run build
 ```
 
 ## Documentation
@@ -154,12 +156,12 @@ pnpm --filter dsh-fusion-mode run build
 - [CHANGELOG](./CHANGELOG.en.md)
 - [Documentation overview](./docs/README.en.md)
 - [Roadmap and progress ledger](./docs/roadmap/README.en.md) — M1–M9, G1–G9, current stage
-- [Requirements baseline](./docs/requirements/dsh-fusion-mode.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
-- [Acceptance criteria](./docs/requirements/dsh-fusion-mode-acceptance.md) — AC-01–18, S-01–08
-- [System architecture and interface design](./docs/architecture/dsh-fusion-mode.md)
+- [Requirements baseline](./docs/requirements/dsh-fusion-preset.md) — REQ / BR / NFR / OQ / ASM / RSK / DEP
+- [Acceptance criteria](./docs/requirements/dsh-fusion-preset-acceptance.md) — AC-01–18, S-01–08
+- [System architecture and interface design](./docs/architecture/dsh-fusion-preset.md)
 - [Architecture Decision Records](./docs/decisions/README.en.md)
 - [DSH compatibility matrix](./docs/reference/dsh-compatibility-matrix.md) — verified releases, evidence, and limits
-- [Traceability matrix](./docs/reference/dsh-fusion-mode-traceability.md)
+- [Traceability matrix](./docs/reference/dsh-fusion-preset-traceability.md)
 - [Implementation and verification workflow](./docs/development/implementation-workflow.md)
 - [M2 verification report](./docs/reference/m2-verification-report.md) — G2 acceptance for domain state and transactional persistence, cross-process recovery, and limitations
 - [M2 state and schema reference](./docs/reference/m2-state-schema.md) — SQLite v2 schema, identity/authorization, state machines, and the recovery matrix

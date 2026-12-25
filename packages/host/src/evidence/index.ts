@@ -5,7 +5,7 @@
  * plugin's loader-visible host face is unchanged; consumers import this
  * directory's entry point directly.
  *
- * @module @dsh-fusion-mode/host/evidence
+ * @module @dsh-fusion-preset/host/evidence
  */
 
 export * from './occurrence.ts'

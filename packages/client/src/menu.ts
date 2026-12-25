@@ -8,10 +8,10 @@
  * the chosen effort, and Reset names the Sidekick explicitly. The Lead has no
  * Fusion command here at all; the native Model/Effort rows own it.
  *
- * @module @dsh-fusion-mode/client/menu
+ * @module @dsh-fusion-preset/client/menu
  */
 
-import type { ModelRoute } from '@dsh-fusion-mode/contracts'
+import type { ModelRoute } from '@dsh-fusion-preset/contracts'
 
 /** A complete configured Sidekick route the command builders need. */
 export type ConfiguredSidekickRoute = ModelRoute & { readonly provider: string; readonly model: string }

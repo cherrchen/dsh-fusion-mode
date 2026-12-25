@@ -170,7 +170,7 @@ writeFileSync(overlayPath, [
   '- id: approval',
   '  config:',
   '    policy: never',
-  '- id: dsh-fusion-mode-service',
+  '- id: dsh-fusion-preset-service',
   '  config:',
   '    databasePath: ' + DATABASE,
   '    routing:',
@@ -219,7 +219,7 @@ try {
 
   // ------------------------------------------------------------------- evidence
   const dump = await runDsh(['--patch', overlayPath, '--profile', PROFILE, '--dump-config'])
-  for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-mode-mode', 'dsh-fusion-mode-client']) {
+  for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-preset-mode', 'dsh-fusion-preset-client']) {
     check(dump.output.includes('id: ' + preset), 'the composed profile still carries ' + preset)
   }
   writeFileSync(join(EVIDENCE, 'chain-result.json'), JSON.stringify(result, null, 2) + '\n')

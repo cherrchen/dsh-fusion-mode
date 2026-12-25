@@ -1,9 +1,9 @@
 {
-  "name": "@dsh-fusion-mode/contracts",
+  "name": "@dsh-fusion-preset/contracts",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared types, channel names, and public data structures for dsh-fusion-mode.",
+  "description": "Shared types, channel names, and public data structures for dsh-fusion-preset.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者（M2 正式开发授权）+ E2/跨进程实测 |
 | Scope | 两阶段 Handoff、Effect 写前日志、幂等键、Stop、重启恢复与 Uncertain |
-| 需求基线 | [REQ-007、REQ-009、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §6、§7.2、§7.3](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-007、REQ-009、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §6、§7.2、§7.3](../architecture/dsh-fusion-preset.md) |
 | 路线图 | [M2](../roadmap/README.md) |
 
 ## Context

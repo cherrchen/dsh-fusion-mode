@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M4 正式开发授权）+ M4 源码与门禁实测 |
 | Scope | 模型可见引用的作用域授权、统一 UTF-8 预算、内容寻址 Artifact 的发布/校验/回收与「内容地址不是访问授权」 |
 | 关联 | ADR-0007、ADR-0008、ADR-0014、ADR-0015；DEC-014、DEC-015、DEC-043；AC-04、AC-06、AC-12、AC-14 |
-| 需求基线 | [REQ-006、REQ-007、REQ-008、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §4、§5、§8](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-006、REQ-007、REQ-008、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §4、§5、§8](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 

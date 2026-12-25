@@ -89,7 +89,7 @@ function entry(name: string, body = 'content'): TarEntry {
 function validMembers(): Array<[string, string]> {
   return [
     ['package/package.json', JSON.stringify({
-      name: 'dsh-fusion-mode',
+      name: 'dsh-fusion-preset',
       version: '0.0.0',
       main: './lib/index.js',
       exports: {
@@ -103,18 +103,18 @@ function validMembers(): Array<[string, string]> {
     ['package/cordis.patch.yml', [
       'insert:',
       '  - id: a',
-      '    name: dsh-fusion-mode',
+      '    name: dsh-fusion-preset',
       '  - id: b',
-      '    name: dsh-fusion-mode/client',
+      '    name: dsh-fusion-preset/client',
       '  - id: other',
       '    name: upstream-package',
       '  - id: sparse',
       'append:',
       '  - id: c',
-      '    name: dsh-fusion-mode/service',
+      '    name: dsh-fusion-preset/service',
       'prepend:',
       '  - id: d',
-      '    name: dsh-fusion-mode',
+      '    name: dsh-fusion-preset',
     ].join('\n')],
     ['package/README.md', '# readme'],
     ['package/README.en.md', '# readme en'],
@@ -141,7 +141,7 @@ function validMembers(): Array<[string, string]> {
 
 function packFixture(members: Array<[string, string]>, extra: TarEntry[] = []): { dir: string; tarball: string } {
   const directory = scratch()
-  const file = join(directory, 'dsh-fusion-mode-0.0.0.tgz')
+  const file = join(directory, 'dsh-fusion-preset-0.0.0.tgz')
   writeTarball(file, [...members.map(([name, body]) => entry(name, body)), ...extra])
   return { dir: directory, tarball: file }
 }
@@ -273,7 +273,7 @@ describe('pack gate', () => {
     const { code, logs, errors } = runPack(validMembers())
     expect(code).toBe(0)
     expect(errors).toEqual([])
-    expect(logs[0]).toMatch(/\[pack:check\] .*dsh-fusion-mode-0\.0\.0\.tgz$/)
+    expect(logs[0]).toMatch(/\[pack:check\] .*dsh-fusion-preset-0\.0\.0\.tgz$/)
     expect(logs[1]).toContain('[pack:check] artifact identity: {"compressedSha256"')
     expect(logs).toContain('[pack:check] the packed artifact is complete')
   })
@@ -329,7 +329,7 @@ describe('pack gate', () => {
     withoutMain[0] = ['package/package.json', JSON.stringify(bareManifest)]
     const refused = runPack(withoutMain)
     expect(refused.code).toBe(1)
-    expect(refused.errors.join('\n')).toContain('names dsh-fusion-mode, which has no resolvable exports entry')
+    expect(refused.errors.join('\n')).toContain('names dsh-fusion-preset, which has no resolvable exports entry')
   })
 
   it('refuses a patch row whose module is missing from the tarball', () => {
@@ -338,7 +338,7 @@ describe('pack gate', () => {
     manifest.exports['./absent'] = { default: './lib/absent.js' }
     members[0] = ['package/package.json', JSON.stringify(manifest)]
     const patch = members.find(([name]) => name === 'package/cordis.patch.yml')!
-    patch[1] = patch[1].replace('name: dsh-fusion-mode/client', 'name: dsh-fusion-mode/absent')
+    patch[1] = patch[1].replace('name: dsh-fusion-preset/client', 'name: dsh-fusion-preset/absent')
     const { code, errors } = runPack(members)
     expect(code).toBe(1)
     expect(errors.join('\n')).toContain('cordis.patch.yml row b resolves to missing package/lib/absent.js')
@@ -347,7 +347,7 @@ describe('pack gate', () => {
   it('resolves a string exports entry for a patch row', () => {
     const members = validMembers()
     const patch = members.find(([name]) => name === 'package/cordis.patch.yml')!
-    patch[1] = ['insert:', '  - id: only', '    name: dsh-fusion-mode/service'].join('\n')
+    patch[1] = ['insert:', '  - id: only', '    name: dsh-fusion-preset/service'].join('\n')
     const { code, errors } = runPack(members)
     expect(errors).toEqual([])
     expect(code).toBe(0)
@@ -356,17 +356,17 @@ describe('pack gate', () => {
   it('resolves patch rows without an id, and refuses a subpath with no exports entry', () => {
     const members = validMembers()
     const patch = members.find(([name]) => name === 'package/cordis.patch.yml')!
-    patch[1] = ['append:', '  - name: dsh-fusion-mode/client'].join('\n')
+    patch[1] = ['append:', '  - name: dsh-fusion-preset/client'].join('\n')
     const accepted = runPack(members)
     expect(accepted.errors).toEqual([])
     expect(accepted.code).toBe(0)
 
     const refusedMembers = validMembers()
     const refusedPatch = refusedMembers.find(([name]) => name === 'package/cordis.patch.yml')!
-    refusedPatch[1] = ['append:', '  - name: dsh-fusion-mode/unknown'].join('\n')
+    refusedPatch[1] = ['append:', '  - name: dsh-fusion-preset/unknown'].join('\n')
     const refused = runPack(refusedMembers)
     expect(refused.code).toBe(1)
-    expect(refused.errors.join('\n')).toContain('cordis.patch.yml row dsh-fusion-mode/unknown names dsh-fusion-mode/unknown, which has no resolvable exports entry')
+    expect(refused.errors.join('\n')).toContain('cordis.patch.yml row dsh-fusion-preset/unknown names dsh-fusion-preset/unknown, which has no resolvable exports entry')
   })
 
   it('skips export targets that are not file paths and ignores null or numeric export values', () => {
@@ -390,8 +390,8 @@ describe('pack gate', () => {
       '  - id: nameless',
       '    disabled: true',
       '  - id: tagged',
-      '    name: dsh-fusion-mode',
-      '    module: dsh-fusion-mode/client',
+      '    name: dsh-fusion-preset',
+      '    module: dsh-fusion-preset/client',
     ].join('\n')
     const { code } = runPack(members)
     expect(code).toBe(0)
@@ -414,10 +414,10 @@ describe('pack gate', () => {
   it('fails a lib entry that imports a private workspace package', () => {
     const members = validMembers()
     const client = members.find(([name]) => name === 'package/lib/client.js')!
-    client[1] = "import { x } from '@dsh-fusion-mode/contracts'\nexport const client = x\n"
+    client[1] = "import { x } from '@dsh-fusion-preset/contracts'\nexport const client = x\n"
     const { code, errors } = runPack(members)
     expect(code).toBe(1)
-    expect(errors.join('\n')).toContain('package/lib/client.js imports private workspace package @dsh-fusion-mode/contracts')
+    expect(errors.join('\n')).toContain('package/lib/client.js imports private workspace package @dsh-fusion-preset/contracts')
   })
 
   it('follows the import graph through json, index and duplicate edges', () => {
@@ -465,7 +465,7 @@ describe('pack gate', () => {
     const members = validMembers()
     const index = members.find(([name]) => name === 'package/lib/index.d.ts')!
     index[1] = [
-      "export * from '@dsh-fusion-mode/contracts'",
+      "export * from '@dsh-fusion-preset/contracts'",
       "export type T = ' /tmp/leaked'",
     ].join('\n')
     const { code, errors } = runPack(members)
@@ -572,13 +572,13 @@ describe('pack invocation', () => {
 
   it('runs the package-manager entry through node when pnpm exported a JavaScript entry', async () => {
     const destination = scratch()
-    const calls = mockSpawn({ status: 0 }, dir => writeFileSync(join(dir, 'dsh-fusion-mode-1.0.0.tgz'), 'bytes'))
+    const calls = mockSpawn({ status: 0 }, dir => writeFileSync(join(dir, 'dsh-fusion-preset-1.0.0.tgz'), 'bytes'))
     const saved = process.env.npm_execpath
     process.env.npm_execpath = '/opt/pnpm/bin/pnpm.cjs'
     try {
       const module = await import('../../scripts/check-pack.mjs?pack=node-entry')
       const packed = module.packTarball(destination)
-      expect(packed.tarball).toBe(join(destination, 'dsh-fusion-mode-1.0.0.tgz'))
+      expect(packed.tarball).toBe(join(destination, 'dsh-fusion-preset-1.0.0.tgz'))
     } finally {
       if (saved === undefined) delete process.env.npm_execpath
       else process.env.npm_execpath = saved
@@ -680,7 +680,7 @@ describe('direct invocation', () => {
       "import { join } from 'node:path'",
       'const args = process.argv.slice(2)',
       "const destination = args[args.indexOf('--pack-destination') + 1]",
-      "writeFileSync(join(destination, 'dsh-fusion-mode-0.0.0.tgz'), readFileSync(process.env.FAKE_PACK_SOURCE))",
+      "writeFileSync(join(destination, 'dsh-fusion-preset-0.0.0.tgz'), readFileSync(process.env.FAKE_PACK_SOURCE))",
     ].join('\n'))
     const streams = captureStreams()
     const savedArgv = process.argv

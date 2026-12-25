@@ -98,7 +98,7 @@ export async function loadRuntimeModule(name) {
  * @returns the scratch home directory (created by the caller via `dsh plugin add`).
  */
 export function resolveScratchHome(label) {
-  const root = process.env.DSH_SMOKE_HOME ?? join(tmpdir(), 'dsh-fusion-mode-smoke')
+  const root = process.env.DSH_SMOKE_HOME ?? join(tmpdir(), 'dsh-fusion-preset-smoke')
   return join(root, label)
 }
 
@@ -340,7 +340,7 @@ export async function installPluginProfile(profile, home, source = pluginPackage
   // its own. An unneeded grant is a harmless profile record; a runtime too
   // old to know `allow-version` answers nonzero and is ignored, because such
   // runtimes do not gate installs at all.
-  if (process.env.DSH_FUSION_MODE_COMPAT === 'warn') {
+  if (process.env.DSH_FUSION_PRESET_COMPAT === 'warn') {
     const granted = await grantVersionExemption(profile, home)
     if (granted !== 0) {
       console.log(`[dsh-runtime] up-front allow-version grant exited ${granted}; ` +
@@ -356,7 +356,7 @@ export async function installPluginProfile(profile, home, source = pluginPackage
   }
   first = await recoverBuildApproval(first, args, profile, home)
   if (first.code === 0) return await ensureBundleActivated(profile, home, source, args)
-  if (process.env.DSH_FUSION_MODE_COMPAT !== 'warn' || !first.stderr.includes('allow-version')) {
+  if (process.env.DSH_FUSION_PRESET_COMPAT !== 'warn' || !first.stderr.includes('allow-version')) {
     process.stderr.write(first.stderr)
     return first.code
   }

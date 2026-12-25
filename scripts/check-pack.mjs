@@ -29,7 +29,7 @@ import { parse } from 'yaml'
 /** Repository root (this file lives in `scripts/`). */
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const BUNDLE_DIR = join(REPO_ROOT, 'packages', 'bundle')
-const PACKAGE_NAME = 'dsh-fusion-mode'
+const PACKAGE_NAME = 'dsh-fusion-preset'
 
 /** Members every bundle must ship — the contract a smoke asserts indirectly. */
 const REQUIRED = [
@@ -211,7 +211,7 @@ export function main(pack = packTarball) {
     // they are build inputs that tsdown inlines, not runtime dependencies.
     for (const name of names.filter(entry => /^package\/lib\/[^/]+\.js$/.test(entry))) {
       for (const specifier of importSpecifiers(members.get(name).toString('utf8'))) {
-        if (specifier.startsWith('@dsh-fusion-mode/')) {
+        if (specifier.startsWith('@dsh-fusion-preset/')) {
           failures.push(`${name} imports private workspace package ${specifier}`)
         }
       }
@@ -249,7 +249,7 @@ export function main(pack = packTarball) {
       if (dtsVisited.has(name)) continue
       dtsVisited.add(name)
       const source = members.get(name).toString('utf8')
-      if (source.includes('@dsh-fusion-mode/')) failures.push(`${name} references a private workspace package`)
+      if (source.includes('@dsh-fusion-preset/')) failures.push(`${name} references a private workspace package`)
       if (source.includes(REPO_ROOT) || /(?:^|[\s'"])\/(?:Users|home|tmp|var|private)\//u.test(source)) {
         failures.push(`${name} contains an absolute filesystem path`)
       }

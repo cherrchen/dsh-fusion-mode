@@ -1,13 +1,13 @@
 /**
- * \`dsh-fusion-mode/mode\`: register the Fusion Mode as a native agent preset.
+ * \`dsh-fusion-preset/mode\`: register the Fusion Mode as a native agent preset.
  *
  * The row owns mode identity only. It injects the preset registry, so a
  * composition without one (the shipped \`headless\` profile mounts no preset
  * system) leaves this row pending instead of failing the profile. Registration
  * is an effect: unloading the row retires both presets. Model routing belongs to
- * the \`dsh-fusion-mode-service\` row so there is exactly one routing authority.
+ * the \`dsh-fusion-preset-service\` row so there is exactly one routing authority.
  *
- * @module @dsh-fusion-mode/host/mode
+ * @module @dsh-fusion-preset/host/mode
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -15,7 +15,7 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { fusionPresetDefinitions } from './presets.ts'
 
 /** This row cannot register a mode without the native preset registry. */
-export const inject = ['agentPresets', 'dshFusionMode']
+export const inject = ['agentPresets', 'dshFusionPreset']
 
 /**
  * Reject an obsolete route configuration.
@@ -27,10 +27,10 @@ export const inject = ['agentPresets', 'dshFusionMode']
  */
 export function parseConfig(raw: unknown): Record<string, never> {
   if (raw === undefined || raw === null) return {}
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-mode/mode: config must be a mapping')
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-preset/mode: config must be a mapping')
   const record = raw as Record<string, unknown>
   if (record.sidekick !== undefined || record.lead !== undefined || record.routing !== undefined) {
-    throw new TypeError('dsh-fusion-mode/mode: model routing now belongs to the dsh-fusion-mode-service row (config.routing)')
+    throw new TypeError('dsh-fusion-preset/mode: model routing now belongs to the dsh-fusion-preset-service row (config.routing)')
   }
   return {}
 }

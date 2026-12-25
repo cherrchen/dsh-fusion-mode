@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { utf8ByteLength } from '@dsh-fusion-mode/contracts'
+import { utf8ByteLength } from '@dsh-fusion-preset/contracts'
 import { classifyToolCall, deriveEvidenceId, normalizeEvidenceEvent } from '../../packages/host/src/evidence/index.ts'
 import type { EvidenceOccurrence } from '../../packages/host/src/evidence/index.ts'
 

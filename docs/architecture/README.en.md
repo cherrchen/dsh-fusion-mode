@@ -29,7 +29,7 @@ Documents describing future designs must clearly state their status.
 
 ## Current State
 
-- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — ADD: M1–M6 implementation contracts and subsequent target architecture; section 11 describes the M7 native-first Client target. Product behavior is defined in the [UI/UX specification](../requirements/m7-client-ui-design.md).
+- [dsh-fusion-preset.md](./dsh-fusion-preset.md) — ADD: M1–M6 implementation contracts and subsequent target architecture; section 11 describes the M7 native-first Client target. Product behavior is defined in the [UI/UX specification](../requirements/m7-client-ui-design.md).
 
 Distinguish as-built contracts from target designs; M7 native interfaces still require verification.
 

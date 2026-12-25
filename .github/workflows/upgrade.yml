@@ -10,7 +10,7 @@
 # evidence that a release could be supported, never the authorization. Promoting
 # a release means a human edits SUPPORTED_DSH_RELEASES and peerDependencies and
 # lands it as a reviewed change — see AGENTS.md (compatibility gate invariants).
-# That is why the whole matrix runs under DSH_FUSION_MODE_COMPAT=warn: the
+# That is why the whole matrix runs under DSH_FUSION_PRESET_COMPAT=warn: the
 # runtime gate would otherwise (correctly) refuse to mount the plugin rows here.
 name: Upgrade smoke
 
@@ -46,7 +46,7 @@ jobs:
       # The candidate is by definition not on the allowlist yet, so the gate is
       # asked to warn instead of refuse. This is the one supported use of the
       # variable; production deployments leave it unset.
-      DSH_FUSION_MODE_COMPAT: warn
+      DSH_FUSION_PRESET_COMPAT: warn
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

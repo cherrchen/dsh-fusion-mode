@@ -42,7 +42,7 @@ export function integrityHex(integrity) {
 }
 
 function closureProperty(closure) {
-  return { name: 'dsh-fusion-mode:closure', value: closure }
+  return { name: 'dsh-fusion-preset:closure', value: closure }
 }
 
 /**
@@ -51,7 +51,7 @@ function closureProperty(closure) {
  */
 export function buildSbom({ manifest, direct, closure, licenses, peers, identity, edges, artifactFile }) {
   const version = String(manifest.version)
-  const rootRef = packageUrl('dsh-fusion-mode', version)
+  const rootRef = packageUrl('dsh-fusion-preset', version)
   const components = []
   for (const entry of closure) {
     const facts = licenses.find(license => license.name === entry.name)
@@ -76,7 +76,7 @@ export function buildSbom({ manifest, direct, closure, licenses, peers, identity
       version: peer.specifier,
       scope: 'excluded',
       purl: packageUrl(peer.name, peer.specifier),
-      properties: [closureProperty('peer'), { name: 'dsh-fusion-mode:peer-specifier', value: peer.specifier }],
+      properties: [closureProperty('peer'), { name: 'dsh-fusion-preset:peer-specifier', value: peer.specifier }],
     })
   }
   const graph = [{ ref: rootRef, dependsOn: direct.map(seed => packageUrl(seed.name, seed.version)) }]
@@ -96,7 +96,7 @@ export function buildSbom({ manifest, direct, closure, licenses, peers, identity
       component: {
         type: 'library',
         'bom-ref': rootRef,
-        name: 'dsh-fusion-mode',
+        name: 'dsh-fusion-preset',
         version,
         description: String(manifest.description ?? ''),
         licenses: [{ license: { id: 'MIT' } }],
@@ -107,7 +107,7 @@ export function buildSbom({ manifest, direct, closure, licenses, peers, identity
         purl: rootRef,
         properties: [
           closureProperty('artifact'),
-          { name: 'dsh-fusion-mode:artifact-file', value: artifactFile },
+          { name: 'dsh-fusion-preset:artifact-file', value: artifactFile },
         ],
       },
       tools: {
@@ -115,7 +115,7 @@ export function buildSbom({ manifest, direct, closure, licenses, peers, identity
           type: 'application',
           name: 'generate-sbom.mjs',
           version: String(GENERATOR_VERSION),
-          properties: [{ name: 'dsh-fusion-mode:generator-role', value: 'deterministic-sbom' }],
+          properties: [{ name: 'dsh-fusion-preset:generator-role', value: 'deterministic-sbom' }],
         }],
       },
     },

@@ -9,7 +9,7 @@
 | Worker | M8-D-WINDOWS |
 | Session | `devin-897df11bd13a47c3a5aa71c5a1a34360` |
 | Session URL | `https://app.devin.ai/sessions/897df11bd13a47c3a5aa71c5a1a34360` |
-| Repository | `cherrchen/dsh-fusion-mode` |
+| Repository | `cherrchen/dsh-fusion-preset` |
 | Branch | `main` |
 | Entry HEAD | `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` |
 | Final tracked diff | empty（Worker-reported） |
@@ -216,7 +216,7 @@ Lead assessment：Windows coverage collection exists, but no formal coverage ver
 Worker-reported cleanup：
 
 - real Hosts and second Host probes terminated
-- no remaining `dsh-fusion-mode` node process in final scan
+- no remaining `dsh-fusion-preset` node process in final scan
 - orphan fake Chrome pid 8716 manually identified and killed; recorded as harness cleanup failure
 - stale lock manually removed only after verifying no wave1web Host; final DB `quick_check=ok`
 - evidence directory and selected `%TEMP%` residue retained intentionally for audit

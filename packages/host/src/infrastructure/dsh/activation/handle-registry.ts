@@ -7,7 +7,7 @@
  * domain, Session, Batch, generation and the AbortController the Stop path
  * aborts, so an in-flight startup is cancellable before its receipt arrives.
  *
- * @module @dsh-fusion-mode/host/infrastructure/dsh/activation/handle-registry
+ * @module @dsh-fusion-preset/host/infrastructure/dsh/activation/handle-registry
  */
 
 /** One registered native activation attempt. */

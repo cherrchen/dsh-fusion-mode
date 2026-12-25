@@ -13,10 +13,10 @@
  * calls the native side, and never infers a role from model text. Callers supply
  * the facts; the predicate returns one refusal reason or `undefined`.
  *
- * @module @dsh-fusion-mode/host/domain/admission
+ * @module @dsh-fusion-preset/host/domain/admission
  */
 
-import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID, FUSION_SIDEKICK_MODE_ID } from '@dsh-fusion-preset/contracts'
 
 /** Whether a native preset string names a Fusion role. */
 export function isFusionPreset(preset: string | undefined): boolean {

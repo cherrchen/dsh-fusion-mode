@@ -65,7 +65,7 @@ export function findFusionDatabase(home, profile) {
  * @returns the real path and whether it is outside the repository.
  */
 export function installedPluginLocation(home, profile, repo) {
-  const directory = join(home, 'profiles', profile, 'node_modules', 'dsh-fusion-mode')
+  const directory = join(home, 'profiles', profile, 'node_modules', 'dsh-fusion-preset')
   if (!existsSync(directory)) return { directory, real: null, outsideRepo: false }
   const real = realpathSync(directory)
   return { directory, real, outsideRepo: !real.startsWith(realpathSync(repo) + sep) }
@@ -78,7 +78,7 @@ export function installedPluginLocation(home, profile, repo) {
  * @returns the patch text.
  */
 export function installedPatch(home, profile) {
-  const file = join(home, 'profiles', profile, 'node_modules', 'dsh-fusion-mode', 'cordis.patch.yml')
+  const file = join(home, 'profiles', profile, 'node_modules', 'dsh-fusion-preset', 'cordis.patch.yml')
   return existsSync(file) ? readFileSync(file, 'utf8') : ''
 }
 

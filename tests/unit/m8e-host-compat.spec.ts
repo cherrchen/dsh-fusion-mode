@@ -15,7 +15,7 @@ import { appendFusionProjection } from '../../packages/host/src/projection.ts'
 import {
   apply as applyCompatRow,
   DshCompatUnsupportedError,
-  DshFusionModeCompatService,
+  DshFusionPresetCompatService,
 } from '../../packages/host/src/compat.ts'
 import {
   classifyInstallation,
@@ -34,16 +34,16 @@ function supportedReport(): CompatReport {
 
 describe('the compatibility service face', () => {
   it('exposes the release and the allowlist verdict of the resolved report', () => {
-    const supported = new DshFusionModeCompatService(new Context(), supportedReport())
+    const supported = new DshFusionPresetCompatService(new Context(), supportedReport())
     expect(supported.release).toBe(SUPPORTED_DSH_RELEASES[0])
     expect(supported.supported).toBe(true)
 
-    const unsupported = new DshFusionModeCompatService(new Context(), classifyInstallation(() => '0.9.9'))
+    const unsupported = new DshFusionPresetCompatService(new Context(), classifyInstallation(() => '0.9.9'))
     expect(unsupported.release).toBe('0.9.9')
     expect(unsupported.supported).toBe(false)
 
     // An incomplete tree has no single release at all.
-    const incomplete = new DshFusionModeCompatService(new Context(), classifyInstallation(() => undefined))
+    const incomplete = new DshFusionPresetCompatService(new Context(), classifyInstallation(() => undefined))
     expect(incomplete.release).toBeUndefined()
     expect(incomplete.supported).toBe(false)
   })
@@ -80,7 +80,7 @@ describe('the production gate row', () => {
     // This workspace is the supported release, so the row must mount without a
     // warning and hand the resolved verdict to the service.
     expect(mounted).toHaveLength(1)
-    expect(mounted[0]!.service).toBe(DshFusionModeCompatService)
+    expect(mounted[0]!.service).toBe(DshFusionPresetCompatService)
     expect(mounted[0]!.report.verdict).toBe(classifyInstallation().verdict)
     expect(warnings).toEqual([])
   })
@@ -97,7 +97,7 @@ describe('enforcement mode', () => {
 
 describe('version resolution answers', () => {
   it('reports an unknown package as absent instead of throwing', () => {
-    expect(readInstalledVersion('@dsh-fusion-mode/definitely-not-installed')).toBeUndefined()
+    expect(readInstalledVersion('@dsh-fusion-preset/definitely-not-installed')).toBeUndefined()
   })
 
   it('judges a tree that reports nothing as incomplete rather than unsupported', () => {

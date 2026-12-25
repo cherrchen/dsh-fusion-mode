@@ -21,7 +21,7 @@ import {
   sidekickModelEntries, sidekickModelLabel,
 } from '../../packages/client/src/model-options.tsx'
 import { en } from '../../packages/client/src/locales.ts'
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 
 const h = vi.hoisted(() => ({
   lead: { value: null as unknown },

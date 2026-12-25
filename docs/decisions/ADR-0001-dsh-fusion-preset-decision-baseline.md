@@ -1,4 +1,4 @@
-# ADR-0001：dsh-fusion-mode 立项决策基线
+# ADR-0001：dsh-fusion-preset 立项决策基线
 
 | 属性 | 内容 |
 | :--- | :--- |
@@ -6,20 +6,20 @@
 | Date | 2026-11-28 |
 | Deciders | 项目需求提出与决策确认方（负责人待指定） |
 | Scope | 产品原则、角色生命周期、控制权交接、上下文与续接、验收、权限与 UI 边界 |
-| 需求基线 | [dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [dsh-fusion-preset.md](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [dsh-fusion-preset.md](../architecture/dsh-fusion-preset.md) |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
-| 追踪矩阵 | [dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md) |
+| 追踪矩阵 | [dsh-fusion-preset-traceability.md](../reference/dsh-fusion-preset-traceability.md) |
 
 ## Context
 
-`dsh-fusion-mode` 计划在 DSH 上实现异构双 Agent 协作（Lead + Sidekick）。立项阶段经过连续需求讨论与方案迭代，形成了 48 条涉及产品原则、生命周期、通信、续接、验收、安全与 UI 的设计决策。这些决策分散在讨论记录中，如果不固化，后续实现容易重新引入已被否决的方案。
+`dsh-fusion-preset` 计划在 DSH 上实现异构双 Agent 协作（Lead + Sidekick）。立项阶段经过连续需求讨论与方案迭代，形成了 48 条涉及产品原则、生命周期、通信、续接、验收、安全与 UI 的设计决策。这些决策分散在讨论记录中，如果不固化，后续实现容易重新引入已被否决的方案。
 
 本 ADR 将 `DEC-001～048` 整体固化为立项决策基线。它记录的是**当前共识与效力状态**，不等于所有底层接口均已实测；与实现相关的候选决策仍须在对应里程碑中评审或实验校准。
 
 ## Decision
 
-采用 `DEC-001～048` 作为 `dsh-fusion-mode` 的立项决策基线。各条目的效力状态定义如下：
+采用 `DEC-001～048` 作为 `dsh-fusion-preset` 的立项决策基线。各条目的效力状态定义如下：
 
 - **已确认**：产品共识，可作为实现依据；
 - **已确认（已更新）**：核心方向有效，具体范围或实现方式已被后续决策调整；
@@ -103,10 +103,10 @@
 
 ## Related Documents
 
-- [需求基线](../requirements/dsh-fusion-mode.md)
-- [验收标准](../requirements/dsh-fusion-mode-acceptance.md)
-- [系统架构与接口设计](../architecture/dsh-fusion-mode.md)
+- [需求基线](../requirements/dsh-fusion-preset.md)
+- [验收标准](../requirements/dsh-fusion-preset-acceptance.md)
+- [系统架构与接口设计](../architecture/dsh-fusion-preset.md)
 - [路线图与进度总账](../roadmap/README.md)
-- [追踪矩阵](../reference/dsh-fusion-mode-traceability.md)
+- [追踪矩阵](../reference/dsh-fusion-preset-traceability.md)
 
 > **后续效力说明（2026-11-29）**：DEC-040 的产品评审已完成，见 [ADR-0034 / DEC-053](./ADR-0034-m7-native-first-client-ui.md)。原始决策保留；原生接口与正式实现仍待 M7-A/G7 验证。

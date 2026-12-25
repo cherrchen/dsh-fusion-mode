@@ -14,7 +14,7 @@
  * batch outcomes; a Sidekick escalates or completes. Options that have no
  * business implementation in this milestone are not offered at all.
  *
- * @module @dsh-fusion-mode/host/tools
+ * @module @dsh-fusion-preset/host/tools
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -36,10 +36,10 @@ import {
   type FusionHandoffKind,
   type FusionRole,
   type ToolEvidenceSearchInput,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from './errors.ts'
 import { deriveOperationKey, hashPayload } from './domain/identity.ts'
-import type DshFusionModeService from './service.ts'
+import type DshFusionPresetService from './service.ts'
 import {
   asToolJson,
   optionalNumber,
@@ -51,7 +51,7 @@ import {
 } from './tool-args.ts'
 import { planAndAcceptanceTools } from './tools-plan.ts'
 
-/** Configuration of one `dsh-fusion-mode/collab-tools` row. */
+/** Configuration of one `dsh-fusion-preset/collab-tools` row. */
 export interface CollabToolsConfig {
   /**
    * Role this preset row composes. `both` is the role-neutral surface used by a
@@ -67,7 +67,7 @@ export interface CollabToolsConfig {
  * @param config - the row's trusted role.
  * @returns the registry-ready definitions, in registration order.
  */
-export function collabToolDefinitions(service: DshFusionModeService, config: CollabToolsConfig): ToolDefinition[] {
+export function collabToolDefinitions(service: DshFusionPresetService, config: CollabToolsConfig): ToolDefinition[] {
   const declaredRole: FusionRole = config.role === 'both' ? 'lead' : config.role
   const definitions: ToolDefinition[] = [
     communicateTool(service, declaredRole),
@@ -86,7 +86,7 @@ export function collabToolDefinitions(service: DshFusionModeService, config: Col
 }
 
 /** The optional communication-pool tool. */
-function communicateTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function communicateTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_COMMUNICATE_TOOL,
     description: 'Record one durable fact in the collaboration pool of the current Lead Session and return its stable reference. It never wakes the other role.',
@@ -125,7 +125,7 @@ function communicateTool(service: DshFusionModeService, declaredRole: FusionRole
 }
 
 /** The role-specific handoff tool. */
-function handoffTool(service: DshFusionModeService, config: CollabToolsConfig): ToolDefinition {
+function handoffTool(service: DshFusionPresetService, config: CollabToolsConfig): ToolDefinition {
   if (config.role === 'both') {
     return defineTool({
       name: COLLAB_HANDOFF_TOOL,
@@ -202,7 +202,7 @@ const HANDOFF_OUTPUT = {
 
 /** Execute one handoff tool call for either role. */
 async function executeHandoff(
-  service: DshFusionModeService,
+  service: DshFusionPresetService,
   declaredRole: FusionRole | 'both',
   rawArgs: Record<string, unknown>,
   exec: ToolRunContext,
@@ -334,7 +334,7 @@ const PAGE_OUTPUT = {
 } as const
 
 /** The bounded communication-pool search tool. */
-function searchCommunicationsTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function searchCommunicationsTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_SEARCH_COMMUNICATIONS_TOOL,
     description: 'Search the communication pool of the current Lead Session. Results are bounded, ordered by domain sequence and paged with an opaque cursor. It never wakes the other role and never reaches another Lead Session.',
@@ -369,7 +369,7 @@ function searchCommunicationsTool(service: DshFusionModeService, declaredRole: F
 }
 
 /** The scope-checked communication-pool read tool. */
-function queryCommunicationsTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function queryCommunicationsTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_QUERY_COMMUNICATIONS_TOOL,
     description: 'Read named communication records of the current Lead Session. Every reference is scope-checked before any content is returned; a reference of another Lead Session is refused.',
@@ -391,7 +391,7 @@ function queryCommunicationsTool(service: DshFusionModeService, declaredRole: Fu
 }
 
 /** The bounded raw tool evidence search tool. */
-function searchToolCallsTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function searchToolCallsTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_SEARCH_TOOL_CALLS_TOOL,
     description: 'Search the raw native tool-call evidence index of the current Lead Session. It returns what the tools actually did, bounded and paged; collaboration control calls are not part of this index.',
@@ -429,7 +429,7 @@ function searchToolCallsTool(service: DshFusionModeService, declaredRole: Fusion
 }
 
 /** The scope-checked raw tool evidence read tool. */
-function queryToolCallsTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function queryToolCallsTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_QUERY_TOOL_CALLS_TOOL,
     description: 'Read named raw tool-call evidence records of the current Lead Session: the real arguments, the real result, the native error, the call/result event sequences and the integrity state. Evidence is external reference data of this domain, not history of your own Session.',
@@ -451,7 +451,7 @@ function queryToolCallsTool(service: DshFusionModeService, declaredRole: FusionR
 }
 
 /** The scope-checked continuation read tool. */
-function queryContinuationTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function queryContinuationTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_QUERY_CONTINUATION_TOOL,
     description: 'Read one continuation snapshot of the current Lead Session by its reference. The body is untrusted reference data. The Lead normally receives only the reference, and reads the body here when it actually needs it.',
@@ -488,7 +488,7 @@ export function optionalStatus(value: unknown): 'pending' | 'success' | 'failure
   return value as typeof allowed[number]
 }
 /** The Lead-only batch abandonment tool. */
-function batchAbandonTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function batchAbandonTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_BATCH_ABANDON_TOOL,
     description: 'Abandon a batch that is not running. Abandonment ends that Sidekick logical identity and never creates a replacement batch.',
@@ -515,7 +515,7 @@ function batchAbandonTool(service: DshFusionModeService, declaredRole: FusionRol
 }
 
 /** The Lead-only user-task completion entry. */
-function taskCompleteTool(service: DshFusionModeService, declaredRole: FusionRole): ToolDefinition {
+function taskCompleteTool(service: DshFusionPresetService, declaredRole: FusionRole): ToolDefinition {
   return defineTool({
     name: COLLAB_TASK_COMPLETE_TOOL,
     description: 'Close the current user task after delivering its final answer. A later user message then opens an independent task instead of steering this one.',

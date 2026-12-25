@@ -6,9 +6,9 @@
 
 </div>
 
-本目录是 `dsh-fusion-mode` 跨版本路线图、里程碑状态、版本编号口径与发布状态的**唯一真源**。
+本目录是 `dsh-fusion-preset` 跨版本路线图、里程碑状态、版本编号口径与发布状态的**唯一真源**。
 
-- 需求见[需求基线](../requirements/dsh-fusion-mode.md)，功能与安全验收见[验收标准](../requirements/dsh-fusion-mode-acceptance.md)，系统设计见[系统架构与接口设计](../architecture/dsh-fusion-mode.md)，决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)，端到端映射见[追踪矩阵](../reference/dsh-fusion-mode-traceability.md)，版本证据见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)。
+- 需求见[需求基线](../requirements/dsh-fusion-preset.md)，功能与安全验收见[验收标准](../requirements/dsh-fusion-preset-acceptance.md)，系统设计见[系统架构与接口设计](../architecture/dsh-fusion-preset.md)，决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md)，端到端映射见[追踪矩阵](../reference/dsh-fusion-preset-traceability.md)，版本证据见[DSH 兼容矩阵](../reference/dsh-compatibility-matrix.md)。
 - 单次具体任务的实施计划存放于 [`docs/plans/`](../plans/README.md)（`active/` 进行中 → 完成后迁入 `completed/`）；严禁在该目录维护跨版本路线图或进度总账。
 - 每个已发布版本对使用者可见的变更内容存放于 [`CHANGELOG.md`](../../CHANGELOG.md)（英文版 [`CHANGELOG.en.md`](../../CHANGELOG.en.md)）。
 
@@ -48,7 +48,7 @@
 
 - **版本口径**：里程碑状态与发布状态只在本文更新；`v0.0.0` 当前仍表示尚未发布。M8F-RDR-02 已裁决（2026-12-22）：首轮发布版本即 `0.0.0`，之后简单 patch 递增、直发 `latest`；发布采用 tag 触发，显式授权形式经 M8F-RDR-03 裁决为**推 tag 动作本身**（无 environment 审批）。
 - **推进策略**：默认按依赖顺序串行；M1 与 M2 已完成，M2 的持久化状态核心（作用域事务、可信身份、Handoff/Effect Journal、幂等与恢复）是 M3 的直接前置；M9 需独立预算与 Provider 授权，可与 M7/M8 并行，但未完成真实模型烟雾测试前不得宣称性能收益或满足完整发布条件。
-- **发版同步**：打 tag 前必须把本表的发布状态从“未发版”更新为“随 `vX.Y.Z` 发版”，并同步更新 `CHANGELOG.md` / `CHANGELOG.en.md`，再核对[验收标准](../requirements/dsh-fusion-mode-acceptance.md)中的 AC 与 S 门槛。
+- **发版同步**：打 tag 前必须把本表的发布状态从“未发版”更新为“随 `vX.Y.Z` 发版”，并同步更新 `CHANGELOG.md` / `CHANGELOG.en.md`，再核对[验收标准](../requirements/dsh-fusion-preset-acceptance.md)中的 AC 与 S 门槛。
 - **计划边界**：单次任务的施工与验证证据写在本仓库 `docs/plans/`，不写进本表；本表只记录里程碑级状态。
 
 ---
@@ -121,9 +121,9 @@ flowchart TD
 - **进入条件**：保留历史 G6 = PASS WITH LIMITATIONS；FND-RF 已完成 PF-09～18、原生接缝、正式 packed 纵向原型与非嵌套 Sandbox 复验，**FND-RF = COMPLETED，M7 Foundation = PASS WITH LIMITATIONS，M7 Implementation Readiness = READY FOR FINAL MAINTAINER REVIEW**；维护者已正式授权 M7 第二轮（Implementation Preflight + M7-B～G）。
 - **核心任务**：遵循 [M7 UI/UX 设计规范](../requirements/m7-client-ui-design.md) 与 [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md)。M7-B～G 已交付正式视觉/历史/生命周期、运行控制与审批/Recovery、Handoff/Plan、模型配置/统计与生产装配，并取得正式 packed E3 证据。非嵌套 macOS `workspace-write` OS 强制（46/46）与卸载期间活动 Sidekick 收尾专项（52/52）已由 2026-11-30 外部验证补齐；**G7 = PASS**，发布与 commit/push/tag 仍由维护者审查。
 - **退出门槛（G7）**：真实浏览器中角色活动/等待审批/停止状态与 Host 事件严格一致；刷新与重连不触发模型请求；无源码硬编码绝对路径；已卸载插件不残留后台运行。
-  细化见 [G7-01～12](../requirements/dsh-fusion-mode-acceptance.md)（已执行；G7 = PASS）。
+  细化见 [G7-01～12](../requirements/dsh-fusion-preset-acceptance.md)（已执行；G7 = PASS）。
 
-- **M7-IRF（2026-12-01，增量审查修复）**：维护者实际源码增量审查判定 M7 架构 ACCEPTED、Implementation Review = REQUEST CHANGES，并纠正 UI-26：插件全局配置必须经 `plugins.bundle.config` 接入原生设置体系、不得放在 Composer 模型菜单。本轮完成 IRF-01～08：部署默认改为原生插件配置（`dsh-fusion-mode-service` 行的 schemastery volatile 字段）并注册原生设置页；Session 配置在 Lead 创建时冻结进 `route_overrides`，Reset 复制当前默认；Recovery 观察版本自动冻结、陈旧/断线禁用确认；统计 Store 改为真实投影变化批量重算并覆盖全部非 live Sidekick（Host 有界折叠），刷新后总数不丢、覆盖如实；连接门禁改为插件级 `FusionReadiness`（connection 代际 + `refreshProjections` 权威同步证明）；工作台按 Native Binding 身份管理订阅与偏好、dispose 完整释放；Host 注册原生归档准入（plain archive 拒绝、stop-and-archive 走 durable Pause、归档中拒绝控制、unarchive 后有界重发），并核实 rc.5 无 Session 删除、web profile 的运行中 `dsh plugin remove` 为 HMR live recompose。浏览器 E3 还暴露并修复了 4 个真实产品缺陷（设置页空模型下拉、模型菜单 Effort 解析错误、提示 DOM hook 被原生 Tag 丢弃、unarchive 后陈旧归档投影）。**依赖变化**：新增运行时库依赖 `@deepseek-ai/schemastery ~3.19.0` 与 8 个类型/宿主接缝 peer；Schema v10、wire v2、DSH 精确 `0.2.2-rc.5`、单一发布包、`approvalBridge: hold` 均未变。新鲜证据：`verify:all` exit 0；Packed E3 全场景 571/571（12 个浏览器场景）+ recovery 36/36；生命周期专项 149/149 + 1 NOT APPLICABLE；M6 控制回归 280/280；M6 控制回归 38/40/40/43/38/40/41；生命周期专项见验证报告 §14.5。**G7 附带条件维持记录**：Session 删除 = NOT APPLICABLE（rc.5 无该操作）；非嵌套 macOS OS Sandbox 强制已在最终候选补跑 46/46（`sandbox-exec` 预检 exit 0，证据 `evidence/m6-s/sandbox-e2e/`）。M7-IRF = COMPLETED，已按维护者 2026-12-01 授权 commit/push，当时待维护者复判；未 tag / Release / publish。
+- **M7-IRF（2026-12-01，增量审查修复）**：维护者实际源码增量审查判定 M7 架构 ACCEPTED、Implementation Review = REQUEST CHANGES，并纠正 UI-26：插件全局配置必须经 `plugins.bundle.config` 接入原生设置体系、不得放在 Composer 模型菜单。本轮完成 IRF-01～08：部署默认改为原生插件配置（`dsh-fusion-preset-service` 行的 schemastery volatile 字段）并注册原生设置页；Session 配置在 Lead 创建时冻结进 `route_overrides`，Reset 复制当前默认；Recovery 观察版本自动冻结、陈旧/断线禁用确认；统计 Store 改为真实投影变化批量重算并覆盖全部非 live Sidekick（Host 有界折叠），刷新后总数不丢、覆盖如实；连接门禁改为插件级 `FusionReadiness`（connection 代际 + `refreshProjections` 权威同步证明）；工作台按 Native Binding 身份管理订阅与偏好、dispose 完整释放；Host 注册原生归档准入（plain archive 拒绝、stop-and-archive 走 durable Pause、归档中拒绝控制、unarchive 后有界重发），并核实 rc.5 无 Session 删除、web profile 的运行中 `dsh plugin remove` 为 HMR live recompose。浏览器 E3 还暴露并修复了 4 个真实产品缺陷（设置页空模型下拉、模型菜单 Effort 解析错误、提示 DOM hook 被原生 Tag 丢弃、unarchive 后陈旧归档投影）。**依赖变化**：新增运行时库依赖 `@deepseek-ai/schemastery ~3.19.0` 与 8 个类型/宿主接缝 peer；Schema v10、wire v2、DSH 精确 `0.2.2-rc.5`、单一发布包、`approvalBridge: hold` 均未变。新鲜证据：`verify:all` exit 0；Packed E3 全场景 571/571（12 个浏览器场景）+ recovery 36/36；生命周期专项 149/149 + 1 NOT APPLICABLE；M6 控制回归 280/280；M6 控制回归 38/40/40/43/38/40/41；生命周期专项见验证报告 §14.5。**G7 附带条件维持记录**：Session 删除 = NOT APPLICABLE（rc.5 无该操作）；非嵌套 macOS OS Sandbox 强制已在最终候选补跑 46/46（`sandbox-exec` 预检 exit 0，证据 `evidence/m6-s/sandbox-e2e/`）。M7-IRF = COMPLETED，已按维护者 2026-12-01 授权 commit/push，当时待维护者复判；未 tag / Release / publish。
 
 - **M7 Final Closeout（2026-12-01，FC-01～07）**：按“不扩大 M7”的授权关闭复审剩余缺陷并治理 E2E 资源。FC-01 Reset 与 `/fusion route` 统一 live-Agent 生效合同（E2 4 项，修复前 3 项失败）；FC-02 显式配置但不可用的默认不再被替代（E2 4 项，修复前 2 项失败）；FC-03 Host 折叠 scope/generation/in-flight 围栏 + wire v2 `statsComplete` + Client 真实覆盖（E2 竞态 + E1 29 项统计测试）；FC-04 连接同步可撤销凭证（E1 27 项 = 19 既有 + 8 新增）；FC-05 归档失败运行时保守撤回与插件 unload held-approval 收敛（E2 2 项；E3 `m7-uninstall` 159/159 + 1 N/A，新增活动长时工具热卸载 `m7-closeout-lifecycle` 54/54）；FC-07 全部真实浏览器 E2E 改为父 Runner 持有 Managed Browser + Driver attach（15 项进程级测试、3 轮真实 Chrome 测量、9 个 Runner 入口；旧基线 10 进程 / 187,572 KB → 0，见 [M7 E2E 浏览器资源管理](../reference/m7-e2e-browser-resource-management.md)）。最终候选 Tarball（当轮工作树 `pnpm pack`）SHA-256 `54542d06a3c878efb5406423dc44c1c9234622f3598b78deb5663b493c7d7e00`（439,745 B / 111 members）；最终 packed E3 与 `verify:all` 结果、逐项关闭记录与 G7 复判证据见 [M7 验证报告](../reference/m7-verification-report.md)；2026-12-01 非嵌套 macOS 外部验证在同一最终候选上补齐 G7-12（Sandbox 46/46、M6 38/38、生命周期 159/159 + 1 N/A、`verify:all` exit 0，Artifact 重建 byte-identical）。**当轮 G7 = PASS**；已按维护者 2026-12-01 授权提交并推送（未 tag/Release/publish）。
 

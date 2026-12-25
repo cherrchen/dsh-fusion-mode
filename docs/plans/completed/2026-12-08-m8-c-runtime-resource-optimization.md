@@ -19,7 +19,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| Repository | `cherrchen/dsh-fusion-mode` |
+| Repository | `cherrchen/dsh-fusion-preset` |
 | Branch | `main` |
 | Entry HEAD | `71f9fedc9017c35ed2cc2c586b3081278ea78504` |
 | Working tree | clean at entry |

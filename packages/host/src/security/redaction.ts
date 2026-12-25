@@ -7,7 +7,7 @@
  * The patterns are conservative secret shapes, not a promise that arbitrary
  * user text is safe to log: callers must still avoid logging user content.
  *
- * @module @dsh-fusion-mode/host/security/redaction
+ * @module @dsh-fusion-preset/host/security/redaction
  */
 
 /** Redact well-known secret shapes and key-value credentials from one string. */

@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M5 正式开发授权）+ M5 源码与门禁实测 |
 | Scope | Batch 作为 Plan 修订切片与默认控制权交接单位、Lead-only collab_batch_define、不可变 batch_revisions 与 batch_tasks 快照、定义与委派分离、定义前校验、仅在 planned 状态可修订、无 Plan 的有界轻量路径，以及快照的确定性文本渲染 |
 | 关联 | ADR-0008、ADR-0011、ADR-0020；DEC-008、DEC-009、DEC-021；AC-03、AC-09 |
-| 需求基线 | [REQ-003、REQ-004、REQ-005、REQ-010、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-003、REQ-004、REQ-005、REQ-010、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M5 Global Plan、批次工作流与整体验收实施计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | 路线图 | [M5](../roadmap/README.md) |
 

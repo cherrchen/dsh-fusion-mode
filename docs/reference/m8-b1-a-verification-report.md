@@ -152,7 +152,7 @@ Schema v12、Wire v2、Handoff v1 未变；旧 `route_overrides.lead` 行未删�
 
 权威 run：`evidence/m8-b1-a-real-host/2026-12-05T04-13-01-411Z/`，**82 checks / 0 failures**；DSH `0.2.2-rc.5`、隔离 `DSH_HOME`、真实 Chromium/CDP、Scripted Provider、真实页面 reload 与真实 Host restart、probe remove、browser/host `VERIFIED_CLEAN`。
 
-生产候选：`.work/m8-b1-a/real-host/pack/dsh-fusion-mode-0.0.0.tgz`；SHA-256 `45a69d104d9961bbbeb299c37c3113c10e252b19b8562d110097cf35301e7618`；476,624 B；114 members；client JS SHA-256 `a757ce4bb197adf6844a73d57a572692d3bbb80e74941ef877db85b7cde3097c`。`run.json` 记录正确 baseline HEAD `01ebeae7924aa33a8c16e87595fe7bbb72c41403` 与 worktree status digest `8fac8570d221655107e8b81ed2a30205a789db5c98d7553b4f677ce988556a35`。
+生产候选：`.work/m8-b1-a/real-host/pack/dsh-fusion-preset-0.0.0.tgz`；SHA-256 `45a69d104d9961bbbeb299c37c3113c10e252b19b8562d110097cf35301e7618`；476,624 B；114 members；client JS SHA-256 `a757ce4bb197adf6844a73d57a572692d3bbb80e74941ef877db85b7cde3097c`。`run.json` 记录正确 baseline HEAD `01ebeae7924aa33a8c16e87595fe7bbb72c41403` 与 worktree status digest `8fac8570d221655107e8b81ed2a30205a789db5c98d7553b4f677ce988556a35`。
 
 真实 Oracle 摘要：
 

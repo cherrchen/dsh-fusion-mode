@@ -7,7 +7,7 @@
  * newer version, and the user has to review the refreshed state before the
  * confirmation is offered again.
  *
- * @module @dsh-fusion-mode/client/recovery
+ * @module @dsh-fusion-preset/client/recovery
  */
 
 /** The case and state version one user actually observed. */

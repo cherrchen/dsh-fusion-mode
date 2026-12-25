@@ -98,7 +98,7 @@ const upgradeLane = compatEnforcement() === 'warn'
 describe('the release this suite runs against', () => {
   it.skipIf(upgradeLane)('is on the allowlist, with every core package agreeing on it', () => {
     const report = classifyInstallation()
-    expect(report.message).toContain('dsh-fusion-mode')
+    expect(report.message).toContain('dsh-fusion-preset')
     expect(report.verdict).toBe('supported')
     expect(report.release).toBeDefined()
     expect(SUPPORTED_DSH_RELEASES).toContain(report.release)
@@ -297,13 +297,13 @@ describe('built Host entries without a usable session-store peer', () => {
       // independent of Vitest aliases and the workspace's installed store.
       const probe = (expected: string) => execFileSync(process.execPath, ['--input-type=module', '-e', `
         import assert from 'node:assert/strict'
-        import 'dsh-fusion-mode'
-        import 'dsh-fusion-mode/service'
-        import { apply } from 'dsh-fusion-mode/compat'
+        import 'dsh-fusion-preset'
+        import 'dsh-fusion-preset/service'
+        import { apply } from 'dsh-fusion-preset/compat'
         let mounted = false
         await assert.rejects(async () => apply({ plugin() { mounted = true } }), ${expected})
         assert.equal(mounted, false)
-      `], { cwd: root, env: { ...process.env, NODE_PATH: '', DSH_FUSION_MODE_COMPAT: 'warn' } })
+      `], { cwd: root, env: { ...process.env, NODE_PATH: '', DSH_FUSION_PRESET_COMPAT: 'warn' } })
       probe("error => error.report?.verdict === 'incomplete' && error.message.includes('@deepseek-ai/dsh-session-store')")
       mkdirSync(join(modules, store))
       writeFileSync(join(modules, store, 'package.json'), JSON.stringify({

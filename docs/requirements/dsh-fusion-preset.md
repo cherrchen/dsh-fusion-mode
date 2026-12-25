@@ -1,6 +1,6 @@
 # 需求基线（RDR）
 
-> 项目名称：`dsh-fusion-mode`（DSH 异构双 Agent 协作插件）
+> 项目名称：`dsh-fusion-preset`（DSH 异构双 Agent 协作插件）
 
 | 文档属性 | 内容 |
 | :--- | :--- |
@@ -9,15 +9,15 @@
 | 文档状态 | 需求基线（M1～M6 已实现并验证；M7 UI 产品设计已确认，M7 Foundation 技术接缝已验证；M7-B～G 与 M8/M9 待实施，立项治理事项见 DEP-005） |
 | 负责人 | 待指定（产品 / 项目负责人） |
 | 需求确认人 | 项目需求提出与决策确认方 |
-| 验收标准 | [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md) |
+| 验收标准 | [dsh-fusion-preset-acceptance.md](./dsh-fusion-preset-acceptance.md) |
 | M7 客户端产品规范 | [M7 UI/UX 设计规范](./m7-client-ui-design.md) |
-| 架构设计 | [../architecture/dsh-fusion-mode.md](../architecture/dsh-fusion-mode.md) |
+| 架构设计 | [../architecture/dsh-fusion-preset.md](../architecture/dsh-fusion-preset.md) |
 | 路线图与进度 | [../roadmap/README.md](../roadmap/README.md) |
-| 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md) |
-| 追踪矩阵 | [../reference/dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md) |
+| 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md) |
+| 追踪矩阵 | [../reference/dsh-fusion-preset-traceability.md](../reference/dsh-fusion-preset-traceability.md) |
 
 > **阅读约定**：
-> 1. 本文档汇总截至当前的产品需求、业务规则、开放问题与技术假设，是后续技术评审、架构设计与验收测试的共同事实来源；架构决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
+> 1. 本文档汇总截至当前的产品需求、业务规则、开放问题与技术假设，是后续技术评审、架构设计与验收测试的共同事实来源；架构决策见 [ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md)。
 > 2. **“已确认”**代表产品原则达成共识，不代表所有底层技术接口已完成实测验证；**“待确认 / 候选”**代表备选方案、具体接口或阈值尚待评审与实验校准；**“被替代”**代表已否决的早期思路，保留仅用于追溯原因，严禁作为实现依据。
 > 3. 文中示例 ID、工具名称与字段结构均为概念设计合同，非 DSH 官方内置 API 签名。
 
@@ -446,7 +446,7 @@ flowchart TD
 
 ## 10. 设计决策日志（DEC-001～053）
 
-> 本节的 48 条设计决策已整体迁入决策记录，作为立项决策基线固化：[ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)。
+> 本节的 48 条设计决策已整体迁入决策记录，作为立项决策基线固化：[ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md)。
 >
 > 各决策的效力状态（已确认 / 已更新 / 候选 / 历史记录 / 被替代）与完整内容以该 ADR 为唯一真源；本文档与验收标准仅通过 `DEC-###` 编号引用，不再重复维护决策正文。
 >
@@ -462,7 +462,7 @@ flowchart TD
 
 ## 11. 开放问题清单（OQ-001～030）
 
-> 完整追踪矩阵与责任里程碑映射见 [dsh-fusion-mode-traceability.md](../reference/dsh-fusion-mode-traceability.md)；验收标准见 [dsh-fusion-mode-acceptance.md](./dsh-fusion-mode-acceptance.md)。
+> 完整追踪矩阵与责任里程碑映射见 [dsh-fusion-preset-traceability.md](../reference/dsh-fusion-preset-traceability.md)；验收标准见 [dsh-fusion-preset-acceptance.md](./dsh-fusion-preset-acceptance.md)。
 
 | 问题编号 | 描述 | 影响 | 当前状态 |
 | :--- | :--- | :--- | :--- |
@@ -485,7 +485,7 @@ flowchart TD
 | **OQ-017** | 批次验收失败返工策略（已确认恢复原 Sidekick） | 生命周期、状态机 | **已关闭** |
 | **OQ-018** | 新独立 Turn 续接策略（已确认默认 `fresh`，允许显式 `continue`） | Turn 隔离、迁移 | **已关闭** |
 | **OQ-019** | 最终交付说明输出方（已确认由 Lead 输出） | 用户交互出口 | **已关闭** |
-| **OQ-020** | npm 包名 `dsh-fusion-mode` 可用（2026-11-28 查询 registry 返回 404，无同名包）；包名与仓库地址已写入 `package.json`。负责人与各阶段启动授权由 `DEP-005` 立项流程跟踪 | 项目治理与排期 | **已关闭** |
+| **OQ-020** | npm 包名 `dsh-fusion-preset` 可用（2026-11-28 查询 registry 返回 404，无同名包）；包名与仓库地址已写入 `package.json`。负责人与各阶段启动授权由 `DEP-005` 立项流程跟踪 | 项目治理与排期 | **已关闭** |
 | **OQ-021** | 整体验收失败后的重开范围及延期证据与工作区快照的关联方式 | 全局质量 | 待讨论 |
 | **OQ-022** | 用户中断废弃 Batch 后的处理（已确认安全结束原 Sidekick 并新建替代） | 生命周期一致性 | **已关闭** |
 | **OQ-023** | 失效续接处理与返工重生成（已确认回退 `fresh` 与重生成） | 知识迁移、权限 | **已关闭** |

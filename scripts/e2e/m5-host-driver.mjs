@@ -3,7 +3,7 @@
  *
  * Mounted into the shipped Web profile through a --patch overlay. It uses only
  * public Host services (ctx.sessionController and the plugin's own
- * dshFusionMode service), so the Agent composition, Fusion preset mounting,
+ * dshFusionPreset service), so the Agent composition, Fusion preset mounting,
  * native subagents, PTC executor, approvals and SQLite authority are the shipped
  * ones; only the UI is replaced by this scripted driver. The shipped
  * `dsh headless` app rejects preset-composed sessions by design, so the
@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 export const name = 'fusion-m5-host-driver'
-export const inject = ['sessionController', 'dshFusionMode']
+export const inject = ['sessionController', 'dshFusionPreset']
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -72,8 +72,8 @@ async function runChain(ctx, config) {
   await loader?.await()
   const controller = ctx.get('sessionController')
   if (controller === undefined) throw new Error('the Host has no sessionController service')
-  const service = ctx.get('dshFusionMode')
-  if (service === undefined) throw new Error('the Host has no dshFusionMode service')
+  const service = ctx.get('dshFusionPreset')
+  if (service === undefined) throw new Error('the Host has no dshFusionPreset service')
   const created = await controller.create({ cwd: config.workspace, agentPreset: 'fusion' })
   const sessionId = String(created.sessionId)
   const steps = readJson(config.scenario).prompts
@@ -108,8 +108,8 @@ async function runChain(ctx, config) {
 async function runSnapshot(ctx, config) {
   const loader = ctx.get('loader')
   await loader?.await()
-  const service = ctx.get('dshFusionMode')
-  if (service === undefined) throw new Error('the Host has no dshFusionMode service')
+  const service = ctx.get('dshFusionPreset')
+  if (service === undefined) throw new Error('the Host has no dshFusionPreset service')
   await waitFor(() => existsSync(config.sessionIdFile), 'the browser Session id file', 600_000)
   const sessionId = readFileSync(config.sessionIdFile, 'utf8').trim()
   await waitFor(() => {

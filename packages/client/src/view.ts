@@ -6,10 +6,10 @@
  * contract — a stopped domain never reads as an ordinary approval wait, an
  * uncertain outcome never reads as settled — is testable without a browser.
  *
- * @module @dsh-fusion-mode/client/view
+ * @module @dsh-fusion-preset/client/view
  */
 
-import type { FusionProjectionView } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView } from '@dsh-fusion-preset/contracts'
 import type { en } from './locales.ts'
 
 /** The bound translation function shape the helpers need. */

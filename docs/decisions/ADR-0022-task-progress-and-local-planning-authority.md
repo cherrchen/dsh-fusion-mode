@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M5 正式开发授权）+ M5 源码与门禁实测 |
 | Scope | collab_task_progress 的双角色权限、Task 状态机与终态约束、expectedBatchRevision 校验、真实原生操作幂等与 payload 冲突、进度写入的事务记录与内容 revision，以及局部规划自主权的边界 |
 | 关联 | ADR-0010、ADR-0020、ADR-0021；DEC-003、DEC-009；AC-03、AC-09 |
-| 需求基线 | [REQ-004、REQ-005、REQ-010、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-004、REQ-005、REQ-010、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M5 Global Plan、批次工作流与整体验收实施计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | 路线图 | [M5](../roadmap/README.md) |
 

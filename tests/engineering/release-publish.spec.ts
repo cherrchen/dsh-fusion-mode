@@ -61,7 +61,7 @@ function tarEntry(name: string, data: Buffer): Buffer {
 
 /** A real gzip+tar artifact whose manifest carries the given version. */
 function artifactFixture(version: string): Buffer {
-  const manifest = Buffer.from(JSON.stringify({ name: 'dsh-fusion-mode', version }), 'utf8')
+  const manifest = Buffer.from(JSON.stringify({ name: 'dsh-fusion-preset', version }), 'utf8')
   const tar = Buffer.concat([tarEntry('package/package.json', manifest), Buffer.alloc(1024)])
   return gzipSync(tar)
 }
@@ -70,7 +70,7 @@ const COMMIT = 'c'.repeat(40)
 
 /** Write the artifact triplet — tarball, sbom, receipt — into one directory. */
 function artifactSet(dir: string, version: string, bytes: Buffer, overrides: Record<string, unknown> = {}) {
-  const fileName = `dsh-fusion-mode-${version}.tgz`
+  const fileName = `dsh-fusion-preset-${version}.tgz`
   const tarballPath = join(dir, fileName)
   writeFileSync(tarballPath, bytes)
   writeFileSync(join(dir, 'sbom.cyclonedx.json'), '{"bomFormat":"CycloneDX"}\n')
@@ -236,7 +236,7 @@ describe('productionWiring', () => {
     artifactSet(dir, '0.0.1', artifactFixture('0.0.1'))
     const args = { artifacts: dir, tag: 'v0.0.1', commit: COMMIT, 'tag-commit': COMMIT, report: join(dir, 'r.json') }
     const wiring = productionWiring(args as never, { GITHUB_TOKEN: 't' } as never)
-    expect(wiring.context.packageName).toBe('dsh-fusion-mode')
+    expect(wiring.context.packageName).toBe('dsh-fusion-preset')
     expect(wiring.reportPath).toBe(join(dir, 'r.json'))
     expect(typeof wiring.adapters.npm.publish).toBe('function')
   })
@@ -267,22 +267,22 @@ describe('main end to end', () => {
   function exactNpmTransport(bytes: Buffer, state: { published: boolean } = { published: true }) {
     const integrity = sha512base64(bytes)
     return (command: string, args: string[]) => {
-      if (args[0] === 'view' && args[1] === 'dsh-fusion-mode') {
+      if (args[0] === 'view' && args[1] === 'dsh-fusion-preset') {
         const document = state.published
           ? { versions: ['0.0.1'], 'dist-tags': { latest: '0.0.1' } }
           : { versions: [] }
         return { status: 0, stdout: JSON.stringify(document), stderr: '' }
       }
-      if (args[0] === 'view' && args[1] === 'dsh-fusion-mode@0.0.1') {
+      if (args[0] === 'view' && args[1] === 'dsh-fusion-preset@0.0.1') {
         return {
           status: 0,
           stdout: JSON.stringify({
             'dist.integrity': integrity,
-            'dist.tarball': 'https://registry.npmjs.org/dsh-fusion-mode/-/dsh-fusion-mode-0.0.1.tgz',
+            'dist.tarball': 'https://registry.npmjs.org/dsh-fusion-preset/-/dsh-fusion-preset-0.0.1.tgz',
             '_npmUser.trustedPublisher': { id: 'github' },
             'dist.signatures': [{ keyid: 'x' }],
             'dist.attestations': {
-              url: 'https://registry.npmjs.org/-/npm/v1/attestations/dsh-fusion-mode@0.0.1',
+              url: 'https://registry.npmjs.org/-/npm/v1/attestations/dsh-fusion-preset@0.0.1',
               provenance: { predicateType: 'https://slsa.dev/provenance/v1' },
             },
           }),
@@ -297,18 +297,18 @@ describe('main end to end', () => {
   function attestationBundle(bytes: Buffer) {
     const sha512hex = createHash('sha512').update(bytes).digest('hex')
     const statement = {
-      subject: [{ name: 'pkg:npm/dsh-fusion-mode@0.0.1', digest: { sha512: sha512hex } }],
+      subject: [{ name: 'pkg:npm/dsh-fusion-preset@0.0.1', digest: { sha512: sha512hex } }],
       predicate: {
         buildDefinition: {
           externalParameters: {
             workflow: {
-              repository: 'https://github.com/cherrchen/dsh-fusion-mode',
+              repository: 'https://github.com/cherrchen/dsh-fusion-preset',
               path: '.github/workflows/release.yml',
               ref: 'refs/tags/v0.0.1',
             },
           },
           resolvedDependencies: [
-            { uri: 'git+https://github.com/cherrchen/dsh-fusion-mode@refs/tags/v0.0.1', digest: { gitCommit: COMMIT } },
+            { uri: 'git+https://github.com/cherrchen/dsh-fusion-preset@refs/tags/v0.0.1', digest: { gitCommit: COMMIT } },
           ],
         },
       },
@@ -387,7 +387,7 @@ describe('main end to end', () => {
       if (args[0] === 'publish') {
         published.push(args[1])
         npmState.published = true
-        return { status: 0, stdout: '+ dsh-fusion-mode@0.0.1', stderr: '' }
+        return { status: 0, stdout: '+ dsh-fusion-preset@0.0.1', stderr: '' }
       }
       return exactNpmTransport(bytes, npmState)(command, args)
     }
@@ -413,14 +413,14 @@ describe('main end to end', () => {
     const { double, rewrite } = await wiredDouble()
     // Seed the exact converged world through the double's own API: a
     // published release already carrying all three exact assets.
-    const created = await fetch(`${double.base}/repos/cherrchen/dsh-fusion-mode/releases`, {
+    const created = await fetch(`${double.base}/repos/cherrchen/dsh-fusion-preset/releases`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ tag_name: 'v0.0.1', target_commitish: 'abc123', name: 'v0.0.1', draft: false }),
     })
     const release = await created.json() as { id: number | string }
     for (const name of [fileName, 'sbom.cyclonedx.json', 'release-candidate.json']) {
-      await fetch(`${double.base}/repos/cherrchen/dsh-fusion-mode/releases/${String(release.id)}/assets?name=${name}`, {
+      await fetch(`${double.base}/repos/cherrchen/dsh-fusion-preset/releases/${String(release.id)}/assets?name=${name}`, {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream' },
         body: readFileSync(join(dir, name)),

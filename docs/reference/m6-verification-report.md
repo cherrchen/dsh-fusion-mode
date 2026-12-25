@@ -41,7 +41,7 @@ peerDependencies.@deepseek-ai/dsh* = 0.2.2-rc.5
 development pin / lockfile / installed tree = 0.2.2-rc.5
 ```
 
-这不是 `version >= 0.2.2-rc.5` 的范围承诺。未列入 allowlist 的未来版本在 strict 模式仍被拒绝；`DSH_FUSION_MODE_COMPAT=warn` 只供升级车道验证 coherent-but-unlisted 候选版本，mixed/incomplete 仍 fail-closed。`tests/compat.spec.ts` 新增 rc.1～rc.4 退休版本的显式拒绝断言。CI 的正式矩阵由 `scripts/list-dsh-releases.mjs` 从合同读取，因此 rc.1 不再形成安装阻塞，也没有删除任何 rc.5 独有验证步骤。
+这不是 `version >= 0.2.2-rc.5` 的范围承诺。未列入 allowlist 的未来版本在 strict 模式仍被拒绝；`DSH_FUSION_PRESET_COMPAT=warn` 只供升级车道验证 coherent-but-unlisted 候选版本，mixed/incomplete 仍 fail-closed。`tests/compat.spec.ts` 新增 rc.1～rc.4 退休版本的显式拒绝断言。CI 的正式矩阵由 `scripts/list-dsh-releases.mjs` 从合同读取，因此 rc.1 不再形成安装阻塞，也没有删除任何 rc.5 独有验证步骤。
 
 ## 4. 关键安全事实
 

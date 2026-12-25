@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 import { FUSION_MODE_ID } from '../../packages/contracts/src/index.ts'
 import { mountCompat } from '../support/compat.ts'
 import { mountFusionHarness } from '../native/support/fusion-harness.ts'
@@ -28,7 +28,7 @@ afterAll(() => {
 
 /** Invoke one real private method with a crafted receiver. */
 function invoke(thisArg: unknown, name: string, ...args: unknown[]): unknown {
-  const method = (DshFusionModeService.prototype as unknown as Record<string, unknown>)[name] as (
+  const method = (DshFusionPresetService.prototype as unknown as Record<string, unknown>)[name] as (
     this: unknown, ...rest: unknown[]
   ) => unknown
   return method.call(thisArg, ...args)
@@ -42,7 +42,7 @@ async function mountUnavailable(): Promise<Context> {
   writeFileSync(blocker, 'not a directory')
   const ctx = new Context()
   await mountCompat(ctx)
-  await ctx.plugin(DshFusionModeService, { sidekickPreset: null, databasePath: join(blocker, 'state.sqlite') })
+  await ctx.plugin(DshFusionPresetService, { sidekickPreset: null, databasePath: join(blocker, 'state.sqlite') })
   return ctx
 }
 
@@ -370,7 +370,7 @@ describe('control-entry guards', () => {
   it('refuses a control command without durable storage before touching the action', async () => {
     const ctx = await mountUnavailable()
     try {
-      const service = ctx.dshFusionMode
+      const service = ctx.dshFusionPreset
       const fusionAgent = { session: { id: 'lead-control-unavailable', header: { agentPreset: FUSION_MODE_ID }, ownEvents: () => [] } }
       const outcome = await service.runControlCommand(fusionAgent as never, { action: 'status', args: [] }, 'unavailable-status')
       expect(outcome).toEqual({ ok: false, text: 'the Fusion collaboration state database is unavailable' })

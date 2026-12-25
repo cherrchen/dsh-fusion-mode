@@ -4,7 +4,7 @@
 
 ## 1. 范围
 
-对象：`dsh-fusion-mode` Host 插件、私有 SQLite 数据库、Writer Lock、Artifact Store、Native Host/Client 交互、Approval/Stop/Queue/Recovery/Handoff 生命周期，以及 macOS/Linux/Windows 文件系统语义。
+对象：`dsh-fusion-preset` Host 插件、私有 SQLite 数据库、Writer Lock、Artifact Store、Native Host/Client 交互、Approval/Stop/Queue/Recovery/Handoff 生命周期，以及 macOS/Linux/Windows 文件系统语义。
 
 不在本 threat model 的防护目标内：
 

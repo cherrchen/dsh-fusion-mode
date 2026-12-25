@@ -38,7 +38,7 @@
 
 ## Design
 
-- 兼容面盘点沿用 [.agent/note/dsh-compat-contract.md](../../../.agent/note/dsh-compat-contract.md) 与 [dsh-compatibility-matrix.md](../../reference/dsh-compatibility-matrix.md) 的合同；候选树改 root + `packages/{bundle,host,client}` 的 dev/peer pin → `0.3.0-rc.4`、cordis `~4.2.1`、schemastery `~3.20.1` 与 release-age 精确排除（无 probe overrides）；`SUPPORTED_DSH_RELEASES` 不动——提升前门禁报非 PASS，仅探测车道可 `DSH_FUSION_MODE_COMPAT=warn`。
+- 兼容面盘点沿用 [.agent/note/dsh-compat-contract.md](../../../.agent/note/dsh-compat-contract.md) 与 [dsh-compatibility-matrix.md](../../reference/dsh-compatibility-matrix.md) 的合同；候选树改 root + `packages/{bundle,host,client}` 的 dev/peer pin → `0.3.0-rc.4`、cordis `~4.2.1`、schemastery `~3.20.1` 与 release-age 精确排除（无 probe overrides）；`SUPPORTED_DSH_RELEASES` 不动——提升前门禁报非 PASS，仅探测车道可 `DSH_FUSION_PRESET_COMPAT=warn`。
 - 候选树机制 = `scripts/upgrade-dsh.mjs 0.3.0-rc.4` 等价改写 + 上游改名映射：`dsh-tool-executor-{native,ptc}` → `dsh-tool-registry-{native,ptc}`（含 preset row id、bundle peer、compat 清单、spec 断言）；`dsh-tool-working-directory` 并入 `dsh-working-directory`；`dsh-client-ui-settings-{plugins,plugin-inventory}` 移除。保证单一 cordis/dsh/schemastery 副本。
 - 旧基线留证：在 `0.2.2-rc.5` 安装树上运行未跟踪 `tests/native/compat-capture.spec.ts`，产物落 `evidence/post-m8-compat/old/`。
 - 诊断留证：`--print-installed` 解析树 + `pnpm typecheck` 全部诊断写入 `evidence/post-m8-compat/`。

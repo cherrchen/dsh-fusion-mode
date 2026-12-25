@@ -20,7 +20,7 @@
 3. **Resource 归属以 Fusion 投影为唯一依据**：Lead 必须是 Fusion Lead；目标 Session 必须出现在该域 `sidekickHistory`（当前或历史）；native parent 只作一致性校验。普通 Agent Team 子会话、他人 Sidekick、伪造地址一律拒绝。历史浏览只读、不激活 Agent、不发模型请求。
 4. **工作台自动跟随的边界**：只有"当前视图由本控制器自动打开"时才跟随新 Batch 切换；用户通过历史选择器打开的身份永不被抢；"返回当前"是唯一出口。布局偏好（可见性、首次自动展开）按 Lead 存本机，不是 Host 业务状态。
 5. **连接门禁有两层**：原生 `connection.state` + Fusion 只读 liveness 探针（原生只读 RPC，失败即 stale）。断线时状态条标 stale、审批/Recovery/控制禁用、不自动重放；恢复后重新取得权威投影。探针不发模型请求。
-6. **部署默认与 Session 快照（M7-IRF 后）**：部署默认只存在于原生插件配置（`dsh-fusion-mode-service` 的 volatile `defaults`/`ui`），由原生 settings 文档持久化；`fusion_settings` 不再是全局默认权威且不再被读取。Lead Session 创建时把两角色配置冻结到 v8 `route_overrides`，新 Batch、同批 Resume/Rework 与 Lead 下一合法请求只读该快照；`/fusion route-reset` 用当前部署默认覆盖快照，不删除后动态跟随；`/fusion default-route` 已移除。
+6. **部署默认与 Session 快照（M7-IRF 后）**：部署默认只存在于原生插件配置（`dsh-fusion-preset-service` 的 volatile `defaults`/`ui`），由原生 settings 文档持久化；`fusion_settings` 不再是全局默认权威且不再被读取。Lead Session 创建时把两角色配置冻结到 v8 `route_overrides`，新 Batch、同批 Resume/Rework 与 Lead 下一合法请求只读该快照；`/fusion route-reset` 用当前部署默认覆盖快照，不删除后动态跟随；`/fusion default-route` 已移除。
 7. **Wire v2 兼容扩展**：`sidekickHistory`（≤20）、`defaultRouting`、`plan.tasks`（≤40）都是追加字段；旧记录缺失时共享 validator 归一化为空，不使整条投影失效。语义去重仍排除 `updatedAt`/revision。
 8. **统计按 Lead 折叠**：Lead + 全部历史 Sidekick；缓存率 = cacheRead/(cacheRead+uncachedInput)；速率 = ΣdecodeTokens/ΣdecodeMs（不得平均各角色速率）；缺失字段显示不可用，不造 0。
 9. **正式原型清理后不得回退**：Foundation 的 `ControlPanel` 已删除；不要再把 epoch/stateVersion/convergence 原文放回产品界面。测试用不可见 `data-fusion-*` 属性不属于用户界面。
@@ -46,7 +46,7 @@ node scripts/e2e/m7-uninstall.mjs                                  # 卸载（pl
 
 ## 5. M7-IRF（2026-12-01）审查修复事实
 
-1. **部署默认的唯一权威是原生插件配置**：`dsh-fusion-mode-service` 行声明 schemastery `Config`，只有用户可编辑字段 `.volatile()`；原生 settings 文档持久化，`plugins.bundle.config`（key = 包名 `dsh-fusion-mode`）是唯一产品入口。SQLite `fusion_settings` 不再被读取为全局默认，`/fusion default-route` 已移除，模型菜单只承载当前 Session 配置。
+1. **部署默认的唯一权威是原生插件配置**：`dsh-fusion-preset-service` 行声明 schemastery `Config`，只有用户可编辑字段 `.volatile()`；原生 settings 文档持久化，`plugins.bundle.config`（key = 包名 `dsh-fusion-preset`）是唯一产品入口。SQLite `fusion_settings` 不再被读取为全局默认，`/fusion default-route` 已移除，模型菜单只承载当前 Session 配置。
 2. **Session 配置在创建时冻结**：`bindAgent` 把合法部署默认写入 `route_overrides` 双角色快照；新 Batch、同 Batch Resume/Rework、Lead 下一合法请求只读快照；Reset 用当前默认覆盖快照，不是删除后动态跟随；旧 Session 只按记录的 binding/activation 证据补齐。
 3. **Recovery 不再手工输入版本**：`caseId + stateVersion` 在面板首次出现时冻结，状态变化判 stale 并要求刷新后重新确认；Host CAS、无超时、occurrence identity、未知效果不收敛不变。
 4. **统计覆盖完整协作域**：Host 用 `sessionQuery.filterSessions` + `sessionProjectionCache.cachedSnapshot` 折叠导航上限之外的 Sidekick，随投影发布 `statsAggregate` 与 coverage；客户端 store 在真实投影变化时批量重算、Lead 无条件订阅、缺失标 partial、缓存率/速率只在覆盖匹配时计算。

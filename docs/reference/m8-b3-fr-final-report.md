@@ -13,7 +13,7 @@
 
 ## FR 候选与实测
 
-- 双独立 `pnpm pack` SHA-256 均为 `0a95d96d25b7e64390bd2b53b6eac8b16a55bff2739e0ba982dd883f8575d91a`（538,941 B / 121 members），见 `.work/m8-b3/fr/final-candidate/pack-identity.json`。候选安装使用 `pack-a/dsh-fusion-mode-0.0.0.tgz`。
+- 双独立 `pnpm pack` SHA-256 均为 `0a95d96d25b7e64390bd2b53b6eac8b16a55bff2739e0ba982dd883f8575d91a`（538,941 B / 121 members），见 `.work/m8-b3/fr/final-candidate/pack-identity.json`。候选安装使用 `pack-a/dsh-fusion-preset-0.0.0.tgz`。
 - Queue run `2026-12-07T09-38-40-785Z`（`.work/m8-b3/r4/queue-probe/evidence/`）：真实安装，浏览器两次可信 Global Stop，新 Composer Send 释放 B/C/D 原生 FIFO，remove 移除 E 不释放、后续新 Send 只执行 F/G；SQLite 确认 admission 绑定与 Continue A 单一 active UserTask。不是 New B 或同次 Release 内任务边界证据。
 - 同一个 Queue run 的真实截图与 native `session/state` 分别显示执行中、已停止且仍有 Queue、Native Queue drain 后「任务尚未结束，等待继续」；390px 截图中 Status Dock、Stop 与 Composer 均可见。这个样本不是完整主题、语言、焦点或状态矩阵。
 - Queue 边界 run `2026-12-07T09-49-06-304Z`（`.work/m8-b3/fr/queue-boundary/evidence/`）：Continue A 保留原 Task/Plan；第二次 release 内 F 选择 New B、H 在获准的业务 turn 完成 B、G 以原生 FIFO 进入独立新 UserTask。SQLite 证实 A 与其 Plan 取消、B accepted、G 的任务 active，两次 release 仅各有一次 admission。前一次测试把完成工具放进仅允许 task selection 的原生 turn，Host 正确拒绝；其失败证据保留。此 run 同时测得 Plan 与 Status 等宽对齐，并按 Plan → Status → Queue → Composer 顺序排列；没有实测 Goal。

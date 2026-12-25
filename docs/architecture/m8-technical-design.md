@@ -258,7 +258,7 @@ G8 必须逐项覆盖以下编号体系，缺失任一项不得无条件 PASS：
 
 | 编号体系 | 范围 | 权威 |
 | --- | --- | --- |
-| AC-01～24 | 功能验收 | `docs/requirements/dsh-fusion-mode-acceptance.md` |
+| AC-01～24 | 功能验收 | `docs/requirements/dsh-fusion-preset-acceptance.md` |
 | S-01～10 | 安全硬门槛 | 同上 |
 | UI-01～31 | M7 冻结产品基线 | `docs/requirements/m7-client-ui-design.md` |
 | UI-C01～07 | M8 原生化的要求 | `docs/requirements/m8-native-ui-conformance.md` |

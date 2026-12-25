@@ -9,7 +9,7 @@
  * later revision change can never reinterpret an old pass as a pass of the new
  * conditions.
  *
- * @module @dsh-fusion-mode/contracts/acceptance
+ * @module @dsh-fusion-preset/contracts/acceptance
  */
 
 import type { RepairSupplementSubmission } from './continuation.ts'

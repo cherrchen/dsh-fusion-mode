@@ -18,28 +18,28 @@
     "rewriteRelativeImportExtensions": true,
     "resolveJsonModule": true,
     "paths": {
-      "@dsh-fusion-mode/contracts": [
+      "@dsh-fusion-preset/contracts": [
         "./packages/contracts/src/index.ts"
       ],
-      "@dsh-fusion-mode/host": [
+      "@dsh-fusion-preset/host": [
         "./packages/host/src/index.ts"
       ],
-      "@dsh-fusion-mode/host/compat": [
+      "@dsh-fusion-preset/host/compat": [
         "./packages/host/src/compat.ts"
       ],
-      "@dsh-fusion-mode/host/service": [
+      "@dsh-fusion-preset/host/service": [
         "./packages/host/src/service.ts"
       ],
-      "@dsh-fusion-mode/host/mode": [
+      "@dsh-fusion-preset/host/mode": [
         "./packages/host/src/mode.ts"
       ],
-      "@dsh-fusion-mode/host/role": [
+      "@dsh-fusion-preset/host/role": [
         "./packages/host/src/role-row.ts"
       ],
-      "@dsh-fusion-mode/host/collab-tools": [
+      "@dsh-fusion-preset/host/collab-tools": [
         "./packages/host/src/collab-tools-row.ts"
       ],
-      "@dsh-fusion-mode/client": [
+      "@dsh-fusion-preset/client": [
         "./packages/client/src/index.ts"
       ]
     }

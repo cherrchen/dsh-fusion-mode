@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { ModelRoute } from '@dsh-fusion-mode/contracts'
+import type { ModelRoute } from '@dsh-fusion-preset/contracts'
 import { mountFusionHarness, until } from './support/fusion-harness.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { NewSessionInitializationPlan } from '../../packages/host/src/service.ts'

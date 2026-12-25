@@ -7,7 +7,7 @@
  * run has no substitution: it reports a development build instead of inventing
  * a version number that could silently drift from the package.
  *
- * @module @dsh-fusion-mode/client/build-info
+ * @module @dsh-fusion-preset/client/build-info
  */
 
 /** Facts the release build injects; absent in a source-level test run. */

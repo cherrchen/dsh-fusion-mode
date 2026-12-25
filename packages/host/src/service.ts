@@ -1,5 +1,5 @@
 /**
- * `dsh-fusion-mode-service`: the plugin's host half and the durable Fusion
+ * `dsh-fusion-preset-service`: the plugin's host half and the durable Fusion
  * Mode collaboration service.
  *
  * The service owns the process-local native seams (Agents, AbortControllers,
@@ -19,7 +19,7 @@
  * migrated or written, Fusion business operations are refused (fail closed)
  * while non-Fusion modes keep running; there is no in-memory fallback.
  *
- * @module @dsh-fusion-mode/host/service
+ * @module @dsh-fusion-preset/host/service
  */
 
 import { randomUUID } from 'node:crypto'
@@ -117,7 +117,7 @@ import {
   type ToolEvidenceSearchInput,
   type ToolEvidenceSearchOutput,
   normalizeTokenUsage,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import { fusionArchiveActivityOf } from './archive-admission.ts'
 import { QueueOccurrenceFence, nativeUserRequestIdOf } from './domain/queue-occurrence.ts'
 import { FusionCoordinator } from './coordinator.ts'
@@ -177,7 +177,7 @@ import { resolveFusionDatabasePath } from './storage-path.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    dshFusionMode: DshFusionModeService
+    dshFusionPreset: DshFusionPresetService
   }
 }
 
@@ -358,7 +358,7 @@ export interface Config {
  */
 export function parseConfig(raw: unknown): Config {
   if (raw === undefined || raw === null) return {}
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-mode-service: config must be a mapping')
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('dsh-fusion-preset-service: config must be a mapping')
   const record = raw as Record<string, unknown>
   const config: {
     sidekickPreset?: string | null
@@ -372,18 +372,18 @@ export function parseConfig(raw: unknown): Config {
   const preset = record.sidekickPreset
   if (preset !== undefined) {
     if (preset !== null && (typeof preset !== 'string' || preset.length === 0)) {
-      throw new TypeError('dsh-fusion-mode-service: config.sidekickPreset must be a non-empty string or null')
+      throw new TypeError('dsh-fusion-preset-service: config.sidekickPreset must be a non-empty string or null')
     }
     config.sidekickPreset = preset as string | null
   }
   const bridge = record.approvalBridge
   if (bridge !== undefined) {
-    if (bridge !== 'native' && bridge !== 'hold') throw new TypeError('dsh-fusion-mode-service: config.approvalBridge must be "native" or "hold"')
+    if (bridge !== 'native' && bridge !== 'hold') throw new TypeError('dsh-fusion-preset-service: config.approvalBridge must be "native" or "hold"')
     config.approvalBridge = bridge
   }
   const databasePath = record.databasePath
   if (databasePath !== undefined) {
-    if (typeof databasePath !== 'string' || databasePath.length === 0) throw new TypeError('dsh-fusion-mode-service: config.databasePath must be a non-empty string')
+    if (typeof databasePath !== 'string' || databasePath.length === 0) throw new TypeError('dsh-fusion-preset-service: config.databasePath must be a non-empty string')
     config.databasePath = databasePath
   }
   const fallback = record.fallback
@@ -391,21 +391,21 @@ export function parseConfig(raw: unknown): Config {
   const routing = record.routing
   if (routing !== undefined) {
     if (typeof routing !== 'object' || routing === null || Array.isArray(routing)) {
-      throw new TypeError('dsh-fusion-mode-service: config.routing must be a mapping')
+      throw new TypeError('dsh-fusion-preset-service: config.routing must be a mapping')
     }
     const parsed: { lead?: ModelRoute; sidekick?: ModelRoute } = {}
     for (const key of ['lead', 'sidekick'] as const) {
       const value = (routing as Record<string, unknown>)[key]
       if (value === undefined) continue
       if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        throw new TypeError(`dsh-fusion-mode-service: config.routing.${key} must be a mapping`)
+        throw new TypeError(`dsh-fusion-preset-service: config.routing.${key} must be a mapping`)
       }
       const route: { provider?: string; model?: string; reasoningEffort?: string } = {}
       for (const field of ['provider', 'model', 'reasoningEffort'] as const) {
         const fieldValue = (value as Record<string, unknown>)[field]
         if (fieldValue === undefined) continue
         if (typeof fieldValue !== 'string' || fieldValue.length === 0) {
-          throw new TypeError(`dsh-fusion-mode-service: config.routing.${key}.${field} must be a non-empty string`)
+          throw new TypeError(`dsh-fusion-preset-service: config.routing.${key}.${field} must be a non-empty string`)
         }
         route[field] = fieldValue
       }
@@ -419,14 +419,14 @@ export function parseConfig(raw: unknown): Config {
   const defaults = record.defaults
   if (defaults !== undefined) {
     if (typeof defaults !== 'object' || defaults === null || Array.isArray(defaults)) {
-      throw new TypeError('dsh-fusion-mode-service: config.defaults must be a mapping')
+      throw new TypeError('dsh-fusion-preset-service: config.defaults must be a mapping')
     }
     config.defaults = defaults as DeploymentDefaultsConfig
   }
   const ui = record.ui
   if (ui !== undefined) {
     if (typeof ui !== 'object' || ui === null || Array.isArray(ui)) {
-      throw new TypeError('dsh-fusion-mode-service: config.ui must be a mapping')
+      throw new TypeError('dsh-fusion-preset-service: config.ui must be a mapping')
     }
     config.ui = ui as FusionUiConfig
   }
@@ -501,11 +501,11 @@ function persistedRouteOf(value: unknown): ModelRoute | undefined {
 }
 
 /**
- * The `ctx.dshFusionMode` service: the host-side owner of this plugin's
+ * The `ctx.dshFusionPreset` service: the host-side owner of this plugin's
  * collaboration behavior.
  */
-export default class DshFusionModeService extends Service implements FusionModeReleaseInfo {
-  static inject = ['dshFusionModeCompat']
+export default class DshFusionPresetService extends Service implements FusionModeReleaseInfo {
+  static inject = ['dshFusionPresetCompat']
 
   /**
    * Loader schema of this row.
@@ -730,7 +730,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
   private resolvedDefaultsRefreshing = false
 
   constructor(ctx: Context, rawConfig?: unknown) {
-    super(ctx, 'dshFusionMode')
+    super(ctx, 'dshFusionPreset')
     this.installArchiveAdmission()
     this.ctx.effect(() => () => {
       // A queued publication must not append to a Session after the plugin
@@ -850,7 +850,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
 
   /** The single DSH release this composition started under. */
   get release(): string | undefined {
-    return this.ctx.dshFusionModeCompat.release
+    return this.ctx.dshFusionPresetCompat.release
   }
 
   /** Recent internal failures retained for diagnostics and evidence. */

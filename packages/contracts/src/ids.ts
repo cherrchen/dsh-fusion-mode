@@ -5,7 +5,7 @@
  * Handoff id is expected, and vice versa. The brand is a compile-time marker:
  * {@link brandAs} is the only constructor and performs no runtime work.
  *
- * @module @dsh-fusion-mode/contracts/ids
+ * @module @dsh-fusion-preset/contracts/ids
  */
 
 declare const brandSymbol: unique symbol

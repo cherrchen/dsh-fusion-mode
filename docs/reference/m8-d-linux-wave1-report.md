@@ -9,7 +9,7 @@
 | Worker | M8-D-LINUX |
 | Session | `devin-7387a3dafb24421d94172a63de644864` |
 | Session URL | `https://app.devin.ai/sessions/7387a3dafb24421d94172a63de644864` |
-| Repository | `cherrchen/dsh-fusion-mode` |
+| Repository | `cherrchen/dsh-fusion-preset` |
 | Branch | `main` |
 | Entry HEAD | `905b5fb9e8f1df33bdbdecbf0e817e792b4ba68e` |
 | Tree | `101dd4b6b2d39d93bf14412fcd77300d73dbca8e` |
@@ -111,7 +111,7 @@ Harness/environment adaptation failures, not established product failures：
 - direct `pnpm verify:all` initially selected wrong pnpm v12.21.0 and failed version enforcement; corrected audit PATH then passed
 - headed/browser lane initially timed out because Linux Chrome defaulted to en-US while oracles expected Chinese UI
 - `--lang=zh-CN` alone did not change `navigator.language`; wrapper needed `--lang=zh-CN --accept-lang=zh-CN`
-- M4/M5 oracle still waits for stale `[dsh-fusion-mode] client module loaded`; current product output is `workspace services ready`
+- M4/M5 oracle still waits for stale `[dsh-fusion-preset] client module loaded`; current product output is `workspace services ready`
 - M7 recovery without explicit `CHROME_PATH` defaulted to a macOS Chrome path
 
 ## 5. Linux Native Sandbox evidence

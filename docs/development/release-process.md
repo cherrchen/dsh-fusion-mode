@@ -6,7 +6,7 @@
 
 </div>
 
-> 状态：执行规范（M8-F，2026-12-23）。本文是"如何发布 `dsh-fusion-mode`"的唯一现行说明；决策背景与维护者裁决见[决策包](../reference/m8-f-release-decision-package.md)，实施计划见 [已完成计划](../plans/completed/2026-12-22-m8-f-release-engineering.md)（M8-F = COMPLETED / MAINTAINER ACCEPTED，2026-12-24；已归档）。
+> 状态：执行规范（M8-F，2026-12-23）。本文是"如何发布 `dsh-fusion-preset`"的唯一现行说明；决策背景与维护者裁决见[决策包](../reference/m8-f-release-decision-package.md)，实施计划见 [已完成计划](../plans/completed/2026-12-22-m8-f-release-engineering.md)（M8-F = COMPLETED / MAINTAINER ACCEPTED，2026-12-24；已归档）。
 >
 > **授权边界**：真实首发（`v0.0.0`）授权保留到 M8-G 之后。本文描述的是已实现的机制；在获得首发授权前，不得推送任何 `v*` tag、不得执行任何 npm publish、不得创建任何 GitHub Release。
 >
@@ -60,20 +60,20 @@ guard ──→ verify ──→ candidate ──→ publish
 2. 编排器在只读分类时识别出包不存在 = bootstrap 条件，以结构化 `bootstrap-required` outcome **干净停止**（绝不发起注定失败的 OIDC publish）；run 显示红色是**预期行为**。若 draft GitHub Release 已创建，它保持 draft/private，可被后续恢复采用。
 3. 维护者从该 run 下载 candidate artifact + receipt，本地核对 digest 后用交互 npm 凭据对**同一个 tarball 文件**执行手动发布：
    ```bash
-   npm publish /absolute/path/dsh-fusion-mode-0.0.0.tgz --access public
+   npm publish /absolute/path/dsh-fusion-preset-0.0.0.tgz --access public
    ```
-   不得 repack、不得改文件名内容；发布后立即读回核对：`npm view dsh-fusion-mode@0.0.0 dist.integrity` 必须等于 receipt 中的 integrity。
+   不得 repack、不得改文件名内容；发布后立即读回核对：`npm view dsh-fusion-preset@0.0.0 dist.integrity` 必须等于 receipt 中的 integrity。
 4. 包存在后创建 trusted publisher（见 §5）。**时间窗约束**：新建配置必须在 2 天内完成首次成功 OIDC publish 否则过期，而本序列中 `v0.0.0` 的 GitHub Release 恢复（第 5 步）不涉及 npm publish——真正的首个 OIDC publish 是 `v0.0.1`。因此配置应在预期发布 `v0.0.1` 的 2 天内创建，不必在 `v0.0.0` 当天完成。
 5. 通过恢复 dispatch 完成 `v0.0.0` 的 GitHub Release：Actions → Release → Run workflow → **选择 `v0.0.0` tag 作为 ref**（不是 main）→ 运行。编排器读回 npm exact match 后不再 publish，只补齐 Release 侧。若 draft 已存在则复用。
 6. `v0.0.1` 起进入 §3 全自动流程。可选加固（npm 官方强推荐、一次性点击、不影响流程）：`v0.0.1` 成功后在 npm package settings 开启 "Require two-factor authentication and disallow tokens"。
 
 ## 5. npm Trusted Publisher 配置指引
 
-配置入口：npmjs.com → package `dsh-fusion-mode` → Settings → Trusted Publishers（或使用 `npm trust` CLI）。参数**必须精确**：
+配置入口：npmjs.com → package `dsh-fusion-preset` → Settings → Trusted Publishers（或使用 `npm trust` CLI）。参数**必须精确**：
 
 | 字段 | 值 |
 | --- | --- |
-| Owner / Repository | `cherrchen` / `dsh-fusion-mode` |
+| Owner / Repository | `cherrchen` / `dsh-fusion-preset` |
 | Workflow filename | `release.yml`（只写文件名，不写路径） |
 | Environment | **留空**（本设计无 environment） |
 | Direct `npm publish` | 允许 |
@@ -132,7 +132,7 @@ guard ──→ verify ──→ candidate ──→ publish
 
 以下证据只能在真实 npmjs/GitHub 上产生，本地 Verdaccio/ double 矩阵**不替代**其中任何一项。首发（及每次发布）时逐项核对并归档：
 
-1. `npm view dsh-fusion-mode@<version> dist.integrity` 等于 receipt 的 integrity；
+1. `npm view dsh-fusion-preset@<version> dist.integrity` 等于 receipt 的 integrity；
 2. registry 下载的 tarball 字节 SHA-256 等于 receipt 的 compressedSha256；
 3. `dist-tags.latest` 指向本次发布版本；
 4. `_npmUser.trustedPublisher.id` 为 `github`（`0.0.0` 例外除外）；

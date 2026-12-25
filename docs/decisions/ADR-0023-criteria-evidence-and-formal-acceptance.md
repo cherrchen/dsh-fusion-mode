@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M5 正式开发授权）+ M5 源码与门禁实测 |
 | Scope | collab_batch_accept 的正式验收合同、Criterion 结果全集校验、原始工具证据资格、失败结论的持久化语义、通过时的单事务提交内容，以及验收与 Plan/Batch revision 的绑定 |
 | 关联 | ADR-0009、ADR-0015、ADR-0017、ADR-0018、ADR-0021；DEC-021、DEC-031；AC-09、AC-17 |
-| 需求基线 | [REQ-007、REQ-012、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-007、REQ-012、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M5 Global Plan、批次工作流与整体验收实施计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | 路线图 | [M5](../roadmap/README.md) |
 

@@ -10,7 +10,7 @@
 
 ## 任务身份
 
-你是 `cherrchen/dsh-fusion-mode` 项目的独立专项验证 Agent。
+你是 `cherrchen/dsh-fusion-preset` 项目的独立专项验证 Agent。
 
 主开发 Agent 已完成 CMRR（Cross-Milestone Review Remediation）的实际产品整改，并在当前环境
 完成了全部可执行的验收。由于真实外层 Sandbox 与进程枚举限制，仍需取得以下**剩余验证事项**：
@@ -28,7 +28,7 @@
 
 ## 候选身份
 
-    Repository:          https://github.com/cherrchen/dsh-fusion-mode
+    Repository:          https://github.com/cherrchen/dsh-fusion-preset
     Base SHA:            352c550958a7085694a236d4e5b413a301f248bf (main == origin/main, 未提交)
     Reviewed commit:     23e5d8a593d0d1f4f0f1e9b1e41ec7542a0de2eb (与 Base 只差 8 个文档文件)
     Branch:              main
@@ -167,11 +167,11 @@ SHA-256 字节一致（`pnpm --dir packages/bundle pack --pack-destination <dir>
 
 ## CMRR-CC-TC 最终候选非嵌套验证
 
-你是 `cherrchen/dsh-fusion-mode` 的独立专项验证 Agent。只补齐下述冻结候选仍缺的工程与环境证据。CC-R01/02 的生产修复和历史核实已完成。已通过七文件 95/95、旧生产 v11 种子与真实迁移 Oracle、compat、构建、Compose/Packed smoke、Pack Check、strict Packed Types。CC-R03 新 Mixed Plan 的同一 PTC 脚本也在 Native Testkit 通过。报告与日志在 [定点候选记录](./cmrr-verification-report.md#10-cmrr-cc-tc-定点合同与最终候选)。
+你是 `cherrchen/dsh-fusion-preset` 的独立专项验证 Agent。只补齐下述冻结候选仍缺的工程与环境证据。CC-R01/02 的生产修复和历史核实已完成。已通过七文件 95/95、旧生产 v11 种子与真实迁移 Oracle、compat、构建、Compose/Packed smoke、Pack Check、strict Packed Types。CC-R03 新 Mixed Plan 的同一 PTC 脚本也在 Native Testkit 通过。报告与日志在 [定点候选记录](./cmrr-verification-report.md#10-cmrr-cc-tc-定点合同与最终候选)。
 
 | 候选字段 | 固定值 |
 | --- | --- |
-| Repository | `https://github.com/cherrchen/dsh-fusion-mode` |
+| Repository | `https://github.com/cherrchen/dsh-fusion-preset` |
 | Base / HEAD / origin/main | `eec0d5e9e6a7fd83ed1af47126af98e36a461880` |
 | Branch | `main`，候选含未提交修改 |
 | Production / Harness SHA-256 | `a37394f9075d14c952b3fc8dee1f911f64d85ac61591fc84f5969abbc3af640a` / `1d7a558adb1dc9709ad1797447cbf6807f466b04433b6c7df150e9fdcbdc187d` |
@@ -199,7 +199,7 @@ pnpm docs:check
 git diff --check
 pack_dir="$(mktemp -d)"
 pnpm --dir packages/bundle pack --pack-destination "$pack_dir"
-python3 evidence/cmrr-cc-tc/fingerprint.py "$pack_dir/dsh-fusion-mode-0.0.0.tgz"
+python3 evidence/cmrr-cc-tc/fingerprint.py "$pack_dir/dsh-fusion-preset-0.0.0.tgz"
 ```
 
 确认打包 SHA、大小和成员数相同后，串行执行以下四个 Runner。为每次执行保留 stdout/stderr、actual Exit Code、`checks.json`、截图、捕获和 `browser-run.json`。重试前先转存上一轮目录。可用 `FUSION_E2E_REGISTRY_ROOT` 和 `FUSION_E2E_CHROME_ROOT` 指向本次独立根。M7 场景分别写入 `evidence/cmrr-cc-tc/tc-*`；用新的 Sandbox 取证目录，避免覆盖历史数据。

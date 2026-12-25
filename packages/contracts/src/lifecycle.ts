@@ -7,7 +7,7 @@
  * refused instead of persisted. Batch acceptance and abandonment are terminal:
  * a terminated batch can never regain its Sidekick.
  *
- * @module @dsh-fusion-mode/contracts/lifecycle
+ * @module @dsh-fusion-preset/contracts/lifecycle
  */
 
 import type { BatchStatus, FusionRole, HandoffKind, HandoffPhase, PlanStatus, PlanTaskStatus, RoleLifecycle, UserTaskRecord } from './domain.ts'

@@ -161,7 +161,7 @@ writeFileSync(overlayPath, `# Scripted provider for the M1 real-Host verificatio
 - id: approval
   config:
     policy: never
-- id: dsh-fusion-mode-service
+- id: dsh-fusion-preset-service
   config:
     routing:
       sidekick:
@@ -272,7 +272,7 @@ check(JSON.stringify(finalAssistant ?? {}).includes('Fusion mode round trip comp
 const consoleLog = existsSync(join(EVIDENCE, 'console.json'))
   ? JSON.parse(readFileSync(join(EVIDENCE, 'console.json'), 'utf8'))
   : { lines: [] }
-check(consoleLog.lines.some(line => line.includes('[dsh-fusion-mode] workspace services ready')), 'the plugin\'s client module executes in the browser graph')
+check(consoleLog.lines.some(line => line.includes('[dsh-fusion-preset] workspace services ready')), 'the plugin\'s client module executes in the browser graph')
 for (const shot of ['01-client-loaded.png', '02-fusion-mode-selected.png', '04-fusion-conversation.png', '05-after-refresh.png']) {
   check(existsSync(join(EVIDENCE, shot)), `browser screenshot ${shot} captured`)
 }
@@ -285,7 +285,7 @@ check(sessionsAfterRefresh === sessions.length, 'a page refresh creates no Agent
 
 // 7. The mode is additive: shipped presets still compose beside Fusion.
 const dump = await runDsh(['--patch', overlayPath, '--profile', PROFILE, '--dump-config'], { DSH_HOME: HOME })
-for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-mode-mode', 'dsh-fusion-mode-client']) {
+for (const preset of ['preset-standard', 'preset-ptc', 'preset-minimal', 'dsh-fusion-preset-mode', 'dsh-fusion-preset-client']) {
   check(dump.output.includes(`id: ${preset}`), `the composed profile still carries ${preset}`)
 }
 

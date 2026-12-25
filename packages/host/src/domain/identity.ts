@@ -7,12 +7,12 @@
  * domains that happen to reuse one collide; using a random id would make a
  * duplicate submission create a second intent.
  *
- * @module @dsh-fusion-mode/host/domain/identity
+ * @module @dsh-fusion-preset/host/domain/identity
  */
 
 import { createHash } from 'node:crypto'
-import type { OperationKey } from '@dsh-fusion-mode/contracts'
-import { brandAs } from '@dsh-fusion-mode/contracts'
+import type { OperationKey } from '@dsh-fusion-preset/contracts'
+import { brandAs } from '@dsh-fusion-preset/contracts'
 
 /** The trusted parts of one nested native tool invocation. */
 export interface OperationIdentity {

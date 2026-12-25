@@ -8,12 +8,12 @@
  * that Lead. The provider never trusts the address's own parent claim, and a
  * matching native parent alone never admits an ordinary Agent Team child.
  *
- * @module @dsh-fusion-mode/client/resource
+ * @module @dsh-fusion-preset/client/resource
  */
 
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { FusionProjectionView, FusionSidekickEntry } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView, FusionSidekickEntry } from '@dsh-fusion-preset/contracts'
 import type { FusionSidekickAddress } from './address.ts'
 import { leadStoreOf } from './projection.ts'
 
@@ -58,16 +58,16 @@ export function sidekickHistoryOf(view: Pick<FusionProjectionView, 'sidekickHist
 export function resolveFusionSidekickTarget(sessions: ISessions, parsed: FusionSidekickAddress): FusionSidekickTarget {
   const view = leadStoreOf(sessions, parsed.leadSessionId)?.getSnapshot() ?? null
   if (view === null || !view.present || view.leadSessionId !== parsed.leadSessionId) {
-    throw new Error('dsh-fusion-mode: the resource address does not name a Fusion Lead')
+    throw new Error('dsh-fusion-preset: the resource address does not name a Fusion Lead')
   }
   const current = view.sidekickSessionId === parsed.sidekickSessionId
   const historical = sidekickHistoryOf(view).some(entry => entry.sessionId === parsed.sidekickSessionId)
   if (!current && !historical) {
-    throw new Error('dsh-fusion-mode: the resource address names a Session that this Fusion domain never created as a Sidekick')
+    throw new Error('dsh-fusion-preset: the resource address names a Session that this Fusion domain never created as a Sidekick')
   }
   const native = sessions.subagentAddress(parsed.sidekickSessionId as SessionId)
   if (native !== undefined && String(native.parentSessionId) !== parsed.leadSessionId) {
-    throw new Error('dsh-fusion-mode: the Sidekick resource address names a different native parent')
+    throw new Error('dsh-fusion-preset: the Sidekick resource address names a different native parent')
   }
   return native ?? {
     parentSessionId: parsed.leadSessionId as SessionId,

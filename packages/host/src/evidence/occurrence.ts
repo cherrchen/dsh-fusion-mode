@@ -11,12 +11,12 @@
  * cut on a UTF-8 boundary and marked with a trailing `[truncated]` marker; the
  * occurrence then reports `truncated` completeness instead of claiming `full`.
  *
- * @module @dsh-fusion-mode/host/evidence/occurrence
+ * @module @dsh-fusion-preset/host/evidence/occurrence
  */
 
 import { createHash } from 'node:crypto'
-import { utf8ByteLength } from '@dsh-fusion-mode/contracts'
-import type { EvidenceCategory, EvidenceCompleteness, EvidenceResultStatus } from '@dsh-fusion-mode/contracts'
+import { utf8ByteLength } from '@dsh-fusion-preset/contracts'
+import type { EvidenceCategory, EvidenceCompleteness, EvidenceResultStatus } from '@dsh-fusion-preset/contracts'
 
 /** Tool-name prefix of the collaboration control surface. */
 const CONTROL_TOOL_PREFIX = 'collab_'

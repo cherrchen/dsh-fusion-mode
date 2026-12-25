@@ -1,14 +1,14 @@
 # 系统架构与接口设计（ADD）
 
-> 项目名称：`dsh-fusion-mode`（包名与 `package.json` 仓库地址已定；仓库实际可用性、负责人待立项确认）
+> 项目名称：`dsh-fusion-preset`（包名与 `package.json` 仓库地址已定；仓库实际可用性、负责人待立项确认）
 
 | 文档属性 | 内容 |
 | :--- | :--- |
 | 文档编号 | ADD-DSH-FUSION-MODE |
 | 更新日期 | 2026-11-29 |
-| 需求基线 | [../requirements/dsh-fusion-mode.md](../requirements/dsh-fusion-mode.md) |
-| 验收标准 | [../requirements/dsh-fusion-mode-acceptance.md](../requirements/dsh-fusion-mode-acceptance.md) |
-| 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-mode-decision-baseline.md)（DEC-001～048） |
+| 需求基线 | [../requirements/dsh-fusion-preset.md](../requirements/dsh-fusion-preset.md) |
+| 验收标准 | [../requirements/dsh-fusion-preset-acceptance.md](../requirements/dsh-fusion-preset-acceptance.md) |
+| 决策基线 | [ADR-0001](../decisions/ADR-0001-dsh-fusion-preset-decision-baseline.md)（DEC-001～048） |
 | 路线图 | [../roadmap/README.md](../roadmap/README.md) |
 | 技术基线 | DSH `0.3.0-rc.4`（开发 Pin；最低支持版本为 rc.1）与前期原生接口调研结果 |
 | 文档状态 | M1～M6 实测合同与 M7 Foundation 已验证的客户端技术架构；历史证据见 [路线图](../roadmap/README.md) 与各阶段验证报告。M7 产品设计已确认；Foundation 的 Projection/命令/右栏面板/审批显示/路由已作为实装合同（§11.5），正式 UI 仍属 M7-B～G。 |
@@ -766,8 +766,8 @@ interface CollaborationRemote {
 | 用户 Mode id | `fusion`（原生 preset id；写入 Session 头 `meta.agentPreset` 与 `agent-preset/selected`） |
 | 用户可见名 | `Fusion`（roster 显示，Custom 分组） |
 | Sidekick preset id | `fusion-sidekick`（内部角色；由 `startActivation({ agentPreset })` 挂载） |
-| 注册行 | `dsh-fusion-mode/mode`：`inject: ['agentPresets','dshFusionMode']`，`ctx.agentPresets.register()`，effect 卸载即退役 |
-| 组合 | 每角色：persona、agent-instructions、time-context、tool-bash、tool-fs、tool-fs-search、`dsh-fusion-mode/role`、`dsh-fusion-mode/collab-tools`、`@deepseek-ai/dsh-tool-executor-ptc` |
+| 注册行 | `dsh-fusion-preset/mode`：`inject: ['agentPresets','dshFusionPreset']`，`ctx.agentPresets.register()`，effect 卸载即退役 |
+| 组合 | 每角色：persona、agent-instructions、time-context、tool-bash、tool-fs、tool-fs-search、`dsh-fusion-preset/role`、`dsh-fusion-preset/collab-tools`、`@deepseek-ai/dsh-tool-executor-ptc` |
 | 配置 | `config.sidekick = { provider?, model?, reasoningEffort? }`：Sidekick 的独立路由；缺省继承 Lead |
 | 隔离 | 协作工具只在 preset 作用域注册；Standard/PTC/Minimal 组合零改动（合成冒烟断言） |
 | 降级 | 无 preset registry 的 profile（shipped `headless`）中注册行 pending，profile 不变 |
@@ -835,7 +835,7 @@ M1 已验证裸包名 loader + `dsh.client`、原生 preset selector 与 subagen
 
 远端 M6 静态审查提出 PF-09（Approval occurrence identity 与持久化关联）、PF-10（审批角色隔离/唯一结算入口/多审批）、PF-11（Pause/Resume 与安全收敛竞态）、PF-12（Recovery Case 发生身份/真实 CAS/保守收敛）、PF-13（Runtime 事件去重、代际与进度重置）。**FND-R 已关闭 PF-09～13**：E1/E2 定点复核、真实 SIGKILL 双 Case、早到取消回执与结束回执时序均已取得证据；非嵌套 macOS Sandbox 46/46。结论见 [M7 Foundation 验证报告](../reference/m7-foundation-verification-report.md) §3。
 
-M7-A 真实接缝证据已形成，技术方案由 [ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) 冻结；正式 UI 仍属 M7-B～G，G7 见 [验收标准](../requirements/dsh-fusion-mode-acceptance.md) 的 M7 细化门槛。
+M7-A 真实接缝证据已形成，技术方案由 [ADR-0035](../decisions/ADR-0035-m7-foundation-client-architecture.md) 冻结；正式 UI 仍属 M7-B～G，G7 见 [验收标准](../requirements/dsh-fusion-preset-acceptance.md) 的 M7 细化门槛。
 
 ### 11.5 Foundation as-built（已验证）
 
@@ -922,7 +922,7 @@ Telemetry 需基于原生请求头与 Adapter Usage 区分角色（Lead / Sideki
 > **落地状态（2026-11-28）**：`packages/{contracts,host,client,bundle}` 四包、pnpm workspace、构建/测试/打包/组合冒烟链已建立；`tsconfig.base.json`、`packages/bundle/tsdown.config.ts` 与根 `scripts/` 已落地。下面树中的 `domain/application/ports/infrastructure/tools/projections` 等业务目录尚未创建，属于 M1 及后续里程碑的目标结构。
 
 ```text
-dsh-fusion-mode/                      # 项目根目录（packages/* workspace）
+dsh-fusion-preset/                      # 项目根目录（packages/* workspace）
   package.json                        # workspace 脚本、engines 与包管理器约束
   pnpm-workspace.yaml
   pnpm-lock.yaml
@@ -1019,7 +1019,7 @@ dsh-fusion-mode/                      # 项目根目录（packages/* workspace�
 - 统一两阶段：工具内只写 prepared（owner=NULL）；外层 root `tools/result` 成功才在安全边界原子提交 owner/epoch/Effect；失败拒绝 Intent 且不切权。
 - 同批恢复通过 `ctx.agents.resume({ resumeSessionId })` 恢复原 Session，再以 `followup` 投递 `fusion-decision` 消息；不复制、不伪造 Sidekick 历史。
 - **无合法 Handoff 的异常结束**：记录 `activation.ended-without-handoff`、Batch 转 `awaiting-decision`、Binding 置 `retained`，不投递报告、不唤醒源模型；自动兜底属 M6。
-- **路由**：单一权威是 `dsh-fusion-mode-service` 的 `routing.{lead,sidekick}`；Lead 生效路由写入会话/绑定快照；Sidekick 显式配置优先、否则继承 Lead；同批恢复复用快照；非法 provider/model/effort 在加载或激活时显式失败，不静默切换。
+- **路由**：单一权威是 `dsh-fusion-preset-service` 的 `routing.{lead,sidekick}`；Lead 生效路由写入会话/绑定快照；Sidekick 显式配置优先、否则继承 Lead；同批恢复复用快照；非法 provider/model/effort 在加载或激活时显式失败，不静默切换。
 
 ### 15.3 原生 Effect Dispatch 与取消
 
@@ -1240,7 +1240,7 @@ M4 已于 2026-11-29 完成，实际形态见 §16。
 
 ### 19.1 配置权威
 
-- 部署默认（Lead/Sidekick Model + Effort、首次自动展开偏好）成为插件原生配置：loader 行 `dsh-fusion-mode-service` 声明 schemastery `Config`，只有用户可编辑字段标 `.volatile()`，由原生 settings 文档持久化并经 `plugins.bundle.config` 页面编辑；保存是 revision-fenced 原生写，不重挂插件、不中断在途协作。
+- 部署默认（Lead/Sidekick Model + Effort、首次自动展开偏好）成为插件原生配置：loader 行 `dsh-fusion-preset-service` 声明 schemastery `Config`，只有用户可编辑字段标 `.volatile()`，由原生 settings 文档持久化并经 `plugins.bundle.config` 页面编辑；保存是 revision-fenced 原生写，不重挂插件、不中断在途协作。
 - SQLite `fusion_settings`（v10）不再是全局默认权威，且不再被读取；Schema 与迁移保持 v10。
 - 每个 Lead Session 在首次被 Host 观察时把当时合法的部署默认冻结为 `route_overrides` 双角色快照；新 Batch、同 Batch Resume/Rework 与 Lead 下一合法请求只读该快照；修改部署默认不影响任何已有 Session。Reset 是用当前默认覆盖快照，不是删除后动态跟随。
 - `/fusion default-route` 移除；Composer 模型菜单只承载当前 Session 配置（两层：角色/Effort 与真实模型），不再暴露任何全局项。

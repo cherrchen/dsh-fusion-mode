@@ -13,7 +13,7 @@
  * compiles with it disabled. Diagnostics are classified instead of being
  * silently excused:
  *
- * - a diagnostic located in `node_modules/dsh-fusion-mode/` always fails the
+ * - a diagnostic located in `node_modules/dsh-fusion-preset/` always fails the
  *   gate — that is this package's own published declaration closure;
  * - a diagnostic in the consumer program always fails the gate — that is the
  *   gate's own bug, not evidence about the package;
@@ -68,23 +68,23 @@ function run(command, args, options) {
 const CONSUMER = `import type { Context } from '@deepseek-ai/cordis'
 import type { MessageSourceMap } from '@deepseek-ai/dsh-llm'
 import {
-  DshFusionModeService,
+  DshFusionPresetService,
   FusionCoordinator,
   FusionDatabase,
   FusionStore,
   assertSupportedInstallation,
   sessionIdOf,
-} from 'dsh-fusion-mode'
-import type { DomainSnapshot, TrustedActor } from 'dsh-fusion-mode'
-import Service from 'dsh-fusion-mode/service'
-import * as compat from 'dsh-fusion-mode/compat'
-import * as mode from 'dsh-fusion-mode/mode'
-import * as role from 'dsh-fusion-mode/role'
-import * as collabTools from 'dsh-fusion-mode/collab-tools'
-import * as client from 'dsh-fusion-mode/client'
+} from 'dsh-fusion-preset'
+import type { DomainSnapshot, TrustedActor } from 'dsh-fusion-preset'
+import Service from 'dsh-fusion-preset/service'
+import * as compat from 'dsh-fusion-preset/compat'
+import * as mode from 'dsh-fusion-preset/mode'
+import * as role from 'dsh-fusion-preset/role'
+import * as collabTools from 'dsh-fusion-preset/collab-tools'
+import * as client from 'dsh-fusion-preset/client'
 
 // -- representative public values and types -------------------------------
-const serviceCtor: typeof DshFusionModeService = DshFusionModeService
+const serviceCtor: typeof DshFusionPresetService = DshFusionPresetService
 const serviceEntry: typeof Service = Service
 const coordinator: typeof FusionCoordinator = FusionCoordinator
 const database: typeof FusionDatabase = FusionDatabase
@@ -102,11 +102,11 @@ const actor: TrustedActor['role'] = 'lead'
 
 // -- DSH / Cordis module augmentation -------------------------------------
 declare const ctx: Context
-const augmented: Context['dshFusionMode'] = ctx.dshFusionMode
-const compatService: Context['dshFusionModeCompat'] = ctx.dshFusionModeCompat
+const augmented: Context['dshFusionPreset'] = ctx.dshFusionPreset
+const compatService: Context['dshFusionPresetCompat'] = ctx.dshFusionPresetCompat
 const handoff: MessageSourceMap['fusion-handoff'] = { kind: 'fusion-handoff', handoffId: 'handoff-1' }
-type ServiceOnContext = Context['dshFusionMode']
-type CompatOnContext = Context['dshFusionModeCompat']
+type ServiceOnContext = Context['dshFusionPreset']
+type CompatOnContext = Context['dshFusionPresetCompat']
 
 export const probe = [
   serviceCtor,
@@ -194,7 +194,7 @@ export function classifyDiagnostics(output) {
   const consumer = []
   const unknown = []
   for (const line of lines) {
-    if (line.includes('node_modules/dsh-fusion-mode/')) inPackage.push(line)
+    if (line.includes('node_modules/dsh-fusion-preset/')) inPackage.push(line)
     else if (/^consumer\.ts\(/u.test(line) || /^control\.ts\(/u.test(line) || /^tsconfig\.json\(/u.test(line)) consumer.push(line)
     else if (line.includes('node_modules/')) upstream.push(normalizeDiagnostic(line))
     else unknown.push(line)
@@ -258,7 +258,7 @@ function main() {
     if (install.status !== 0) {
       throw new Error('npm install failed (exit ' + String(install.status) + '):\n' + String(install.stderr ?? '').slice(-3000))
     }
-    writeFileSync(join(consumerDir, 'package.json'), JSON.stringify({ name: 'dsh-fusion-mode-types-consumer', private: true, type: 'module' }, null, 2) + '\n')
+    writeFileSync(join(consumerDir, 'package.json'), JSON.stringify({ name: 'dsh-fusion-preset-types-consumer', private: true, type: 'module' }, null, 2) + '\n')
     writeFileSync(join(consumerDir, 'tsconfig.json'), TSCONFIG)
     writeFileSync(join(consumerDir, 'consumer.ts'), CONSUMER)
     writeFileSync(join(consumerDir, 'tsconfig.control.json'), CONTROL_TSCONFIG)
@@ -280,7 +280,7 @@ function main() {
     if (strict.status !== 0) {
       const diagnostics = classifyDiagnostics(String(strict.stdout ?? '') + String(strict.stderr ?? ''))
       if (diagnostics.inPackage.length > 0) {
-        throw new Error('the published declarations do not type-check (' + String(diagnostics.inPackage.length) + ' diagnostics in dsh-fusion-mode):\n' + diagnostics.inPackage.slice(0, 12).join('\n'))
+        throw new Error('the published declarations do not type-check (' + String(diagnostics.inPackage.length) + ' diagnostics in dsh-fusion-preset):\n' + diagnostics.inPackage.slice(0, 12).join('\n'))
       }
       if (diagnostics.consumer.length > 0) {
         throw new Error('the consumer program itself is invalid (test bug, not a package bug):\n' + diagnostics.consumer.slice(0, 8).join('\n'))

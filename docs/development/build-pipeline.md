@@ -4,7 +4,7 @@
 
 ## 1. 设计目标
 
-发布包 `dsh-fusion-mode` 由三个私有 Workspace 包组装而成，但构建过程必须在 **8GB 物理内存** 的开发机上稳定完成。原实现用 rolldown-plugin-dts 一次性打包五个包的声明图，实测需要数 GB 常驻内存并触发 V8 abort（SIGABRT / exit 134，非 OS OOM Killer）：
+发布包 `dsh-fusion-preset` 由三个私有 Workspace 包组装而成，但构建过程必须在 **8GB 物理内存** 的开发机上稳定完成。原实现用 rolldown-plugin-dts 一次性打包五个包的声明图，实测需要数 GB 常驻内存并触发 V8 abort（SIGABRT / exit 134，非 OS OOM Killer）：
 
 | 旧构建实验 | 结果 |
 | :--- | :--- |
@@ -40,7 +40,7 @@
 
 1. 只读取三个 Workspace 的 `tsc` 输出（`dist/**/*.d.ts`），复制到 `packages/bundle/lib/types/{contracts,host,client}/`，保留原始模块目录结构。
 2. 用 TypeScript AST 逐文件定位 import / export / import-type 的字符串字面量，按精确 offset 替换：
-   - 私有 `@dsh-fusion-mode/*` → 包内相对路径（映射遵循各 Workspace 的 `exports` 合同）；
+   - 私有 `@dsh-fusion-preset/*` → 包内相对路径（映射遵循各 Workspace 的 `exports` 合同）；
    - 源码扩展名 `.ts/.tsx` → `.js`；
    - 文档注释中的私有模块名 → 公开包名。
 3. 生成七个轻量公开入口声明（`lib/index.d.ts` 等），re-export 对应模块，公开 API、泛型、模块增强与依赖关系原样保留。

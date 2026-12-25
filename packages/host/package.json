@@ -1,9 +1,9 @@
 {
-  "name": "@dsh-fusion-mode/host",
+  "name": "@dsh-fusion-preset/host",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Host half of dsh-fusion-mode: compatibility gate, host service, and DSH integration seam.",
+  "description": "Host half of dsh-fusion-preset: compatibility gate, host service, and DSH integration seam.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -42,7 +42,7 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.1",
-    "@dsh-fusion-mode/contracts": "workspace:*",
+    "@dsh-fusion-preset/contracts": "workspace:*",
     "zod": "4.6.6"
   },
   "peerDependencies": {

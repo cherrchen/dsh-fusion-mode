@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M4 正式开发授权）+ M4 源码与门禁实测 |
 | Scope | Completion 与 Continuation 的联合提交、安全边界发布、版本状态机、Lead 只收引用、Fresh/Continue 解析矩阵与 TOCTOU 关闭 |
 | 关联 | ADR-0009、ADR-0011、ADR-0016、ADR-0018；DEC-020、DEC-032、DEC-036、DEC-044；AC-01、AC-08、AC-14 |
-| 需求基线 | [REQ-010、REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §4、§8.2、§10.1](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-010、REQ-011、REQ-012、REQ-015](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §4、§8.2、§10.1](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M4 通信池、工具证据与续接组装实施计划](../plans/completed/2026-11-29-m4-communication-evidence-continuation.md) |
 | 路线图 | [M4](../roadmap/README.md) |
 
@@ -55,4 +55,4 @@ REQ-011 与 DEC-020/044 要求 Sidekick 在 Completion Handoff 中联合提交 C
 - [ADR-0011：正式 Handoff 类型与原生 resume](./ADR-0011-formal-handoff-kinds-and-native-resume.md)
 - [ADR-0016：引用授权、预算与大对象 Artifact 存储](./ADR-0016-reference-authorization-budget-and-artifacts.md)
 - [ADR-0018：Lead 修复补充与激活上下文快照](./ADR-0018-lead-repair-supplement-and-activation-context-snapshot.md)
-- [验收标准 AC-08、AC-14](../requirements/dsh-fusion-mode-acceptance.md)
+- [验收标准 AC-08、AC-14](../requirements/dsh-fusion-preset-acceptance.md)

@@ -2,7 +2,7 @@
 
 > 状态：Post-M8 兼容基线（2026-12-25，ADR-0041；前序 M6 基线 ADR-0033）
 >
-> 本文档记录 `dsh-fusion-mode` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
+> 本文档记录 `dsh-fusion-preset` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
 
 ## 结论
 
@@ -200,7 +200,7 @@ M7-IRF 依据维护者决策接入原生插件设置与生命周期接缝；allo
 
 ### 新增运行时库依赖
 
-`@deepseek-ai/schemastery ~3.19.0`（与 rc.5 宿主同一版本线）作为 `dsh-fusion-mode` 的 dependency，用于在 `packages/bundle/lib/service.js` 中声明 `static Config`。它是 schema 声明库，不是 DSH 服务定义包，因此不参与 service identity 去重；已由 `pack:check` 的 external type dependency 检查覆盖。
+`@deepseek-ai/schemastery ~3.19.0`（与 rc.5 宿主同一版本线）作为 `dsh-fusion-preset` 的 dependency，用于在 `packages/bundle/lib/service.js` 中声明 `static Config`。它是 schema 声明库，不是 DSH 服务定义包，因此不参与 service identity 去重；已由 `pack:check` 的 external type dependency 检查覆盖。
 
 ### 原生行为依据（精确 rc.5 代码位置）
 

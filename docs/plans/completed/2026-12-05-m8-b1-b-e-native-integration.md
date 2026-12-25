@@ -172,7 +172,7 @@
 **CRG-05 — 交接脚本修正**
 
 - `pnpm coverage:check -- --json` → `pnpm coverage:check --json`。
-- 最终 artifact 改由 `pnpm pack --out <evidence>/dsh-fusion-mode-0.0.0.pnpm-pack.tgz` 生成；不再使用 `npm pack`；实际 SHA-256 运行时计算。
+- 最终 artifact 改由 `pnpm pack --out <evidence>/dsh-fusion-preset-0.0.0.pnpm-pack.tgz` 生成；不再使用 `npm pack`；实际 SHA-256 运行时计算。
 - 环境探针改用 `/bin/ps -p 1` 与 `/bin/ps -p "$PPID"`（agent shell 的虚拟 `$$` 会被 macOS `ps` 拒绝；最终 run 未出现 `PS_UNAVAILABLE`）。
 - 门禁退出码逐项传播；Historical Regression FAIL 时拒绝整体 PASS。
 

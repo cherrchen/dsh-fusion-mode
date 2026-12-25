@@ -402,7 +402,7 @@ describe('cli behaviour', () => {
       '',
     ].join('\n'))
     writeFileSync(join(root, 'packages', 'bundle', 'package.json'), JSON.stringify({
-      name: 'dsh-fusion-mode',
+      name: 'dsh-fusion-preset',
       version: '0.0.0',
       dependencies: { zod: '4.6.6' },
       peerDependencies: { react: '^18.3.1' },

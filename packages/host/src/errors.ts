@@ -4,12 +4,12 @@
  * A collaboration tool failure is model-visible: the model has to be able to
  * tell "the host refused this operation" apart from "the operation crashed", so
  * every rejection carries one of the {@link FusionErrorCode}s declared by
- * `@dsh-fusion-mode/contracts`.
+ * `@dsh-fusion-preset/contracts`.
  *
- * @module @dsh-fusion-mode/host/errors
+ * @module @dsh-fusion-preset/host/errors
  */
 
-import type { FusionErrorCode } from '@dsh-fusion-mode/contracts'
+import type { FusionErrorCode } from '@dsh-fusion-preset/contracts'
 
 /** A refusal or conflict raised by the collaboration domain. */
 export class FusionModeError extends Error {

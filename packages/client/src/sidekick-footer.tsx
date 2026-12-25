@@ -7,7 +7,7 @@
  * Sources: ui-chat/src/client/chat/StatsPills.tsx:251-348 and
  * ui-conversation/src/client/{context-occupancy.ts:15-24,skeleton/ContextMeter.tsx:56-172}.
  *
- * @module @dsh-fusion-mode/client/sidekick-footer
+ * @module @dsh-fusion-preset/client/sidekick-footer
  */
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'

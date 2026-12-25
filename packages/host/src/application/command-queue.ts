@@ -10,7 +10,7 @@
  * its latch in a short synchronous transaction so a command waiting on a
  * native effect or a user approval can never delay the user's Stop.
  *
- * @module @dsh-fusion-mode/host/application/command-queue
+ * @module @dsh-fusion-preset/host/application/command-queue
  */
 
 /** One queued command function. */

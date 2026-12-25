@@ -27,8 +27,8 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
-import { FUSION_MODE_ID } from '@dsh-fusion-mode/contracts'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import { FUSION_MODE_ID } from '@dsh-fusion-preset/contracts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 import { mountFusionHarness } from './support/fusion-harness.ts'
 
 const NATIVE_DELEGATION_TOOLS = ['subagent', 'subagent_fork', 'send_message', 'list_agents', 'interrupt_agent', 'wait_agent', 'workflow', 'list_subagent_models'] as const
@@ -168,7 +168,7 @@ describe('M8-C native subagent restriction lifecycle', () => {
       // keep a stale filter from a disposed service instance.
       expect(delegationVisible(spy.mock.contexts, ordinary)).toBe(true)
 
-      await harness.ctx.plugin(DshFusionModeService, { databasePath: harness.databasePath })
+      await harness.ctx.plugin(DshFusionPresetService, { databasePath: harness.databasePath })
       // Reinstall re-evaluates every live Agent: a Fusion role is restricted
       // again, an ordinary Session stays native.
       expect(delegationVisible(spy.mock.contexts, lead)).toBe(false)

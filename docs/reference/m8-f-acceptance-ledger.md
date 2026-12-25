@@ -11,8 +11,8 @@
 | 决策 | M8F-RDR-01～08 全部维护者裁决入档（2026-12-22，[决策包](./m8-f-release-decision-package.md) §11）；SC-13/SC-19 由整改授权确认 |
 | sealed run | `668ec8d8-a902-4074-8d9c-67c3992c7da8` — clean `ddd5a71`（`dirty=false`）三门分离全部 PASS |
 | 恢复矩阵 | **15/15 PASS**（最终代码；`matrix.json` 内嵌 source identity） |
-| final-main CI | `51502997383` SUCCESS（`062965a`，2026-12-24，verify×3 ubuntu-latest/macos-latest/ubuntu-22.04 / releases / coverage lane clean-checkout sealed run + exact-100% completion gate / gate 全绿，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997383 ）；`51273527534` SUCCESS（`ddd5a71`，含 coverage lane sealed run + completion gate PASS）；`51254874115` SUCCESS（`4dc4430`）；`51256790863` SUCCESS（`447a162`） |
-| final-main evidence | `51502997259` SUCCESS（`062965a`，linux-lanes + windows-lanes 全绿，https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51502997259 ）；`51273527562` SUCCESS（`ddd5a71`）— linux + windows lanes 全绿；`51256790948` SUCCESS（`447a162`） |
+| final-main CI | `51502997383` SUCCESS（`062965a`，2026-12-24，verify×3 ubuntu-latest/macos-latest/ubuntu-22.04 / releases / coverage lane clean-checkout sealed run + exact-100% completion gate / gate 全绿，https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51502997383 ）；`51273527534` SUCCESS（`ddd5a71`，含 coverage lane sealed run + completion gate PASS）；`51254874115` SUCCESS（`4dc4430`）；`51256790863` SUCCESS（`447a162`） |
+| final-main evidence | `51502997259` SUCCESS（`062965a`，linux-lanes + windows-lanes 全绿，https://github.com/cherrchen/dsh-fusion-preset/actions/runs/51502997259 ）；`51273527562` SUCCESS（`ddd5a71`）— linux + windows lanes 全绿；`51256790948` SUCCESS（`447a162`） |
 | 授权边界 | **真实 tag / npm publish / GitHub Release 全部 NOT RUN / 未授权** |
 | 维护者签收 | **COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；真实首发授权仍保留到 M8-G 之后；E4 全部 NOT RUN |
 | 2026-12-24 补充 | 维护者授权真实 `gh workflow run release.yml --ref main`：run `51499968792`（event `workflow_dispatch`，headSha `148a6ce`）guard 拒绝非 tag ref（`release runs require a tag ref (refs/tags/v*), got refs/heads/main`，exit 1），candidate/verify/publish skipped，零 npm/GitHub mutation；这是负向对照执行，不是 E4 mutation/provenance 证据，真实发布授权边界不变 |

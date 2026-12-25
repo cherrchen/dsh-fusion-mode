@@ -29,7 +29,7 @@
 
 ## 当前状态
 
-- [dsh-fusion-mode.md](./dsh-fusion-mode.md) — ADD：M1～M6 实现合同与后续目标架构；§11 为 M7 Native-first Client 目标设计。产品行为见 [UI/UX 设计规范](../requirements/m7-client-ui-design.md)。
+- [dsh-fusion-preset.md](./dsh-fusion-preset.md) — ADD：M1～M6 实现合同与后续目标架构；§11 为 M7 Native-first Client 目标设计。产品行为见 [UI/UX 设计规范](../requirements/m7-client-ui-design.md)。
 
 区分 as-built 与目标设计；M7 原生接口仍须实测。
 

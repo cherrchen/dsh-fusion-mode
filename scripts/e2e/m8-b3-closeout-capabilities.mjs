@@ -3,7 +3,7 @@
  * M8-B-FR-Closeout native-subagent capability lane (SA-01..SA-14).
  *
  * Boots the real Web-profile Host with an isolated \`DSH_HOME\`, installs the
- * freshly packed \`dsh-fusion-mode\` tarball through the real \`dsh plugin add\`
+ * freshly packed \`dsh-fusion-preset\` tarball through the real \`dsh plugin add\`
  * path, and replaces only the browser with a driver plugin mounted through a
  * \`--patch\` overlay. The driver also registers the scripted capture provider,
  * so every model request in this run is a real Host request that never leaves
@@ -542,7 +542,7 @@ async function runSecondGeneration(ctx, config, state) {
 }
 
 export const name = 'fusion-m8b3-closeout-capabilities'
-export const inject = ['llm', 'sessionController', 'dshFusionMode']
+export const inject = ['llm', 'sessionController', 'dshFusionPreset']
 
 /**
  * Mount the scripted provider and run the scenario phase configured for this
@@ -754,7 +754,7 @@ function overlayText(input) {
     '- id: approval',
     '  config:',
     '    policy: never',
-    '- id: dsh-fusion-mode-service',
+    '- id: dsh-fusion-preset-service',
     '  config:',
     '    approvalBridge: hold',
     '    databasePath: ' + JSON.stringify(input.databasePath),
@@ -875,7 +875,7 @@ async function main() {
       expectedCandidateSha: EXPECTED_CANDIDATE_SHA,
     }
     rmSync(repack.dir, { recursive: true, force: true })
-    writeFileSync(join(runDir, 'packed', 'dsh-fusion-mode-0.0.0.tgz'), firstBytes)
+    writeFileSync(join(runDir, 'packed', 'dsh-fusion-preset-0.0.0.tgz'), firstBytes)
     check(data.packed.sha256 === EXPECTED_CANDIDATE_SHA, 'the lane installs the unified FR-Closeout packed candidate', data.packed.sha256)
     check(data.packed.bytes === EXPECTED_CANDIDATE_BYTES && data.packed.members === EXPECTED_CANDIDATE_MEMBERS, 'the packed candidate byte length and member count match the ledger', JSON.stringify({ bytes: data.packed.bytes, members: data.packed.members }))
     check(data.packed.identicalRepack === true, 'a second pack of the frozen build is byte-identical', data.packed.repackSha256)

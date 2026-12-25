@@ -49,7 +49,7 @@
 
 ## F. Engineering
 
-- 最终 pnpm verify:all 在 sandbox 外 **PASS**：108 files / 1017 passed / 1 skipped，build/test/smoke/pack/types 全部成功。最终 packed candidate：SHA-256 941bd6ed80dbbca1c74dec23cddf6acd68125da54af8b465e2d3af4bf66c5ad5，535,638 bytes / 121 members，路径 .work/m8-b3/r2-final-candidate/dsh-fusion-mode-0.0.0.tgz。最终 sealed run 54d6131b-ed44-41a4-8c55-57f2beb5d6ba 四门 PASS，108 files / 1017 passed / 1 skipped；exact-artifact Chromium lifecycle-50827 50/50 PASS。此前 3f1418b2… 与 1fecca3e… 的 REGRESSION-FAIL / DIAGNOSTIC-ONLY 记录保留。
+- 最终 pnpm verify:all 在 sandbox 外 **PASS**：108 files / 1017 passed / 1 skipped，build/test/smoke/pack/types 全部成功。最终 packed candidate：SHA-256 941bd6ed80dbbca1c74dec23cddf6acd68125da54af8b465e2d3af4bf66c5ad5，535,638 bytes / 121 members，路径 .work/m8-b3/r2-final-candidate/dsh-fusion-preset-0.0.0.tgz。最终 sealed run 54d6131b-ed44-41a4-8c55-57f2beb5d6ba 四门 PASS，108 files / 1017 passed / 1 skipped；exact-artifact Chromium lifecycle-50827 50/50 PASS。此前 3f1418b2… 与 1fecca3e… 的 REGRESSION-FAIL / DIAGNOSTIC-ONLY 记录保留。
 - 最终 sealed run 54d6131b-ed44-41a4-8c55-57f2beb5d6ba：coverage:diff Incremental 与 Cumulative 均 exit 0、exact 100%×4。Incremental：statements 598/598、branches 613/613、functions 100/100、lines 437/437；Cumulative：1295/1295、1220/1220、245/245、989/989。coverage:check exit 4，regressions=0、unverified=11、anomalies=0，判定 **DIAGNOSTIC-ONLY（不是 PASS）**。1fecca3e… 的 stopped-reader gap 已由后续 test 闭合；此前失败记录保留。
 - Historical Accepted Baseline object audit 仍为 **16 unverified**（14 个不可执行 anchor、1 个 EOF 外、1 个无 exact mapping）；source digest 匹配但位置不可能，mapping fix 不清除。当前 coverage:check 另报告 13 个 unverified baseline anomalies；两个口径均保留，不合并、不覆盖。
 - 禁止手改 Accepted Baseline、scope 或 Bootstrap Exception；最小动作是维护者授权的新 formal Accepted Baseline，来自 reviewed sealed run。

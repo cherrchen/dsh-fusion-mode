@@ -2,15 +2,15 @@
 
 > 状态：执行规范（2026-11-28 整理）
 >
-> 适用范围：M1 获准启动后的 Coding Agent 协作。本文只规定“怎么执行、怎么取证”，里程碑定义、阶段门槛与发布状态见[路线图](../roadmap/README.md)，验收条目见[验收标准](../requirements/dsh-fusion-mode-acceptance.md)。
+> 适用范围：M1 获准启动后的 Coding Agent 协作。本文只规定“怎么执行、怎么取证”，里程碑定义、阶段门槛与发布状态见[路线图](../roadmap/README.md)，验收条目见[验收标准](../requirements/dsh-fusion-preset-acceptance.md)。
 
 ## 1. 对齐上下文
 
 开始任务前按顺序读取：
 
-1. [需求基线](../requirements/dsh-fusion-mode.md)中与本次任务相关的 `REQ` / `BR` / `NFR`；
-2. [系统架构与接口设计](../architecture/dsh-fusion-mode.md)中的模块边界与接口合同；
-3. [追踪矩阵](../reference/dsh-fusion-mode-traceability.md)，确认本次任务对应的决策、开放问题与里程碑；
+1. [需求基线](../requirements/dsh-fusion-preset.md)中与本次任务相关的 `REQ` / `BR` / `NFR`；
+2. [系统架构与接口设计](../architecture/dsh-fusion-preset.md)中的模块边界与接口合同；
+3. [追踪矩阵](../reference/dsh-fusion-preset-traceability.md)，确认本次任务对应的决策、开放问题与里程碑；
 4. [路线图](../roadmap/README.md)，确认当前里程碑的**进入条件**与授权范围。
 
 随后简短重述本次授权目标、范围与非目标，核对锁定的 DSH 源码 commit。发现文档与锁定源码不一致时，先记录差异并停止扩大实现范围，不要用猜测补齐原生接口。

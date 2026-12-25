@@ -6,10 +6,10 @@
  * authority. This module owns only the third: eligibility is derived from the
  * durable aggregate and the role binding, never from an agent handle.
  *
- * @module @dsh-fusion-mode/host/domain/execution
+ * @module @dsh-fusion-preset/host/domain/execution
  */
 
-import type { CollaborationRecord, ExecutionAuthority, ExecutionPhase, RoleBindingRecord } from '@dsh-fusion-mode/contracts'
+import type { CollaborationRecord, ExecutionAuthority, ExecutionPhase, RoleBindingRecord } from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from '../errors.ts'
 
 /** Every execution phase, in documentation order. */

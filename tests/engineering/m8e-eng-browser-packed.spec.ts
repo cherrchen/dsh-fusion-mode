@@ -74,17 +74,17 @@ function stageTarball(): { home: string; tarball: string; members: string[] } {
   const source = join(root, 'source')
   const packageDir = join(source, 'package')
   mkdirSync(packageDir, { recursive: true })
-  writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name: 'dsh-fusion-mode', version: '0.0.0-test' }))
+  writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name: 'dsh-fusion-preset', version: '0.0.0-test' }))
   writeFileSync(join(packageDir, 'cordis.patch.yml'), '- id: approval\n  config:\n    policy: ask\n')
   mkdirSync(join(packageDir, 'dist'))
   writeFileSync(join(packageDir, 'dist', 'index.js'), 'export default 1\n')
-  const tarball = join(root, 'dsh-fusion-mode-0.0.0-test.tgz')
+  const tarball = join(root, 'dsh-fusion-preset-0.0.0-test.tgz')
   const purityFlags = process.platform === 'darwin' ? ['--no-mac-metadata', '--no-xattrs'] : []
   // The archive path stays cwd-relative on purpose: bsdtar parses a `C:` prefix
   // in the -f argument as an rmt remote-file spec on win32, and the available
   // tar flavour (inbox bsdtar, Git's GNU tar) differs across machines, so no
   // absolute output path or flavour-specific flag is ever handed over.
-  execFileSync('tar', [...purityFlags, '-czf', 'dsh-fusion-mode-0.0.0-test.tgz', '-C', source, 'package'], { stdio: 'ignore', cwd: root, env: { ...process.env, COPYFILE_DISABLE: '1' } })
+  execFileSync('tar', [...purityFlags, '-czf', 'dsh-fusion-preset-0.0.0-test.tgz', '-C', source, 'package'], { stdio: 'ignore', cwd: root, env: { ...process.env, COPYFILE_DISABLE: '1' } })
   return { home: join(root, 'home'), tarball, members: ['package/cordis.patch.yml', 'package/dist/index.js', 'package/package.json'] }
 }
 
@@ -146,7 +146,7 @@ describe('installed plugin inspection', () => {
     const home = makeDir('packed-home')
     const repo = makeDir('packed-repo')
     expect(installedPluginLocation(home, 'web', repo)).toEqual({
-      directory: join(home, 'profiles', 'web', 'node_modules', 'dsh-fusion-mode'),
+      directory: join(home, 'profiles', 'web', 'node_modules', 'dsh-fusion-preset'),
       real: null,
       outsideRepo: false,
     })
@@ -156,7 +156,7 @@ describe('installed plugin inspection', () => {
   it('resolves an installed plugin outside the checkout', () => {
     const home = makeDir('packed-home')
     const repo = makeDir('packed-repo')
-    const installed = join(home, 'profiles', 'web', 'node_modules', 'dsh-fusion-mode')
+    const installed = join(home, 'profiles', 'web', 'node_modules', 'dsh-fusion-preset')
     mkdirSync(installed, { recursive: true })
     writeFileSync(join(installed, 'cordis.patch.yml'), '- id: approval\n')
     const location = installedPluginLocation(home, 'web', repo)
@@ -167,7 +167,7 @@ describe('installed plugin inspection', () => {
 
   it('refuses to claim a plugin directory inside the checkout', () => {
     const repo = makeDir('packed-repo')
-    const installed = join(repo, 'profiles', 'web', 'node_modules', 'dsh-fusion-mode')
+    const installed = join(repo, 'profiles', 'web', 'node_modules', 'dsh-fusion-preset')
     mkdirSync(installed, { recursive: true })
     const location = installedPluginLocation(repo, 'web', repo)
     expect(location.real).not.toBeNull()

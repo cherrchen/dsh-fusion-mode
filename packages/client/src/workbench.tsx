@@ -8,12 +8,12 @@
  * "Back to current" is the only way out of history; the same history selector is
  * the only way in again.
  *
- * @module @dsh-fusion-mode/client/workbench
+ * @module @dsh-fusion-preset/client/workbench
  */
 
 import { useState, type ReactNode } from 'react'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { FusionProjectionView, FusionSidekickEntry } from '@dsh-fusion-mode/contracts'
+import type { FusionProjectionView, FusionSidekickEntry } from '@dsh-fusion-preset/contracts'
 import { Button, Menu, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { fusionSidekickAddress, parseFusionSidekickAddress } from './address.ts'

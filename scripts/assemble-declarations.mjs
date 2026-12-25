@@ -5,7 +5,7 @@
  * workspace packages. Rather than bundling their declaration graphs through a
  * declaration bundler (which needs several GB of RAM), this script copies the
  * declaration files `tsc` already emitted, rewrites the private
- * `@dsh-fusion-mode/*` specifiers to package-relative paths, and adds one thin
+ * `@dsh-fusion-preset/*` specifiers to package-relative paths, and adds one thin
  * re-export declaration per public entry. The result is a real type closure:
  * generics, module augmentation and declaration dependencies are preserved
  * because the files are the compiler's own output, not hand-maintained types.
@@ -35,14 +35,14 @@ const WORKSPACES = [
  * Mirrors the workspace packages' own `exports` contracts exactly.
  */
 const TARGETS = new Map([
-  ['@dsh-fusion-mode/contracts', 'contracts/index.d.ts'],
-  ['@dsh-fusion-mode/host', 'host/index.d.ts'],
-  ['@dsh-fusion-mode/host/compat', 'host/compat.d.ts'],
-  ['@dsh-fusion-mode/host/service', 'host/service.d.ts'],
-  ['@dsh-fusion-mode/host/mode', 'host/mode.d.ts'],
-  ['@dsh-fusion-mode/host/role', 'host/role-row.d.ts'],
-  ['@dsh-fusion-mode/host/collab-tools', 'host/collab-tools-row.d.ts'],
-  ['@dsh-fusion-mode/client', 'client/index.d.ts'],
+  ['@dsh-fusion-preset/contracts', 'contracts/index.d.ts'],
+  ['@dsh-fusion-preset/host', 'host/index.d.ts'],
+  ['@dsh-fusion-preset/host/compat', 'host/compat.d.ts'],
+  ['@dsh-fusion-preset/host/service', 'host/service.d.ts'],
+  ['@dsh-fusion-preset/host/mode', 'host/mode.d.ts'],
+  ['@dsh-fusion-preset/host/role', 'host/role-row.d.ts'],
+  ['@dsh-fusion-preset/host/collab-tools', 'host/collab-tools-row.d.ts'],
+  ['@dsh-fusion-preset/client', 'client/index.d.ts'],
 ])
 
 /** Public entry declarations; the JS faces are bundled by tsdown. */
@@ -150,9 +150,9 @@ function emitDeclaration(workspaceName, absoluteSource) {
   let rewritten = text
   for (const edit of edits) rewritten = rewritten.slice(0, edit.start) + edit.replacement + rewritten.slice(edit.end)
   // Documentation comments name the private source module (`@module
-  // @dsh-fusion-mode/host/x`); the published package must present only its own
+  // @dsh-fusion-preset/host/x`); the published package must present only its own
   // public name. Inert text — no module specifier can slip through here.
-  rewritten = rewritten.replaceAll('@dsh-fusion-mode/', 'dsh-fusion-mode/')
+  rewritten = rewritten.replaceAll('@dsh-fusion-preset/', 'dsh-fusion-preset/')
   const destination = join(TYPES_DIR, fileRel)
   mkdirSync(dirname(destination), { recursive: true })
   writeFileSync(destination, rewritten)
@@ -161,7 +161,7 @@ function emitDeclaration(workspaceName, absoluteSource) {
 
 /** Verify one rewritten declaration file: closure, package allowlist, no absolute paths. */
 export function validateDeclaration(fileRel, text) {
-  if (text.includes('@dsh-fusion-mode/')) throw new Error(fileRel + ' still references a private workspace package')
+  if (text.includes('@dsh-fusion-preset/')) throw new Error(fileRel + ' still references a private workspace package')
   if (text.includes(REPO) || /(?:^|[\s'"])\/(?:Users|home|tmp|var)\//u.test(text) || text.includes('file://')) {
     throw new Error(fileRel + ' contains an absolute path outside the package')
   }

@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 import { mountFusionHarness } from '../native/support/fusion-harness.ts'
 import { textResponse } from '../native/support/mock-adapter.ts'
 
@@ -18,7 +18,7 @@ type AnyRecord = Record<string, unknown>
 
 /** Invoke one real private method with a crafted receiver. */
 function invoke(thisArg: unknown, name: string, ...args: unknown[]): unknown {
-  const method = (DshFusionModeService.prototype as unknown as Record<string, unknown>)[name] as (
+  const method = (DshFusionPresetService.prototype as unknown as Record<string, unknown>)[name] as (
     this: unknown, ...rest: unknown[]
   ) => unknown
   return method.call(thisArg, ...args)

@@ -13,7 +13,7 @@ M1 (2026-11-28) exercised the native DSH `0.2.2-rc.5` interfaces behind Fusion m
 ## Facts and invariants that must survive future changes
 
 1. **A mode is a native agent preset**: register it with `ctx.agentPresets.register()`; the Session header records `agentPreset`; the client roster is data-driven. Do not reintroduce a "mode toggle" or a private mode concept.
-2. **The client anchor cannot move**: the `dsh-fusion-mode-client` row must stay on the bare package name, or `lib/client.js` never reaches the browser; subpath rows are never client rows.
+2. **The client anchor cannot move**: the `dsh-fusion-preset-client` row must stay on the bare package name, or `lib/client.js` never reaches the browser; subpath rows are never client rows.
 3. **PTC exposes only `run_code` as a direct tool**: collaboration tools are program-only SDK bindings; calling them by name yields `UNKNOWN_TOOL`. Do not fall back to standalone function calling to make a test easier.
 4. **`concludeTurn()` is not "abort the program"**: PTC forwards a nested successful result's termination marker, but a program can catch the error and keep running. Handoff therefore needs two phases (tool success + the outer root `tools/result` commit) plus a monotonic `agent.ctx.tools.guard`.
 5. **Delegated child sessions default to `never` approval**: upstream `dsh-subagent` writes `approvalPolicy:'never'` (source `delegation`). The legitimate restoration is the public `setApprovalPolicy(session,'ask')` in `agent/created` (serial, before the first prompt). Never auto-approve and never forward approval to the Lead.

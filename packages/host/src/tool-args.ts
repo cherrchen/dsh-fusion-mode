@@ -5,13 +5,13 @@
  * once, so a tool body only sees contract-typed data. Failures are typed
  * FusionModeError refusals the model can act on.
  *
- * @module @dsh-fusion-mode/host/tool-args
+ * @module @dsh-fusion-preset/host/tool-args
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { CriterionResultInput, RepairSupplementSubmission } from '@dsh-fusion-mode/contracts'
+import type { CriterionResultInput, RepairSupplementSubmission } from '@dsh-fusion-preset/contracts'
 import { FusionModeError } from './errors.ts'
 
 /**

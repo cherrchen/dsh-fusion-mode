@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { FUSION_MODE_ID, brandAs, type LeadSessionId } from '../../packages/contracts/src/index.ts'
-import DshFusionModeService from '../../packages/host/src/service.ts'
+import DshFusionPresetService from '../../packages/host/src/service.ts'
 
 type ServiceProbe = {
   pendingInitializationOf(coordinator: unknown, leadId: LeadSessionId): unknown
@@ -20,7 +20,7 @@ type ServiceProbe = {
 }
 
 function serviceProbe(): ServiceProbe {
-  return Object.create(DshFusionModeService.prototype) as ServiceProbe
+  return Object.create(DshFusionPresetService.prototype) as ServiceProbe
 }
 
 function coordinatorWithAudit(audit: readonly { eventType: string; detail?: unknown }[]): unknown {

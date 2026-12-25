@@ -4,7 +4,7 @@
 
 ## Goal
 
-在 `cherrchen/dsh-fusion-mode` 当前 `main`（入口 `3da2a296714273a3f12dd11de0462d65e5c205a8`）上完成 M8-E：
+在 `cherrchen/dsh-fusion-preset` 当前 `main`（入口 `3da2a296714273a3f12dd11de0462d65e5c205a8`）上完成 M8-E：
 
 1. Product 四项指标逐文件精确 100%（Statement / Branch / Function / Line）。
 2. Engineering 按冻结的语言合同精确 100%。

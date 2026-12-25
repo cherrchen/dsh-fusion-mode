@@ -12,7 +12,7 @@ const C = 'c'.repeat(64)
 
 function assets() {
   return [
-    { name: 'dsh-fusion-mode-0.0.1.tgz', sha256: A, primary: true },
+    { name: 'dsh-fusion-preset-0.0.1.tgz', sha256: A, primary: true },
     { name: 'sbom.cyclonedx.json', sha256: B, primary: false },
     { name: 'release-candidate.json', sha256: C, primary: false },
   ]
@@ -28,7 +28,7 @@ function remoteAssets(entries: Array<[string, { state: string; sha256?: string }
 
 function completeRemote() {
   return remoteAssets([
-    ['dsh-fusion-mode-0.0.1.tgz', { state: 'uploaded', sha256: A }],
+    ['dsh-fusion-preset-0.0.1.tgz', { state: 'uploaded', sha256: A }],
     ['sbom.cyclonedx.json', { state: 'uploaded', sha256: B }],
     ['release-candidate.json', { state: 'uploaded', sha256: C }],
   ])
@@ -160,19 +160,19 @@ describe('nextAction under a published release', () => {
 
   it('conflicts on any published asset gap because published is frozen by policy', () => {
     for (const entries of [
-      [['dsh-fusion-mode-0.0.1.tgz', { state: 'uploaded', sha256: A }]],
+      [['dsh-fusion-preset-0.0.1.tgz', { state: 'uploaded', sha256: A }]],
       [
-        ['dsh-fusion-mode-0.0.1.tgz', { state: 'uploaded', sha256: A }],
+        ['dsh-fusion-preset-0.0.1.tgz', { state: 'uploaded', sha256: A }],
         ['sbom.cyclonedx.json', { state: 'uploaded', sha256: B }],
         ['release-candidate.json', { state: 'uploaded', sha256: '0'.repeat(64) }],
       ],
       [
-        ['dsh-fusion-mode-0.0.1.tgz', { state: 'starter' }],
+        ['dsh-fusion-preset-0.0.1.tgz', { state: 'starter' }],
         ['sbom.cyclonedx.json', { state: 'uploaded', sha256: B }],
         ['release-candidate.json', { state: 'uploaded', sha256: C }],
       ],
       [
-        ['dsh-fusion-mode-0.0.1.tgz', { state: 'uploaded' }],
+        ['dsh-fusion-preset-0.0.1.tgz', { state: 'uploaded' }],
         ['sbom.cyclonedx.json', { state: 'uploaded', sha256: B }],
         ['release-candidate.json', { state: 'uploaded', sha256: C }],
       ],
@@ -214,15 +214,15 @@ describe('nextAction inside the draft', () => {
 
   it('deletes a leftover starter before uploading anything else', () => {
     const remote = remoteAssets([
-      ['dsh-fusion-mode-0.0.1.tgz', { state: 'starter' }],
+      ['dsh-fusion-preset-0.0.1.tgz', { state: 'starter' }],
     ])
     const action = nextAction({ npm: { kind: 'version-absent' }, github: { kind: 'draft', assets: remote } }, context())
-    expect(action).toEqual({ type: 'delete-starter-asset', name: 'dsh-fusion-mode-0.0.1.tgz' })
+    expect(action).toEqual({ type: 'delete-starter-asset', name: 'dsh-fusion-preset-0.0.1.tgz' })
   })
 
   it('uploads the first absent asset in deterministic order', () => {
     const remote = remoteAssets([
-      ['dsh-fusion-mode-0.0.1.tgz', { state: 'uploaded', sha256: A }],
+      ['dsh-fusion-preset-0.0.1.tgz', { state: 'uploaded', sha256: A }],
     ])
     const action = nextAction({ npm: { kind: 'version-absent' }, github: { kind: 'draft', assets: remote } }, context())
     expect(action).toEqual({ type: 'upload-asset', name: 'sbom.cyclonedx.json' })

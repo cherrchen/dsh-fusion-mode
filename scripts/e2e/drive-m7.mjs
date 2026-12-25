@@ -1243,15 +1243,15 @@ async function openPluginsPage(session) {
 /** Open the installed Fusion bundle page and wait for its settings section. */
 async function openFusionBundlePage(session) {
   // A restored panel can already show the bundle page.
-  if (await session.evaluate("document.querySelector('[data-plugin-detail=\"dsh-fusion-mode\"]') !== null")) {
+  if (await session.evaluate("document.querySelector('[data-plugin-detail=\"dsh-fusion-preset\"]') !== null")) {
     await waitFor(session, "document.querySelector('[data-fusion-settings]') !== null", 'the Fusion settings section', 60_000)
     await sleep(400)
     return
   }
-  await waitFor(session, "document.querySelector('[data-plugin-package=\"dsh-fusion-mode\"]') !== null", 'the Fusion bundle card', 60_000)
-  const opened = await clickElement(session, "document.querySelector('[data-plugin-package=\"dsh-fusion-mode\"] button')")
+  await waitFor(session, "document.querySelector('[data-plugin-package=\"dsh-fusion-preset\"]') !== null", 'the Fusion bundle card', 60_000)
+  const opened = await clickElement(session, "document.querySelector('[data-plugin-package=\"dsh-fusion-preset\"] button')")
   if (!opened) throw new Error('the Fusion bundle card did not open')
-  await waitFor(session, "document.querySelector('[data-plugin-detail=\"dsh-fusion-mode\"]') !== null", 'the Fusion bundle page', 60_000)
+  await waitFor(session, "document.querySelector('[data-plugin-detail=\"dsh-fusion-preset\"]') !== null", 'the Fusion bundle page', 60_000)
   await waitFor(session, "document.querySelector('[data-fusion-settings]') !== null", 'the Fusion settings section', 60_000)
   await sleep(800)
 }
@@ -1259,7 +1259,7 @@ async function openFusionBundlePage(session) {
 /** Read the Fusion settings page state and the native save control. */
 async function readSettings(session) {
   return await session.evaluate(`(() => {
-    const section = document.querySelector('[data-plugin-detail="dsh-fusion-mode"] section[data-plugin-config]')
+    const section = document.querySelector('[data-plugin-detail="dsh-fusion-preset"] section[data-plugin-config]')
     const settings = section?.querySelector('[data-fusion-settings]')
     if (section === null || section === undefined || settings === null || settings === undefined) return null
     const selects = {}
@@ -1310,7 +1310,7 @@ async function setSettingSelect(session, setting, value) {
 
 /** Click the settings form's footer Save and wait for the write to settle. */
 async function clickSaveSettings(session) {
-  const clicked = await clickElement(session, "[...document.querySelectorAll('[data-plugin-detail=\"dsh-fusion-mode\"] section[data-plugin-config] button')].filter(button => button.type === 'button').at(-1)")
+  const clicked = await clickElement(session, "[...document.querySelectorAll('[data-plugin-detail=\"dsh-fusion-preset\"] section[data-plugin-config] button')].filter(button => button.type === 'button').at(-1)")
   if (!clicked) throw new Error('the settings Save button was not found')
   await waitFor(session, "(() => { const s = document.querySelector('[data-fusion-settings]'); return s !== null && s.getAttribute('data-fusion-settings-saving') === 'false' && s.getAttribute('data-fusion-settings-dirty') === 'false' })()", 'the saved settings document', 30_000)
   await sleep(600)

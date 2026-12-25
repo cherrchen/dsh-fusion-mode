@@ -8,7 +8,7 @@
  * longer matches its snapshot can refuse to run instead of injecting stale
  * material.
  *
- * @module @dsh-fusion-mode/contracts/context
+ * @module @dsh-fusion-preset/contracts/context
  */
 
 import type { ActivationContextRecord, ActivationStrategy } from './domain.ts'

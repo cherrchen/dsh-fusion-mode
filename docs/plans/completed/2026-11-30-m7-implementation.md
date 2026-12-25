@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 计划编号 | PLAN-2026-11-30-M7-IMPLEMENTATION |
 | 状态 | **已完成**（2026-11-30；M7-B～F COMPLETED，M7-G = COMPLETED（2026-11-30 外部验证），G7 = PASS；见 [验证报告 §9](../../reference/m7-verification-report.md)） |
-| 依据 | [M7 UI/UX 设计规范](../../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../../architecture/m7-client-technical-design.md)、[原生 Client 能力矩阵](../../reference/m7-native-client-capability-matrix.md)、[Foundation 验证报告](../../reference/m7-foundation-verification-report.md)、[G7 验收细化](../../requirements/dsh-fusion-mode-acceptance.md) |
+| 依据 | [M7 UI/UX 设计规范](../../requirements/m7-client-ui-design.md)（UI-01～31，冻结）、[M7 Client 技术架构](../../architecture/m7-client-technical-design.md)、[原生 Client 能力矩阵](../../reference/m7-native-client-capability-matrix.md)、[Foundation 验证报告](../../reference/m7-foundation-verification-report.md)、[G7 验收细化](../../requirements/dsh-fusion-preset-acceptance.md) |
 | 基线 | 维护者审查基线 `47c2c2d512e422a39bac6fa8749891512228e204`（分支 `main`，工作树干净） |
 | 前置 | FND-RF = COMPLETED；M7 Foundation = PASS WITH LIMITATIONS；M7 Implementation Readiness = READY WITH PRECONDITION |
 

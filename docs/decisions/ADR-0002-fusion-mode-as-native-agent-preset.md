@@ -6,8 +6,8 @@
 | Date | 2026-11-28 |
 | Deciders | 项目维护者（本次明确产品授权）+ M1 原生接口实测 |
 | Scope | Mode 身份、注册机制、Preset 组合、模式隔离、Headless 降级 |
-| 需求基线 | [REQ-019](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §3.1、§10.4](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-019](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §3.1、§10.4](../architecture/dsh-fusion-preset.md) |
 | 路线图 | [M1](../roadmap/README.md) |
 
 ## Context
@@ -21,12 +21,12 @@
 
 ## Decision
 
-1. Fusion Mode 通过 **程序化原生产物** 注册：bundle patch 插入 `dsh-fusion-mode-mode` 行，该行注入 `agentPresets` 并调用 `ctx.agentPresets.register()` 注册两个 preset：
+1. Fusion Mode 通过 **程序化原生产物** 注册：bundle patch 插入 `dsh-fusion-preset-mode` 行，该行注入 `agentPresets` 并调用 `ctx.agentPresets.register()` 注册两个 preset：
    - `fusion`（order 40，用户可见名称 `Fusion`）：Lead 角色组合；
    - `fusion-sidekick`（order 41，内部角色）：Sidekick 子 Agent 通过 `startActivation({ agentPreset: 'fusion-sidekick' })` 挂载。
 2. 两个 preset 的子行各自拥有独立的：角色协议 system prompt 段、协作工具集、模型/Reasoning Effort 路由（`sidekick` 配置项）、PTC executor 呈现。
 3. 协作工具只在 Fusion preset 的子行中注册。Standard、PTC、Minimal 及其他模式的 preset 与根层组合不变；合成冒烟对“插入行之外零差异”做硬断言。
-4. 注册是 effect：卸载 `dsh-fusion-mode-mode` 行即退役两个 preset，不残留半挂载状态。
+4. 注册是 effect：卸载 `dsh-fusion-preset-mode` 行即退役两个 preset，不残留半挂载状态。
 5. 无 preset registry 的 profile（shipped `headless`）中该行保持 pending，插件降级为“未安装该能力”，不修改该 profile 的其他行。
 
 ## Alternatives Considered

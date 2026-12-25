@@ -124,6 +124,6 @@ describe('M7-IRF deployment defaults come from the native plugin configuration (
   it('mounts the settings namespace on the service entry the bundle patch declares', () => {
     const patch = readFileSync(new URL('../../packages/bundle/cordis.patch.yml', import.meta.url), 'utf8')
     expect(patch).toContain('id: ' + FUSION_SERVICE_ENTRY_ID)
-    expect(FUSION_SERVICE_ENTRY_ID).toBe('dsh-fusion-mode-service')
+    expect(FUSION_SERVICE_ENTRY_ID).toBe('dsh-fusion-preset-service')
   })
 })

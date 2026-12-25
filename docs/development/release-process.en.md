@@ -6,7 +6,7 @@
 
 </div>
 
-> Status: operating procedure (M8-F, 2026-12-23). This document is the single current source for how `dsh-fusion-mode` is released; the decision background and maintainer rulings live in the [decision package](../reference/m8-f-release-decision-package.md), and the implementation plan is the [completed plan](../plans/completed/2026-12-22-m8-f-release-engineering.md) (M8-F = COMPLETED / MAINTAINER ACCEPTED, 2026-12-24; archived).
+> Status: operating procedure (M8-F, 2026-12-23). This document is the single current source for how `dsh-fusion-preset` is released; the decision background and maintainer rulings live in the [decision package](../reference/m8-f-release-decision-package.md), and the implementation plan is the [completed plan](../plans/completed/2026-12-22-m8-f-release-engineering.md) (M8-F = COMPLETED / MAINTAINER ACCEPTED, 2026-12-24; archived).
 >
 > **Authorization boundary**: the real first release (`v0.0.0`) stays unauthorized until after M8-G. This document describes implemented machinery; until first-release authorization is granted, no `v*` tag may be pushed, no npm publish may be executed, and no GitHub Release may be created.
 >
@@ -60,20 +60,20 @@ The first version is the single exception: trusted publishing cannot be configur
 2. The orchestrator recognizes the absent package during read-only classification as the bootstrap condition and **stops cleanly** with the structured `bootstrap-required` outcome (it never attempts the doomed OIDC publish); the red run is **expected behavior**. If a draft GitHub Release was already created, it stays draft/private and can be adopted by later recovery.
 3. The maintainer downloads the candidate artifact + receipt from that run, verifies the digest locally, and publishes **the same tarball file** with interactive npm credentials:
    ```bash
-   npm publish /absolute/path/dsh-fusion-mode-0.0.0.tgz --access public
+   npm publish /absolute/path/dsh-fusion-preset-0.0.0.tgz --access public
    ```
-   Never repack, never alter the file; immediately after publishing, read back and compare: `npm view dsh-fusion-mode@0.0.0 dist.integrity` must equal the receipt's integrity.
+   Never repack, never alter the file; immediately after publishing, read back and compare: `npm view dsh-fusion-preset@0.0.0 dist.integrity` must equal the receipt's integrity.
 4. Create the trusted publisher once the package exists (see §5). **The timing constraint**: a new configuration expires unless a first successful OIDC publish completes within 2 days, and the `v0.0.0` GitHub Release recovery (step 5) involves no npm publish — the real first OIDC publish is `v0.0.1`. Create the configuration within 2 days of the intended `v0.0.1` release; there is no need to do it on the `v0.0.0` day itself.
 5. Complete the `v0.0.0` GitHub Release through a recovery dispatch: Actions → Release → Run workflow → **select the `v0.0.0` tag as the ref** (not main) → run. The orchestrator reads the npm exact match back and never republishes; it only completes the Release side, adopting the existing draft if there is one.
 6. From `v0.0.1` onward the fully automated flow of §3 applies. Optional hardening (strongly recommended by npm, a one-time click, no effect on the flow): after `v0.0.1` succeeds, enable "Require two-factor authentication and disallow tokens" in the npm package settings.
 
 ## 5. npm trusted publisher configuration guide
 
-Where: npmjs.com → package `dsh-fusion-mode` → Settings → Trusted Publishers (or the `npm trust` CLI). The parameters **must be exact**:
+Where: npmjs.com → package `dsh-fusion-preset` → Settings → Trusted Publishers (or the `npm trust` CLI). The parameters **must be exact**:
 
 | Field | Value |
 | --- | --- |
-| Owner / Repository | `cherrchen` / `dsh-fusion-mode` |
+| Owner / Repository | `cherrchen` / `dsh-fusion-preset` |
 | Workflow filename | `release.yml` (the bare filename, no path) |
 | Environment | **empty** (this design has no environment) |
 | Direct `npm publish` | allowed |
@@ -132,7 +132,7 @@ The key invariant: **the orchestrator never repairs an anomaly into a success** 
 
 The following evidence can only be produced against the real npmjs/GitHub; the local Verdaccio/double matrix **substitutes none of it**. Verify and archive item by item on the first release (and every release):
 
-1. `npm view dsh-fusion-mode@<version> dist.integrity` equals the receipt's integrity;
+1. `npm view dsh-fusion-preset@<version> dist.integrity` equals the receipt's integrity;
 2. the SHA-256 of the tarball bytes downloaded from the registry equals the receipt's compressedSha256;
 3. `dist-tags.latest` points at the released version;
 4. `_npmUser.trustedPublisher.id` is `github` (except the `0.0.0` exception);

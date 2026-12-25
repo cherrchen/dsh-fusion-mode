@@ -16,7 +16,7 @@ import {
   type ContinuationRecord,
   type FusionErrorCode,
   type RepairSupplementRecord,
-} from '@dsh-fusion-mode/contracts'
+} from '@dsh-fusion-preset/contracts'
 import {
   assembleActivationContext,
   CONTINUATION_SECTION_ID,

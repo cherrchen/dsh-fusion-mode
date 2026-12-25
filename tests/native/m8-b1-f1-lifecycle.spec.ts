@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { FUSION_MODE_ID } from '@dsh-fusion-mode/contracts'
+import { FUSION_MODE_ID } from '@dsh-fusion-preset/contracts'
 import { mountFusionHarness, until } from './support/fusion-harness.ts'
 
 /** Append one durable native preset selection like the Hero selector does. */

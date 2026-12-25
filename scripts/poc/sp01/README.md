@@ -25,7 +25,7 @@ PoC 不修改 `packages/`、`package.json`、`pnpm-lock.yaml`、SQLite Schema、
 - 精确 DSH `0.2.2-rc.5`（安装树中的 `node_modules/@deepseek-ai/dsh`）。
 - Node `>= 24.9.0`（本轮实测 `v24.18.0`）。
 - Google Chrome：`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`（复用 M7 的 Managed Browser / RunContext / Lease）。
-- 参考 Fusion tarball：默认使用 M8-A 参考件 `/tmp/m8a-pack/dsh-fusion-mode-0.0.0.tgz`（SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`）。可用 `SP01_FUSION_TARBALL` 指向其他 tarball；两者都不存在时 runner 会用当前 `packages/bundle/lib` 打包（需先 `pnpm build:artifacts`），并在证据里标注来源。
+- 参考 Fusion tarball：默认使用 M8-A 参考件 `/tmp/m8a-pack/dsh-fusion-preset-0.0.0.tgz`（SHA-256 `9535513c18d5ce92d35f2d6b7c4b09a15fd8a39004796580f38220f0959a3f3e`）。可用 `SP01_FUSION_TARBALL` 指向其他 tarball；两者都不存在时 runner 会用当前 `packages/bundle/lib` 打包（需先 `pnpm build:artifacts`），并在证据里标注来源。
 
 ## 运行
 

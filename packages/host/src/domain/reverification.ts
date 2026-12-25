@@ -13,10 +13,10 @@
  * is reconstructible from the single acceptance authority instead of a second
  * bookkeeping table.
  *
- * @module @dsh-fusion-mode/host/domain/reverification
+ * @module @dsh-fusion-preset/host/domain/reverification
  */
 
-import type { AcceptanceRecord, CriterionRecord, CriterionResultRecord, ToolEvidenceRecord } from '@dsh-fusion-mode/contracts'
+import type { AcceptanceRecord, CriterionRecord, CriterionResultRecord, ToolEvidenceRecord } from '@dsh-fusion-preset/contracts'
 
 /** One criterion whose earlier conclusion requires a fresh verification. */
 export interface CriterionReverificationBoundary {

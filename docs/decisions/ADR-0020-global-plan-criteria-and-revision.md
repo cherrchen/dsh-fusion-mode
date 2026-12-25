@@ -7,8 +7,8 @@
 | Deciders | 项目维护者（M5 正式开发授权）+ M5 源码与门禁实测 |
 | Scope | 每个（Lead Session、UserTask）唯一 Global Plan、planId 与单调 planRevision、Lead-only 修订入口、不可变 plan_revisions 快照与真实原生操作幂等、Plan 作用域 Task 身份与依赖校验、版本化 Criteria，以及 Plan 与 Task 内容版本的分离 |
 | 关联 | ADR-0007、ADR-0009、ADR-0016；DEC-005、DEC-006、DEC-045；AC-02、AC-03 |
-| 需求基线 | [REQ-003、REQ-005、REQ-015、REQ-018](../requirements/dsh-fusion-mode.md) |
-| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-mode.md) |
+| 需求基线 | [REQ-003、REQ-005、REQ-015、REQ-018](../requirements/dsh-fusion-preset.md) |
+| 架构设计 | [ADD §5、§7.1、§10](../architecture/dsh-fusion-preset.md) |
 | 计划 | [M5 Global Plan、批次工作流与整体验收实施计划](../plans/completed/2026-11-29-m5-global-plan-batch-acceptance.md) |
 | 路线图 | [M5](../roadmap/README.md) |
 

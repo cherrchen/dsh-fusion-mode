@@ -91,7 +91,7 @@ if (minimum !== supported[0]) fail(`MINIMUM_COMPATIBLE_DSH_RELEASE is ${minimum}
 if (bundle.private === true) fail('the published bundle (packages/bundle/package.json) must not be private')
 if (root.private !== true) fail('the workspace root (package.json) must be private')
 for (const name of Object.keys(bundle.dependencies ?? {})) {
-  if (name.startsWith('@dsh-fusion-mode/')) fail(`${name} is a private workspace package and must not be a runtime dependency of the published bundle`)
+  if (name.startsWith('@dsh-fusion-preset/')) fail(`${name} is a private workspace package and must not be a runtime dependency of the published bundle`)
 }
 
 // 1. Every dsh peer promises exactly the allowlist — no ranges, no extra

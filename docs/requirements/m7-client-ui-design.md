@@ -1,6 +1,6 @@
 # M7 Client UI/UX 设计规范
 
-> 项目：`dsh-fusion-mode` · 文档编号：UI-DSH-FUSION-M7 · 日期：2026-11-29
+> 项目：`dsh-fusion-preset` · 文档编号：UI-DSH-FUSION-M7 · 日期：2026-11-29
 >
 > 状态：**产品设计已对齐并已进入正式实现（M7 Implementation + M7-IRF）。** UI-01～31 为维护者已确认的设计，M7-B～F 已按本文实现正式工作台、运行控制、审批/Recovery、Handoff/Plan、模型配置/统计与生产装配；M7-IRF 按维护者决策恢复了 UI-26 的原生插件设置权威并把全局默认从 Composer 模型菜单移除。逐项实现状态与证据见 [M7 验证报告](../reference/m7-verification-report.md) 的 UI 矩阵。本文仍是唯一详细产品规范；任何实现偏离都不构成对本规范的修改。
 
@@ -9,9 +9,9 @@
 | 参考工程基线 | `a772ca486fea6b1b34847fe6aeb8b140ef293bed`（M6 文档收尾） |
 | 正式 DSH 支持 | 精确 `0.3.0-rc.1`～`0.3.0-rc.5`（post-M8 迁移提升，ADR-0041） |
 | 插件版本 | `v0.0.0`（未发版） |
-| 需求 | [RDR](./dsh-fusion-mode.md) |
-| 架构 | [ADD](../architecture/dsh-fusion-mode.md) |
-| 验收 | [AC / S](./dsh-fusion-mode-acceptance.md) |
+| 需求 | [RDR](./dsh-fusion-preset.md) |
+| 架构 | [ADD](../architecture/dsh-fusion-preset.md) |
+| 验收 | [AC / S](./dsh-fusion-preset-acceptance.md) |
 | 决策 | [ADR-0034](../decisions/ADR-0034-m7-native-first-client-ui.md) |
 | 实施状态 | [Roadmap](../roadmap/README.md)（唯一进度总账） |
 
@@ -112,7 +112,7 @@ Composer 的模型选择器 ⌄
 
 ### 3.4 插件设置范围
 
-插件设置页面通过精确 rc.5 的原生 `plugins.bundle.config` 槽位（key = bundle 包名 `dsh-fusion-mode`）注册在原生 Plugins 页面的 bundle 详情中，经原生 settings 文档读写；它是部署默认与界面偏好的唯一入口。仅提供全局默认 Lead/Sidekick 模型与 Effort、首次 Sidekick 自动展开的界面偏好、插件/支持 DSH 版本信息。默认首次展开，且已有 Lead 的手动关闭不被覆盖；不暴露 Runtime 失败阈值、震荡窗口、Epoch、Journal、SQLite、续接预算、审批桥内部模式等。仍保持精确 rc.5 支持，不改变 allowlist。
+插件设置页面通过精确 rc.5 的原生 `plugins.bundle.config` 槽位（key = bundle 包名 `dsh-fusion-preset`）注册在原生 Plugins 页面的 bundle 详情中，经原生 settings 文档读写；它是部署默认与界面偏好的唯一入口。仅提供全局默认 Lead/Sidekick 模型与 Effort、首次 Sidekick 自动展开的界面偏好、插件/支持 DSH 版本信息。默认首次展开，且已有 Lead 的手动关闭不被覆盖；不暴露 Runtime 失败阈值、震荡窗口、Epoch、Journal、SQLite、续接预算、审批桥内部模式等。仍保持精确 rc.5 支持，不改变 allowlist。
 
 ## 4. 控制、审批与恢复（UI-04、05、14、19、20、24、27、28、31）
 
@@ -217,7 +217,7 @@ Complete 不等于 Batch accepted 或 Global Acceptance；失败或未知状态�
 | UI-30 | Plan 仅已完成/全部数量，不显示进度条 |
 | UI-31 | 继承 Host 操作资格、安全收敛与 Stop/Recovery 合同 |
 
-UI 编号用于设计追踪，不另起 REQ/AC/DEC 平行体系；映射见 [验收标准](./dsh-fusion-mode-acceptance.md) 与 [追踪矩阵](../reference/dsh-fusion-mode-traceability.md)。
+UI 编号用于设计追踪，不另起 REQ/AC/DEC 平行体系；映射见 [验收标准](./dsh-fusion-preset-acceptance.md) 与 [追踪矩阵](../reference/dsh-fusion-preset-traceability.md)。
 
 ## 7. 实现前核验与不做范围
 

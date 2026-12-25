@@ -177,7 +177,7 @@ node scripts/e2e/m7-recovery-crash.mjs   # 28/28 两次真实故障
 
 ### 10.2 正式 packed E3
 
-最终 Tarball：`dsh-fusion-mode-0.0.0.tgz`，SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members。安装命令：`dsh plugin --profile <profile> add <tarball>`；安装目录位于仓库外临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-mode`；生产 `cordis.patch.yml` 的 service row 为 `approvalBridge: hold`，无测试 `databasePath`/routing overlay。
+最终 Tarball：`dsh-fusion-preset-0.0.0.tgz`，SHA-256 `fc117954e182f135b631a5a44c3d92e2f044faed69223ab355adca408740abd6`，317,937 bytes，98 members。安装命令：`dsh plugin --profile <profile> add <tarball>`；安装目录位于仓库外临时 `DSH_HOME/profiles/<profile>/node_modules/dsh-fusion-preset`；生产 `cordis.patch.yml` 的 service row 为 `approvalBridge: hold`，无测试 `databasePath`/routing overlay。
 
 | 场景 | 入口 | 结果 | 证据目录 |
 | :--- | :--- | :--- | :--- |

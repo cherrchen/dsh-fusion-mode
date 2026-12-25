@@ -1,6 +1,6 @@
 # M5 验证报告：Global Plan、批次工作流与整体验收
 
-> 项目：`dsh-fusion-mode`（DSH 异构双 Agent 协作插件，out-of-tree）。本文档记录 M5（Global Plan → Batch → Task → Acceptance）的正式验证结果，对应 G5 退出矩阵。本文档只记录实际运行过的证据；未运行的检查一律标注为未运行。
+> 项目：`dsh-fusion-preset`（DSH 异构双 Agent 协作插件，out-of-tree）。本文档记录 M5（Global Plan → Batch → Task → Acceptance）的正式验证结果，对应 G5 退出矩阵。本文档只记录实际运行过的证据；未运行的检查一律标注为未运行。
 
 | 属性 | 内容 |
 | :--- | :--- |
