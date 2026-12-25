@@ -1510,10 +1510,10 @@ async function openFiles(session) {
 
 /** Onboard and select one agent preset through the Fusion Hero chip. */
 async function enterPreset(session, pattern) {
-  await session.clickText(['继续','Continue']).catch(() => undefined)
-  await sleep(400)
+  const notice = "[...document.querySelectorAll('button')].find(x => ['继续','Continue'].includes((x.innerText || '').trim()))"
   let picked = false
   for (let attempt = 0; attempt < 6 && !picked; attempt += 1) {
+    if (await clickElement(session, notice)) await sleep(400)
     const opened = await clickElement(session, "[...document.querySelectorAll('button')].find(x=>['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].includes((x.getAttribute('aria-label')||x.innerText||'').trim()))")
     await sleep(500)
     if (opened) {
@@ -1522,6 +1522,7 @@ async function enterPreset(session, pattern) {
     }
     const body = await session.evaluate('document.body.innerText')
     picked = !['选择工作区','Select workspace','Select Workspace','Choose workspace','Choose Workspace'].some(text => body.includes(text))
+      && !await session.evaluate(notice + ' !== undefined')
   }
   await session.waitFor("['描述你想要构建的内容','发消息或创建任务','Describe what you want to build','Send a message or create a task'].some(text => document.body.innerText.includes(text))", 'an active composer', 20_000)
   await sleep(1200)
@@ -1899,9 +1900,11 @@ try {
   } else {
     observations.panelAtStart = await readPanel(session)
     await waitFor(session, "document.querySelector('[data-fusion-sidekick-pane]') !== null", 'the Sidekick pane', Number(process.env.M7_PANE_TIMEOUT_MS ?? 60_000))
-    // The pane mounts before its native conversation resource finishes loading;
-    // wait for the real delegated prompt and the read-only composer notice
-    // instead of a fixed sleep.
+    // DSH renders the activation relay inside a collapsed native turn trigger.
+    // Expand it before checking the actual delegated text.
+    const relay = "document.querySelector('[data-fusion-sidekick-pane] [data-turn-trigger] button[aria-expanded]')"
+    await waitFor(session, relay + ' !== null', 'the delegated turn trigger', Number(process.env.M7_PANE_TIMEOUT_MS ?? 60_000))
+    if (await session.evaluate(relay + ".getAttribute('aria-expanded') === 'false'")) await clickElement(session, relay)
     await waitFor(session, "(() => { const pane = document.querySelector('[data-fusion-sidekick-pane]'); return pane !== null && (pane.innerText || '').includes('Execute the delegated batch now') })()", 'the Sidekick pane conversation', Number(process.env.M7_PANE_TIMEOUT_MS ?? 60_000))
     await waitFor(session, "document.querySelector('[data-fusion-sidekick-pane] [data-fusion-readonly]') !== null", 'the read-only composer notice', 30_000)
     observations.paneText = await session.evaluate("document.querySelector('[data-fusion-sidekick-pane]')?.innerText ?? ''")

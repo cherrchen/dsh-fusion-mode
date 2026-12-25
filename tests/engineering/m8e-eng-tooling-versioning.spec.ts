@@ -700,6 +700,14 @@ describe('DSH upgrade lane', () => {
     expect(workspace.trimEnd().endsWith('# END DSH probe overrides')).toBe(true)
   })
 
+  it('selects the common Cordis patch for the early 0.3.0 RCs and their plugins', async () => {
+    const result = await runUpgrade(upgradeTree(), ['0.3.0-rc.1'], {
+      '@deepseek-ai/dsh@0.3.0-rc.1': '"~4.2.0"',
+    })
+    expect(result.thrown).toBeNull()
+    expect(result.logs).toContain('[upgrade] cordis pin: 4.2.1')
+  })
+
   it('pins the newest published prerelease when asked for it', async () => {
     const result = await runUpgrade(upgradeTree(), ['--latest-prerelease'], {
       '@deepseek-ai/dsh': latest,

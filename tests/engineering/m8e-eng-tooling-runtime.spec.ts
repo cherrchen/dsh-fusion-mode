@@ -144,7 +144,7 @@ afterEach(() => {
 
 describe('runtime resolution', () => {
   it('exposes the repository anchor and the publishable package', () => {
-    expect(REPO_ROOT).toMatch(/dsh-fusion-mode$/u)
+    expect(REPO_ROOT).toBe(join(import.meta.dirname, '../..'))
     expect(BUNDLE_DIR).toBe(join(REPO_ROOT, 'packages', 'bundle'))
     expect(pluginPackageDir()).toBe(BUNDLE_DIR)
     expect(readBundleManifest().name).toBe('dsh-fusion-mode')

@@ -27,7 +27,7 @@ M8-B3-FR 未扩大 allowlist。实际安装树复核、同包原生集成结果�
 | Node.js | `>=24.22.3`（插件与工作区下限；迁移备份使用 `DatabaseSync.serialize()`） |
 | pnpm | `11.25.0` |
 | 验证平台 | Stage B 在 macOS、Linux、Windows 使用 Node `24.22.3`；CI 同样固定为 `24.22.3` |
-| Cordis | rc.1/2 实测 `4.2.0`，rc.3/4/5 实测 `4.2.1`，peer 为 `~4.2.0` |
+| Cordis | 五版统一使用 `4.2.1`，peer 为 `~4.2.0` |
 | 最低支持 DSH | `0.3.0-rc.1` |
 | 开发 Pin | `0.3.0-rc.4` |
 | 运行时门禁 | `packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES` |

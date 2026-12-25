@@ -27,6 +27,7 @@
  * @module scripts/e2e/m8-d-fc-queue-fifo
  */
 
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -93,8 +94,8 @@ const providerScript = [
   { whenContains: MARKERS.release, text: 'FC03-ACK-RELEASE: the releasing trusted send was claimed and executed.' },
   { text: 'FC03-UNMATCHED: scripted completion.' },
 ]
-writeFileSync(SCRIPT, JSON.stringify(providerScript, null, 2))
-writeFileSync(SCRIPT_INITIAL, JSON.stringify(providerScript, null, 2))
+writeFileSync(SCRIPT, scriptedProviderJson(providerScript))
+writeFileSync(SCRIPT_INITIAL, scriptedProviderJson(providerScript))
 
 // ---------------------------------------------------------------------------
 // Isolated composition: shipped web profile + packed artifact + test overlay.
@@ -364,13 +365,14 @@ try {
   await waitFor('the Web shell', () => session.evaluate("document.body && (document.body.innerText.includes('新会话') || document.body.innerText.includes('New Session'))"), 30_000)
   await ensureOnboarding()
   await waitFor('the native Composer', () => session.evaluate("document.querySelector('[data-composer-input]') !== null"), 20_000)
-  const sessionId = await currentSessionId()
-  check('session.fusion-lead-id', sessionId !== null, sessionId)
-
   // ---- Hold the Lead turn open so the queue stays held behind a running turn.
   phaseLabel = 'hold'
   await sendPrompt(MARKERS.hold + ': hold this Lead turn open while the native Queue FIFO lane is observed.')
   await waitFor('the running Lead turn', () => session.evaluate('document.querySelector("[data-fusion-panel]")?.getAttribute("data-fusion-phase") === "lead-active"'), 60_000)
+  // First send can replace the blank Hero Session. Bind observations to the active Lead.
+  const sessionId = await currentSessionId()
+  check('session.fusion-lead-id', sessionId !== null, sessionId)
+
   const runningState = await sessionState(sessionId)
   check('hold.lead-active', runningState.running === true, { running: runningState.running })
 

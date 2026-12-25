@@ -5,9 +5,11 @@
 
 ## PR #1 逐版复验
 
-rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh.mjs <version>` 重建依赖树，沿用工作区 overrides 统一私有包与传递依赖。rc.1/2 使用 Cordis 4.2.0，rc.3/5 使用 4.2.1。macOS 四版均通过构建、类型检查、严格 compat:check、packed smoke 32/32、真实 Host M4 118/118，未设置 warn。rc.4 初轮结果见下。
+rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh.mjs <version>` 重建依赖树，沿用工作区 overrides 统一私有包与传递依赖。初测 rc.1/2 使用 Cordis 4.2.0，rc.3/5 使用 4.2.1。macOS 四版均通过构建、类型检查、严格 compat:check、packed smoke 32/32、真实 Host M4 118/118，未设置 warn。rc.4 初轮结果见下。
 
 从 `7d78a22` 在 0.2.2-rc.5 运行 retained Sidekick 场景，工具执行中暂停，收敛后保存 JSONL 和 SQLite。四个新增 RC 各自恢复独立副本中的 Lead 和 Sidekick，断言历史校验返回 true、仅一条 user 来源初始消息、epoch 不变、仍暂停、零模型请求。此探针仅覆盖干净暂停快照。
+
+独立 npm 声明消费者揭示 rc.1/2 的 Cordis 下界 4.2.0 无法满足 include/loader 1.2.1 的 peer。统一选用五版共同允许的 4.2.1，所有 DSH peer（含仅私有子包使用的包）随 Host 精确版本安装，保留 npm 严格解析。浏览器驱动等待预览提示关闭，首条发送后取当前 Lead，执行计数排除仅含初始化设置的空白 Hero，卸载前后仍比较完整 Session 清单。
 
 正式证据要求记录版本与实装版本一致且属于同一精确清单。两个受支持版本的证据仍不可混用。以下各节保留 rc.4 首轮历史状态，PENDING 仅指当轮。
 

@@ -28,6 +28,7 @@
  * @module scripts/e2e/m8-b3-closeout-visual
  */
 
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, cpSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -191,8 +192,8 @@ const providerScript = [
   { whenContains: 'R9-C-ORDINARY-GOAL', text: ORDINARY_TEXT },
   { text: 'R9-UNMATCHED: scripted completion.' },
 ]
-writeFileSync(SCRIPT, JSON.stringify(providerScript, null, 2))
-writeFileSync(SCRIPT_INITIAL, JSON.stringify(providerScript, null, 2))
+writeFileSync(SCRIPT, scriptedProviderJson(providerScript))
+writeFileSync(SCRIPT_INITIAL, scriptedProviderJson(providerScript))
 
 // ---------------------------------------------------------------------------
 // Isolated composition: shipped web profile + packed artifact + test overlay.

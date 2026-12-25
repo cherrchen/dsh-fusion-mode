@@ -34,7 +34,7 @@ import { buildStopScript, prepareWorkspace, TASK_TEXT, FINAL_TEXT } from './m6-s
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { runArchiveLifecycle } from './archive-lifecycle.mjs'
-import { approvalOccurrence, readSessions, waitForSessionEvents } from './session-log.mjs'
+import { approvalOccurrence, readSessions, waitForSessionEvents, executionSessions } from './session-log.mjs'
 import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
@@ -336,7 +336,9 @@ try {
   check(phaseACommandLog.approvalId !== null, 'the pending approval has a real native occurrence identity', String(phaseACommandLog.approvalId))
   check(approvalA !== undefined && ['pending', 'held', 'asked'].includes(String(approvalA.state)), 'the approval is durably pending before removal', String(approvalA?.state))
   check(!existsSync(marker), 'the governed operation has not executed while the approval is pending', marker)
-  check(sessionsA.length === 2, 'the pending state has exactly one Lead and one Sidekick Session', String(sessionsA.length))
+  const participants = executionSessions(sessionsA)
+  check(participants.length === 2 && snapshotA?.roleBindings.length === 2
+    && snapshotA.roleBindings.every(row => participants.some(session => session.id === row.session)), 'the pending state has exactly one Lead and one Sidekick Session', JSON.stringify(sessionsA.map(session => session.id)))
   check(snapshotA !== null && snapshotA.roleBindings.some((row) => row.role === 'sidekick' && row.lifecycle === 'live'), 'a live Sidekick binding exists', JSON.stringify(snapshotA?.roleBindings))
   check(snapshotA !== null && snapshotA.activations.some((row) => ['started', 'starting', 'prepared'].includes(row.state)), 'an effective Sidekick activation exists', JSON.stringify(snapshotA?.activations))
   check(snapshotA !== null && snapshotA.batches.some((row) => ['delegating', 'active', 'awaiting-decision', 'interrupted', 'rework'].includes(row.status)), 'the delegated batch is open', JSON.stringify(snapshotA?.batches))

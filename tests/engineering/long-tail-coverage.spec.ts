@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artifactIdentity, main as checkPack, readTarGz } from '../../scripts/check-pack.mjs'
-import { decodeSessionFrames } from '../../scripts/e2e/session-log.mjs'
+import { decodeSessionFrames, executionSessions } from '../../scripts/e2e/session-log.mjs'
 import { exitProvesRequestedTerminate } from '../../scripts/lib/m8-b3-task-crash-process.mjs'
 
 /** Zstandard frame magic number (little-endian 0xFD2FB528). */
@@ -314,4 +314,12 @@ describe('packed artifact identity', () => {
     expect(identity.memberCount).toBe(1)
     expect(identity.keyMembers).toEqual({})
   })
+})
+
+it('excludes only blank Hero configuration from native execution counts', () => {
+  const draft = { id: 'hero', events: [{ type: 'session' }, { type: 'permission/preset' }] }
+  const lead = { id: 'lead', events: [...draft.events, { type: 'agent/inbox/spliced' }] }
+  const child = { ...draft, id: 'fusion-sidekick-one' }
+  const empty = { id: 'unreadable', events: [] }
+  expect(executionSessions([draft, lead, child, empty])).toEqual([lead, child, empty])
 })

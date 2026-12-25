@@ -24,7 +24,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { buildScript, buildStopScript, buildDenyScript, buildSteerScript, buildPauseScript, buildStopActiveScript, buildAbandonScript, buildSandboxScript, hasLinuxReadOnlySandboxDenials, prepareWorkspace, TASK_TEXT, FINAL_TEXT, SANDBOX_TASK_TEXT, SANDBOX_FINAL_TEXT, ALLOW_MARKER, PROBE_TOOL } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
-import { decodeSessionFrames } from './session-log.mjs'
+import { decodeSessionFrames, executionSessions } from './session-log.mjs'
 import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
@@ -478,7 +478,8 @@ const leadRequests = capture.filter((record) => record.purpose === null && !Stri
 const sidekickRequests = capture.filter((record) => record.purpose === null && String(record.sessionId ?? '').startsWith('fusion-sidekick-'))
 check(leadRequests.length > 0 && sidekickRequests.length > 0, 'both roles produced real provider requests', 'lead=' + String(leadRequests.length) + ' sidekick=' + String(sidekickRequests.length))
 const sidekickSessions = sessions.filter((session) => session.id.startsWith('fusion-sidekick-'))
-check(SCENARIO === 'abandon' ? sessions.length === 3 : SCENARIO === 'restart' ? sidekickSessions.length === 1 : sessions.length === 2, SCENARIO === 'abandon' ? 'the run created one Lead and two distinct Sidekick Sessions (replacement is a new Sidekick)' : SCENARIO === 'restart' ? 'the restart created no replacement Sidekick (exactly one Sidekick Session)' : 'the run created exactly one Lead and one Sidekick Session', String(sessions.length) + ' sessions, ' + String(sidekickSessions.length) + ' sidekick')
+const participants = executionSessions(sessions)
+check(SCENARIO === 'abandon' ? participants.length === 3 && sidekickSessions.length === 2 : SCENARIO === 'restart' ? sidekickSessions.length === 1 : participants.length === 2 && sidekickSessions.length === 1, SCENARIO === 'abandon' ? 'the run created one Lead and two distinct Sidekick Sessions (replacement is a new Sidekick)' : SCENARIO === 'restart' ? 'the restart created no replacement Sidekick (exactly one Sidekick Session)' : 'the run created exactly one Lead and one Sidekick Session', String(sessions.length) + ' sessions, ' + String(sidekickSessions.length) + ' sidekick')
 
 const commandRuns = sessions.flatMap((session) => session.events.filter((event) => event.type === 'command/run'))
 const minimumCommands = SCENARIO === 'steer' || SCENARIO === 'stop-active' || SCENARIO === 'abandon' ? 1 : SCENARIO === 'pause' ? 3 : 2
