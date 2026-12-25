@@ -24,7 +24,7 @@
     "@dsh-fusion-mode/contracts": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.1"
+    "@deepseek-ai/cordis": "~4.2.0"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.4",

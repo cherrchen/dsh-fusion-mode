@@ -1,9 +1,15 @@
 # Post-M8 DSH 0.3.0 兼容台账
 
-- 状态：IN PROGRESS（rc.4 逐接缝实测完成并按 verified-only 原则提升 `SUPPORTED_DSH_RELEASES = ['0.3.0-rc.4']`；干净树严格复跑 install/compat:check/verify:all/docs:check 全 PASS；接缝 2/3/7/9 = PARTIAL——Lead-only resume 探针、专项 crash/unload 车道未重跑、三平台 CI 与正式 15-lane 覆盖率未做；`rc.1`～`rc.3`/`rc.5` 逐版实测未做）
-- 日期：2026-12-24
-- 权威决策：[ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md)；实施计划：[active plan](../plans/active/2026-12-24-post-m8-dsh-compat.md)
-- 现行支持合同唯一真源：[dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md)；机器常量 `SUPPORTED_DSH_RELEASES = ['0.3.0-rc.4']`（已提升）
+- 状态：五个精确 RC 已纳入支持，逐平台验证见下文。开发 Pin 仍为 rc.4。
+- 决策：[ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md)；[实施计划](../plans/active/2026-12-24-post-m8-dsh-compat.md)；[支持合同](./dsh-compatibility-matrix.md)。
+
+## PR #1 逐版复验
+
+rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh.mjs <version>` 重建依赖树，沿用工作区 overrides 统一私有包与传递依赖。rc.1/2 使用 Cordis 4.2.0，rc.3/5 使用 4.2.1。macOS 四版均通过构建、类型检查、严格 compat:check、packed smoke 32/32、真实 Host M4 118/118，未设置 warn。rc.4 初轮结果见下。
+
+从 `7d78a22` 在 0.2.2-rc.5 运行 retained Sidekick 场景，工具执行中暂停，收敛后保存 JSONL 和 SQLite。四个新增 RC 各自恢复独立副本中的 Lead 和 Sidekick，断言历史校验返回 true、仅一条 user 来源初始消息、epoch 不变、仍暂停、零模型请求。此探针仅覆盖干净暂停快照。
+
+正式证据要求记录版本与实装版本一致且属于同一精确清单。两个受支持版本的证据仍不可混用。以下各节保留 rc.4 首轮历史状态，PENDING 仅指当轮。
 
 ## 1. 固定输入
 

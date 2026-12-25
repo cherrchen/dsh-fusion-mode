@@ -12,7 +12,7 @@ This repository turned "which upstream releases this plugin supports" into a cod
 
 `SUPPORTED_DSH_RELEASES` in `packages/host/src/compat/dsh-version.ts`. It, every `@deepseek-ai/dsh*` entry in `peerDependencies` (an `a || b` exact-version or), the `devDependencies` development pin, and the actually installed tree in `node_modules` must **agree in all four places**; `pnpm compat:check` (`scripts/check-dsh-compat.mjs`) fails on any drift, and CI runs it before lint.
 
-The current allowlist is `['0.3.0-rc.4']`: `0.3.0-rc.4` is both the minimum supported release and the development pin (full matrix); the whole `0.2.2` line (rc.1–rc.5) is retired from formal support, and the other `0.3.0` RCs (rc.1–rc.3, rc.5) were never verified per-version and stay off the allowlist. The Node floor is `>=24.22.3`; Cordis is `4.2.1`. Evidence and limits are in [`docs/reference/dsh-compatibility-matrix.md`](../../docs/reference/dsh-compatibility-matrix.md).
+The allowlist covers exactly `0.3.0-rc.1` through `0.3.0-rc.5`. Development uses rc.4. Use Cordis 4.2.0 for rc.1/2 and 4.2.1 for rc.3/4/5. The Node floor is `>=24.22.3`. Support for `0.2.2` has ended. Evidence and limits are in [`docs/reference/dsh-compatibility-matrix.md`](../../docs/reference/dsh-compatibility-matrix.md).
 
 ## How the gate affects tests
 

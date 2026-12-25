@@ -46,8 +46,8 @@
     "zod": "4.6.6"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.1",
-    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.4"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.3.0-rc.5"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-session-projection": {

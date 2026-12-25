@@ -40,10 +40,10 @@ import { fileURLToPath } from 'node:url'
  * has actually been through the verification lane; the floor is recorded
  * separately so documentation never implies a range.
  */
-export const MINIMUM_COMPATIBLE_DSH_RELEASE = '0.3.0-rc.4'
+export const MINIMUM_COMPATIBLE_DSH_RELEASE = '0.3.0-rc.1'
 
 /** Releases this repository has actually verified, never a range. */
-export const SUPPORTED_DSH_RELEASES = ['0.3.0-rc.4'] as const
+export const SUPPORTED_DSH_RELEASES = ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5'] as const
 
 /** One release this plugin claims to support. */
 export type SupportedDshRelease = typeof SUPPORTED_DSH_RELEASES[number]

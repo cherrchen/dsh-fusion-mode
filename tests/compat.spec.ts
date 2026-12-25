@@ -227,8 +227,8 @@ describe('an unsupported release', () => {
     }
   })
 
-  it('refuses every other 0.3.0 release candidate even when the tree is coherent', () => {
-    for (const retired of ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.5']) {
+  it('rejects unverified RCs and stable releases even on a coherent tree', () => {
+    for (const retired of ['0.3.0-rc.0', '0.3.0-rc.6', '0.3.0']) {
       const report = classifyInstallation(reader(retired))
       expect(report.verdict, retired).toBe('unsupported')
       expect(report.release, retired).toBe(retired)

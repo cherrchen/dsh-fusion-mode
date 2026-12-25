@@ -27,7 +27,7 @@ Only established, relatively stable factual reference content belongs here.
 
 ## Current State
 
-- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — the current DSH `0.3.0-rc.4` support contract, retired `0.2.2`-line history and unverified `0.3.0` RC history, actual verification results, and unverified scope.
+- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — the current DSH 0.3.0 rc.1–rc.5 support contract and retired `0.2.2` releases, actual verification results, and unverified scope.
 - [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — end-to-end traceability across requirements (REQ), decisions (DEC), open questions (OQ), milestones (M1–M9), and acceptance (AC / S); the item bodies live in the requirements baseline, the decision baseline, and the acceptance criteria.
 - [m1-verification-report.md](./m1-verification-report.md) — the verification report for M1 native integration and the independent Fusion mode: M1-A–D verdicts, gate results, evidence, and known limitations; the [evidence index](./m1-evidence-index.md) catalogues its reproduction commands and raw assertions.
 - [m2-state-schema.md](./m2-state-schema.md) — the M2 domain state, SQLite v2 schema, identity/authorization contract, execution and handoff state machines, transaction boundaries, and recovery matrix.
