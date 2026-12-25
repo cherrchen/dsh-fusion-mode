@@ -20,7 +20,6 @@
  */
 
 import { z } from 'zod'
-import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
@@ -30,6 +29,19 @@ import {
   type FusionProjectionView,
 } from '@dsh-fusion-mode/contracts'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
+
+// Bind the native writer only after a coherent installation passes the gate.
+// Projection and handoff writes must stay synchronous at their commit boundary.
+let appendPluginRecord: typeof import('@deepseek-ai/dsh-session-store').appendPluginRecord = () => {
+  throw new Error('Fusion Session publication requires the compatibility gate')
+}
+
+/** Resolve the installation's Session writer before Cordis admits the Host rows. */
+export async function loadSessionWriter(): Promise<void> {
+  const store = await import('@deepseek-ai/dsh-session-store')
+  if (typeof store.appendPluginRecord !== 'function') throw new Error('dsh-session-store does not export appendPluginRecord')
+  appendPluginRecord = store.appendPluginRecord
+}
 
 /** Projection key owned by this plugin. */
 export const FUSION_PROJECTION_KEY = 'fusion'

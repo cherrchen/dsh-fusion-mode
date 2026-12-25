@@ -9,8 +9,9 @@
  * @module tests/unit/m8e-host-compat
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { appendFusionProjection } from '../../packages/host/src/projection.ts'
 import {
   apply as applyCompatRow,
   DshCompatUnsupportedError,
@@ -57,10 +58,22 @@ describe('the compatibility service face', () => {
 })
 
 describe('the production gate row', () => {
-  it('judges the real installation and mounts exactly that verdict', () => {
+  it('refuses publication before admission and rejects an installed peer without its writer', async () => {
+    expect(() => appendFusionProjection({} as never, {} as never)).toThrow(/compatibility gate/)
+    const plugin = vi.fn()
+    vi.doMock('@deepseek-ai/dsh-session-store', () => ({ appendPluginRecord: undefined }))
+    try {
+      await expect(applyCompatRow({ plugin } as never)).rejects.toThrow(/does not export appendPluginRecord/)
+      expect(plugin).not.toHaveBeenCalled()
+    } finally {
+      vi.doUnmock('@deepseek-ai/dsh-session-store')
+    }
+  })
+
+  it('judges the real installation and mounts exactly that verdict', async () => {
     const mounted: { service: unknown; report: CompatReport }[] = []
     const warnings: string[] = []
-    applyCompatRow({
+    await applyCompatRow({
       logger: { warn: (message: string) => warnings.push(message) },
       plugin: (service: unknown, report: CompatReport) => { mounted.push({ service, report }) },
     } as never)
