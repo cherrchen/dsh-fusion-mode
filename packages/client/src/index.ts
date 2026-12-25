@@ -188,7 +188,7 @@ export function apply(ctx: ClientContext): void {
   registerFusionSettings(ctx)
   ctx.effect(() => installPendingInteractions(ctx), 'dsh-fusion-mode:pending-displays')
   ctx.effect(() => installFusionHandoffs(ctx), 'dsh-fusion-mode:handoff-cards')
-  ctx.inject(['sidebarRight', 'sidebarRightTabs', 'resources'], (scope) => {
+  ctx.inject(['sidebarRight', 'sidebarRightTabs', 'resources', 'uiWorkspace'], (scope) => {
     console.info('[dsh-fusion-mode] workspace services ready')
     try {
       scope.effect(() => scope.resources.register(fusionChatResourceProvider(sessions)), 'dsh-fusion-mode:sidekick-resource')

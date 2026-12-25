@@ -13,6 +13,10 @@ rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh
 
 正式证据要求记录版本与实装版本一致且属于同一精确清单。两个受支持版本的证据仍不可混用。以下各节保留 rc.4 首轮历史状态，PENDING 仅指当轮。
 
+### PR 评审修复（接缝 7）
+
+Sidekick 工作区在 `ctx.inject` 中声明 `uiWorkspace`，供嵌入会话的延迟回调使用。`tests/unit/m8e-client-index.spec.ts` 通过独立 Cordis 插件提供该服务，调用实际注册的 `openWorkspace`，验证工作区 ID 与采用会话的回调。修复前该测试触发 `cannot get property "uiWorkspace" without inject`，修复后通过。当前嵌入会话设置 `hero: false`，浏览器常规路径不会显示 Hero 工作区选择器。下列联合证据仅对应评审修复前的测量提交。
+
 ### 验证结果（2026-12-25）
 
 - 测量提交 `515cc4f3366b459f0dddc4c86e29d4bc6cf4a244`，五版每版 70/70 个直接 DSH 包版本一致。[逐版 CI](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51798819114) 两个 Ubuntu 环境各五版全部通过，macOS 另有本地验证。PR 后续文档提交的状态以 [PR #1 检查](https://github.com/cherrchen/dsh-fusion-mode/pull/1/checks) 为准。

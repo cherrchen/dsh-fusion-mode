@@ -11,6 +11,7 @@
  * @module tests/unit/m8e-client-index
  */
 
+import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
@@ -404,6 +405,50 @@ describe('M8-E browser entry wiring (E-04)', () => {
     const adopt = (): void => undefined
     await face.openWorkspace('workspace-1', adopt)
     expect(h.openWorkspaceCalls).toEqual([['workspace-1', adopt, undefined]])
+  })
+
+  it('resolves the deferred Sidekick workspace callback through a real Cordis injection scope', async () => {
+    const root = new Context()
+    const { ctx } = contextOf()
+    const adopt = vi.fn()
+    const openWorkspace = vi.fn(async (id: string, beforeOpen: (session: string) => void) => {
+      beforeOpen('session-for-' + id)
+    })
+    h.injections.length = 0
+    h.registrations.length = 0
+    h.failWorkspace = false
+    try {
+      root.provide('slots', ctx.slots)
+      root.provide('sidebarRight', ctx.sidebarRight)
+      root.provide('sidebarRightTabs', { register: () => () => undefined })
+      root.provide('resources', { register: () => () => undefined })
+      await root.plugin({
+        name: 'workspace-provider',
+        apply(provider: Context) {
+          provider.provide('uiWorkspace', { openWorkspace })
+        },
+      })
+      // A root context bypasses Cordis access checks. Use a plugin fiber and
+      // let the production entry declare the nested workspace dependencies.
+      await root.plugin({
+        name: 'fusion-workspace-test',
+        inject: ['slots', 'sidebarRight'],
+        apply(scope: Context) {
+          apply({ ...ctx, inject: scope.inject.bind(scope) } as never)
+        },
+      })
+      const slot = h.injections.find(entry => entry.name === 'fusion.sidekick.conversation')
+      expect(slot).toBeDefined()
+      slot!.cb()
+      const face = registrationOf('fusion.sidekick.conversation').def.inject as () => {
+        openWorkspace: (id: string, beforeOpen: (session: string) => void) => Promise<void>
+      }
+      await face().openWorkspace('workspace-1', adopt)
+      expect(openWorkspace).toHaveBeenCalledWith('workspace-1', adopt)
+      expect(adopt).toHaveBeenCalledWith('session-for-workspace-1')
+    } finally {
+      await root.fiber.dispose()
+    }
   })
 
   it('releases the owned stores when the plugin effect is disposed', async () => {
