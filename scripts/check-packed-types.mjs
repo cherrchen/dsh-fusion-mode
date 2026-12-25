@@ -47,6 +47,10 @@ const ROOT_DEV = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'
 
 /** One exact version for a peer range: prefer the dev pin, else the lower bound. */
 export function peerVersion(name, range) {
+  // All DSH peers, including client-only packages absent from ROOT_DEV,
+  // must come from the selected Host tree. npm checks their peer constraints.
+  if (name.startsWith('@deepseek-ai/dsh-')) return ROOT_DEV['@deepseek-ai/dsh']
+  if (name === '@deepseek-ai/cordis') return ROOT_DEV[name]
   const pin = ROOT_DEV[name]
   if (typeof pin === 'string' && (range.includes(pin.replace(/^[~^]/u, '')) || range.includes(pin))) return pin.replace(/^[~^]/u, '')
   const first = range.split('||')[0].trim()

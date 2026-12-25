@@ -75,7 +75,7 @@ function scratchCheckout(): string {
   mkdirSync(root)
   execFileSync('git', ['init', '-q', root], { stdio: 'ignore' })
   write(root, 'scripts/coverage/scope.manifest.json', JSON.stringify(scopeManifest()))
-  write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+  write(root, 'node_modules/@deepseek-ai/dsh/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
   write(root, 'tests/engineering/coverage-evidence-set.spec.ts', 'export const synthetic = true\n')
   return root
 }
@@ -300,7 +300,7 @@ describe('federated direct Node admission', () => {
           sourceMaps: false, includeUnloadedFiles: false, mappingContract: 'vite-ts-instrument/source-map',
         },
       },
-      dsh: '0.2.2-rc.5',
+      dsh: '0.3.0-rc.4',
     }
     mkdirSync(join(scratch, 'evidence'))
     return { scratch, target, directory: join(scratch, 'evidence', 'stop') }

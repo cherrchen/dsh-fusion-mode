@@ -7,9 +7,9 @@
  * the Sidekick child Agent that \`dsh-subagent\` mounts with
  * \`agentPreset: 'fusion-sidekick'\`.
  *
- * PTC is a presentation of the tool executor, not a separate framework: both
- * presets mount \`@deepseek-ai/dsh-tool-executor-ptc\` instead of the native
- * executor the other modes keep at the host plane, which is exactly how the
+ * PTC is a presentation of the tool registry, not a separate framework: both
+ * presets mount \`@deepseek-ai/dsh-tool-registry-ptc\` instead of the native
+ * registry the other modes keep at the host plane, which is exactly how the
  * shipped \`ptc\` preset differs from \`standard\`. Model routing is owned by the
  * host service configuration, not by a preset: a PresetDefinition has no route
  * field, and a single routing authority keeps the two roles' declared routes
@@ -76,6 +76,6 @@ function presetPlugins(role: 'lead' | 'sidekick', persona: string): PresetDefini
     { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
     { id: 'role', name: `${FUSION_MODE_PACKAGE_NAME}/role`, config: { role } },
     { id: 'collab-tools', name: `${FUSION_MODE_PACKAGE_NAME}/collab-tools`, config: { role } },
-    { id: 'tool-executor-ptc', name: '@deepseek-ai/dsh-tool-executor-ptc' },
+    { id: 'tool-registry-ptc', name: '@deepseek-ai/dsh-tool-registry-ptc' },
   ]
 }

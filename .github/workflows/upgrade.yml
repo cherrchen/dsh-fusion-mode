@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'dsh version to test (e.g. 0.2.2-rc.5). Empty resolves the newest published pre-release.'
+        description: 'dsh version to test (e.g. 0.3.0-rc.4). Empty resolves the newest published pre-release.'
         required: false
         default: ''
 

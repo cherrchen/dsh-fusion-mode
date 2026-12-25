@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -157,6 +157,9 @@ afterEach(() => {
 describe('packed types helpers', () => {
   it('prefers the development pin and otherwise uses the lower bound of a range', async () => {
     const { peerVersion } = await importHelpers()
+    const pins = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')).devDependencies
+    expect(peerVersion('@deepseek-ai/dsh-client-ui-chat', '0.3.0-rc.1 || 0.3.0-rc.4')).toBe(pins['@deepseek-ai/dsh'])
+    expect(peerVersion('@deepseek-ai/cordis', '~4.2.0')).toBe(pins['@deepseek-ai/cordis'])
     expect(peerVersion('typescript', '^6.0.3')).toBe('6.0.3')
     expect(peerVersion('@types/react', '^18.3.31')).toBe('18.3.31')
     expect(peerVersion('@deepseek-ai/not-pinned', '^1.4.0 || ^2.0.0')).toBe('1.4.0')

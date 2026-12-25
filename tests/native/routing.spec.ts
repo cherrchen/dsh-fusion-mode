@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { LlmError } from '@deepseek-ai/dsh-llm'
 import { mountFusionHarness, ask, until } from './support/fusion-harness.ts'
 import { textResponse, toolCallResponse, type ScriptStep } from './support/mock-adapter.ts'
 
@@ -80,16 +81,49 @@ describe('independent model routing (E2, real adapter requests)', () => {
       sidekickPreset: null,
       routing: { sidekick: { provider: 'missing-provider', model: 'missing-model' } },
     })
+    const subagents = harness.ctx.get('subagents') as unknown as { startActivation: (params: unknown) => Promise<unknown> }
+    const startActivationSpy = vi.spyOn(subagents, 'startActivation')
     try {
       const lead = await harness.createLead('lead-bad-route')
       ask(lead, 'delegate with a broken route')
       await until(() => harness.service.snapshot('lead-bad-route')?.activations[0]?.state === 'failed', 'activation failed')
+      // The absent provider is refused before publication; the native seam is never invoked.
+      expect(startActivationSpy).not.toHaveBeenCalled()
       const snapshot = harness.service.snapshot('lead-bad-route')!
       expect(snapshot.activations[0]!.route).toEqual({ provider: 'missing-provider', model: 'missing-model' })
       // No request was ever replayed on the Lead's model as a silent fallback.
       expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-lead')).toHaveLength(1)
       expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-sidekick')).toHaveLength(0)
+      // A delegate that never published has no runnable Session: its batch is cancelled, not awaiting a decision.
+      expect(snapshot.batches[0]!.status).toBe('cancelled')
+      expect(snapshot.effects.find(effect => effect.effectType === 'start-activation')).toMatchObject({ state: 'failed', failureReason: expect.stringContaining('provider is not registered') })
+      expect(snapshot.collaboration?.phase).toBe('lead-active')
+    } finally {
+      startActivationSpy.mockRestore()
+      await harness.dispose()
+    }
+  })
+
+  it('settles a published Sidekick whose provider fails for Lead decision without retrying', async () => {
+    const harness = await mountFusionHarness({
+      script: [
+        DELEGATE,
+        () => { throw new LlmError('scripted provider unavailable after activation', 'INVALID_REQUEST') },
+        textResponse('lead sees the ended Sidekick'),
+      ],
+      sidekickPreset: null,
+      routing: { sidekick: { provider: 'mock', model: 'mock-sidekick' } },
+    })
+    try {
+      const lead = await harness.createLead('lead-post-start-failure')
+      ask(lead, 'delegate then lose the provider')
+      await until(() => harness.service.snapshot('lead-post-start-failure')?.batches[0]?.status === 'awaiting-decision', 'ended Sidekick awaits Lead decision')
+      const snapshot = harness.service.snapshot('lead-post-start-failure')!
+      // The published child made exactly one request; INVALID_REQUEST is not retryable, so nothing replays it.
+      expect(harness.adapter.requests.filter(request => String(request.model) === 'mock-sidekick')).toHaveLength(1)
+      expect(snapshot.activations[0]!.state).toBe('failed')
       expect(snapshot.batches[0]!.status).toBe('awaiting-decision')
+      expect(snapshot.bindings.find(binding => binding.role === 'sidekick')!.lifecycle).toBe('retained')
       expect(snapshot.collaboration?.phase).toBe('lead-active')
     } finally {
       await harness.dispose()

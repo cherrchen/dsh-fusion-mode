@@ -38,6 +38,7 @@ import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { SUPPORTED_DSH_RELEASES } from '../../packages/host/src/compat/dsh-version.ts'
 import { artifactIdentity } from '../check-pack.mjs'
 import { CANONICAL_POLICY, createRegistry, generateInventory, mergeIntoRegistry, normalizeLayerReport } from './canonical-registry.mjs'
 import { evaluateCoverageHistory } from './check.mjs'
@@ -79,7 +80,7 @@ export function coverageTarget(repoRoot) {
 export function assertSameTarget(recorded, actual) {
   requireEvidence(recorded.revision === actual.revision, 'source revision mismatch')
   requireEvidence(recorded.program === actual.program && identityChanges(recorded.identity, actual.identity).length === 0, 'source or transformation identity mismatch')
-  requireEvidence(recorded.dsh === actual.dsh && actual.dsh === '0.2.2-rc.5', 'DSH runtime identity mismatch')
+  requireEvidence(recorded.dsh === actual.dsh && SUPPORTED_DSH_RELEASES.includes(actual.dsh), 'DSH runtime identity mismatch')
 }
 
 function scopeContext(repoRoot) {

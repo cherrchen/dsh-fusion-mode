@@ -12,7 +12,7 @@
 
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import { assembledText, mountFusionHarness, ask, until } from './support/fusion-harness.ts'
 import { textResponse, toolCallResponse } from './support/mock-adapter.ts'
 

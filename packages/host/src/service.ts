@@ -29,16 +29,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, AgentHandle, SessionStartSource } from '@deepseek-ai/dsh-agent'
 import type { SessionId, TurnEndReason } from '@deepseek-ai/dsh-session'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, UserMessage } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type { SubagentActivationSpec, SubagentRunEndInfo } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
-// Type-only: the mounted projection, query and cache services this plugin
+// Type-only: the mounted projection, query and data services this plugin
 // reads to fold historical Sidekick statistics without loading those Sessions.
 import type {} from '@deepseek-ai/dsh-session-query'
-import type {} from '@deepseek-ai/dsh-session-projection-cache'
+import type {} from '@deepseek-ai/dsh-session-data'
 import type {} from '@deepseek-ai/dsh-session-stats'
 import type {} from '@deepseek-ai/dsh-token-meter'
 // Type-only: the native workspace archive contract and its activity families.
@@ -3189,7 +3189,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
     if (scope.length === 0) return { sessions: 0, counted: 0, sessionStats: true, statsComplete: true, tokensComplete: true, totals, timingCoverage, models: [] }
     const query = this.ctx.get('sessionQuery')
     const registry = this.ctx.get('sessionProjections')
-    const cache = this.ctx.get('sessionProjectionCache')
+    const data = this.ctx.get('sessionData')
     const lives = this.ctx.get('sessions')
     const ids = scope.map(binding => String(binding.nativeSessionId))
     let counted = 0
@@ -3205,10 +3205,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
       : await query.filterSessions([{ kind: 'id', values: ids as never }])
     for (const record of records) {
       const live = lives?.get(record.header.id)
-      const read = live !== undefined && registry !== undefined
-        ? registry.snapshot(live, ['sessionStats', 'tokenUsage', 'modelSelection'])
-        : cache?.cachedSnapshot(record.header, ['sessionStats', 'tokenUsage', 'modelSelection'])
-      const values = read?.values as Record<string, unknown> | undefined
+      const values = (live !== undefined && registry !== undefined
+        ? registry.snapshot(live, ['sessionStats', 'tokenUsage', 'modelSelection']).values
+        : data?.getStatesFromCache(record.header, ['sessionStats', 'tokenUsage', 'modelSelection'])?.states) as Record<string, unknown> | undefined
       if (values === undefined) continue
       const stats = isPlainRecord(values.sessionStats) ? values.sessionStats : null
       // The public wire view is flat totals; the live face holds the projection
@@ -3744,21 +3743,23 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // a header preset alone never grants execution authority.
       const sidekickBinding = this.coordinatorImpl?.bindingOf(sessionId)
       if (effectiveAgentPreset(session) === FUSION_SIDEKICK_MODE_ID || sidekickBinding?.role === 'sidekick') {
-        // A Sidekick is addressed only through the Lead's legal handoff. The
-        // subagent runtime delivers the initial activation task as a
-        // `user`-sourced message while the activation is still `starting`; a
-        // same-Session resume arrives with the Fusion decision source. Any
-        // other user-sourced prompt is a direct interaction and is refused
-        // before the model sees it.
+        // A Sidekick is addressed only through the Lead's legal handoff. rc.4
+        // delivers the initial activation task as an `agent-message` relay
+        // from the bound Lead; a same-Session resume arrives with the Fusion
+        // decision source. Any other user- or relay-sourced prompt is a direct
+        // interaction and is refused before the model sees it.
         const source = userSourceKindOf(event.data)
         // Native runtime-context, time-context, continuation and Fusion-decision
         // injections are Host/runtime facts, not user input.
-        if (source !== 'user') return
+        if (source !== 'user' && source !== 'agent-message') return
         const expected = this.pendingStartPrompts.get(sessionId)
-        // The subagent runtime delivers the activation task as a user-sourced
-        // message. Only the exact prompt the Host staged for this activation is
-        // an activation input; any other user text is a direct interaction.
-        if (expected !== undefined && userTextOf(event.data) === expected) {
+        // The rc.4 activation relay is legal only while this exact Session's
+        // start is pending, only from its bound Lead, and only carrying the
+        // exact staged prompt; it is never accepted as fresh user text. The
+        // live runtime always delivers that relay; older persisted deliveries
+        // are admitted only by the resume history proof.
+        if (source === 'agent-message' && expected !== undefined && sidekickBinding?.role === 'sidekick'
+          && isInitialRelay(event.data as UserMessage, sidekickBinding.leadSessionId, expected)) {
           this.pendingStartPrompts.delete(sessionId)
           return
         }
@@ -4609,10 +4610,14 @@ export default class DshFusionModeService extends Service implements FusionModeR
    *
    * The confirmed start-activation effect carries the exact id of the initial
    * user message the subagent runtime committed for the reserved child Session.
-   * A genuine Sidekick history holds exactly one user-sourced message — that
-   * initial activation input — because every later Host instruction arrives
-   * with the Fusion decision source. Anything else (a direct user injection, a
-   * rewritten first message, a missing receipt) fails the proof.
+   * A genuine Sidekick history holds exactly one parent/user-channel message —
+   * that initial activation input — because every later Host instruction
+   * arrives with the Fusion decision source. rc.5 attributes that input to a
+   * plain `user` source; rc.4 attributes it to its parent Agent as an
+   * `agent-message` relay, which additionally has to carry the bound Lead as
+   * sender. Anything else (a direct user injection, an arbitrary relay, a
+   * rewritten first message, a missing receipt, a second channel message)
+   * fails the proof.
    * @param agent - the exact loaded Agent whose history is inspected.
    * @param coordinator - durable coordinator.
    * @param leadSessionId - domain the Session is bound to.
@@ -4622,8 +4627,22 @@ export default class DshFusionModeService extends Service implements FusionModeR
     const session = agent.session
     const initial = coordinator.sidekickInitialMessageId(leadSessionId, brandAs<'NativeSessionId'>(String(session.id)))
     if (initial === undefined) return false
-    const userMessages = session.snapshotEvents(session.inheritedEventCount).filter(event => event.type === 'user/message' && userSourceKindOf(event.data) === 'user')
-    return userMessages.length === 1 && (userMessages[0]?.data as { readonly id?: string } | undefined)?.id === initial
+    const channelMessages = session.snapshotEvents(session.inheritedEventCount).filter((event) => {
+      if (event.type !== 'user/message') return false
+      const kind = userSourceKindOf(event.data)
+      return kind === 'user' || kind === 'agent-message'
+    })
+    if (channelMessages.length !== 1) return false
+    const data: unknown = channelMessages[0]?.data
+    if (!isPlainRecord(data) || data.id !== initial) return false
+    const kind = userSourceKindOf(data)
+    // A legacy rc.5 Session carries the initial input under a plain `user`
+    // source; the receipt id alone proves it. An rc.4 relay additionally has
+    // to come from the bound Lead in `relay` form — an arbitrary relay or
+    // notice never passes for the reserved activation input.
+    if (kind === 'user') return true
+    const source = data.source
+    return isPlainRecord(source) && source.form === 'relay' && source.senderSessionId === String(leadSessionId)
   }
 
   /**
@@ -4851,8 +4870,7 @@ export default class DshFusionModeService extends Service implements FusionModeR
       // Every composition that mounts this service also mounts the native tool
       // registry; a missing registry throws here and the Agent is refused by the
       // enclosing created/bind handler instead of running unrestricted.
-      const dispose = restrictNativeSubagentTools(agent.ctx)
-      if (dispose !== undefined) this.nativeDelegationRestriction.set(agent, dispose)
+      this.nativeDelegationRestriction.set(agent, restrictNativeSubagentTools(agent.ctx))
       return
     }
     if (installed === undefined) return
@@ -4991,6 +5009,9 @@ export default class DshFusionModeService extends Service implements FusionModeR
         if (started.route.provider === undefined || started.route.model === undefined) {
           throw new Error('the committed activation has no complete model route')
         }
+        // Reject an absent adapter before publication; after native dispatch a rejection is uncertain.
+        const llm = this.ctx.get('llm')
+        if (llm === undefined || !llm.listProviders().some(provider => provider.id === started.route.provider)) throw new Error('the committed Sidekick provider is not registered')
         const prompt = startPromptOf(started)
         // The first child message is this exact prompt; remembering it lets the
         // Host distinguish the legal activation input from a direct user turn.
@@ -6174,6 +6195,25 @@ function userSourceKindOf(data: unknown): string | undefined {
   const source = data.source
   if (typeof source !== 'object' || source === null || !('kind' in source)) return undefined
   return typeof source.kind === 'string' ? source.kind : undefined
+}
+
+/**
+ * Whether one `user/message` payload is exactly the rc.4 initial activation
+ * relay the subagent runtime commits for a reserved child Session: the bound
+ * Lead's `agent-message`/`relay` source and the two content blocks — the
+ * sender prefix and the staged prompt, nothing else.
+ * @param data - the durable `user/message` event payload.
+ * @param leadSessionId - the Lead the Sidekick binding names as parent.
+ * @param expected - the exact activation prompt the Host staged.
+ * @returns whether the payload is that initial relay and nothing more.
+ */
+function isInitialRelay(data: UserMessage, leadSessionId: LeadSessionId, expected: string): boolean {
+  const { source, content } = data
+  if (source.kind !== 'agent-message' || source.form !== 'relay' || source.senderSessionId !== String(leadSessionId)) return false
+  if (content.length !== 2) return false
+  const [prefix, prompt] = content
+  return prefix?.type === 'text' && prefix.text === 'Agent lead sent a message: '
+    && prompt?.type === 'text' && prompt.text === expected
 }
 
 /** Extract the concatenated text blocks of one user message event. */

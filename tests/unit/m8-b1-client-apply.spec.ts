@@ -92,7 +92,7 @@ function stubContext(): Record<string, unknown> {
     get: (name: string) => name === 'sessions' ? sessions : undefined,
     remote: {
       commands: { execute: async () => ({ ok: true, value: undefined }) },
-      session: { modelCatalog: async () => h.catalog },
+      models: { catalog: async () => h.catalog },
       agentPresets: {
         list: async () => ({ ok: true, value: { presets: [] } }),
         select: async () => ({ ok: true }),
@@ -216,7 +216,7 @@ describe('M8-B1-C client apply wiring', () => {
     const ctx = stubContext()
     apply(ctx as never)
 
-    expect(h.workspaceDependencies).toEqual(['sidebarRight', 'sidebarRightTabs', 'resources'])
+    expect(h.workspaceDependencies).toEqual(['sidebarRight', 'sidebarRightTabs', 'resources', 'uiWorkspace'])
     expect(h.resourceProviders).toHaveLength(1)
     expect(h.workspaceTabTypes).toHaveLength(1)
     const tabType = h.workspaceTabTypes[0]!

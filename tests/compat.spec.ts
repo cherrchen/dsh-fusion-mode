@@ -13,7 +13,9 @@
  *    with the offending versions named.
  */
 
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applyCompatReport, assertSupportedInstallation, DshCompatUnsupportedError } from '../packages/host/src/compat.ts'
@@ -163,9 +165,15 @@ describe('peerDependencies and the allowlist agree', () => {
 
 describe('an installation that cannot be judged', () => {
   it('is incomplete when a required package is absent, and names it', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': undefined }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-tools': undefined }))
     expect(report.verdict).toBe('incomplete')
     expect(report.message).toContain('@deepseek-ai/dsh-tools')
+  })
+
+  it('is incomplete when the session store is absent, and names it', () => {
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-session-store': undefined }))
+    expect(report.verdict).toBe('incomplete')
+    expect(report.message).toContain('@deepseek-ai/dsh-session-store')
   })
 
   it('stays supported when only an optional package is absent', () => {
@@ -178,19 +186,19 @@ describe('an installation that cannot be judged', () => {
 
 describe('a mixed installation', () => {
   it('is refused when two required packages disagree, and both releases are named', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(report.verdict).toBe('mixed')
-    expect(report.message).toContain('0.2.2-rc.5')
+    expect(report.message).toContain('0.3.0-rc.4')
     expect(report.message).toContain('0.2.2-rc.1')
   })
 
   it('is refused when an OPTIONAL package disagrees, not just a required one', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-agent-instructions': '0.2.2-rc.1' }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-agent-instructions': '0.2.2-rc.1' }))
     expect(report.verdict).toBe('mixed')
   })
 
   it('reports the inspected inventory so the odd package out is visible', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(report.message).toContain('@deepseek-ai/dsh-tools 0.2.2-rc.1')
   })
 })
@@ -214,7 +222,15 @@ describe('an unsupported release', () => {
   })
 
   it('refuses every retired 0.2.2 release candidate even when the tree is coherent', () => {
-    for (const retired of ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4']) {
+    for (const retired of ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5']) {
+      const report = classifyInstallation(reader(retired))
+      expect(report.verdict, retired).toBe('unsupported')
+      expect(report.release, retired).toBe(retired)
+    }
+  })
+
+  it('rejects unverified RCs and stable releases even on a coherent tree', () => {
+    for (const retired of ['0.3.0-rc.0', '0.3.0-rc.6', '0.3.0']) {
       const report = classifyInstallation(reader(retired))
       expect(report.verdict, retired).toBe('unsupported')
       expect(report.release, retired).toBe(retired)
@@ -241,17 +257,17 @@ describe('the gate policy', () => {
   })
 
   it('refuses a mixed installation under enforce', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(() => assertSupportedInstallation(report, 'enforce')).toThrow(DshCompatUnsupportedError)
   })
 
   it('still refuses a mixed installation under warn', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-tools': '0.2.2-rc.1' }))
     expect(() => assertSupportedInstallation(report, 'warn')).toThrow(DshCompatUnsupportedError)
   })
 
   it('still refuses an incomplete installation under warn', () => {
-    const report = classifyInstallation(reader('0.2.2-rc.5', { '@deepseek-ai/dsh-tools': undefined }))
+    const report = classifyInstallation(reader('0.3.0-rc.4', { '@deepseek-ai/dsh-tools': undefined }))
     expect(() => assertSupportedInstallation(report, 'warn')).toThrow(DshCompatUnsupportedError)
   })
 
@@ -263,8 +279,46 @@ describe('the gate policy', () => {
   })
 })
 
+describe('built Host entries without a usable session-store peer', () => {
+  it('imports both entries before diagnosing a missing peer or propagating evaluation failure', () => {
+    const root = mkdtempSync(join(tmpdir(), 'fusion-peer-'))
+    try {
+      cpSync(join(BUNDLE_DIR, 'lib'), join(root, 'lib'), { recursive: true })
+      cpSync(join(BUNDLE_DIR, 'package.json'), join(root, 'package.json'))
+      const modules = join(root, 'node_modules')
+      mkdirSync(join(modules, '@deepseek-ai'), { recursive: true })
+      const store = '@deepseek-ai/dsh-session-store'
+      for (const name of ['zod', '@deepseek-ai/schemastery', '@deepseek-ai/cordis', ...REQUIRED_CORE_PACKAGES]) {
+        if (name === store) continue
+        const base = name === 'zod' || name === '@deepseek-ai/schemastery' ? BUNDLE_DIR : REPO_ROOT
+        symlinkSync(realpathSync(join(base, 'node_modules', name)), join(modules, name), 'junction')
+      }
+      // A fresh Node process uses the published exports and real ESM resolver,
+      // independent of Vitest aliases and the workspace's installed store.
+      const probe = (expected: string) => execFileSync(process.execPath, ['--input-type=module', '-e', `
+        import assert from 'node:assert/strict'
+        import 'dsh-fusion-mode'
+        import 'dsh-fusion-mode/service'
+        import { apply } from 'dsh-fusion-mode/compat'
+        let mounted = false
+        await assert.rejects(async () => apply({ plugin() { mounted = true } }), ${expected})
+        assert.equal(mounted, false)
+      `], { cwd: root, env: { ...process.env, NODE_PATH: '', DSH_FUSION_MODE_COMPAT: 'warn' } })
+      probe("error => error.report?.verdict === 'incomplete' && error.message.includes('@deepseek-ai/dsh-session-store')")
+      mkdirSync(join(modules, store))
+      writeFileSync(join(modules, store, 'package.json'), JSON.stringify({
+        name: store, type: 'module', main: 'index.js', version: rootManifest.devDependencies['@deepseek-ai/dsh'],
+      }))
+      writeFileSync(join(modules, store, 'index.js'), "throw new Error('store evaluation failed')")
+      probe('/store evaluation failed/')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('applying the gate verdict', () => {
-  it('logs the upgrade warning exactly once when applying a warned report', () => {
+  it('logs the upgrade warning exactly once when applying a warned report', async () => {
     const report = classifyInstallation(reader('0.9.9'))
     const warnings: string[] = []
     const plugins: string[] = []
@@ -275,13 +329,13 @@ describe('applying the gate verdict', () => {
         plugins.push('mounted')
       },
     }
-    applyCompatReport(ctx as never, report, 'warn')
+    await applyCompatReport(ctx as never, report, 'warn')
     expect(plugins).toEqual(['mounted'])
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toContain(`${COMPAT_ENFORCEMENT_ENV}=warn`)
   })
 
-  it('mounts a supported report without an upgrade warning', () => {
+  it('mounts a supported report without an upgrade warning', async () => {
     const report = classifyInstallation(reader(SUPPORTED_DSH_RELEASES[0]))
     const warnings: string[] = []
     let mounted = false
@@ -289,7 +343,7 @@ describe('applying the gate verdict', () => {
       logger: { warn: (message: string) => warnings.push(message) },
       plugin: () => { mounted = true },
     }
-    applyCompatReport(ctx as never, report, 'enforce')
+    await applyCompatReport(ctx as never, report, 'enforce')
     expect(mounted).toBe(true)
     expect(warnings).toEqual([])
   })

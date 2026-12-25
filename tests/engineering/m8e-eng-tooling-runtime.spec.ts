@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   assertIsolatedHome,
   BUNDLE_DIR,
@@ -19,6 +19,7 @@ import {
   resolveScratchHome,
   runDsh,
   runtimeRequire,
+  scriptedProviderJson,
 } from '../../scripts/lib/dsh-runtime.mjs'
 
 /**
@@ -87,7 +88,7 @@ function makeFakeInstallation(steps: Step[], options: { version?: string; withAp
   const root = scratch()
   const dsh = join(root, 'node_modules', '@deepseek-ai', 'dsh')
   mkdirSync(join(dsh, 'lib'), { recursive: true })
-  writeFileSync(join(dsh, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: options.version ?? '0.2.2-rc.5' }))
+  writeFileSync(join(dsh, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: options.version ?? '0.3.0-rc.4' }))
   const cli = join(dsh, 'lib', 'bin.js')
   writeFileSync(cli, FAKE_CLI)
   if (options.withAppBoot !== false) {
@@ -120,7 +121,12 @@ function profileManifest(body: Record<string, unknown>): string {
   return JSON.stringify(body, null, 2) + '\n'
 }
 
+beforeEach(() => {
+  vi.stubEnv('DSH_FUSION_MODE_COMPAT', undefined)
+})
+
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.doUnmock('node:fs')
   vi.doUnmock('node:child_process')
@@ -138,7 +144,7 @@ afterEach(() => {
 
 describe('runtime resolution', () => {
   it('exposes the repository anchor and the publishable package', () => {
-    expect(REPO_ROOT).toMatch(/dsh-fusion-mode$/u)
+    expect(REPO_ROOT).toBe(join(import.meta.dirname, '../..'))
     expect(BUNDLE_DIR).toBe(join(REPO_ROOT, 'packages', 'bundle'))
     expect(pluginPackageDir()).toBe(BUNDLE_DIR)
     expect(readBundleManifest().name).toBe('dsh-fusion-mode')
@@ -159,7 +165,7 @@ describe('runtime resolution', () => {
     const fake = makeFakeInstallation([{ exit: 0 }])
     const require = runtimeRequire()
     const dshManifest: { version: string } = require('@deepseek-ai/dsh/package.json')
-    expect(dshManifest.version).toBe('0.2.2-rc.5')
+    expect(dshManifest.version).toBe('0.3.0-rc.4')
     expect(realpathSync(resolveInstallAnchor())).toBe(realpathSync(join(fake.root, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')))
   })
 
@@ -455,7 +461,7 @@ describe('plugin profile installation', () => {
     const logs: string[] = []
     vi.spyOn(console, 'log').mockImplementation((...values: unknown[]) => { logs.push(values.map(String).join(' ')) })
     expect(await installPluginProfile('plugin', home(fake.root))).toBe(0)
-    expect(fake.calls()[0]).toEqual(['plugin', '--profile', 'plugin', 'allow-version', `${plugin.name}@${plugin.version}`, '--dsh-version', '0.2.2-rc.5', '--accept-risk'])
+    expect(fake.calls()[0]).toEqual(['plugin', '--profile', 'plugin', 'allow-version', `${plugin.name}@${plugin.version}`, '--dsh-version', '0.3.0-rc.4', '--accept-risk'])
     expect(logs.join('\n')).toContain('up-front allow-version grant exited 3; continuing')
   })
 
@@ -555,5 +561,45 @@ describe('plugin profile installation', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as typeof process.stdout.write)
     expect(await installPluginProfile('plugin', home(stillAbsent.root))).toBe(1)
+  })
+})
+
+describe('scripted provider fixtures', () => {
+  it('wraps a run_code program in one scoped function body reported through inspect', () => {
+    const steps = [
+      { whenContains: 'TASK', tool: { name: 'run_code', args: { code: 'return await tools.collab_handoff({ kind: \'delegate\' })', description: 'probe' } } },
+    ]
+    const parsed: { whenContains: string; tool: { name: string; args: { code: string; description: string } } }[] = JSON.parse(scriptedProviderJson(steps))
+    expect(parsed[0]!.tool.args.code).toBe('inspect(JSON.stringify(await (async () => {\nreturn await tools.collab_handoff({ kind: \'delegate\' })\n})(), null, 2))')
+    expect(parsed[0]!.tool.args.description).toBe('probe')
+    expect(parsed[0]!.whenContains).toBe('TASK')
+  })
+
+  it('leaves non-run_code tools and text steps untouched', () => {
+    const steps = [
+      { whenContains: 'A', tool: { name: 'write_file', args: { path: 'a.mjs', content: 'x' } } },
+      { whenContains: 'B', text: 'done' },
+      { tool: { name: 'run_code', args: { code: 'const a = 1', description: 'no whenContains' } } },
+    ]
+    const parsed = JSON.parse(scriptedProviderJson(steps)) as typeof steps
+    expect(parsed[0]).toEqual(steps[0])
+    expect(parsed[1]).toEqual(steps[1])
+    expect(parsed[2]!.tool.args.code).toBe('inspect(JSON.stringify(await (async () => {\nconst a = 1\n})(), null, 2))')
+  })
+
+  it('retains step metadata and capture fields around the wrapped call', () => {
+    const steps = [{
+      whenContains: 'C',
+      capture: { batchId: 'Batch: (\\S+)', continuationRef: 'Continuation: (\\S+)' },
+      tool: { name: 'run_code', args: { code: 'return { ok: true }', description: 'd', extra: 'kept' } },
+      note: 'preserved',
+    }]
+    const parsed = JSON.parse(scriptedProviderJson(steps)) as Record<string, unknown>[]
+    expect(parsed[0]!.capture).toEqual({ batchId: 'Batch: (\\S+)', continuationRef: 'Continuation: (\\S+)' })
+    expect(parsed[0]!.note).toBe('preserved')
+    const tool = parsed[0]!.tool as { args: Record<string, unknown> }
+    expect(tool.args.description).toBe('d')
+    expect(tool.args.extra).toBe('kept')
+    expect(tool.args.code).toBe('inspect(JSON.stringify(await (async () => {\nreturn { ok: true }\n})(), null, 2))')
   })
 })

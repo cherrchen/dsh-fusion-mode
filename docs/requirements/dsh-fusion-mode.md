@@ -36,7 +36,7 @@
 | 编号 | 资源 | 用途与证据边界 |
 | :--- | :--- | :--- |
 | **SRC-01** | 前期需求与架构连续讨论记录（见第 14 节索引） | 主要需求与决策来源 |
-| **SRC-02** | [DSH 官方源码](https://github.com/deepseek-ai/deepseek-harness) | 原生 Agent、Session、工具、权限及事件机制参考；当前工程基线为 DSH `0.2.2-rc.5`（最低支持版本同为 rc.5）。早期 P0 调研锁定 `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`），其结论仅作历史证据 |
+| **SRC-02** | [DSH 官方源码](https://github.com/deepseek-ai/deepseek-harness) | 原生 Agent、Session、工具、权限及事件机制参考；当前工程基线为 DSH `0.3.0-rc.4`（最低支持版本为 rc.1）。早期 P0 调研锁定 `0.2.3-alpha.2`（`4b399c39a6d1479cd84ca591b4d7c88e24d38a96`），其结论仅作历史证据 |
 | **SRC-03** | [dsh-model-fusion](https://github.com/aa2246740/dsh-model-fusion) | 独立子 Agent、模型路由、持久化与原生测试基础设施参考，不整体照搬 |
 | **SRC-04** | [Fusion 静态审查快照](https://github.com/aa2246740/dsh-model-fusion/tree/e4f02836d7392dbeb063ac4e10f35be53809eba4) | 静态参考快照（当时依赖 DSH 0.2.2-rc.5，与目标版本存在 peer 差异） |
 | **SRC-05** | [实验性动态标题 bundle](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/experimental/session-titles-bundle) | Profile 装配与默认 Provider 替换机制参考 |
@@ -51,13 +51,13 @@
 
 | 项 | 值 |
 | :--- | :--- |
-| 最低支持兼容版本 | DSH `0.2.2-rc.5`（精确版本；rc.1～rc.4 已退出正式支持） |
-| 开发 Pin | DSH `0.2.2-rc.5` |
-| 已实际验证 | `0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；M5 插件自有 Global Plan 与版本化 Criteria（Schema v5）、不可变 Batch 委派快照、Task Progress、基于真实原始证据的正式 Batch Acceptance、Lead 自修复与同 Batch Rework、独立 Global Acceptance，以及 PF-05 单写者接管与 PF-06 修复补充关联/幂等修复（见 [M5 验证报告](../reference/m5-verification-report.md) 与 [M5 状态参考](../reference/m5-state-schema.md)）；`0.2.2-rc.1`：仅保留打包产物安装、加载、禁用与卸载的历史记录，已退出正式支持 |
-| 运行环境 | Node.js `>=24.22.3`；Cordis `4.1.0` |
+| 最低支持兼容版本 | DSH `0.3.0-rc.1`（`0.2.2` 全线退出支持） |
+| 开发 Pin | DSH `0.3.0-rc.4` |
+| 已实际验证 | 0.3.0 rc.1～rc.5 的逐接缝状态（含 PARTIAL 项）、测试计数与证据索引以 [Post-M8 兼容台账](../reference/post-m8-dsh-compat.md) 为准，不在此重复；`0.2.2-rc.5`：完整构建/单测/组合/打包；M1 原生接口（agent preset 注册、PTC 执行器/SDK、审批策略恢复、子会话中断、PTC 派发事件、client module 扫描、`node:sqlite`）与真实 Web Host + 浏览器冒烟；M2 领域 Schema、v1→v2 迁移、真实 SQLite 事务/故障注入、Fail Closed、跨进程恢复正/负例（见 [M2 验证报告](../reference/m2-verification-report.md)）；M3 原生双 Agent 主链、Schema v3、独立路由与推理强度、统一 Effect Dispatch、单写者锁，以及真实 Host 两层证据（浏览器 52 项 + 无 UI Host 驱动 33 项）与跨进程锁 12/12（见 [M3 验证报告](../reference/m3-verification-report.md)）；M4 通信池 Search/Query、原始工具证据唯一索引（Schema v4）、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充、Activation Context Snapshot 与双角色原生 Compaction，以及四项 M3 遗留修复（见 [M4 验证报告](../reference/m4-verification-report.md) 与 [M4 状态参考](../reference/m4-state-schema.md)）；M5 插件自有 Global Plan 与版本化 Criteria（Schema v5）、不可变 Batch 委派快照、Task Progress、基于真实原始证据的正式 Batch Acceptance、Lead 自修复与同 Batch Rework、独立 Global Acceptance，以及 PF-05 单写者接管与 PF-06 修复补充关联/幂等修复（见 [M5 验证报告](../reference/m5-verification-report.md) 与 [M5 状态参考](../reference/m5-state-schema.md)）；`0.2.2-rc.1`：仅保留打包产物安装、加载、禁用与卸载的历史记录，已退出正式支持 |
+| 运行环境 | Node.js `>=24.22.3`；Cordis `4.2.1` |
 | 历史基线 | `0.2.3-alpha.2` 的 P0 调研与 Spike，仅作历史技术证据 |
 
-版本支持采用精确 allowlist（当前仅 `0.2.2-rc.5`），不因为版本号高于下限就推断兼容。验证证据与限制见[DSH 版本兼容矩阵](../reference/dsh-compatibility-matrix.md)。
+版本支持采用精确 allowlist（当前为 0.3.0 rc.1～rc.5），不因为版本号高于下限就推断兼容。验证证据与限制见[DSH 版本兼容矩阵](../reference/dsh-compatibility-matrix.md)。
 
 ---
 

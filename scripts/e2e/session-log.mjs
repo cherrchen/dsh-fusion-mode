@@ -212,3 +212,12 @@ function resultText(data) {
     .map(block => block.text)
     .join('\n')
 }
+
+/** Exclude only an untouched native Hero draft from execution counts.
+ * Keep the full inventory for before/after lifecycle comparisons.
+ */
+export function executionSessions(sessions) {
+  const settings = new Set(['session', 'permission/preset', 'sandbox/mode', 'approval/policy'])
+  return sessions.filter(({ id, events }) => id.startsWith('fusion-sidekick-')
+    || events.length === 0 || events.some(event => !settings.has(event.type)))
+}

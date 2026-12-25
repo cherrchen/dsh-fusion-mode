@@ -1,19 +1,20 @@
 # DSH 版本兼容矩阵
 
-> 状态：M6 final closeout 基线（2026-11-29，ADR-0033）
+> 状态：Post-M8 兼容基线（2026-12-25，ADR-0041；前序 M6 基线 ADR-0033）
 >
 > 本文档记录 `dsh-fusion-mode` 对 DSH 版本的实际验证结果。它不是“支持范围”的承诺：`SUPPORTED_DSH_RELEASES` 是精确版本 allowlist，版本号落在下限之上并不代表兼容。
 
 ## 结论
 
-> **当前合同（2026-11-29，ADR-0033）**：正式支持与最低支持版本均为精确版本 `0.2.2-rc.5`；`0.2.2-rc.1`～`0.2.2-rc.4` 已退出正式支持。下文 rc.1～rc.4 的调查、安装阻塞与历史验证记录全部保留为历史证据，不再构成当前支持承诺。
+> **当前合同（2026-12-25，ADR-0041）**：支持 `0.3.0-rc.1`～`0.3.0-rc.5` 五个精确版本，开发 Pin 为 rc.4。下文 `0.2.2-rc.5` 及更早的调查、安装阻塞与历史验证记录全部保留为历史证据，不再构成当前支持承诺。逐接缝实测与证据索引见 [Post-M8 兼容台账](./post-m8-dsh-compat.md)。
 
 M8-B3-FR 未扩大 allowlist。实际安装树复核、同包原生集成结果及未覆盖范围见 [FR 验收账本](./m8-b3-fr-final-report.md)。
 
 
 | DSH 版本 | 角色 | 实际验证 | 结果 | 证据范围与限制 |
 | :--- | :--- | :--- | :--- | :--- |
-| `0.2.2-rc.5` | 开发 Pin（完整矩阵） | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **PASS** | macOS arm64；M6-Final 重新执行完整工程门禁（37 测试文件、252 passed/1 skipped、compose 32/32、pack/types/packed smoke 通过），并保留 M1～M6/M6-R/M6-S 的分层证据；历史 lint / 四包 typecheck / build / M4 单元与真实 SQLite 套件（数量以 [M4 证据索引](./m4-evidence-index.md) 的 m4-unit 行为准）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19）/ M4 通信池、证据索引、续接与双角色 Compaction 见下节与 [M4 证据索引](./m4-evidence-index.md)；M7 Final Closeout（2026-12-01）复核 Connection/Binding 生命周期、archive stop 与 plugin unload 的原生合同（见下文“M7 Final Closeout 原生合同复核”） |
+| `0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5` | 最低 rc.1，开发 rc.4 | 独立安装、构建、类型检查、运行时门禁、打包组合及真实 Host | 支持 | [逐版证据和限制](./post-m8-dsh-compat.md) |
+| `0.2.2-rc.5` | 已退出正式支持的历史基线 | `pnpm compat:check`、`pnpm verify:all`、`pnpm smoke:packed` | **RETIRED（2026-12-24，ADR-0041）**：M1～M7 全部历史证据保留 | macOS arm64；M6-Final 重新执行完整工程门禁（37 测试文件、252 passed/1 skipped、compose 32/32、pack/types/packed smoke 通过），并保留 M1～M6/M6-R/M6-S 的分层证据；历史 lint / 四包 typecheck / build / M4 单元与真实 SQLite 套件（数量以 [M4 证据索引](./m4-evidence-index.md) 的 m4-unit 行为准）/ 组合+禁用+卸载与打包冒烟 / M1+M2+M3 真实 Host 与跨进程证据（E3 52/52、无 UI Host 33/33、锁 12/12、M2 19/19）/ M4 通信池、证据索引、续接与双角色 Compaction 见下节与 [M4 证据索引](./m4-evidence-index.md)；M7 Final Closeout（2026-12-01）复核 Connection/Binding 生命周期、archive stop 与 plugin unload 的原生合同（见下文“M7 Final Closeout 原生合同复核”） |
 | `0.2.2-rc.1` | 已退出正式支持的历史最低目标 | 在独立的 DSH `0.2.2-rc.1` 环境中执行完整 `pnpm verify:all`，并对打包产物执行 `smoke:packed` | **RETIRED（2026-11-29，ADR-0033）**：历史 M1～M5 曾 PASS；但 rc.1 正式开发车道受根 `devDependencies` 中未在 rc.1 发布的 `@deepseek-ai/dsh-error` 阻塞，且未完成 M1～M6 完整运行时与安全矩阵，维护者据此将其退出正式支持 | lint / 四包 typecheck / build / 52 单测 / 组合+禁用+卸载 30 项 / 打包 19 成员 / 打包冒烟 30 项；真实 Web 与原生 Agent 行为仍未验证；M2～M4 完整行为矩阵未在 rc.1 重跑 |
 | 其他未列入 allowlist 的版本 | 未验证 | 运行时门禁判定为 `unsupported` | **拒绝启动** | 精确 allowlist，不做范围推断 |
 | `0.2.2-rc.4` 及更早 | 不支持 | 门禁拒绝 | **拒绝启动** | 低于当前最低支持版本 |
@@ -26,15 +27,15 @@ M8-B3-FR 未扩大 allowlist。实际安装树复核、同包原生集成结果�
 | Node.js | `>=24.22.3`（插件与工作区下限；迁移备份使用 `DatabaseSync.serialize()`） |
 | pnpm | `11.25.0` |
 | 验证平台 | Stage B 在 macOS、Linux、Windows 使用 Node `24.22.3`；CI 同样固定为 `24.22.3` |
-| Cordis | `4.1.0`（DSH `0.2.2` 声明 `~4.1.0`） |
-| 最低支持 DSH | `0.2.2-rc.5` |
-| 开发 Pin | `0.2.2-rc.5` |
-| 运行时门禁 | `packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES = ['0.2.2-rc.5']` |
-| peer 声明 | 每个 DSH peer 均为精确版本 `0.2.2-rc.5`，不写宽范围 |
+| Cordis | 五版统一使用 `4.2.1`，peer 为 `~4.2.0` |
+| 最低支持 DSH | `0.3.0-rc.1` |
+| 开发 Pin | `0.3.0-rc.4` |
+| 运行时门禁 | `packages/host/src/compat/dsh-version.ts` 的 `SUPPORTED_DSH_RELEASES` |
+| peer 声明 | 每个 DSH peer 通过双竖线连接清单中的五个精确版本，不写宽范围 |
 
 ## 验证方法
 
-### 开发 Pin（`0.2.2-rc.5`）
+### 开发 Pin（`0.3.0-rc.4`）
 
 ```sh
 pnpm install

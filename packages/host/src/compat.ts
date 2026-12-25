@@ -31,6 +31,7 @@ import {
   type CompatEnforcement,
   type CompatReport,
 } from './compat/dsh-version.ts'
+import { loadSessionWriter } from './projection.ts'
 import { redactSecretText } from './security/redaction.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -121,11 +122,6 @@ export function assertSupportedInstallation(
 }
 
 /**
- * Judge the installation, then either refuse to provide the service or provide
- * it.
- * @param ctx - the row's context.
- */
-/**
  * Apply one already-classified verdict to a Context.
  *
  * The report/enforcement pair is a parameter rather than hidden module state so
@@ -135,9 +131,12 @@ export function assertSupportedInstallation(
  * @param report - installation verdict to apply.
  * @param enforcement - enforcement mode of this composition.
  */
-export function applyCompatReport(ctx: Context, report: CompatReport, enforcement: CompatEnforcement): void {
+export async function applyCompatReport(ctx: Context, report: CompatReport, enforcement: CompatEnforcement): Promise<void> {
   const warning = assertSupportedInstallation(report, enforcement)
   if (warning !== undefined) ctx.logger.warn(redactSecretText(warning))
+  // Missing peers already produce an incomplete verdict. Preserve any error
+  // evaluating an installed peer and never provide the gate on failure.
+  await loadSessionWriter()
   ctx.plugin(DshFusionModeCompatService, report)
 }
 
@@ -146,6 +145,6 @@ export function applyCompatReport(ctx: Context, report: CompatReport, enforcemen
  * it.
  * @param ctx - the row's context.
  */
-export function apply(ctx: Context): void {
-  applyCompatReport(ctx, classifyInstallation(), compatEnforcement())
+export async function apply(ctx: Context): Promise<void> {
+  return applyCompatReport(ctx, classifyInstallation(), compatEnforcement())
 }

@@ -36,7 +36,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { TASK_TEXT, buildStopScript, prepareWorkspace } from './m6-scenario.mjs'
 import { findFusionDatabase, installPackedPlugin, installedPatch, installedPluginLocation, tarballSummary } from './packed.mjs'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
-import { decodeSessionFrames } from './session-log.mjs'
+import { decodeSessionFrames, executionSessions } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const sleep = (ms) => new Promise(resolveSleep => setTimeout(resolveSleep, ms))
 const PROFILE = 'fusion-m7-archive'
@@ -339,7 +340,7 @@ export async function runArchiveLifecycle(options) {
   rmSync(home, { recursive: true, force: true })
   mkdirSync(home, { recursive: true })
   const marker = prepareWorkspace(home, workspace)
-  writeFileSync(context.scriptPath, JSON.stringify(buildStopScript(marker), null, 2))
+  writeFileSync(context.scriptPath, scriptedProviderJson(buildStopScript(marker)))
   writeFileSync(context.scenarioPath, JSON.stringify({
     title: 'Scripted title',
     taskText: TASK_TEXT,
@@ -452,7 +453,9 @@ export async function runArchiveLifecycle(options) {
     check(commandLogA.approvalId !== null && commandLogA.approvalId !== undefined, 'the pending approval has a real native occurrence identity', String(commandLogA.approvalId))
     check(approvalA !== undefined && ['pending', 'held', 'asked'].includes(String(approvalA.state)), 'the approval is durably pending before the archive attempt', String(approvalA?.state))
     check(!existsSync(marker), 'the governed operation has not executed while the approval is pending', marker)
-    check(sessionsA.length === 2, 'the pending state has exactly one Lead and one Sidekick Session', String(sessionsA.length))
+    const participants = executionSessions(sessionsA)
+    check(participants.length === 2 && snapshotA?.roleBindings.length === 2
+      && snapshotA.roleBindings.every(row => participants.some(session => session.id === row.session)), 'the pending state has exactly one Lead and one Sidekick Session', JSON.stringify(sessionsA.map(session => session.id)))
     check(snapshotA !== null && snapshotA.roleBindings.some(row => row.role === 'sidekick' && row.lifecycle === 'live'), 'a live Sidekick binding exists', JSON.stringify(snapshotA?.roleBindings))
     check(snapshotA !== null && snapshotA.activations.some(row => row.state === 'started'), 'a started Sidekick activation exists', JSON.stringify(snapshotA?.activations))
     check(snapshotA !== null && snapshotA.batches.some(row => ['delegating', 'active', 'awaiting-decision', 'interrupted', 'rework'].includes(row.status)), 'the delegated batch is open', JSON.stringify(snapshotA?.batches))

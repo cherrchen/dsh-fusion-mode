@@ -27,7 +27,7 @@ Only established, relatively stable factual reference content belongs here.
 
 ## Current State
 
-- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — the current DSH `0.2.2-rc.5` support contract, retired rc.1–rc.4 history, actual verification results, and unverified scope.
+- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — the current DSH 0.3.0 rc.1–rc.5 support contract and retired `0.2.2` releases, actual verification results, and unverified scope.
 - [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — end-to-end traceability across requirements (REQ), decisions (DEC), open questions (OQ), milestones (M1–M9), and acceptance (AC / S); the item bodies live in the requirements baseline, the decision baseline, and the acceptance criteria.
 - [m1-verification-report.md](./m1-verification-report.md) — the verification report for M1 native integration and the independent Fusion mode: M1-A–D verdicts, gate results, evidence, and known limitations; the [evidence index](./m1-evidence-index.md) catalogues its reproduction commands and raw assertions.
 - [m2-state-schema.md](./m2-state-schema.md) — the M2 domain state, SQLite v2 schema, identity/authorization contract, execution and handoff state machines, transaction boundaries, and recovery matrix.
@@ -114,6 +114,12 @@ Only established, relatively stable factual reference content belongs here.
 - [m8-g-evidence-index.md](./m8-g-evidence-index.md) — M8-G unified evidence index (Chinese canonical): final candidate identity, the 15-lane joint evidence set, coverage/test/performance/platform/release/visual evidence, and honest boundaries.
 - [m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md) — M8-G acceptance ledger (Chinese canonical): per-item verdicts for G8-01–09 and the plan acceptance items.
 - [M8-G implementation plan](../plans/completed/2026-12-24-m8-g-integrated-acceptance.md) — M8-G: Integrated Acceptance & G8 (**COMPLETED / MAINTAINER ACCEPTED (2026-12-24)**; G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF (2026-12-24); G8 overall = PASS WITH RECORDED LIMITATIONS); final candidate freeze and G8-01–09 integrated acceptance; real tag / Release / publish and M9 remain DEFERRED / NOT AUTHORIZED, E4 NOT RUN; archived.
+
+## Post-M8 DSH Compatibility Documentation Navigation (2026-12-24, IN PROGRESS)
+
+- [post-m8-dsh-compat.md](./post-m8-dsh-compat.md) — Post-M8 DSH `0.3.0-rc` compatibility ledger (Chinese canonical): fixed inputs, upstream delta record, five-release verification and federated evidence across three platforms, evidence and diagnostics index; the current support contract remains solely owned by [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md).
+- [ADR-0041 — Post-M8 DSH compatibility](../decisions/ADR-0041-post-m8-dsh-compat.md) — the formal decision authorizing dev pin `0.3.0-rc.4` before first release, per-version evidence before promotion, and no dual maintenance of `0.2.2-rc.5`.
+- [Implementation plan](../plans/completed/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 compatibility plan (archived).
 
 ## M8-B2 Documentation Navigation (2026-12-06)
 

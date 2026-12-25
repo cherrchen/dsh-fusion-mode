@@ -31,6 +31,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -128,12 +129,12 @@ mkdirSync(EVIDENCE, { recursive: true })
 
 // The scripted conversation: Lead delegates, the Sidekick records evidence and
 // completes, then the Lead answers the delivered result.
-writeFileSync(scriptPath, JSON.stringify([
+writeFileSync(scriptPath, scriptedProviderJson([
   { tool: { name: 'run_code', args: { code: "const handoff = await tools.collab_handoff({ kind: 'delegate', strategy: 'fresh', message: 'Sidekick: record the evidence marker E3-OBJECTIVE-CANARY.' });\nreturn { handoff }", description: 'delegate to the Fusion Sidekick' } } },
   { tool: { name: 'run_code', args: { code: "const record = await tools.collab_communicate({ content: 'E3-SIDEKICK-CANARY' });\nreturn { ref: record.recordRef }", description: 'record the evidence marker' } } },
   { tool: { name: 'run_code', args: { code: "const done = await tools.collab_handoff({ kind: 'complete', message: 'Sidekick recorded E3-SIDEKICK-CANARY.' });\nreturn { done }", description: 'complete the delegated batch' } } },
   { text: 'Fusion mode round trip complete.' },
-], null, 2))
+]))
 
 writeFileSync(overlayPath, `# Scripted provider for the M1 real-Host verification (never a real model call).
 - insert:

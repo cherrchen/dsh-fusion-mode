@@ -420,7 +420,7 @@ describe('bundle metadata copy', () => {
     }
     expect(errors).toEqual([])
     // The direct run regenerated the real bundle copies including the NOTICE.
-    expect(readFileSync(join(process.cwd(), 'packages', 'bundle', 'NOTICE'), 'utf8')).toContain('@deepseek-ai/schemastery@3.19.0')
+    expect(readFileSync(join(process.cwd(), 'packages', 'bundle', 'NOTICE'), 'utf8')).toContain('@deepseek-ai/schemastery@3.20.1')
   })
 
   it('converts direct-invocation failures into clean errors and non-zero exits', async () => {

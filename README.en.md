@@ -22,7 +22,7 @@ Core design principles:
 ## Current Boundaries
 
 - **Engineering layout**: a small pnpm workspace split into `packages/contracts`, `packages/host`, `packages/client`, and `packages/bundle`; exactly one package is published, `dsh-fusion-mode` (`packages/bundle`).
-- **DSH baseline**: the minimum supported release and development pin are both `0.2.2-rc.5` (an exact release, not a range). rc.5 has been through the full build/test/composition/pack chain; rc.1–rc.4 are retired from formal support, while their historical investigation and verification records remain as historical evidence. See the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md).
+- **DSH baseline**: Fusion supports the five DSH releases from `0.3.0-rc.1` through `0.3.0-rc.5`. Development uses rc.4. Support for the `0.2.2` line has ended. See the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md) and the [Post-M8 compatibility ledger](./docs/reference/post-m8-dsh-compat.md).
 - **Historical evidence**: the earlier P0 research and spikes against `0.2.3-alpha.2` remain historical technical evidence. They do not describe verification on the current baseline and do not change this repository's DSH support list.
 - **M1–M6 verified state**: the independent Fusion preset, native PTC-only tool surface, Sidekick approval via native `ask`, overall Stop, activation prebinding, and two-phase handoff termination are verified; M2 added the private SQLite domain authority, migration, scoped transactions, trusted actors, handoff/effect journal, idempotency, fail-closed behavior, and cross-process recovery; M3 added the durable Lead lifecycle, per-batch Sidekick with multiple Activations, five handoff kinds, independent routing with persisted snapshots, unified effect dispatch, schema v3, and the hardened single-writer lock; M4 added schema v4 with the `tool_evidence` authority, scope-bound references checked before any read, the single UTF-8 byte budget, Continuation joint submission and Fresh/Continue resolution, the Lead repair supplement and activation context snapshot, artifact storage, the PF-01–04 fixes, and verified dual-role native Compaction; M5 added the plugin-owned Global Plan, versioned criteria with immutable revision snapshots, formal batch definitions with immutable delegation snapshots, task progress that never wakes the Lead, formal batch acceptance over criteria results and real raw tool evidence, Lead self-repair with a repair supplement and same-batch rework, global acceptance independent of batch passes, the bounded lightweight path for simple tasks, schema v5, and the PF-05/PF-06 fixes. Evidence: [M6 verification report](./docs/reference/m6-verification-report.md), [M5 verification report](./docs/reference/m5-verification-report.md), [M4 verification report](./docs/reference/m4-verification-report.md), [M3 verification report](./docs/reference/m3-verification-report.md), and [M2 verification report](./docs/reference/m2-verification-report.md).
 - **Explicitly out of scope**: user editing of the Global Plan, communication pools crossing Lead Sessions, a third monitoring/summarizing agent, parallel Sidekicks, and more. The full exclusion list is in the [requirements baseline](./docs/requirements/dsh-fusion-mode.md).
@@ -31,7 +31,7 @@ Core design principles:
 
 | Scenario | Requirement |
 | --- | --- |
-| As a plugin user | DSH `0.2.2-rc.5` with a Host running Node.js `>=24.22.3`; install via `dsh plugin` |
+| As a plugin user | DSH `0.3.0-rc.1`–`0.3.0-rc.5` with a Host running Node.js `>=24.22.3`; install via `dsh plugin` |
 | From source | Node.js `>=24.22.3`; pnpm `11.25.0` (corepack recommended) |
 
 ## Quick Start
@@ -78,6 +78,17 @@ The composition smoke also verifies lifecycle: removing this package from the pr
 
 > [!TIP]
 > When `dsh` is not on PATH (for example, running DSH from a source checkout), replace `dsh` with `pnpm dsh`.
+
+## Upgrade and Data Migration (DSH `0.3.0-rc.1`–`0.3.0-rc.5`)
+
+The host and the plugin must be upgraded together — the entire `0.2.2` line is retired and cannot be mixed:
+
+1. **Stop the Host** and confirm no session writes are in flight.
+2. **Take a consistent backup**: the DSH profile and session history, plus the Fusion-private SQLite (including the WAL files) — they are one state and must be backed up as a pair.
+3. **Upgrade together**: move the Host and the plugin to matching versions listed in the compatibility matrix.
+4. **Verify before sending**: after upgrading, confirm the old route, session ownership, and history are intact before issuing a new message.
+5. **Do not delete or replay** any session data; migration never rewrites existing history.
+6. To **roll back**, restore the backup that matches the rollback version — never mix state directories across versions.
 
 ## Plugin Identifiers
 
@@ -168,7 +179,7 @@ Repository rules for Coding Agents are defined in [`AGENTS.md`](./AGENTS.md).
 - **Verification platform boundary** — Native sandbox enforcement has been verified on non-nested macOS arm64; M8-D/M8-E added macOS/Linux/Windows platform, security, and coverage evidence (see the [compatibility matrix](./docs/reference/dsh-compatibility-matrix.md) and [M8-E report](./docs/reference/m8-e-final-report.md)). SSH, WSL, remote and multi-root workspaces, and real models remain outside the validated scope.
 - **Cross-process recovery evidence level**: `pnpm e2e:m2` verifies recovery and uncertainty freezing of the production persistence core across two real OS processes, but it does not restore the native Agent lifecycle (M2 deliberately never wakes a model during recovery).
 - **Headless Host evidence level**: the shipped `dsh headless` app rejects preset-composed sessions (upstream `assertAdoptable`), so a `fusion` preset cannot run through it directly; M3–M5 therefore produced their UI-less evidence with the real Web-profile Host composition driven through the public `ctx.sessionController`, without upstream changes and without substituting the Native Testkit for a real Host.
-- **Retired RC evidence boundary**: `0.2.2-rc.1` has only historical packed install/load/disable/uninstall and partial engineering records; rc.1–rc.4 are no longer supported releases.
+- **Retired-version evidence boundary**: the entire `0.2.2` line (rc.1–rc.5) is retired from formal support; `0.2.2-rc.1` has only historical packed install/load/disable/uninstall and partial engineering records, and the remaining `0.3.0` RCs (rc.1–rc.3, rc.5) are not verified per-version.
 - **Unreleased**: the npm package is not published and no GitHub Release exists; the version stays `v0.0.0`.
 - **Source install boundary**: local source-directory installs are built by the root `prepare` during `pnpm install`; `packages/bundle` still has no `prepare` of its own. Installing raw source directly from git (for example GitHub) remains unsupported — use the npm package or a packed tarball: a git-hosted install does not run the repository root's workspace build, and pnpm blocks dependency build scripts by default (`allowBuilds`/`onlyBuiltDependencies`).
 

@@ -13,7 +13,7 @@
  * @module tests/native/m7-closeout-stats
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { FusionHarness } from './support/fusion-harness.ts'
 import { ask, assembledText, holdingProbeTool, mountFusionHarness, until } from './support/fusion-harness.ts'
 import { textResponse, toolCallResponse, type ScriptStep } from './support/mock-adapter.ts'
@@ -56,8 +56,9 @@ interface FakeDurableScope {
  * Replace the native durable statistics read with a controlled one.
  *
  * The production fold reads Session summaries through `sessionQuery` and the
- * cached projection rows through `sessionProjectionCache`; providing those two
- * services lets a test hold a fold at its exact await and settle it in any order.
+ * persisted projection states through `sessionData.getStatesFromCache`;
+ * providing the query service and spying on the data read lets a test hold a
+ * fold at its exact await and settle it in any order.
  */
 function installFakeDurableScope(harness: FusionHarness): FakeDurableScope {
   const reads: HeldRead[] = []
@@ -73,9 +74,9 @@ function installFakeDurableScope(harness: FusionHarness): FakeDurableScope {
       return deferred.promise
     },
   } as never)
-  harness.ctx.provide('sessionProjectionCache' as never, {
-    cachedSnapshot: () => ({ values: cacheValues.shift() }),
-  } as never)
+  vi.spyOn(harness.ctx.sessionData, 'getStatesFromCache').mockImplementation(
+    () => ({ states: cacheValues.shift() } as never),
+  )
   return { reads, cacheValues }
 }
 

@@ -87,7 +87,9 @@ function latestPrerelease() {
 function cordisRequiredBy(dshVersion) {
   const raw = npmOutput(['view', `@deepseek-ai/dsh@${dshVersion}`, 'dependencies.@deepseek-ai/cordis', '--json'])
   const range = JSON.parse(raw)
-  return cordisPin(range)
+  // rc.1/2 allow 4.2.1. Their include/loader plugins now resolve to
+  // 1.2.1 and require that patch, so the lower bound alone is incoherent.
+  return range === '~4.2.0' ? '4.2.1' : cordisPin(range)
 }
 
 /**

@@ -22,7 +22,7 @@
 ## 当前边界
 
 - **工程结构**：小型 pnpm workspace，分为 `packages/contracts`、`packages/host`、`packages/client` 与 `packages/bundle`；对外只发布一个包 `dsh-fusion-mode`（`packages/bundle`）。
-- **DSH 基线**：最低兼容版本与开发 Pin 均为 `0.2.2-rc.5`（精确版本，不是范围）。rc.5 已跑完整构建/测试/组合/打包链；rc.1～rc.4 已退出正式支持，其历史调查与验证记录保留为历史证据。详见[版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md)。
+- **DSH 基线**：支持 DSH `0.3.0-rc.1` 至 `0.3.0-rc.5` 五个精确版本，开发使用 rc.4。`0.2.2` 全线已退出支持。详见[版本兼容矩阵](./docs/reference/dsh-compatibility-matrix.md)与[Post-M8 兼容台账](./docs/reference/post-m8-dsh-compat.md)。
 - **历史证据**：此前基于 `0.2.3-alpha.2` 的 P0 调研与 Spike 结论保留为历史技术证据，不代表当前基线上的验证结果，也不改变本仓库的 DSH 支持清单。
 - **M1～M6 已验证状态**：独立 Fusion preset、仅原生 PTC 的工具面、Sidekick 审批（原生 `ask`）、整体 Stop、首次激活预绑定与两阶段 Handoff 终止已实测；M2 增加私有 SQLite 领域权威、迁移、作用域事务、可信 Actor、Handoff/Effect Journal、幂等、fail-closed 与跨进程恢复；M3 增加持久 Lead 生命周期、按 Batch 的 Sidekick 与多 Activation、五类 Handoff、带持久快照的独立路由、统一 Effect Dispatch、Schema v3 与加固的单写者锁；M4 增加 Schema v4 的 `tool_evidence` 权威、读取前校验的作用域引用、单一 UTF-8 字节预算、Continuation 联合提交与 Fresh/Continue 解析、Lead 修复补充与激活上下文快照、Artifact 存储、PF-01～04 修复与双角色原生 Compaction；M5 增加插件自有的 Global Plan、版本化 Criteria 与不可变修订快照、正式 Batch 定义与不可变委派快照、不唤醒 Lead 的 Task 进度、基于 Criteria 结果与真实原始工具证据的正式批次验收、Lead 自修复与修复补充及原 Sidekick 同批返工、独立于批次通过的全局整体验收、简单任务轻量路径，以及 Schema v5 与 PF-05/PF-06 修复。证据：[M6 验证报告](./docs/reference/m6-verification-report.md)、[M5 验证报告](./docs/reference/m5-verification-report.md)、[M4 验证报告](./docs/reference/m4-verification-report.md)、[M3 验证报告](./docs/reference/m3-verification-report.md)、[M2 验证报告](./docs/reference/m2-verification-report.md)。
 - **明确排除**：用户编辑 Global Plan、跨 Lead Session 的通信池、第三个监控/摘要 Agent、多 Sidekick 并行等。完整清单见[需求基线](./docs/requirements/dsh-fusion-mode.md)。
@@ -31,7 +31,7 @@
 
 | 场景 | 要求 |
 | --- | --- |
-| 作为插件使用者 | DSH `0.2.2-rc.5`，Host 使用 Node.js `>=24.22.3`；由 `dsh plugin` 安装 |
+| 作为插件使用者 | DSH `0.3.0-rc.1`–`0.3.0-rc.5`，Host 使用 Node.js `>=24.22.3`；由 `dsh plugin` 安装 |
 | 从源码开发 | Node.js `>=24.22.3`；pnpm `11.25.0`（建议经 corepack 启用） |
 
 ## 快速开始
@@ -78,6 +78,17 @@ dsh --profile web --dump-config | grep -A4 'dsh-fusion-mode'
 
 > [!TIP]
 > `dsh` 不在 PATH 里时（例如用源码仓库跑 DSH），把命令里的 `dsh` 换成 `pnpm dsh`。
+
+## 升级与数据迁移（DSH `0.3.0-rc.1`–`0.3.0-rc.5`）
+
+宿主与插件必须一起升级，且 `0.2.2` 全线已退出支持、不可混装：
+
+1. **停止 Host**，确认没有正在运行的会话写入。
+2. **保存一致备份**：DSH profile 与会话历史，以及 Fusion 私有 SQLite（含 WAL 文件）——两者属于同一状态，必须成对备份。
+3. **同步升级** Host 与插件到支持清单中的对应版本。
+4. **升级后先核对再发送**：在发出新消息前，确认旧路由、会话归属（owner）与历史记录完好。
+5. **不要删除或重放**任何会话数据；迁移不改写既有历史。
+6. 若需**回退**，恢复与回退版本配套的那份备份，不要混用不同版本的状态目录。
 
 ## 插件标识
 
@@ -168,7 +179,7 @@ Coding Agent 的仓库级规则定义于 [`AGENTS.md`](./AGENTS.md)。
 - **验证平台边界** — 原生 Sandbox 强制执行在非嵌套 macOS arm64 验证；M8-D/M8-E 已补充 macOS/Linux/Windows 平台、安全与覆盖率证据（详见[兼容矩阵](./docs/reference/dsh-compatibility-matrix.md) 与 [M8-E 报告](./docs/reference/m8-e-final-report.md)）。SSH、WSL、远端与多根工作区及真实模型仍待验证。
 - **跨进程恢复证据等级**：`pnpm e2e:m2` 在两个真实 OS 进程上验证生产持久化核心的恢复与 Uncertain 冻结，但不恢复 Native Agent 生命周期（M2 明确不自动唤醒模型）。
 - **Headless Host 证据等级**：`dsh headless` 内置应用显式拒绝 preset 会话（上游 `assertAdoptable`），`fusion` preset 无法用它直接运行；M3～M5 的无 UI 证据使用 Web profile 的真实 Host 组合 + 公共 `ctx.sessionController` 驱动，未修改上游，也未把 Native Testkit 当作真实 Host。
-- **退役 RC 证据边界**：`0.2.2-rc.1` 仅有历史打包产物安装/加载/禁用/卸载与部分工程记录，rc.1～rc.4 均不再是支持版本。
+- **退役版本证据边界**：`0.2.2` 全线（rc.1～rc.5）已退出正式支持；其中 `0.2.2-rc.1` 仅有历史打包产物安装/加载/禁用/卸载与部分工程记录，`0.3.0` 其余 RC（rc.1～rc.3、rc.5）未逐版实测。
 - **尚未发布**：npm 包未发布，未创建 GitHub Release；版本保持 `v0.0.0`。
 - **源码安装边界**：本地源码目录安装在 `pnpm install` 时由仓库根 `prepare` 自动构建；`packages/bundle` 自身仍没有 `prepare`。从 GitHub 等 git 源直接安装源码仍不支持——请使用 npm 包或打包后的 tarball：git 托管的安装不会在已检出仓库中触发根 workspace 构建，且 pnpm 默认会拦截依赖构建脚本（`allowBuilds`/`onlyBuiltDependencies`）。
 

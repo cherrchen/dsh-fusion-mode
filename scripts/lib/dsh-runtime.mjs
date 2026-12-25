@@ -379,3 +379,20 @@ async function grantVersionExemption(profile, home) {
   return await runDsh(['plugin', '--profile', profile, 'allow-version', `${plugin.name}@${plugin.version}`,
     '--dsh-version', runtime, '--accept-risk'], { DSH_HOME: home })
 }
+
+/** Serialize scripted provider steps with function-body fixtures scoped to one REPL call. */
+export function scriptedProviderJson(steps) {
+  return JSON.stringify(steps.map((step) => {
+    if (step.tool?.name !== 'run_code') return step
+    return {
+      ...step,
+      tool: {
+        ...step.tool,
+        args: {
+          ...step.tool.args,
+          code: 'inspect(JSON.stringify(await (async () => {\n' + step.tool.args.code + '\n})(), null, 2))',
+        },
+      },
+    }
+  }), null, 2)
+}

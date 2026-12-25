@@ -29,6 +29,7 @@ import { buildScenario, buildScript, prepareWorkspace, FINAL_TEXT } from './m5-s
 import { chainChecks } from './m5-analysis.mjs'
 import { createRunContext } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -137,7 +138,7 @@ mkdirSync(WORKSPACE, { recursive: true })
 mkdirSync(EVIDENCE, { recursive: true })
 prepareWorkspace(WORKSPACE)
 
-writeFileSync(scriptPath, JSON.stringify(buildScript(WORKSPACE), null, 2))
+writeFileSync(scriptPath, scriptedProviderJson(buildScript(WORKSPACE)))
 writeFileSync(scenarioPath, JSON.stringify(buildScenario(), null, 2))
 writeFileSync(overlayPath, [
   '- insert:',

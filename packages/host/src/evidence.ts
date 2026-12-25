@@ -21,7 +21,7 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 // Type-only: the `tool/ptc-dispatch*` SessionEventMap rows are declared by the
 // PTC executor package; importing its declarations keeps this module's event
 // vocabulary aligned with the producer (no runtime import).
-import type {} from '@deepseek-ai/dsh-tool-executor-ptc'
+import type {} from '@deepseek-ai/dsh-tool-registry-ptc'
 
 /** Lifecycle of one nested PTC tool call. */
 export type PtcEvidenceStatus = 'pending' | 'success' | 'failure'

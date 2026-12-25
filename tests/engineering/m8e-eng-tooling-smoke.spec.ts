@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * The composition smokes.
@@ -57,7 +57,7 @@ function scratch(prefix = 'm8e-smoke-'): string {
 function makeFakeCli(root: string, steps: Step[]) {
   const dsh = join(root, 'node_modules', '@deepseek-ai', 'dsh')
   mkdirSync(join(dsh, 'lib'), { recursive: true })
-  writeFileSync(join(dsh, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.2-rc.5' }))
+  writeFileSync(join(dsh, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.3.0-rc.4' }))
   const cli = join(dsh, 'lib', 'bin.js')
   writeFileSync(cli, FAKE_CLI)
   const planPath = join(root, 'plan.json')
@@ -173,7 +173,12 @@ async function runCompose(steps: Step[], options: { keep?: boolean; hideBundle?:
   return { logs, errors, thrown, home }
 }
 
+beforeEach(() => {
+  vi.stubEnv('DSH_FUSION_MODE_COMPAT', undefined)
+})
+
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.doUnmock('node:fs')
   vi.doUnmock('node:child_process')

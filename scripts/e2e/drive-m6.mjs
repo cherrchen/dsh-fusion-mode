@@ -212,12 +212,12 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     return
   }
 
-  await clickTextAny(session, CONTINUE_TEXTS)
-  await sleep(400)
   // The onboarding workspace pick is a real user act; retry it until the
   // composer actually accepts input instead of assuming one click worked.
   let picked = false
   for (let attempt = 0; attempt < 6 && !picked; attempt += 1) {
+    // The preview notice may mount after the workspace and composer.
+    if (await clickTextAny(session, CONTINUE_TEXTS)) await sleep(400)
     const opened = await clickElement(session, elementWithExactText('button', SELECT_WORKSPACE_TEXTS))
     await sleep(600)
     if (opened) {
@@ -226,6 +226,7 @@ await withManagedBrowser({ label: 'drive-m6' }, async (browser) => {
     }
     const body = await session.evaluate('document.body.innerText')
     picked = !SELECT_WORKSPACE_TEXTS.some(text => body.includes(text))
+      && !await session.evaluate(elementWithExactText('button', CONTINUE_TEXTS) + ' !== undefined')
   }
   console.log('workspace-picked:', picked)
   await session.waitFor(bodyHasAny(COMPOSER_TEXTS), 'an active composer', 20_000)

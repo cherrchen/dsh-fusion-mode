@@ -23,6 +23,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { createRunContext, describeCleanupFailure, runChildProcess } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -195,7 +196,7 @@ const leadAcceptTwo = [
   "return await tools.collab_task_complete({ summary: 'M4 delivered: two batches with a published continuation' })",
 ].join('\n')
 
-writeFileSync(scriptPath, JSON.stringify([
+writeFileSync(scriptPath, scriptedProviderJson([
   { whenContains: 'M4-STANDARD-PROBE', text: 'M4-STANDARD: standard probe done' },
   { whenContains: 'M4-TASK-ONE', tool: { name: 'run_code', args: { code: leadDelegateOne, description: 'delegate batch one' } } },
   { whenContains: 'M4-BATCH-ONE', tool: { name: 'run_code', args: { code: sidekickOne, description: 'write fixture, communicate, complete with continuation' } } },
@@ -211,7 +212,7 @@ writeFileSync(scriptPath, JSON.stringify([
     tool: { name: 'run_code', args: { code: leadAcceptTwo, description: 'accept batch two and close the user task' } },
   },
   { whenContains: 'M4-COMPLETE-TWO', text: 'M4-LEAD: both batches delivered.' },
-], null, 2))
+]))
 
 writeFileSync(scenarioPath, JSON.stringify({
   prompts: [

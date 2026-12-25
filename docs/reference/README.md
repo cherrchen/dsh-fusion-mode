@@ -27,7 +27,7 @@
 
 ## 当前状态
 
-- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — DSH `0.2.2-rc.5` 当前支持合同、rc.1～rc.4 退休历史、实际验证结果与未验证范围。
+- [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) — DSH 0.3.0 rc.1～rc.5 支持合同、`0.2.2` 退休历史、实际验证结果与未验证范围。
 - [dsh-fusion-mode-traceability.md](./dsh-fusion-mode-traceability.md) — 需求（REQ）、决策（DEC）、开放问题（OQ）、里程碑（M1～M9）与验收（AC / S）的端到端追踪矩阵；条目正文分散在需求基线、决策基线与验收标准中。
 - [m1-verification-report.md](./m1-verification-report.md) — M1 原生集成与独立 Fusion Mode 的验证报告：M1-A～D 判定、门禁结果、证据与已知限制；[证据索引](./m1-evidence-index.md) 为其可复现命令与原始断言目录。
 - [m2-state-schema.md](./m2-state-schema.md) — M2 领域状态、SQLite v2 Schema、身份/授权合同、执行与 Handoff 状态机、事务边界与恢复矩阵。
@@ -121,6 +121,12 @@
 - [m8-g-evidence-index.md](./m8-g-evidence-index.md) — M8-G 统一证据索引：最终候选身份、15-lane 联合证据集、覆盖率/测试/性能/平台/发布/视觉证据与诚实边界。
 - [m8-g-acceptance-ledger.md](./m8-g-acceptance-ledger.md) — M8-G 验收账本：G8-01～09 与计划验收条目的逐项判定。
 - [M8-G 实施计划](../plans/completed/2026-12-24-m8-g-integrated-acceptance.md) — M8-G：Integrated Acceptance & G8（**COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）；G8 总体 = PASS WITH RECORDED LIMITATIONS）；最终候选冻结与 G8-01～09 集成验收；真实 tag / Release / publish 与 M9 仍 DEFERRED / NOT AUTHORIZED，E4 NOT RUN；已归档。
+
+## Post-M8 DSH 兼容文档导航（2026-12-24，IN PROGRESS）
+
+- [post-m8-dsh-compat.md](./post-m8-dsh-compat.md) — Post-M8 DSH `0.3.0-rc` 兼容台账：固定输入、上游变更记录、五版复验与三平台联合证据、证据与诊断索引；现行支持合同仍以 [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) 为唯一真源。
+- [ADR-0041 — Post-M8 DSH 兼容](../decisions/ADR-0041-post-m8-dsh-compat.md) — 首发前开发 Pin `0.3.0-rc.4` 授权、逐版实测提升与不双维护 `0.2.2-rc.5` 的正式决策。
+- [实施计划](../plans/completed/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 兼容实测计划（已归档）。
 
 ## M8-B2 文档导航（2026-12-06）
 

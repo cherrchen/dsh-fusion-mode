@@ -24,6 +24,9 @@ export default defineConfig({
       // installed in this workspace. Tests that exercise the real upstream
       // components resolve the same implementation by source file instead,
       // with the one missing leaf utility substituted by an equivalent shim.
+      // The `/client` subpath moved to its own entry point in rc.4; it resolves
+      // to the same real source module as the package root.
+      '@deepseek-ai/dsh-client-ui-primitives/client': workspace('./tests/support/primitives-real.ts'),
       '@deepseek-ai/dsh-client-ui-primitives': workspace('./tests/support/primitives-real.ts'),
       // The published snapshot-store engine carries zustand and immer the same
       // way; the settings form model resolves this equivalent implementation.

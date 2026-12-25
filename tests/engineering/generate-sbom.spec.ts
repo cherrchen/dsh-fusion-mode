@@ -223,7 +223,7 @@ describe('cli behaviour against the real workspace', () => {
     const document = JSON.parse(readFileSync(first, 'utf8'))
     expect(document.components.filter((component: { scope?: string }) => component.scope === 'required')).toHaveLength(4)
     expect(await validateSbom(document)).toEqual([])
-    expect(stream.logs[0]).toContain('[sbom] CycloneDX 1.6 document: 4 runtime + 35 peer components')
+    expect(stream.logs[0]).toContain('[sbom] CycloneDX 1.6 document: 4 runtime + 36 peer components')
   })
 
   it('fails the run when schema validation rejects the document', async () => {

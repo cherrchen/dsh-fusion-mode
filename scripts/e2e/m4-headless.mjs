@@ -24,6 +24,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { createRunContext } from './browser.mjs'
 import { decodeSessionFrames } from './session-log.mjs'
+import { scriptedProviderJson } from '../lib/dsh-runtime.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const DSH = join(REPO, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -223,7 +224,7 @@ const secondaryProbe = [
   "return out",
 ].join('\n')
 
-writeFileSync(scriptPath, JSON.stringify([
+writeFileSync(scriptPath, scriptedProviderJson([
   { whenContains: 'M4-TASK-ONE', tool: { name: 'run_code', args: { code: leadDelegateOne, description: 'delegate batch one' } } },
   { whenContains: 'M4-BATCH-ONE', tool: { name: 'run_code', args: { code: sidekickOne, description: 'write fixture, communicate, complete with continuation' } } },
   {
@@ -243,7 +244,7 @@ writeFileSync(scriptPath, JSON.stringify([
     capture: { commRef: 'commRef=(\\S+)', evRef: 'evRef=(\\S+)', contRef: 'contRef=(\\S+)' },
     tool: { name: 'run_code', args: { code: secondaryProbe, description: 'probe cross-domain isolation' } },
   },
-], null, 2))
+]))
 
 writeFileSync(scenarioPath, JSON.stringify({
   prompts: [

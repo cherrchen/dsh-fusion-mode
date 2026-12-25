@@ -16,6 +16,7 @@ import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApprovalCard } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-approval/src/client/ApprovalCard.tsx'
+import { createDocumentPortal } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 import { en as approvalEn } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-approval/src/client/locales.ts'
 import type { ApprovalCardInput } from '../../packages/client/node_modules/@deepseek-ai/dsh-client-ui-approval/src/client/contract/slots.ts'
 import type { ApprovalView, FusionProjectionView } from '../../packages/contracts/src/index.ts'
@@ -76,12 +77,16 @@ function baseView(approvals: readonly ApprovalView[]): FusionProjectionView {
   } as FusionProjectionView
 }
 
+let documentPortal: ReturnType<typeof createDocumentPortal> | undefined
+
 /** Render the real upstream ApprovalCard the way the native slot factory would. */
 function realFactory(name: string, input: ApprovalCardInput): ReactNode {
+  documentPortal ??= createDocumentPortal(document)
   return createElement(ApprovalCard, {
     ...input,
     t: approvalT as never,
     renderSlot: (() => null) as never,
+    useDocumentPortal: () => documentPortal as never,
   } as never)
 }
 
