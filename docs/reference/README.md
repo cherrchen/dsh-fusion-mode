@@ -124,9 +124,9 @@
 
 ## Post-M8 DSH 兼容文档导航（2026-12-24，IN PROGRESS）
 
-- [post-m8-dsh-compat.md](./post-m8-dsh-compat.md) — Post-M8 DSH `0.3.0-rc` 兼容台账：固定输入、上游变更记录、九条用户接缝的 rc.4 实测状态（含 PARTIAL 项）、证据与诊断索引；现行支持合同仍以 [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) 为唯一真源。
+- [post-m8-dsh-compat.md](./post-m8-dsh-compat.md) — Post-M8 DSH `0.3.0-rc` 兼容台账：固定输入、上游变更记录、五版复验与三平台联合证据、证据与诊断索引；现行支持合同仍以 [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md) 为唯一真源。
 - [ADR-0041 — Post-M8 DSH 兼容](../decisions/ADR-0041-post-m8-dsh-compat.md) — 首发前开发 Pin `0.3.0-rc.4` 授权、逐版实测提升与不双维护 `0.2.2-rc.5` 的正式决策。
-- [实施计划](../plans/active/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 兼容实测计划（active）。
+- [实施计划](../plans/completed/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 兼容实测计划（已归档）。
 
 ## M8-B2 文档导航（2026-12-06）
 

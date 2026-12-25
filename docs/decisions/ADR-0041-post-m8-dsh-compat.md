@@ -36,6 +36,6 @@ M8-G 于 2026-12-24 完成并获维护者签收（G8 总体 = PASS WITH RECORDED
 ## 相关文档
 
 - [ADR-0033](./ADR-0033-dsh-rc5-minimum-compatibility-baseline.md) — 历史正式基线（`0.2.2-rc.5`，已退出正式支持）的决策；本 ADR 不改写其历史效力，`0.3.0-rc.4` 提升后由新基线承接。
-- [实施计划](../plans/active/2026-12-24-post-m8-dsh-compat.md)
+- [实施计划](../plans/completed/2026-12-24-post-m8-dsh-compat.md)
 - [兼容工作台账](../reference/post-m8-dsh-compat.md)
 - [DSH 版本兼容矩阵](../reference/dsh-compatibility-matrix.md) — 现行支持合同唯一真源。

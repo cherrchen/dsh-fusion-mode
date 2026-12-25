@@ -43,10 +43,11 @@ completed/
 
 active：
 
-- [2026-12-24-post-m8-dsh-compat.md](./active/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 兼容实测计划：旧基线留证、`0.3.0-rc.4` 候选开发树、逐接缝台账与逐版实测矩阵；授权见 [ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md)；IN PROGRESS。
+暂无。
 
 completed：
 
+- [2026-12-24-post-m8-dsh-compat.md](./completed/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 rc.1～rc.5 迁移与逐版验证（2026-12-25 完成）。
 - [2026-12-24-m8-g-integrated-acceptance.md](./completed/2026-12-24-m8-g-integrated-acceptance.md) — M8-G：Integrated Acceptance & G8 实施计划；**COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF（2026-12-24）；G8 总体 = PASS WITH RECORDED LIMITATIONS；真实 tag / Release / publish 与 M9 仍 DEFERRED / NOT AUTHORIZED，E4 NOT RUN；已归档。
 - [2026-12-22-m8-f-release-engineering.md](./completed/2026-12-22-m8-f-release-engineering.md) — M8-F：Release Engineering & Supply Chain 实施计划；与 [M8F-RDR 决策包](../reference/m8-f-release-decision-package.md) 一体；**COMPLETED / MAINTAINER ACCEPTED（2026-12-24）**；Phase 1～8 + 独立审查整改完成，恢复矩阵 15/15，E4 NOT RUN，真实 tag / Release / publish 仍未授权；已归档。
 - [2026-12-08-m8-c-runtime-resource-optimization.md](./completed/2026-12-08-m8-c-runtime-resource-optimization.md) — M8-C：Runtime & Resource Optimization（M8-DEBT-01/02 = CLOSED；Native Subagent lifecycle 修复；Formal Coverage / Engineering / Packed Candidate PASS；M8-C = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS，2026-12-08；已归档）。

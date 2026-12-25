@@ -1,6 +1,8 @@
 # Post-M8 DSH 0.3.0 兼容实测计划
 
-> **状态（2026-12-24）：IN PROGRESS。** Phase 1 完成（ADR-0041 / 本计划 / 台账建档，索引同步，`docs:check` PASS；`0.2.2-rc.5` 旧基线 capture 1/1 PASS）。Phase 2 完成：上游改名已按映射整改（`tool-executor-*` → `tool-registry-*` 等），`pnpm install` 解析成功，全树 `0.3.0-rc.4`（cordis `4.2.1` / schemastery `3.20.1` 单副本）；`--print-installed` 69/69 `0.3.0-rc.4`。Phase 3 的 **rc.4 车道**实测与提升完成（Phase 3 全量 = 逐接缝实测 + `rc.1`～`rc.5` 逐版矩阵，本计划仅 rc.4 车道收口）：7 个 TS 断点全部适配（session-store/session-data、`remote.models.catalog()`、`openWorkspace` 注入、primitives `src/client/`、PTC `inspect()`/`scriptedProviderJson`、ApprovalCard `useDocumentPortal`、roles 同名 section 守卫、service 发布前 provider 检查、verifiedSidekickHistory relay 通道）；e2e M4-headless 118/118、M5-headless 54/54（均源码目录安装、warn 候选车道）、M6-web 38/38（packed tarball、warn 候选车道）；legacy resume 探针 PASS（仅 Lead 会话）；`SUPPORTED_DSH_RELEASES` 已 verified-only 提升为 `['0.3.0-rc.4']`，接缝 2/3/7/9 为 PARTIAL；干净树严格复跑（`.work/post-m8-strict`，无 warn、无未跟踪 spec）install/compat:check/verify:all（275 文件 / 3891 passed / 1 skipped）/docs:check 全 PASS，证据 `evidence/post-m8-compat/strict-verify-all.log`。**未做**：`rc.1`～`rc.3`/`rc.5` 逐版实测矩阵；commit/PR、三平台 CI、正式 15-lane 覆盖率与证据已由 ADR-0041 授权但尚未执行。
+> **2026-12-25 已完成并归档。** 五个精确版本、旧版持久化恢复、浏览器生命周期及三平台联合验证见[迁移台账](../../reference/post-m8-dsh-compat.md)。以下保留首轮计划和当时的进度快照。
+
+> **2026-12-24 首轮记录。** Phase 1 完成（ADR-0041 / 本计划 / 台账建档，索引同步，`docs:check` PASS；`0.2.2-rc.5` 旧基线 capture 1/1 PASS）。Phase 2 完成：上游改名已按映射整改（`tool-executor-*` → `tool-registry-*` 等），`pnpm install` 解析成功，全树 `0.3.0-rc.4`（cordis `4.2.1` / schemastery `3.20.1` 单副本）；`--print-installed` 69/69 `0.3.0-rc.4`。Phase 3 的 **rc.4 车道**实测与提升完成（Phase 3 全量 = 逐接缝实测 + `rc.1`～`rc.5` 逐版矩阵，本计划仅 rc.4 车道收口）：7 个 TS 断点全部适配（session-store/session-data、`remote.models.catalog()`、`openWorkspace` 注入、primitives `src/client/`、PTC `inspect()`/`scriptedProviderJson`、ApprovalCard `useDocumentPortal`、roles 同名 section 守卫、service 发布前 provider 检查、verifiedSidekickHistory relay 通道）；e2e M4-headless 118/118、M5-headless 54/54（均源码目录安装、warn 候选车道）、M6-web 38/38（packed tarball、warn 候选车道）；legacy resume 探针 PASS（仅 Lead 会话）；`SUPPORTED_DSH_RELEASES` 已 verified-only 提升为 `['0.3.0-rc.4']`，接缝 2/3/7/9 为 PARTIAL；干净树严格复跑（`.work/post-m8-strict`，无 warn、无未跟踪 spec）install/compat:check/verify:all（275 文件 / 3891 passed / 1 skipped）/docs:check 全 PASS，证据 `evidence/post-m8-compat/strict-verify-all.log`。**未做**：`rc.1`～`rc.3`/`rc.5` 逐版实测矩阵；commit/PR、三平台 CI、正式 15-lane 覆盖率与证据已由 ADR-0041 授权但尚未执行。
 
 ## Goal
 
@@ -12,7 +14,7 @@
 - 上游在 `0.2.2-rc.5` 之后发布 `0.3.0-rc.1`～`rc.5`；变更区间 `9c2670d3bce5275e0d1610272958121af87787bb` → `22a53e17f6b4c38096bfa655da76c46f2f9887b3` 触及 SessionData/Store 写入权、claim 重排与 ToolStep/ToolCallParent 接缝。
 - ADR-0041 授权首发前迁移至 `0.3.0` 线；目标不双维护 `0.2.2-rc.5`；不改业务/安全合同。
 
-## Current State
+## Current State（首轮入口）
 
 - 入口 `origin/main = 7d78a22347800a0735d308aa3b003f4f81aa8f52`（分支 `feat/dsh-0.3.0-compat`；工作树含本轮未提交改动，另有用户未跟踪 `tests/native/compat-capture.spec.ts`）。
 - 现行支持声明已提升：`SUPPORTED_DSH_RELEASES = ['0.3.0-rc.4']`，peer/dev pin 同为 `0.3.0-rc.4`（支持合同唯一真源 = [dsh-compatibility-matrix.md](../../reference/dsh-compatibility-matrix.md)）；`rc.1`～`rc.3`/`rc.5` 未逐版实测、不在 allowlist。

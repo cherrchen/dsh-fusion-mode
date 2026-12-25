@@ -117,9 +117,9 @@ Only established, relatively stable factual reference content belongs here.
 
 ## Post-M8 DSH Compatibility Documentation Navigation (2026-12-24, IN PROGRESS)
 
-- [post-m8-dsh-compat.md](./post-m8-dsh-compat.md) — Post-M8 DSH `0.3.0-rc` compatibility ledger (Chinese canonical): fixed inputs, upstream delta record, rc.4 measured status of the nine user seams (including PARTIAL rows), evidence and diagnostics index; the current support contract remains solely owned by [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md).
+- [post-m8-dsh-compat.md](./post-m8-dsh-compat.md) — Post-M8 DSH `0.3.0-rc` compatibility ledger (Chinese canonical): fixed inputs, upstream delta record, five-release verification and federated evidence across three platforms, evidence and diagnostics index; the current support contract remains solely owned by [dsh-compatibility-matrix.md](./dsh-compatibility-matrix.md).
 - [ADR-0041 — Post-M8 DSH compatibility](../decisions/ADR-0041-post-m8-dsh-compat.md) — the formal decision authorizing dev pin `0.3.0-rc.4` before first release, per-version evidence before promotion, and no dual maintenance of `0.2.2-rc.5`.
-- [Implementation plan](../plans/active/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 compatibility plan (active).
+- [Implementation plan](../plans/completed/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 compatibility plan (archived).
 
 ## M8-B2 Documentation Navigation (2026-12-06)
 

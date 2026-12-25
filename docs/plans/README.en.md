@@ -43,10 +43,11 @@ Plans with long-term reference value should not be deleted.
 
 active:
 
-- [2026-12-24-post-m8-dsh-compat.md](./active/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 compatibility plan (Chinese canonical): legacy-baseline capture, the `0.3.0-rc.4` candidate dev tree, the per-seam ledger and the per-version matrix; authorized by [ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md); IN PROGRESS.
+None.
 
 completed:
 
+- [2026-12-24-post-m8-dsh-compat.md](./completed/2026-12-24-post-m8-dsh-compat.md) — Post-M8 DSH 0.3.0 rc.1–rc.5 compatibility verification and migration (completed 2026-12-25).
 - [2026-12-24-m8-g-integrated-acceptance.md](./completed/2026-12-24-m8-g-integrated-acceptance.md) — M8-G: Integrated Acceptance & G8 implementation plan; **COMPLETED / MAINTAINER ACCEPTED (2026-12-24)**; G8-03 = PASS / MAINTAINER VISUAL SIGN-OFF (2026-12-24); G8 overall = PASS WITH RECORDED LIMITATIONS; real tag / Release / publish and M9 remain DEFERRED / NOT AUTHORIZED, E4 NOT RUN; archived.
 - [2026-12-22-m8-f-release-engineering.md](./completed/2026-12-22-m8-f-release-engineering.md) — M8-F: Release Engineering & Supply Chain implementation plan; companion to the [M8F-RDR decision package](../reference/m8-f-release-decision-package.md); **COMPLETED / MAINTAINER ACCEPTED (2026-12-24)**; Phases 1–8 plus independent-review remediation complete, recovery matrix 15/15, E4 NOT RUN, real tags / Releases / publishing remain unauthorized; archived.
 - [2026-12-08-m8-c-runtime-resource-optimization.md](./completed/2026-12-08-m8-c-runtime-resource-optimization.md) — M8-C: Runtime & Resource Optimization (M8-DEBT-01/02 = CLOSED; native subagent lifecycle fix; formal coverage / engineering / packed candidate PASS; M8-C = COMPLETED / MAINTAINER ACCEPTED WITH RECORDED LIMITATIONS, 2026-12-08; archived).

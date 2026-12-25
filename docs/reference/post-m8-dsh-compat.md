@@ -1,7 +1,7 @@
 # Post-M8 DSH 0.3.0 兼容台账
 
 - 状态：五个精确 RC 已纳入支持，逐平台验证见下文。开发 Pin 仍为 rc.4。
-- 决策：[ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md)；[实施计划](../plans/active/2026-12-24-post-m8-dsh-compat.md)；[支持合同](./dsh-compatibility-matrix.md)。
+- 决策：[ADR-0041](../decisions/ADR-0041-post-m8-dsh-compat.md)；[实施计划](../plans/completed/2026-12-24-post-m8-dsh-compat.md)；[支持合同](./dsh-compatibility-matrix.md)。
 
 ## PR #1 逐版复验
 
@@ -13,7 +13,15 @@ rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh
 
 正式证据要求记录版本与实装版本一致且属于同一精确清单。两个受支持版本的证据仍不可混用。以下各节保留 rc.4 首轮历史状态，PENDING 仅指当轮。
 
-## 1. 固定输入
+### 验证结果（2026-12-25）
+
+- 测量提交 `515cc4f3366b459f0dddc4c86e29d4bc6cf4a244`，五版每版 70/70 个直接 DSH 包版本一致。[逐版 CI](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51798819114) 两个 Ubuntu 环境各五版全部通过，macOS 另有本地验证。PR 后续文档提交的状态以 [PR #1 检查](https://github.com/cherrchen/dsh-fusion-mode/pull/1/checks) 为准。
+- rc.4 同提交 macOS 本地与 [Linux / Windows 标准用户采集](https://github.com/cherrchen/dsh-fusion-mode/actions/runs/51798814244) 各运行 Vitest、M7 Stop、M6 Sandbox、M2 跨进程、M3 锁。每平台 275 文件、3,894 项，macOS 3,893 通过 / 1 跳过，Linux 3,888 / 6，Windows 3,866 / 28，均零失败。macOS sealed run `39e5e1d9-4778-4feb-8714-e69f13dfdc0e` 四门通过，独立 `coverage:gate` PASS。
+- `formal-evidence.mjs` 的 inspect / build / verify（`--policy m8-e`）通过。15 条输入，10 门全 PASS，PASS / ELIGIBLE。联合证据集 `2e01849068af181981cd5e68ea7c20a9e06c65acbaeb044b2bfa55c460bbe2f4`，打包成员清单 SHA-256 `97e58e6ca7a6cd40089275ed438e1d514eb438bf61253d99d1638b7532798388`。Product 103/103、Engineering 92/92 文件四指标精确 100%，历史与变更代码通过，沿用策略基点 `905b5fb` / `01ebeae`，未修改 Accepted Baseline。
+- 新增四版及 rc.4 均通过上述旧 Sidekick 探针。rc.5 专项另通过真实进程崩溃恢复 11 项、打包 Host + Chromium Queue 22/22、Stop 63 项、沙箱审批 46 项、卸载和归档恢复 159/159（另 1 项不适用）。首次发送可能替换空白 Session；原生委派消息默认折叠，展开后核对真实文本。rc.4 的正式浏览器验证同样通过 Stop 63 项和沙箱审批 46 项。
+- 边界：三平台联合结果仅属于 rc.4。其余版本未逐一运行 Windows、完整崩溃窗口及归档矩阵。旧库暂停恢复与新库崩溃恢复为独立实验，不据此承诺任意旧库中断点升级。所有模型请求均走测试替身，未发布。
+
+## 1. 固定输入（以下为 2026-12-24 首轮历史）
 
 | 项 | 值 |
 | --- | --- |
@@ -32,7 +40,7 @@ rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh
   3. `ToolExecutionInput.toolStep` 与父级 `ToolCallParent`。
 - 包级改名（`dsh-v0.2.2-rc.5` → `dsh-v0.3.0-rc.4` tag 对照，证据 `evidence/post-m8-compat/missing-packages.md`）：`dsh-tool-executor-native` → `dsh-tool-registry-native`；`dsh-tool-executor-ptc` → `dsh-tool-registry-ptc`；`dsh-tool-working-directory` → 并入 `dsh-working-directory`；`dsh-client-ui-settings-plugins` / `dsh-client-ui-settings-plugin-inventory` 移除（传递依赖）。新增 `dsh-session-data` / `dsh-session-store` / `dsh-session-data-persisted` / `dsh-session-persistence-sqlite`。**已在候选树全部落实**（root devDeps、bundle peer+meta、host compat 清单、evidence/presets 引用、preset row id、unit spec 断言）。
 
-## 3. 用户接缝待办台账
+## 3. 首轮接缝台账
 
 旧基线证据统一指向 M8-G 证据体系（[m8-g-evidence-index.md](./m8-g-evidence-index.md)）；「实测路径」为该接缝在候选树上需要跑通的最小验证。
 
@@ -75,7 +83,7 @@ rc.1、rc.2、rc.3、rc.5 分别在独立 checkout 用 `node scripts/upgrade-dsh
 - `m4-headless-2.log`（118/118）、`m5-headless-2.log`（54/54）、`m6-approval-2.log`（38/38）— 真实 Host e2e，**warn 候选车道**（提升前 allowlist 仍为 rc.5）：M4-headless / M5-headless 经**源码目录** `dsh plugin add packages/bundle` 驱动真实 Host（headless 两层链）；M6-web 经 **packed tarball** 驱动真实 Host + Chromium（Web 审批全链）。
 - `strict-verify-all.log` — **严格复跑（决定性证据）**：`.work/post-m8-strict/dsh-fusion-mode` 干净副本（git clone HEAD + 未提交改动 overlay + 3 个新文档，无未跟踪 spec、无生成树），`LC_ALL=C`、`unset DSH_FUSION_MODE_COMPAT` 下 `pnpm install --frozen-lockfile` → `pnpm compat:check`（allowlist/peer/dev pin/installed tree 一致，`0.3.0-rc.4`）→ `pnpm verify:all`（lint、typecheck、build、**275 文件 / 3891 passed / 1 skipped**、compose 32/32、pack、types:packed、packed smoke 32/32）→ `pnpm docs:check`（0 errors）全链 **PASS**。
 
-## 5. 边界
+## 5. 首轮边界
 
 - 不继承 M8-G 覆盖率/测试结论；`0.3.0-rc.4` 已凭本轮独立实测证据提升，`rc.1`～`rc.3`/`rc.5` 仍需各自逐版实测才可进入 allowlist。
 - 不双维护 `0.2.2-rc.5`；不改业务/安全合同；无 M9 / EAR / release / upstream edits / paid requests。
